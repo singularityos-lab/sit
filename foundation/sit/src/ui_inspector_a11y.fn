@@ -1,0 +1,130 @@
+package sit
+
+import std.format
+import std.text
+
+fn inspectorAccessibleBoolean(value bool) String {
+    if value return "true"
+    "false"
+}
+
+fn inspectorAccessibleTristate(value i64) String {
+    if value == 2 return "mixed"
+    inspectorAccessibleBoolean(value == 1)
+}
+
+fn inspectorAccessibleValue(value AccessibleValue) String {
+    match value.Kind {
+        Undefined: "undefined"
+        Boolean: inspectorAccessibleBoolean(value.Flag)
+        Tristate: inspectorAccessibleTristate(value.Integer)
+        Token: format.I64(value.Integer)
+        Integer: format.I64(value.Integer)
+        Number: format.F64(value.Number)
+        String: text.Copy(value.Text)
+        References: ""
+    }
+}
+
+fn inspectorAccessibleTargets(&state UiState, widget WidgetId, relation AccessibleRelation) String {
+    var targets = a11yRelationTargets(&state, widget, relation)
+    var result = ""
+    var index u64 = 0
+    while index < targets.len() {
+        const slot = index
+        index += 1
+        const target = targets.take(slot) else { continue }
+        if !a11yObjectAlive(&state, target) continue
+        var label = atspiPathOf(&state, target)
+        if label == "" { label = a11yNameOf(&state, target) }
+        if label == "" { label = accessibleRoleToName(a11yRoleOf(&state, target)) }
+        if result != "" { result = result + ", " }
+        result = result + label
+    }
+    result
+}
+
+fn inspectorAccessibleAttributes(&state UiState, widget WidgetId) own arena<inspectorField> {
+    var fields = newArena<inspectorField>()
+    var index i32 = 0
+    while index < 9 {
+        const which = AccessibleStateFrom(index)
+        index += 1
+        const value = a11yValueOf(&state, widget, .State, AccessibleStateValue(which)) else { continue }
+        discard fields.add(inspectorField { name = accessibleStateName(which) value = inspectorAccessibleValue(value) })
+    }
+    index = 0
+    while index < 20 {
+        const which = AccessiblePropertyFrom(index)
+        index += 1
+        const value = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(which)) else { continue }
+        discard fields.add(inspectorField { name = accessiblePropertyName(which) value = inspectorAccessibleValue(value) })
+    }
+    index = 0
+    while index < 24 {
+        const which = AccessibleRelationFrom(index)
+        index += 1
+        const value = a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(which)) else { continue }
+        const printed = match value.Kind {
+            References: inspectorAccessibleTargets(&state, widget, which)
+            _: inspectorAccessibleValue(value)
+        }
+        discard fields.add(inspectorField { name = accessibleRelationName(which) value = printed })
+    }
+    fields
+}
+
+struct inspectorAccessibleSnapshot {
+    role String
+    name String
+    description String
+    bounds String
+    path String
+    interfaces String
+    attributes own arena<inspectorField>
+}
+
+fn inspectorAccessibleSummary(widget WidgetId) inspectorAccessibleSnapshot {
+    ui.Edit(fn(&state UiState) inspectorAccessibleSnapshot capture(widget) {
+        const role = accessibleRoleToName(a11yRoleOf(&state, widget))
+        const name = a11yNameOf(&state, widget)
+        const description = a11yDescriptionOf(&state, widget)
+        const bounds = match a11yBoundsOf(&state, widget) {
+            None: ""
+            Some(box): {
+                format.I32(box.X) + ", " + format.I32(box.Y) + "  " + format.I32(box.Width) + " × " + format.I32(box.Height)
+            }
+        }
+        const path = atspiPathOf(&state, widget)
+        var exported = atspiInterfacesOf(&state, widget)
+        var interfaces = ""
+        var index u64 = 0
+        while index < exported.len() {
+            const slot = index
+            index += 1
+            const name = exported.take(slot) else { continue }
+            if interfaces != "" { interfaces = interfaces + ", " }
+            interfaces = interfaces + name
+        }
+        inspectorAccessibleSnapshot {
+            role = role name = name description = description bounds = bounds path = path interfaces = interfaces
+            attributes = inspectorAccessibleAttributes(&state, widget)
+        }
+    })
+}
+
+fn newInspectorAccessiblePanel(widget WidgetId) Box {
+    const inspectorAccessibleSnapshot { role name description bounds path interfaces attributes } = inspectorAccessibleSummary(widget)
+    const panel = NewBox(.Vertical, 0)
+    var summary = newArena<inspectorField>()
+    discard summary.add(inspectorField { name = "Role" value = role })
+    discard summary.add(inspectorField { name = "Name" value = name })
+    discard summary.add(inspectorField { name = "Description" value = description })
+    discard summary.add(inspectorField { name = "Bounds" value = bounds })
+    discard summary.add(inspectorField { name = "Object Path" value = path })
+    discard summary.add(inspectorField { name = "Interface" value = interfaces })
+    panel.Append(inspectorFieldGrid("Accessible", "Value", &summary))
+    var fields = attributes
+    panel.Append(inspectorFieldGrid("Attribute", "Value", &fields))
+    panel
+}

@@ -86,7 +86,7 @@ fn inspectorObjectProperties(item ModelItem, inspected Display) Grid {
     grid
 }
 
-fn inspectorShowProperties(page ScrolledWindow, item ModelItem, inspected Display) void {
+fn inspectorSetDetailChild(page ScrolledWindow, child Widget) void {
     match page.GetChild() {
         Some(previous): {
             page.UnsetChild()
@@ -94,5 +94,9 @@ fn inspectorShowProperties(page ScrolledWindow, item ModelItem, inspected Displa
         }
         None: {}
     }
-    page.SetChild(inspectorObjectProperties(item, inspected))
+    page.SetChild(child)
+}
+
+fn inspectorShowProperties(page ScrolledWindow, item ModelItem, inspected Display) void {
+    inspectorSetDetailChild(page, inspectorObjectProperties(item, inspected))
 }

@@ -1,0 +1,237 @@
+package sit
+
+import std.format
+import std.text
+
+struct inspectorField {
+    name String
+    value String
+}
+
+fn inspectorFieldGrid(first String, second String, &fields arena<inspectorField>) Grid {
+    const grid = NewGrid()
+    grid.SetRowSpacing(4)
+    grid.SetColumnSpacing(16)
+    grid.SetMarginTop(8)
+    grid.SetMarginStart(8)
+    grid.SetMarginBottom(8)
+    grid.SetMarginEnd(8)
+    grid.Attach(inspectorPropertyName(first), 0, 0, 1, 1)
+    grid.Attach(inspectorPropertyName(second), 1, 0, 1, 1)
+    var index u64 = 0
+    while index < fields.len() {
+        const row = i32.From(index + 1) else { break }
+        const field = fields.take(index) else { break }
+        index += 1
+        grid.Attach(inspectorPropertyName(field.name), 0, row, 1, 1)
+        const value = inspectorPropertyName(field.value)
+        value.SetSelectable(true)
+        grid.Attach(value, 1, row, 1, 1)
+    }
+    grid
+}
+
+fn inspectorCssId(item ModelItem) Option<u32> {
+    match item {
+        Key(value): {
+            const node = u32.From(value) else { return .None }
+            .Some(node)
+        }
+        _: .None
+    }
+}
+
+fn inspectorCssNodeIndex(&state UiState, node u32) bool {
+    if node == noCssNode() || u64.From(node) >= state.css.nodes.len() return false
+    const found = takeCssNode(&state.css, node)
+    const valid = found.live
+    restoreCssNode(&state.css, node, $found)
+    valid
+}
+
+fn inspectorCssState(states u32) String {
+    const names [13]String = ["hover", "active", "checked", "disabled", "selected", "focus", "focus-visible", "focus-within", "backdrop", "indeterminate", "visited", "drop(active)", "link"]
+    var result = ""
+    var index usize = 0
+    while index < len(names) {
+        const name = text.Copy(names[index])
+        index += 1
+        const bit = if name == "drop(active)" { cssDropActiveBit() } else { cssStateBit(name) }
+        if (states & bit) == 0 continue
+        if result != "" { result = result + " | " }
+        result = result + name
+    }
+    result
+}
+
+fn inspectorCssNodeText(item ModelItem, column u8) String {
+    const id = inspectorCssId(item) else { return "" }
+    ui.Edit(fn(&state UiState) String capture(id, column) {
+        if !inspectorCssNodeIndex(&state, id) return ""
+        var node = takeCssNode(&state.css, id)
+        var value = ""
+        if column == 0 { value = nameOf(&state.names, node.element) }
+        if column == 1 && node.id != 0 { value = nameOf(&state.names, node.id) }
+        if column == 2 {
+            var index u64 = 0
+            while index < node.classes.len() {
+                const name = visitArena<u32, u32>(&node.classes, index, fn(id u32) u32 { id })
+                index += 1
+                if value != "" { value = value + " " }
+                value = value + nameOf(&state.names, name)
+            }
+        }
+        if column == 3 { value = inspectorCssState(node.states) }
+        restoreCssNode(&state.css, id, $node)
+        value
+    })
+}
+
+fn inspectorCssChildren($item ModelItem) Option<ListModel> {
+    const parent = inspectorCssId(item) else { return .None }
+    var children = ui.Edit(fn(&state UiState) own arena<ModelItem> capture(parent) {
+        var found = newArena<ModelItem>()
+        if !inspectorCssNodeIndex(&state, parent) return found
+        var child = cssNodeLink(&state.css, parent, 3)
+        while child != noCssNode() {
+            discard found.add(.Key(u64.From(child)))
+            child = cssNodeLink(&state.css, child, 2)
+        }
+        found
+    })
+    if children.len() == 0 return .None
+    const store = NewListStore()
+    storeSplice(store.ModelHandle(), 0, 0, $children)
+    .Some(store.AsListModel())
+}
+
+fn inspectorCssLineage(widget WidgetId) own arena<u32> {
+    ui.Edit(fn(&state UiState) own arena<u32> capture(widget) {
+        var path = newArena<u32>()
+        const slot = liveSlot(&state, widget) else { return path }
+        var node = widgetCss(&state, slot)
+        while node != noCssNode() {
+            discard path.add(node)
+            node = cssNodeLink(&state.css, node, 0)
+        }
+        path
+    })
+}
+
+fn inspectorSelectCssNode(tree TreeListModel, selection SingleSelection, &path arena<u32>) void {
+    var depth = path.len()
+    while depth > 0 {
+        depth -= 1
+        const node = visitArena<u32, u32>(&path, depth, fn(item u32) u32 { item })
+        var index u32 = 0
+        while index < tree.GetNItems() {
+            const position = index
+            index += 1
+            const row = tree.GetRow(position) else { continue }
+            const id = inspectorCssId(row.GetItem()) else { continue }
+            if id != node continue
+            if depth == 0 {
+                selection.SetSelected(position)
+                return
+            }
+            row.SetExpanded(true)
+            break
+        }
+    }
+}
+
+fn inspectorCssColor(color Rgba) String {
+    "rgba(" + rgbaText(color) + ")"
+}
+
+fn inspectorCssPixels(length f64) String {
+    format.F64(length) + "px"
+}
+
+fn inspectorCssSides(sides cssBoxSides) String {
+    inspectorCssPixels(sides.top) + " " + inspectorCssPixels(sides.right) + " " +
+        inspectorCssPixels(sides.bottom) + " " + inspectorCssPixels(sides.left)
+}
+
+fn inspectorCssFieldsOf(&style cssStyle) own arena<inspectorField> {
+    var fields = newArena<inspectorField>()
+    discard fields.add(inspectorField { name = "background-color" value = inspectorCssColor(style.backgroundColor) })
+    discard fields.add(inspectorField { name = "border-width" value = inspectorCssSides(style.borderWidth) })
+    discard fields.add(inspectorField { name = "color" value = inspectorCssColor(style.color) })
+    discard fields.add(inspectorField { name = "font-family" value = text.Copy(style.fontFamily) })
+    discard fields.add(inspectorField { name = "font-feature-settings" value = text.Copy(style.fontFeatures) })
+    discard fields.add(inspectorField { name = "font-size" value = inspectorCssPixels(style.fontSize) })
+    discard fields.add(inspectorField { name = "font-weight" value = format.U32(style.fontWeight) })
+    discard fields.add(inspectorField { name = "letter-spacing" value = inspectorCssPixels(style.letterSpacing) })
+    discard fields.add(inspectorField { name = "margin" value = inspectorCssSides(style.margin) })
+    discard fields.add(inspectorField { name = "min-height" value = inspectorCssPixels(style.minHeight) })
+    discard fields.add(inspectorField { name = "min-width" value = inspectorCssPixels(style.minWidth) })
+    discard fields.add(inspectorField { name = "opacity" value = format.F64(style.opacity) })
+    discard fields.add(inspectorField { name = "outline-color" value = inspectorCssColor(style.outlineColor) })
+    discard fields.add(inspectorField { name = "outline-offset" value = inspectorCssPixels(style.outlineOffset) })
+    discard fields.add(inspectorField { name = "outline-width" value = inspectorCssPixels(style.outlineWidth) })
+    discard fields.add(inspectorField { name = "padding" value = inspectorCssSides(style.padding) })
+    fields
+}
+
+fn inspectorCssComputed(&state UiState, node u32) cssStyle {
+    const parent = cssNodeLink(&state.css, node, 0)
+    if parent == noCssNode() {
+        var initial = initialCssStyle(state.initial.fontFamily, state.initial.fontSize)
+        return computeUiStyle(&state, node, &initial)
+    }
+    var inherited = inspectorCssComputed(&state, parent)
+    computeUiStyle(&state, node, &inherited)
+}
+
+fn inspectorCssFields(node u32) own arena<inspectorField> {
+    ui.Edit(fn(&state UiState) own arena<inspectorField> capture(node) {
+        if !inspectorCssNodeIndex(&state, node) return newArena<inspectorField>()
+        const css = takeCssNode(&state.css, node)
+        const owner = css.owner
+        restoreCssNode(&state.css, node, $css)
+        if owner != noWidget() && widgetCss(&state, owner) == node {
+            return withStyle<own arena<inspectorField>>(&state, owner, inspectorCssFieldsOf)
+        }
+        var style = inspectorCssComputed(&state, node)
+        inspectorCssFieldsOf(&style)
+    })
+}
+
+fn newInspectorCssPanel(widget WidgetId) Paned {
+    var path = inspectorCssLineage(widget)
+    const roots = NewListStore()
+    const depth = path.len()
+    if depth > 0 {
+        const root = visitArena<u32, u32>(&path, depth - 1, fn(value u32) u32 { value })
+        roots.Append(.Key(u64.From(root)))
+    }
+    const tree = NewTreeListModel(roots, false, false, inspectorCssChildren)
+    const selection = NewSingleSelection(tree)
+    const nodes = NewColumnView(.Some(selection.AsSelectionModel()))
+    nodes.AddCssClass("data-table")
+    nodes.AppendColumn(newInspectorTreeColumn("Name", true, fn(item ModelItem) String { inspectorCssNodeText(item, 0) }))
+    nodes.AppendColumn(newInspectorTreeColumn("ID", false, fn(item ModelItem) String { inspectorCssNodeText(item, 1) }))
+    nodes.AppendColumn(newInspectorTreeColumn("Style Classes", false, fn(item ModelItem) String { inspectorCssNodeText(item, 2) }))
+    nodes.AppendColumn(newInspectorTreeColumn("State", false, fn(item ModelItem) String { inspectorCssNodeText(item, 3) }))
+    const hierarchy = NewScrolledWindow()
+    hierarchy.SetChild(nodes)
+    hierarchy.SetMinContentHeight(130)
+    const details = NewScrolledWindow()
+    discard selection.OnSelectedNotify(fn() void capture(selection, details) { inspectorShowCssFields(selection, details) })
+    inspectorSelectCssNode(tree, selection, &path)
+    inspectorShowCssFields(selection, details)
+    const split = NewPaned(.Vertical)
+    split.SetStartChild(hierarchy)
+    split.SetEndChild(details)
+    split.SetPosition(175)
+    split
+}
+
+fn inspectorShowCssFields(selection SingleSelection, details ScrolledWindow) void {
+    const selected = selection.GetSelectedItem() else { return }
+    const row = TreeListRowOf(selected) else { return }
+    const node = inspectorCssId(row.GetItem()) else { return }
+    var fields = inspectorCssFields(node)
+    inspectorSetDetailChild(details, inspectorFieldGrid("CSS Property", "Value", &fields))
+}

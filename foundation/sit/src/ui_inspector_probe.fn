@@ -1,5 +1,33 @@
 package sit
 
+fn inspectorDetailsProbe() bool {
+    const label = NewLabel("Observed label")
+    const provider = NewCssProvider()
+    provider.LoadFromString("label { color: rgb(255, 0, 0); font-size: 22px; }")
+    label.AddStyleProvider(provider, StyleProviderPriorityApplication())
+    UpdateAccessibleText(label, .Label, "Inspector accessible name")
+    UpdateAccessibleText(label, .Description, "Inspector accessible description")
+    var path = inspectorCssLineage(label.Id())
+    const node = path.take(0) else { return false }
+    if inspectorCssNodeText(.Key(u64.From(node)), 0) != "label" return false
+    var fields = inspectorCssFields(node)
+    var color = false
+    var font = false
+    var index u64 = 0
+    while index < fields.len() {
+        const slot = index
+        index += 1
+        const field = fields.take(slot) else { continue }
+        if field.name == "color" && field.value == "rgba(255,0,0,1)" { color = true }
+        if field.name == "font-size" && field.value == "22px" { font = true }
+    }
+    const snapshot = inspectorAccessibleSummary(label.Id())
+    const correct = color && font && snapshot.role == "label" &&
+        snapshot.name == "Inspector accessible name" && snapshot.description == "Inspector accessible description"
+    widgetDo(label.Id(), fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
+    correct
+}
+
 fn inspectorWindowProbe() i32 {
     if !InitCheck() return 1
     const inspected = DisplayGetDefault() else { return 2 }
@@ -25,6 +53,8 @@ fn inspectorWindowProbe() i32 {
     if !sameWidget(first.window.Id(), again.window.Id()) || !again.window.GetVisible() return 11
     print("Inspector selected the named second display and reused its window after hiding")
     print("Inspector listed live windows on the inspected display")
+    if !inspectorDetailsProbe() return 13
+    print("Inspector read computed CSS and accessible values")
     inspected.Close()
     if findInspectorWindow(inspected).IsSome() || !again.screen.IsClosed() return 12
     0

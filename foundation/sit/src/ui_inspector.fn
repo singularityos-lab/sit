@@ -171,13 +171,13 @@ fn inspectorObjectText(item ModelItem, column u8) String {
     }
 }
 
-fn newInspectorObjectColumn(title String, number u8) ColumnViewColumn {
+fn newInspectorTreeColumn(title String, expanderColumn bool, $formatItem fn(ModelItem) String) ColumnViewColumn {
     const factory = NewSignalListItemFactory()
-    discard factory.OnSetup(fn(item ListItem) void capture(number) {
+    discard factory.OnSetup(fn(item ListItem) void capture(expanderColumn) {
         const label = NewLabel("")
         label.SetXalign(0.0)
         label.SetEllipsize(.End)
-        if number == 0 {
+        if expanderColumn {
             const expander = NewTreeExpander()
             expander.SetChild(label)
             item.SetChild(expander)
@@ -185,23 +185,23 @@ fn newInspectorObjectColumn(title String, number u8) ColumnViewColumn {
         }
         item.SetChild(label)
     })
-    discard factory.OnBind(fn(item ListItem) void capture(number) {
+    discard factory.OnBind(fn(item ListItem) void capture(expanderColumn, $formatItem) {
         const value = item.GetItem() else { return }
         const row = TreeListRowOf(value) else { return }
         const child = item.GetChild() else { return }
-        if number == 0 {
+        if expanderColumn {
             const expander = TreeExpander { id = child.Id() }
             expander.SetListRow(.Some(row))
             const target = expander.GetChild() else { return }
             const label = target.AsLabel() else { return }
-            label.SetText(inspectorObjectText(row.GetItem(), number))
+            label.SetText(formatItem(row.GetItem()))
             return
         }
         const label = child.AsLabel() else { return }
-        label.SetText(inspectorObjectText(row.GetItem(), number))
+        label.SetText(formatItem(row.GetItem()))
     })
-    discard factory.OnUnbind(fn(item ListItem) void capture(number) {
-        if number != 0 return
+    discard factory.OnUnbind(fn(item ListItem) void capture(expanderColumn) {
+        if !expanderColumn return
         const child = item.GetChild() else { return }
         const expander = TreeExpander { id = child.Id() }
         expander.SetListRow(.None)
@@ -210,6 +210,12 @@ fn newInspectorObjectColumn(title String, number u8) ColumnViewColumn {
     column.SetExpand(true)
     column.SetResizable(true)
     column
+}
+
+fn newInspectorObjectColumn(title String, number u8) ColumnViewColumn {
+    newInspectorTreeColumn(title, number == 0, fn(item ModelItem) String capture(number) {
+        inspectorObjectText(item, number)
+    })
 }
 
 fn inspectorBool(value bool) String {
@@ -297,6 +303,10 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
     detailViews.SetVexpand(true)
     discard detailViews.AddTitled(scrolled, "misc", "Miscellaneous")
     discard detailViews.AddTitled(properties, "properties", "Properties")
+    const cssNodes = NewScrolledWindow()
+    const cssPage = detailViews.AddTitled(cssNodes, "css-nodes", "CSS Nodes")
+    const accessibility = NewScrolledWindow()
+    const accessiblePage = detailViews.AddTitled(accessibility, "a11y", "Accessibility")
     const switcher = NewStackSwitcher()
     switcher.SetStack(.Some(detailViews))
     const detailPage = NewBox(.Vertical, 0)
@@ -311,13 +321,25 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
         title.SetText("Objects")
         back.SetVisible(false)
     })
-    discard objects.OnActivate(fn(position u32) void capture(tree, pages, back, title, details, properties, inspected) {
+    discard objects.OnActivate(fn(position u32) void capture(tree, pages, back, title, details, properties, inspected, cssNodes, cssPage, accessibility, accessiblePage) {
         const item = tree.GetItem(position) else { return }
         const row = TreeListRowOf(item) else { return }
         const selected = row.GetItem()
         title.SetText(inspectorObjectText(selected, 0))
         details.SetText(inspectorMiscellaneous(selected, inspected))
         inspectorShowProperties(properties, selected, inspected)
+        match selected {
+            Widget(id): {
+                cssPage.SetVisible(true)
+                accessiblePage.SetVisible(true)
+                inspectorSetDetailChild(cssNodes, newInspectorCssPanel(id))
+                inspectorSetDetailChild(accessibility, newInspectorAccessiblePanel(id))
+            }
+            _: {
+                cssPage.SetVisible(false)
+                accessiblePage.SetVisible(false)
+            }
+        }
         pages.SetVisibleChildName("object-details")
         back.SetVisible(true)
     })
