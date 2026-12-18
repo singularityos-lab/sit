@@ -17,6 +17,10 @@ fn sameSurfaceNative(left WidgetId, right WidgetId) bool {
     left.Slot == right.Slot && left.Generation == right.Generation
 }
 
+fn surfaceHandle(native WidgetId, thread UiThread) Surface {
+    Surface { native = native thread = thread display = nativeDisplayHandle(native) }
+}
+
 fn copyRegionRects(&rects arena<regionRect>) own arena<regionRect> {
     var copied = newArena<regionRect>()
     var index u64 = 0
@@ -100,6 +104,7 @@ fn surfaceInputShapeDetach(native WidgetId) void {
 struct Surface {
     native WidgetId
     thread UiThread
+    display u32
 
     fn nativeHandle(self) Native {
         Native { id = self.native thread = self.thread }
@@ -107,8 +112,7 @@ struct Surface {
 
     /// gdk_surface_get_display.
     fn GetDisplay(self) Display {
-        discard self
-        Display { handle = currentDisplayHandle() }
+        Display { handle = self.display }
     }
 
     /// gdk_surface_get_width: the surface, shadow included, in application pixels.

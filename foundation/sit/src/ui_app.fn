@@ -342,7 +342,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     if snapName > 0 {
         snapManager = connection.Bind(snapName, zsingularitySnapManagerV1Id(), 2).raw
     }
-    surfaceExtrasSetGlobals(connection.display, compositor.raw, blurManager, snapManager)
+    surfaceExtrasSetGlobals(connection.display, display, compositor.raw, blurManager, snapManager)
     monitorBindPending(connection.registry.raw)
     discard connection.Roundtrip()
     monitorDrainQueued(connection.display)
@@ -502,7 +502,7 @@ fn windowDecoratedOf(id WidgetId) bool {
 /// Creates the toplevel, xdg or layer, and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
     const surface = globals.compositor.CreateSurface()
-    surfaceExtrasAttach(id, surface.raw, globals.viewporter)
+    surfaceExtrasAttach(id, connection.display, surface.raw, globals.viewporter)
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
     launchStateWindowAdd(id, surface.raw)
     const layerConfig = layerConfigForWindow(id)
@@ -2564,6 +2564,7 @@ task closeLoopSession($session loopSession) i32 {
         remaining += 1
     }
     if globals.presentation != 0 { wpPresentation { raw = globals.presentation }.Destroy() }
+    surfaceExtrasForgetDisplay(connection.display)
     discard connection.Flush()
     if application {
         applicationShutdown()

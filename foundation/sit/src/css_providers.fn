@@ -265,6 +265,7 @@ struct Display {
 
     /// gdk_display_get_monitor_at_surface.
     fn GetMonitorAtSurface(self, surface Surface) Option<Monitor> {
+        if surface.display != self.handle return .None
         const monitor = monitorOfWindow(surface.native) else { return .None }
         if monitor.GetDisplay().handle != self.handle return .None
         .Some(monitor)

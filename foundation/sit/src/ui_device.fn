@@ -408,7 +408,7 @@ struct Device {
             return seatState.Edit(fn(&seat seatMirror) Option<DeviceSurfacePosition> capture(thread) {
                 const window = seat.touchWindow else { return .None }
                 .Some(DeviceSurfacePosition {
-                    Surface = Surface { native = window thread = thread }
+                    Surface = surfaceHandle(window, thread)
                     X = seat.touchPosition[0]
                     Y = seat.touchPosition[1]
                 })
@@ -425,7 +425,7 @@ struct Device {
         const position = found else { return .None }
         const slot = u32.From(position[0]) else { return .None }
         const window = ui.Edit(fn(&state UiState) WidgetId capture(slot) { widgetIdOf(&state, slot) })
-        .Some(DeviceSurfacePosition { Surface = Surface { native = window thread = currentUiThread() } X = position[1] Y = position[2] })
+        .Some(DeviceSurfacePosition { Surface = surfaceHandle(window, currentUiThread()) X = position[1] Y = position[2] })
     }
 
     /// GdkDevice::changed.

@@ -242,7 +242,7 @@ contract Widget {
 
     /// singularity_snap_button_available: whether the compositor offers snap layouts.
     fn SnapLayoutsAvailable(self) bool {
-        snapLayoutsAvailable()
+        snapLayoutsAvailable(self.Id())
     }
 
     /// singularity_snap_button_enter: opens the compositor's snap layouts over this widget's box.
@@ -267,7 +267,8 @@ contract Widget {
 
     /// gtk_widget_get_display.
     fn GetDisplay(self) Display {
-        Display { handle = currentDisplayHandle() }
+        const native = self.GetNative() else { return Display { handle = currentDisplayHandle() } }
+        Display { handle = nativeDisplayHandle(native.id) }
     }
 
     /// gtk_widget_activate_default.

@@ -94,6 +94,57 @@ fn wlMonitorProbe(firstName String, secondName String) i32 {
     0
 }
 
+fn wlProbeSurfacePeer(window WidgetId, display u64, compositor u64) bool {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window, display, compositor) {
+        const peer = surfacePeerForWindow(&table, window) else { return false }
+        peer.display == display && peer.compositor == compositor
+    })
+}
+
+fn wlProbeDisconnect($connection own wlConnection) void {
+    discard connection
+}
+
+fn wlSurfacePeerProbe(firstName String, secondName String) i32 {
+    const firstConnection = wlConnectNamed(firstName) else { return 1 }
+    const secondConnection = wlConnectNamed(secondName) else { return 2 }
+    var first = firstConnection
+    var second = secondConnection
+    const firstGlobals = bindGlobals(&first, 1) else { return 3 }
+    const secondGlobals = bindGlobals(&second, 2) else { return 4 }
+    const firstWindow = createHandleId(.Window)
+    const secondWindow = createHandleId(.Window)
+    const firstSurface = firstGlobals.compositor.CreateSurface()
+    const secondSurface = secondGlobals.compositor.CreateSurface()
+    surfaceExtrasAttach(firstWindow, first.display, firstSurface.raw, firstGlobals.viewporter)
+    surfaceExtrasAttach(secondWindow, second.display, secondSurface.raw, secondGlobals.viewporter)
+    const firstHandle = surfaceHandle(firstWindow, currentUiThread())
+    const secondHandle = surfaceHandle(secondWindow, currentUiThread())
+    if firstHandle.GetDisplay().handle != 1 || secondHandle.GetDisplay().handle != 2 return 5
+    if !wlProbeSurfacePeer(firstWindow, first.display, firstGlobals.compositor.raw) return 6
+    if !wlProbeSurfacePeer(secondWindow, second.display, secondGlobals.compositor.raw) return 7
+    print("both surfaces retain their owning display")
+    surfaceExtrasDetach(firstWindow)
+    firstSurface.Destroy()
+    surfaceExtrasForgetDisplay(first.display)
+    forgetMonitors(first.registry.raw)
+    wlProbeDisconnect($first)
+    if firstHandle.GetDisplay().handle != 1 || secondHandle.GetDisplay().handle != 2 return 8
+    if !wlProbeSurfacePeer(secondWindow, second.display, secondGlobals.compositor.raw) return 9
+    const region = secondGlobals.compositor.CreateRegion()
+    region.Add(0, 0, 12, 12)
+    secondSurface.SetInputRegion(.Some(region))
+    region.Destroy()
+    secondSurface.Commit()
+    if second.Roundtrip() < 0 return 10
+    print("second surface remains usable after the first closes")
+    surfaceExtrasDetach(secondWindow)
+    secondSurface.Destroy()
+    surfaceExtrasForgetDisplay(second.display)
+    forgetMonitors(second.registry.raw)
+    0
+}
+
 fn wlProbe() i32 {
     const connection = match wlConnect() {
         None: {

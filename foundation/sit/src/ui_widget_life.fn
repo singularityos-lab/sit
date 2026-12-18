@@ -162,7 +162,7 @@ struct Native implements Widget {
     fn GetSurface(self) Option<Surface> {
         const realized = widgetBool(self.id, fn(node widgetNode) bool { node.realized })
         if !realized return .None
-        .Some(Surface { native = self.id thread = self.thread })
+        .Some(surfaceHandle(self.id, self.thread))
     }
 
     /// gtk_native_get_surface_scale: the fractional scale of the native surface.

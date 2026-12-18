@@ -168,7 +168,7 @@ fn tabletDeviceSurfacePosition(id u32) Option<DeviceSurfacePosition> {
     readTabletDevice<Option<DeviceSurfacePosition>>(id, fn() Option<DeviceSurfacePosition> { .None }, fn(device waylandTabletDevice) Option<DeviceSurfacePosition> capture(thread) {
         const window = device.window else { return .None }
         .Some(DeviceSurfacePosition {
-            Surface = Surface { native = window thread = thread }
+            Surface = surfaceHandle(window, thread)
             X = device.position[0]
             Y = device.position[1]
         })
