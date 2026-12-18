@@ -29,6 +29,7 @@ fn ProbeMain(args [String]) i32 {
     if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
     if len(args) > 0 && args[0] == "--inspector" return inspectorWindowProbe()
     if len(args) > 0 && args[0] == "--inspector-picker" return inspectorPickerProbe()
+    if len(args) > 0 && args[0] == "--explicit-map" return explicitMapProbe()
     if len(args) > 0 && args[0] == "--inspector-live" return inspectorLiveProbe()
     if len(args) > 1 && args[0] == "--inspector-css-source" return inspectorCssSourceProbe(args[1])
     if len(args) > 0 && args[0] == "--inspector-keys" return inspectorShortcutProbe()

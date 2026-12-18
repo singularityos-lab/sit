@@ -1099,6 +1099,21 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.realized })
     }
 
+    /// gtk_widget_realize.
+    fn Realize(self) void {
+        widgetRealize(self.Id())
+    }
+
+    /// gtk_widget_map.
+    fn Map(self) void {
+        widgetMap(self.Id())
+    }
+
+    /// gtk_widget_unmap.
+    fn Unmap(self) void {
+        widgetUnmap(self.Id())
+    }
+
     /// gtk_widget_unrealize.
     fn Unrealize(self) void {
         widgetUnrealize(self.Id())

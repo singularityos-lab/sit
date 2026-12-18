@@ -58,7 +58,7 @@ fn windowDestroy(id WidgetId) void {
 
 /// gtk_window_close: only a realized window, never from inside its own close-request.
 fn windowClose(id WidgetId) void {
-    const realized = widgetBool(id, fn(node widgetNode) bool { node.presented })
+    const realized = widgetBool(id, fn(node widgetNode) bool { node.realized || node.presented })
     if !realized return
     const busy = widgetBool(id, fn(node widgetNode) bool { node.inCloseRequest })
     if busy return

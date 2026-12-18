@@ -23,6 +23,7 @@ struct surfaceEffect {
     surface u64
     display u64
     stamp u64
+    roleActive bool
     configured bool
     mode u32
     strength u32
@@ -86,8 +87,34 @@ fn surfacePeerIndex(&table surfaceExtraTable, display u64, handle u32) Option<u6
     .None
 }
 
+fn idleRealizedWindows(display u64) own arena<WidgetId> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) own arena<WidgetId> capture(display) {
+        var windows = newArena<WidgetId>()
+        var index u64 = 0
+        while index < table.surfaces.len() {
+            const id = visitArena<surfaceEffect, WidgetId>(&table.surfaces, index, fn(item surfaceEffect) WidgetId capture(display) {
+                if item.surface == 0 || item.display != display || item.roleActive return noWidgetId()
+                item.window
+            })
+            if id.Slot != noWidget() { discard windows.add(id) }
+            index += 1
+        }
+        windows
+    })
+}
+
 fn surfaceExtrasForgetDisplay(display u64) void {
     const removed = surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<surfaceExtraPeer> capture(display) {
+        var position u64 = 0
+        while position < table.surfaces.len() {
+            const slot = position
+            position += 1
+            editArena<surfaceEffect, void>(&table.surfaces, slot, fn(&item surfaceEffect) void capture(display) {
+                if item.display == display && !item.roleActive {
+                    destroyIdleSurface(&item)
+                }
+            })
+        }
         const index = surfacePeerIndex(&table, display, 0) else { return .None }
         table.peers.take(index)
     }) else { return }
@@ -157,19 +184,62 @@ fn surfaceEffectEntry(&table surfaceExtraTable, window WidgetId) u64 {
         None: {}
     }
     table.surfaces.add(surfaceEffect {
-        window = window surface = 0 display = 0 stamp = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
+        window = window surface = 0 display = 0 stamp = 0 roleActive = false configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
         cornerRadius = 0 dirty = false proxy = 0 fractionalProxy = 0 fractionalScale = 0.0 fractionalHas = false viewportProxy = 0
     })
 }
 
-/// The wl_surface of a native was created.
+/// A realized GDK toplevel has a wl_surface before a shell role is assigned.
+fn ensureWindowNativeSurface(window WidgetId, display u32) Option<wlSurface> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<wlSurface> capture(window, display) {
+        const peerIndex = surfacePeerIndex(&table, 0, display) else { return .None }
+        const peer = visitArena<surfaceExtraPeer, surfaceExtraPeer>(&table.peers, peerIndex, fn(value surfaceExtraPeer) surfaceExtraPeer { value })
+        if peer.compositor == 0 return .None
+        const index = surfaceEffectEntry(&table, window)
+        editArena<surfaceEffect, Option<wlSurface>>(&table.surfaces, index, fn(&item surfaceEffect) Option<wlSurface> capture(peer) {
+            if item.surface != 0 {
+                if item.display != peer.display return .None
+                return .Some(wlSurface { raw = item.surface })
+            }
+            const surface = wlCompositor { raw = peer.compositor }.CreateSurface()
+            if surface.raw == 0 return .None
+            item.surface = surface.raw
+            item.display = peer.display
+            item.stamp += 1
+            .Some(surface)
+        })
+    })
+}
+
+fn destroyIdleSurface(&item surfaceEffect) void {
+    if item.roleActive || item.surface == 0 return
+    wlSurface { raw = item.surface }.Destroy()
+    item.surface = 0
+    item.display = 0
+    item.dirty = true
+}
+
+fn destroyIdleWindowSurface(window WidgetId) void {
+    const destroyed = surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window) {
+        const index = surfaceEffectIndex(&table, window) else { return false }
+        editArena<surfaceEffect, bool>(&table.surfaces, index, fn(&item surfaceEffect) bool {
+            if item.roleActive || item.surface == 0 return false
+            destroyIdleSurface(&item)
+            true
+        })
+    })
+    if destroyed { surfaceInputShapeDetach(window) }
+}
+
+/// The wl_surface has a shell role and a renderer.
 fn surfaceExtrasAttach(window WidgetId, display u64, surface u64, viewporter Option<wpViewporter>) void {
     surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, display, surface, viewporter) {
         const index = surfaceEffectEntry(&table, window)
         editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(display, surface, viewporter) {
+            if item.surface != surface { item.stamp += 1 }
             item.surface = surface
             item.display = display
-            item.stamp += 1
+            item.roleActive = true
             item.dirty = item.configured
             match viewporter {
                 None: {}
@@ -273,10 +343,14 @@ fn windowFractionalScale(window WidgetId) Option<f64> {
 }
 
 fn surfaceExtrasDetach(window WidgetId) void {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window) {
+    surfaceExtrasReleaseRole(window, false)
+}
+
+fn surfaceExtrasReleaseRole(window WidgetId, retainSurface bool) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, retainSurface) {
         const index = surfaceEffectIndex(&table, window) else { return }
         dropSnapEntries(&table, 0, window)
-        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void {
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(retainSurface) {
             if item.proxy != 0 {
                 zsingularityBlurV1 { raw = item.proxy }.Destroy()
                 item.proxy = 0
@@ -289,13 +363,16 @@ fn surfaceExtrasDetach(window WidgetId) void {
                 wpViewport { raw = item.viewportProxy }.Destroy()
                 item.viewportProxy = 0
             }
-            item.surface = 0
-            item.display = 0
+            item.roleActive = false
+            if !retainSurface {
+                item.surface = 0
+                item.display = 0
+            }
             item.fractionalHas = false
             item.dirty = true
         })
     })
-    surfaceInputShapeDetach(window)
+    if !retainSurface { surfaceInputShapeDetach(window) }
 }
 
 fn surfaceOfWindow(&table surfaceExtraTable, window WidgetId) u64 {

@@ -1,0 +1,53 @@
+package sit
+
+fn explicitMapProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const window = NewWindow()
+    const label = NewLabel("Explicit widget lifecycle")
+    window.SetDefaultSize(320, 160)
+    window.SetChild(label)
+    label.Realize()
+    const native = window.GetNative() else { return 3 }
+    const surface = native.GetSurface() else { return 4 }
+    const raw = WaylandSurfaceGetWlSurface(surface)
+    if raw == waylandBorrowedPointer(0) || !label.GetRealized() || !window.GetRealized() ||
+        window.GetMapped() || window.GetVisible() || surface.GetMapped() return 5
+    print("Realizing the child created its parent's native surface without mapping")
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 6
+    const first = native.GetSurface() else { return 7 }
+    if first.stamp != surface.stamp || WaylandSurfaceGetWlSurface(first) != raw return 8
+    label.Unmap()
+    if label.GetMapped() || !label.GetRealized() || !label.GetVisible() || !window.GetMapped() return 9
+    discard Iterate(false)
+    if label.GetMapped() return 10
+    label.Map()
+    if !label.GetMapped() return 11
+    print("Explicit child unmap and map preserved realization and visibility")
+    window.Unmap()
+    discard Iterate(false)
+    if window.GetMapped() || label.GetMapped() || !window.GetRealized() || !window.GetVisible() ||
+        surface.GetMapped() || WaylandSurfaceGetWlSurface(surface) != raw || launchSurfaceOfWindow(window.Id()) != 0 return 12
+    window.Map()
+    if hostedDisplayFrame(0, window, 0) == 0 return 13
+    const remapped = native.GetSurface() else { return 14 }
+    if remapped.stamp != surface.stamp || WaylandSurfaceGetWlSurface(remapped) != raw return 15
+    print("Explicit window unmap and map reused the same Wayland surface")
+    window.Unrealize()
+    discard Iterate(false)
+    if window.GetRealized() || label.GetRealized() || native.GetSurface().IsSome() ||
+        WaylandSurfaceGetWlSurface(surface) != waylandBorrowedPointer(0) return 16
+    print("Unrealizing the window released its native surface and children")
+    window.Destroy()
+    const early = NewWindow()
+    discard early.OnCloseRequest(fn() bool {
+        print("Closing a realized but unmapped window emitted close-request")
+        false
+    })
+    early.Realize()
+    early.Close()
+    if early.IsAlive() return 17
+    display.Close()
+    0
+}

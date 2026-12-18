@@ -525,7 +525,11 @@ fn windowDecoratedOf(id WidgetId) bool {
 
 /// Creates the toplevel, xdg or layer, and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
-    const surface = globals.compositor.CreateSurface()
+    const display = windowDisplayOf(id)
+    const surface = match ensureWindowNativeSurface(id, display.handle) {
+        Some(found): found
+        None: globals.compositor.CreateSurface()
+    }
     surfaceExtrasAttach(id, connection.display, surface.raw, globals.viewporter)
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
     launchStateWindowAdd(id, surface.raw)
@@ -1769,7 +1773,10 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
             continue
         }
         dropIdleInhibitor(&idleInhibitors, id)
-        closeWindowRecord($record)
+        const retain = widgetBool(id, fn(node widgetNode) bool {
+            kindIsWindow(node.kind) && node.realized && node.surfaceReset == 0 && !node.presented
+        })
+        retireWindowRecord($record, retain)
         setWindowActive(id, false)
         pointerWindow = .None
         index += 1
@@ -2860,6 +2867,14 @@ fn closeDisplayWindows(&display loopDisplay) void {
         closeWindowRecord($record)
         remaining += 1
     }
+    var idle = idleRealizedWindows(display.connection.display)
+    remaining = 0
+    while remaining < idle.len() {
+        const slot = remaining
+        remaining += 1
+        const window = idle.take(slot) else { continue }
+        widgetUnrealize(window)
+    }
     if display.globals.presentation != 0 { wpPresentation { raw = display.globals.presentation }.Destroy() }
     surfaceExtrasForgetDisplay(display.connection.display)
     discard display.connection.Flush()
@@ -3189,6 +3204,10 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
+    retireWindowRecord($record, false)
+}
+
+fn retireWindowRecord($record windowRecord, retainSurface bool) void {
     const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
     forgetWaylandTouchSurface(nativeDisplayHandle(WidgetId { Slot = slot Generation = generation }), surface.raw)
     discard bounds
@@ -3243,6 +3262,11 @@ fn closeWindowRecord($record windowRecord) void {
     if shell.raw != 0 {
         shell.Destroy()
     }
-    surfaceExtrasDetach(WidgetId { Slot = slot Generation = generation })
+    surfaceExtrasReleaseRole(WidgetId { Slot = slot Generation = generation }, retainSurface)
+    if retainSurface {
+        surface.Attach(.None, 0, 0)
+        surface.Commit()
+        return
+    }
     surface.Destroy()
 }

@@ -545,7 +545,10 @@ fn destroyWidget(&state UiState, slot u32) void {
     clearWidgetObservedLists(&state, slot)
     clearStackPages(&state, slot)
     detachLayoutManagerIn(&state, slot)
-    if kindIsWindow(widgetKindOf(&state, slot)) { setModalGrabIn(&state, slot, false) }
+    if kindIsWindow(widgetKindOf(&state, slot)) {
+        setModalGrabIn(&state, slot, false)
+        destroyIdleWindowSurface(destroyedId)
+    }
     discard state.destroyed.add(destroyedId)
     tooltipWidgetDestroyed(&state, slot)
     a11yForget(&state, destroyedId)
