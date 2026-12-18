@@ -3,10 +3,6 @@ package sit
 import sit.gio as gio
 import std.text
 
-fn eventImageNotifyIconSize() u8 {
-    222
-}
-
 /// GtkIconSize.
 enum IconSize {
     Inherit
@@ -53,7 +49,7 @@ fn imageSetIconSize(id WidgetId, iconSize IconSize) void {
         true
     })
     if !changed return
-    emitEvent(id, eventImageNotifyIconSize())
+    notifyProperty(id, "icon-size")
 }
 
 /// gtk_image_get_icon_size.
@@ -83,7 +79,7 @@ contract IsImage {
 
     /// gtk_image_set_from_icon_name.
     fn SetFromIconName(self, iconName String) void {
-        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(iconName) {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<String>) void capture(iconName) {
             imageSetIconNameIn(&state, slot, iconName, &notes)
         })
     }
@@ -133,14 +129,14 @@ contract IsImage {
     /// gtk_image_set_from_paintable.
     fn SetFromPaintable(self, paintable IsPaintable) void {
         const id = paintable.PaintableId()
-        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(id) {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<String>) void capture(id) {
             imageSetPaintableIn(&state, slot, id, &notes)
         })
     }
 
     /// gtk_image_set_from_paintable (image, NULL).
     fn UnsetFromPaintable(self) void {
-        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<String>) void {
             imageSetPaintableIn(&state, slot, noPaintableId(), &notes)
         })
     }
@@ -177,7 +173,19 @@ contract IsImage {
 
     /// gtk_image_set_pixel_size.
     fn SetPixelSize(self, pixelSize i32) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(pixelSize) { node.pixelSize = pixelSize })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(pixelSize) {
+            var node = takeWidget(&state, slot)
+            const changed = node.pixelSize != pixelSize
+            const visible = node.visible
+            node.pixelSize = pixelSize
+            restoreWidget(&state, slot, $node)
+            if !changed return
+            imageHelperInvalidate(&state)
+            if visible {
+                queueResize(&state, slot)
+            }
+            queueNotifyIn(&state, slot, "pixel-size")
+        })
     }
 
     /// gtk_image_get_pixel_size.
@@ -187,13 +195,13 @@ contract IsImage {
 
     /// gtk_image_clear.
     fn Clear(self) void {
-        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<String>) void {
             imageClearIn(&state, slot, true, &notes)
         })
     }
 
     /// notify::icon-size.
     fn OnNotifyIconSize(self, $handler fn() void) Subscription {
-        subscribe(self.Id(), eventImageNotifyIconSize(), $handler)
+        subscribeNotify(self.Id(), "icon-size", $handler)
     }
 }
