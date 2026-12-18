@@ -68,6 +68,11 @@ contract EventController {
         })
     }
 
+    /// gtk_event_controller_set_static_name.
+    fn SetStaticName(self, name String) void {
+        self.SetName(name)
+    }
+
     fn GetName(self) String {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) String capture(id) {
@@ -97,21 +102,27 @@ contract EventController {
         }
     }
 
+    /// gtk_event_controller_get_current_event.
+    fn GetCurrentEvent(self) Option<InputEvent> {
+        controllerRead<Option<InputEvent>>(self.ControllerId(), fn() Option<InputEvent> { .None }, fn(record controllerRecord) Option<InputEvent> {
+            if !record.hasEvent return .None
+            .Some(record.currentEvent)
+        })
+    }
+
     fn GetCurrentEventTime(self) u32 {
-        const event = controllerCurrentEvent(self.ControllerId().Slot) else { return 0 }
+        const event = self.GetCurrentEvent() else { return 0 }
         event.time
     }
 
     fn GetCurrentEventState(self) u32 {
-        const event = controllerCurrentEvent(self.ControllerId().Slot) else { return 0 }
+        const event = self.GetCurrentEvent() else { return 0 }
         event.modifiers
     }
 }
 
 /// GtkGesture.
-contract Gesture {
-    fn ControllerId(self) ControllerId
-
+contract Gesture extends EventController {
     fn IsActive(self) bool {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) bool capture(id) {
@@ -142,11 +153,6 @@ contract Gesture {
             if !controllerLive(&state, id) return .None
             gestureSequenceState(&state, id.Slot, sequence.Id)
         })
-    }
-
-    /// gtk_gesture_get_current_event.
-    fn GetCurrentEvent(self) Option<InputEvent> {
-        controllerCurrentEvent(self.ControllerId().Slot)
     }
 
     fn SetState(self, value EventSequenceState) bool {
