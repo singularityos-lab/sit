@@ -1183,9 +1183,9 @@ task stopDisplayEvents($stop Sender<i32>, $forwarding Task<void>) void {
     $forwarding.wait()
 }
 
-/// Application sources and the display serviced by the UI context.
+/// Application sources shared by the Wayland displays serviced by the UI context.
 struct loopSession {
-    activeDisplay loopDisplaySource
+    displays own arena<loopDisplaySource>
     identifier String
     application bool
     adopted bool
@@ -1505,11 +1505,13 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
     const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u64>(4)
     const Channel { sender as displayEventSender receiver as displayEvents } = channel<displayEvent>(24)
     const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender, $displayEventSender)
+    var displays = newArena<loopDisplaySource>()
+    discard displays.add($activeDisplay)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
     const settingsStop = openLoopStop()
     const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), settingsStop.fd, $watchWakeSender, $watchStepReceiver)
     .Some(loopSession {
-        activeDisplay = activeDisplay
+        displays = displays
         identifier = identifier
         application = application
         adopted = false
@@ -1947,10 +1949,143 @@ fn dispatchDisplayCompletion(&display loopDisplay, event displayEvent) void {
     }
 }
 
+struct displaySourcesPass {
+    displays own arena<loopDisplaySource>
+    dispatched bool
+    resetting bool
+}
+
+task serviceDisplaySources($entered own arena<loopDisplaySource>, $identifier String) displaySourcesPass {
+    var displays = entered
+    var dispatched = false
+    var resetting = false
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const source = displays.take(slot) else { continue }
+        const loopDisplaySource { display resumeSender completionStop completionTask } = source
+        const isDefault = display.handle == currentDisplayHandle()
+        const servicing = spawn serviceLoopDisplay($display, text.Copy(identifier), isDefault)
+        const pass = $servicing.wait()
+        const displayPass { display as updated dispatched as handled resetting as needsReset } = pass
+        displays.restore(slot, loopDisplaySource {
+            display = updated
+            resumeSender = resumeSender
+            completionStop = completionStop
+            completionTask = completionTask
+        })
+        dispatched = dispatched || handled
+        resetting = resetting || needsReset
+    }
+    displaySourcesPass { displays = displays dispatched = dispatched resetting = resetting }
+}
+
+fn displaySourceWait(&displays arena<loopDisplaySource>, maximum u64) u64 {
+    var wait = maximum
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const held = displays.take(slot) else { continue }
+        var source = held
+        const popupPending = popupWorkPending(&source.display.records)
+        const repeat = keyRepeatWait(&source.display.keyboard)
+        displays.restore(slot, $source)
+        if popupPending return 0
+        if repeat < wait { wait = repeat }
+    }
+    wait
+}
+
+fn flushDisplaySources(&displays arena<loopDisplaySource>) void {
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const source = displays.take(slot) else { continue }
+        discard source.display.connection.Flush()
+        displays.restore(slot, $source)
+    }
+}
+
+fn dirtyDisplaySources(&displays arena<loopDisplaySource>, repeatKeys bool) void {
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const held = displays.take(slot) else { continue }
+        var source = held
+        if repeatKeys {
+            const previousDisplay = swapInputDisplay(source.display.handle)
+            const rawDisplay = source.display.connection.display
+            keyRepeatDue(&source.display.keyboard, wlDisplay { raw = rawDisplay })
+            discard swapInputDisplay(previousDisplay)
+        }
+        markWindowsDirty(&source.display.records)
+        displays.restore(slot, $source)
+    }
+}
+
+fn routeDisplayCompletion(&displays arena<loopDisplaySource>, event displayEvent) void {
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const held = displays.take(slot) else { continue }
+        var source = held
+        const target = source.display.handle == event.handle
+        if target { dispatchDisplayCompletion(&source.display, event) }
+        displays.restore(slot, $source)
+        if target return
+    }
+}
+
+struct displayResume {
+    displays own arena<loopDisplaySource>
+    found bool
+    failed bool
+}
+
+task resumeDisplaySource($entered own arena<loopDisplaySource>, socket u64) displayResume {
+    var displays = entered
+    var found = false
+    var failed = false
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const source = displays.take(slot) else { continue }
+        if source.display.connection.display != socket {
+            displays.restore(slot, $source)
+            continue
+        }
+        const loopDisplaySource { display resumeSender completionStop completionTask } = source
+        discard display.connection.DispatchPending()
+        const resumed = resumeSender.send(1)
+        match resumed {
+            Ok: {}
+            Err(error): {
+                discard error
+                failed = true
+            }
+        }
+        displays.restore(slot, loopDisplaySource {
+            display = display
+            resumeSender = resumeSender
+            completionStop = completionStop
+            completionTask = completionTask
+        })
+        found = true
+        break
+    }
+    displayResume { displays = displays found = found failed = failed }
+}
+
 /// One pass of the UI loop: input, layout and paint, the bus, then the sources and the wait.
 task loopIterate($taken loopSession, block bool) loopStep {
     const loopSession {
-        activeDisplay as enteringDisplay
+        displays as enteringDisplays
         identifier as enteringIdentifier application as enteringApplication adopted as enteringAdopted stopped as enteringStopped
         broken as enteringBroken busRequests as enteringBusRequests busSender as enteringBusSender settingsReceiver as enteringSettingsReceiver
         applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender
@@ -1958,8 +2093,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsStop as enteringSettingsStop settingsWatcher as enteringSettingsWatcher
         displayEvents as enteringDisplayEvents frameReceiver as enteringFrameReceiver postReceiver as enteringPostReceiver
     } = taken
-    const loopDisplaySource { display as enteringLoop resumeSender completionStop completionTask } = enteringDisplay
-    var display = enteringLoop
+    var displays = enteringDisplays
     var identifier = enteringIdentifier
     var application = enteringApplication
     var adopted = enteringAdopted
@@ -1987,11 +2121,10 @@ task loopIterate($taken loopSession, block bool) loopStep {
     while true {
         if displayIsClosing() break
         setLoopParked(false)
-        const nativeIdentifier = text.Copy(identifier)
-        const servicing = spawn serviceLoopDisplay($display, $nativeIdentifier, true)
-        const serviced = $servicing.wait()
-        const displayPass { display as updatedDisplay dispatched as displayDispatched resetting } = serviced
-        display = updatedDisplay
+        const servicing = spawn serviceDisplaySources($displays, text.Copy(identifier))
+        const pass = $servicing.wait()
+        const displaySourcesPass { displays as updatedDisplays dispatched as displayDispatched resetting } = pass
+        displays = updatedDisplays
         if displayDispatched { dispatched = true }
         var outbox = takeApplicationOutbox()
         if outbox.len() > 0 {
@@ -2019,7 +2152,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             joined += 1
             $lent.wait()
         }
-        discard display.connection.Flush()
+        flushDisplaySources(&displays)
         if displayIsClosing() break
         if application && !applicationKeepsRunning() {
             stopped = true
@@ -2028,15 +2161,8 @@ task loopIterate($taken loopSession, block bool) loopStep {
         if dispatchTimeouts() {
             dispatched = true
         }
-        var lookWait = uiDeadlineWait()
-        if resetting || popupWorkPending(&display.records) {
-            lookWait = 0
-        }
-        const repeatWait = keyRepeatWait(&display.keyboard)
-        if repeatWait < lookWait {
-            lookWait = repeatWait
-        }
-        if !block || dispatched {
+        var lookWait = displaySourceWait(&displays, uiDeadlineWait())
+        if resetting || !block || dispatched {
             lookWait = 0
         }
         select {
@@ -2045,24 +2171,26 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 dispatched = true
                 discard frame
                 clearFrameWake()
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, false)
             }
             const woken = wakeReceiver.receive(): {
                 setLoopParked(false)
                 dispatched = true
-                if woken != display.connection.display continue
-                discard display.connection.DispatchPending()
-                resumeSender.send(1) else error {
-                    discard error
+                const resuming = spawn resumeDisplaySource($displays, woken)
+                const resumedSource = $resuming.wait()
+                const displayResume { displays as resumed found failed } = resumedSource
+                displays = resumed
+                if failed {
                     broken = true
                     break
                 }
+                if !found continue
             }
             const changed = settingsReceiver.receive(): {
                 setLoopParked(false)
                 dispatched = true
                 applyPortalUpdate(changed)
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, false)
             }
             const watched = watchWakeReceiver.receive(): {
                 setLoopParked(false)
@@ -2074,30 +2202,30 @@ task loopIterate($taken loopSession, block bool) loopStep {
                     broken = true
                     break
                 }
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, false)
             }
             const posted = postReceiver.receive(): {
                 setLoopParked(false)
                 dispatched = true
                 runUiPost(posted)
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, false)
             }
             const request = busRequests.receive(): {
                 setLoopParked(false)
                 dispatched = true
                 handleApplicationBusMessage(request)
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, false)
             }
             const accessible = atspiEvents.receive(): {
                 setLoopParked(false)
                 dispatched = true
                 atspiHandleIncoming(accessible)
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, false)
             }
             const completed = displayEvents.receive(): {
                 setLoopParked(false)
                 dispatched = true
-                dispatchDisplayCompletion(&display, completed)
+                routeDisplayCompletion(&displays, completed)
             }
             timeout lookWait: {
                 setLoopParked(false)
@@ -2106,11 +2234,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 }
                 lookEdgeReached()
                 expireFocusRings()
-                const previousDisplay = swapInputDisplay(display.handle)
-                const rawDisplay = display.connection.display
-                keyRepeatDue(&display.keyboard, wlDisplay { raw = rawDisplay })
-                discard swapInputDisplay(previousDisplay)
-                markWindowsDirty(&display.records)
+                dirtyDisplaySources(&displays, true)
             }
             else error: {
                 setLoopParked(false)
@@ -2123,12 +2247,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
     }
     loopStep {
         session = loopSession {
-            activeDisplay = loopDisplaySource {
-                display = display
-                resumeSender = resumeSender
-                completionStop = completionStop
-                completionTask = completionTask
-            }
+            displays = displays
             identifier = identifier
             application = application
             adopted = adopted
@@ -2699,7 +2818,7 @@ fn stopDisplayLoop($endingDisplay loopDisplay) void {
 /// gdk_display_close: closes the windows, the bus and the loop's helper tasks.
 task closeLoopSession($session loopSession) i32 {
     const loopSession {
-        activeDisplay as closingDisplay
+        displays as remainingDisplays
         identifier application adopted stopped
         broken busRequests busSender settingsReceiver
         applicationControl busTask atspiEvents atspiOutSender
@@ -2707,21 +2826,27 @@ task closeLoopSession($session loopSession) i32 {
         watchWakeReceiver watchStepSender settingsStop settingsWatcher
         postReceiver frameReceiver
     } = session
-    const loopDisplaySource { display as endingDisplay resumeSender completionStop completionTask } = closingDisplay
-    var display = endingDisplay
+    var closingDisplays = remainingDisplays
     discard identifier
     discard adopted
     discard stopped
-    discard beginDisplayClose(display.handle, broken)
+    discard beginDisplayClose(currentDisplayHandle(), broken)
     discard frameReceiver
     discard postReceiver
     forgetUiPostChannel()
-    closeDisplayInputs(&display, true)
+    forgetTabletDevices()
     forgetMenuExports()
     stopAllFdWatches()
-    const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
-    $forwarder.wait()
-    closeDisplayWindows(&display)
+    var index u64 = 0
+    while index < closingDisplays.len() {
+        const slot = index
+        index += 1
+        const held = closingDisplays.take(slot) else { continue }
+        var source = held
+        closeDisplayInputs(&source.display, false)
+        closeDisplayWindows(&source.display)
+        closingDisplays.restore(slot, $source)
+    }
     if application {
         applicationShutdown()
     }
@@ -2731,12 +2856,21 @@ task closeLoopSession($session loopSession) i32 {
         $forwarding.wait()
     }
     discard wakeReceiver
-    discard resumeSender
     discard displayEvents
     discard watchWakeReceiver
     discard watchStepSender
     settingsStop.Signal()
-    stopDisplayLoop($display)
+    index = 0
+    while index < closingDisplays.len() {
+        const slot = index
+        index += 1
+        const source = closingDisplays.take(slot) else { continue }
+        const loopDisplaySource { display resumeSender completionStop completionTask } = source
+        const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+        $forwarder.wait()
+        discard resumeSender
+        stopDisplayLoop($display)
+    }
     discard settingsWatcher
     abortBus($applicationControl)
     var atspiFinal = atspiTakeOutbox()

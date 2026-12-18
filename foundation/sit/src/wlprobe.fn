@@ -105,11 +105,21 @@ fn wlProbeDisconnect($connection own wlConnection) void {
     discard connection
 }
 
-fn managedProbeFrameReady(&display loopDisplay, window Window) bool {
-    const index = recordIndexOf(&display.records, window.Id()) else { return false }
-    visitArena<windowRecord, bool>(&display.records, index, fn(record windowRecord) bool {
-        record.configured && record.renderReady && record.sequence > 0
-    })
+fn managedProbeFrame(&displays arena<loopDisplaySource>, displaySlot u64, window Window) u64 {
+    const held = displays.take(displaySlot) else { return 0 }
+    var source = held
+    var sequence u64 = 0
+    match recordIndexOf(&source.display.records, window.Id()) {
+        None: {}
+        Some(index): {
+            sequence = visitArena<windowRecord, u64>(&source.display.records, index, fn(record windowRecord) u64 {
+                if !record.configured || !record.renderReady return 0
+                record.sequence
+            })
+        }
+    }
+    displays.restore(displaySlot, $source)
+    sequence
 }
 
 fn managedProbeSurfaceDisplay(window Window) u32 {
@@ -145,62 +155,56 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
     const firstCompletions = completions.clone()
     const firstSource = startDisplayLoop(1, $firstConnection, $firstGlobals, $firstWake, $firstCompletions)
     const secondSource = startDisplayLoop(2, $secondConnection, $secondGlobals, $wakeSender, $completions)
-    const loopDisplaySource { display as firstDisplay resumeSender as firstResume completionStop as firstStop completionTask as firstForwarding } = firstSource
-    const loopDisplaySource { display as secondDisplay resumeSender as secondResume completionStop as secondStop completionTask as secondForwarding } = secondSource
-    var first = firstDisplay
-    var second = secondDisplay
+    var displays = newArena<loopDisplaySource>()
+    const firstSlot = displays.add($firstSource)
+    const secondSlot = displays.add($secondSource)
     const firstWindow = managedProbeWindow("First display", 1)
     const secondWindow = managedProbeWindow("Second display", 2)
     const beforeRealize = managedProbeWidgetDisplay(firstWindow, 1) && managedProbeWidgetDisplay(secondWindow, 2)
     firstWindow.Present()
     secondWindow.Present()
     const deadline = monotonicNanoseconds() + 12000000000
-    var displayed = false
+    var firstClosed = false
+    var isolated = false
+    var secondFrame u64 = 0
     while monotonicNanoseconds() < deadline {
-        const firstPass = spawn serviceLoopDisplay($first, "", false)
-        const firstStep = $firstPass.wait()
-        const secondPass = spawn serviceLoopDisplay($second, "", false)
-        const secondStep = $secondPass.wait()
-        const displayPass { display as nextFirst dispatched as firstDispatch resetting as firstReset } = firstStep
-        const displayPass { display as nextSecond dispatched as secondDispatch resetting as secondReset } = secondStep
-        discard firstDispatch
-        discard firstReset
-        discard secondDispatch
-        discard secondReset
-        first = nextFirst
-        second = nextSecond
-        discard first.connection.Flush()
-        discard second.connection.Flush()
-        if managedProbeFrameReady(&first, firstWindow) && managedProbeFrameReady(&second, secondWindow) {
-            displayed = beforeRealize &&
+        const servicing = spawn serviceDisplaySources($displays, "")
+        const pass = $servicing.wait()
+        const displaySourcesPass { displays as updated dispatched resetting } = pass
+        discard dispatched
+        discard resetting
+        displays = updated
+        flushDisplaySources(&displays)
+        const currentFrame = managedProbeFrame(&displays, secondSlot, secondWindow)
+        if firstClosed && currentFrame > secondFrame {
+            isolated = managedProbeSurfaceDisplay(secondWindow) == 2
+            break
+        }
+        if !firstClosed && currentFrame > 0 && managedProbeFrame(&displays, firstSlot, firstWindow) > 0 {
+            const displayed = beforeRealize &&
                 managedProbeWidgetDisplay(firstWindow, 1) && managedProbeWidgetDisplay(secondWindow, 2) &&
                 managedProbeSurfaceDisplay(firstWindow) == 1 && managedProbeSurfaceDisplay(secondWindow) == 2
-            break
+            if !displayed break
+            print("both managed windows are on their assigned display")
+            firstWindow.Close()
+            const source = displays.take(firstSlot)
+            if source.IsNone() break
+            const closing = spawn closeProbeDisplay($source)
+            $closing.wait()
+            firstClosed = true
+            secondFrame = currentFrame
+            dirtyDisplaySources(&displays, false)
         }
         select {
             const origin = wakes.receive(): {
-                if origin == first.connection.display {
-                    discard first.connection.DispatchPending()
-                    firstResume.send(1) else error {
-                        discard error
-                        break
-                    }
-                }
-                if origin == second.connection.display {
-                    discard second.connection.DispatchPending()
-                    secondResume.send(1) else error {
-                        discard error
-                        break
-                    }
-                }
+                const resuming = spawn resumeDisplaySource($displays, origin)
+                const resumedSource = $resuming.wait()
+                const displayResume { displays as resumed found failed } = resumedSource
+                discard found
+                displays = resumed
+                if failed break
             }
-            const completed = finished.receive(): {
-                if completed.handle == first.handle {
-                    dispatchDisplayCompletion(&first, completed)
-                } else {
-                    dispatchDisplayCompletion(&second, completed)
-                }
-            }
+            const completed = finished.receive(): { routeDisplayCompletion(&displays, completed) }
             timeout 100000000: {}
             else error: {
                 discard error
@@ -208,26 +212,29 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
             }
         }
     }
-    if displayed { print("both managed windows are on their assigned display") }
     firstWindow.Close()
-    closeDisplayInputs(&first, false)
-    const stopFirst = spawn stopDisplayEvents($firstStop, $firstForwarding)
-    $stopFirst.wait()
-    closeDisplayWindows(&first)
-    discard firstResume
-    stopDisplayLoop($first)
-    const isolated = managedProbeSurfaceDisplay(secondWindow) == 2 && managedProbeFrameReady(&second, secondWindow)
-    if isolated { print("the second managed window survives the first display closing") }
     secondWindow.Close()
-    closeDisplayInputs(&second, false)
-    const stopSecond = spawn stopDisplayEvents($secondStop, $secondForwarding)
-    $stopSecond.wait()
-    closeDisplayWindows(&second)
-    discard secondResume
-    discard finished
-    stopDisplayLoop($second)
-    if !displayed || !isolated return 5
+    const first = displays.take(firstSlot)
+    const closeFirst = spawn closeProbeDisplay($first)
+    $closeFirst.wait()
+    const second = displays.take(secondSlot)
+    const closeSecond = spawn closeProbeDisplay($second)
+    $closeSecond.wait()
+    if !isolated return 5
+    print("the second managed window survives the first display closing")
     0
+}
+
+task closeProbeDisplay($taken Option<loopDisplaySource>) void {
+    const source = taken else { return }
+    const loopDisplaySource { display as endingDisplay resumeSender completionStop completionTask } = source
+    var display = endingDisplay
+    closeDisplayInputs(&display, false)
+    const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+    $forwarder.wait()
+    closeDisplayWindows(&display)
+    discard resumeSender
+    stopDisplayLoop($display)
 }
 
 fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
