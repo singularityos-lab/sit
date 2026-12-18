@@ -1,0 +1,104 @@
+package sit
+
+import std.text
+
+fn inspectorRecorderControl(widget WidgetRef, tooltip String) Option<WidgetRef> {
+    if widget.GetTooltipText() == tooltip return .Some(widget)
+    var next = widget.GetFirstChild()
+    while true {
+        const child = next else { break }
+        const found = inspectorRecorderControl(child, tooltip)
+        if found.IsSome() return found
+        next = child.GetNextSibling()
+    }
+    .None
+}
+
+struct inspectorRecorderProbeView {
+    list ListBox
+    details Label
+}
+
+fn inspectorRecorderProbeViewFor(display u32) Option<inspectorRecorderProbeView> {
+    inspectorRecorders.Edit(fn(&state inspectorRecorderStore) Option<inspectorRecorderProbeView> capture(display) {
+        const slot = inspectorRecorderSlot(&state, display) else { return .None }
+        visitArena<inspectorRecorder, Option<inspectorRecorderProbeView>>(&state.entries, slot, fn(entry inspectorRecorder) Option<inspectorRecorderProbeView> {
+            .Some(inspectorRecorderProbeView { list = entry.list details = entry.details })
+        })
+    })
+}
+
+fn inspectorRecorderFindRow(list ListBox, title String) Option<ListBoxRow> {
+    var position i32 = 0
+    while true {
+        const row = list.GetRowAtIndex(position) else { return .None }
+        const child = row.GetChild() else { return .None }
+        const label = child.AsLabel() else { return .None }
+        if text.Find(label.GetText(), title).IsSome() return .Some(row)
+        position += 1
+    }
+    .None
+}
+
+fn inspectorRecorderProbe() i32 {
+    if !InitCheck() return 1
+    const inspected = DisplayGetDefault() else { return 2 }
+    const specimen = NewWindow()
+    const button = NewButtonWithLabel("Inspector recorder target")
+    discard button.OnClicked(fn() void capture(button) { button.SetLabel("Redrawn by Inspector recorder probe") })
+    specimen.SetChild(button)
+    specimen.SetDefaultSize(320, 180)
+    specimen.SetTitle("Inspector recorder target")
+    specimen.Present()
+    WindowSetInteractiveDebugging(true)
+    const inspector = findInspectorWindow(inspected) else { return 3 }
+    if hostedDisplayFrame(0, specimen, 0) == 0 || hostedDisplayFrame(1, inspector.window, 0) == 0 return 4
+    const root = widgetRefOfId(inspector.window.Id())
+    const record = inspectorRecorderControl(root, "Record frames") else { return 5 }
+    const clear = inspectorRecorderControl(root, "Clear recorded frames") else { return 6 }
+    const recorder = inspectorRecorderProbeViewFor(inspected.handle) else { return 7 }
+    const toolbar = record.GetParent() else { return 8 }
+    const page = toolbar.GetParent() else { return 8 }
+    const stack = page.GetParent() else { return 9 }
+    const sections = Stack { id = stack.Id() thread = currentUiThread() }
+    sections.SetVisibleChildName("recorder")
+    toggleButtonSetActive(record.Id(), true)
+    if !inspectorRecorderFindRow(recorder.list, "Recording Start").IsSome() return 10
+    print("Inspector recorder ready")
+    const deadline = monotonicNanoseconds() + 8000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        if button.GetLabel() == "Redrawn by Inspector recorder probe" &&
+            inspectorRecorderFindRow(recorder.list, "Frame ").IsSome() &&
+            inspectorRecorderFindRow(recorder.list, "Button Press").IsSome() break
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    const frame = inspectorRecorderFindRow(recorder.list, "Frame ") else { return 11 }
+    const input = inspectorRecorderFindRow(recorder.list, "Button Press") else { return 12 }
+    if button.GetLabel() != "Redrawn by Inspector recorder probe" return 13
+    recorder.list.SelectRow(frame)
+    if !text.Find(recorder.details.GetText(), "Render nodes").IsSome() ||
+        !text.Find(recorder.details.GetText(), "Glyph").IsSome() return 14
+    recorder.list.SelectRow(input)
+    if !text.Find(recorder.details.GetText(), "Button\t1").IsSome() return 15
+    print("Recorder collected rendered frames and native input events")
+    const captureDeadline = monotonicNanoseconds() + 700000000
+    while monotonicNanoseconds() < captureDeadline {
+        discard Iterate(false)
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    toggleButtonSetActive(record.Id(), false)
+    const last = recorder.list.GetLastChild() else { return 16 }
+    const before = hostedDisplayFrame(0, specimen, 0)
+    button.QueueDraw()
+    if hostedDisplayFrame(0, specimen, before) == 0 return 17
+    const after = recorder.list.GetLastChild() else { return 18 }
+    if !sameWidget(last.Id(), after.Id()) return 19
+    emitButtonClicked(clear.Id())
+    if recorder.list.GetRowAtIndex(0).IsSome() return 20
+    print("Stopping froze the recording and clearing removed all rows")
+    inspected.Close()
+    0
+}

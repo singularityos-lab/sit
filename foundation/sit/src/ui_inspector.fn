@@ -46,6 +46,7 @@ fn findInspectorWindow(inspected Display) Option<inspectorWindow> {
 
 fn removeInspectorWindow(inspected Display) void {
     cancelInspectorPick(inspected.handle)
+    removeInspectorRecorder(inspected.handle)
     const removed = inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected) {
         var index u64 = 0
         while index < state.windows.len() {
@@ -270,8 +271,7 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
     window.SetDefaultSize(800, 500)
     window.SetHideOnClose(true)
     const header = NewHeaderBar()
-    const title = NewLabel("Objects")
-    header.SetTitleWidget(.Some(widgetRefOfId(title.Id())))
+    const title = NewLabel("")
     window.SetTitlebar(header)
     const pick = NewButtonFromIconName("find-location-symbolic")
     pick.SetTooltipText("Select an Object")
@@ -321,6 +321,7 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
     const switcher = NewStackSwitcher()
     switcher.SetStack(.Some(detailViews))
     const detailPage = NewBox(.Vertical, 0)
+    detailPage.Append(title)
     detailPage.Append(switcher)
     detailPage.Append(detailViews)
     discard pages.AddNamed(detailPage, "object-details")
@@ -354,7 +355,19 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
         pages.SetVisibleChildName("object-details")
         back.SetVisible(true)
     })
-    window.SetChild(pages)
+    const sections = NewStack()
+    discard sections.AddTitled(pages, "objects", "Objects")
+    const windowId = window.Id()
+    discard sections.AddTitled(newInspectorRecorder(inspected.handle, windowId.Slot), "recorder", "Recorder")
+    const sectionSwitcher = NewStackSwitcher()
+    sectionSwitcher.SetStack(.Some(sections))
+    header.SetTitleWidget(.Some(widgetRefOfId(sectionSwitcher.Id())))
+    discard sections.OnVisibleChildName(fn() void capture(sections, pages, pick, back) {
+        const showObjects = sections.GetVisibleChildName() == "objects"
+        pick.SetVisible(showObjects)
+        back.SetVisible(showObjects && pages.GetVisibleChildName() == "object-details")
+    })
+    window.SetChild(sections)
     const inspectedClosed = inspected.OnClosed(fn(failed bool) void capture(inspected, window) {
         discard failed
         removeInspectorWindow(inspected)

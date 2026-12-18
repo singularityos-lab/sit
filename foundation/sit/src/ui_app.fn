@@ -650,15 +650,16 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
 }
 
 /// Lays out and snapshots one window into a frame for its render thread.
-fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64, renderScale f64) RenderFrame {
+fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64, renderScale f64) RenderFrame {
     const surfaceWidth = width + shadow.left + shadow.right
     const surfaceHeight = height + shadow.top + shadow.bottom
-    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale) {
+    const built = ui.Edit(fn(&state UiState) builtFrame capture(display, slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale) {
         layoutSurfaceAt(&state, slot, shadow, width, height)
         var nodes = newArena<GpuNode>()
         var scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
         snapshotWindow(&state, slot, &nodes, &scene)
         snapshotInspectorHighlight(&state, slot, &nodes)
+        inspectorRecordFrame(display, slot, surfaceWidth, surfaceHeight, renderScale, &nodes)
         captureWidgetPaintables(&state, slot)
         settleMovedFocus(&state, slot)
         var atlasBytes = bytes.FromText("")
@@ -1843,7 +1844,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         const shadow = surfaceShadowOf(record.slot)
         recordCustomDraws(record.slot)
         const renderScale = windowRenderScale(clockWindow)
-        var frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
+        var frame = buildWindowFrame(handle, record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
         surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
         const wantedHints = windowHintsOf(record.slot, record.bounds)
         if !record.popup.active && record.toplevel.raw != 0 && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
@@ -2211,6 +2212,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         const pass = $servicing.wait()
         const displaySourcesPass { displays as updatedDisplays dispatched as displayDispatched resetting } = pass
         displays = updatedDisplays
+        inspectorPublishRecordings()
         if displayDispatched { dispatched = true }
         var outbox = takeApplicationOutbox()
         if outbox.len() > 0 {
