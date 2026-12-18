@@ -441,8 +441,8 @@ task wlReaderProbe($firstName String, $secondName String) i32 {
     const Channel { sender as firstResume receiver as firstResumes } = channel<i32>(1)
     const Channel { sender as secondResume receiver as secondResumes } = channel<i32>(1)
     const firstWake = wakeSender.clone()
-    const firstReader = spawn wlReadLoop(first.display, 1, firstStop.fd, $firstWake, $firstResumes)
-    const secondReader = spawn wlReadLoop(second.display, 2, secondStop.fd, $wakeSender, $secondResumes)
+    const firstReader = startWaylandReader(first.display, 1, firstStop.fd, $firstWake, $firstResumes)
+    const secondReader = startWaylandReader(second.display, 2, secondStop.fd, $wakeSender, $secondResumes)
     var seenFirst = false
     var seenSecond = false
     var pendingRegistry u64 = 0
@@ -486,8 +486,8 @@ task wlReaderProbe($firstName String, $secondName String) i32 {
     secondStop.Signal()
     discard firstResume
     discard secondResume
-    discard firstReader
-    discard secondReader
+    firstReader.Cancel()
+    secondReader.Cancel()
     firstStop.Close()
     secondStop.Close()
     if pendingRegistry != 0 { wlProxyDestroyRaw(pendingRegistry) }

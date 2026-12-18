@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import foundation.worker
 import std.bytes
 import std.text
 
@@ -699,8 +700,14 @@ fn loopStopRaised(entries *void) bool {
     raised
 }
 
-/// Reads the socket off the UI task: prepares, waits for input on the blocking pool, reads into the
-/// queue, then wakes the UI task and waits until it has dispatched before preparing again.
+/// A separate executor must finish a prepared read even while the UI joins a Vulkan window worker.
+fn startWaylandReader(display u64, handle u32, stopFd i32, $wake Sender<u32>, $resume Receiver<i32>) own worker.Pool {
+    const pool = worker.NewPool(1)
+    pool.Start(spawn wlReadLoop(display, handle, stopFd, $wake, $resume))
+    pool
+}
+
+/// Reads the socket, wakes the UI task and waits for pending events to dispatch before preparing again.
 task wlReadLoop(display u64, handle u32, stopFd i32, $wake Sender<u32>, $resume Receiver<i32>) void {
     const entry = nativeZeroed(16)
     while true {
@@ -730,16 +737,17 @@ task wlReadLoop(display u64, handle u32, stopFd i32, $wake Sender<u32>, $resume 
                 const polls = pointerCast<*LoopPollPair>(entry)
                 readable = waited > 0 && (*polls).WatchedRevents != 0
             }
+            const stopping = loopStopRaised(entry)
             // SAFETY: exactly one read or cancel follows the successful prepare.
             unsafe {
                 const handle = pointerFromAddress<*void>(usize.From(display))
-                if readable {
+                if readable && !stopping {
                     discard wlDisplayReadEventsNative(handle)
                 } else {
                     wlDisplayCancelReadNative(handle)
                 }
             }
-            if loopStopRaised(entry) {
+            if stopping {
                 nativeRelease(entry)
                 return
             }

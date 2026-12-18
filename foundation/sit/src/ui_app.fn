@@ -1131,7 +1131,7 @@ struct loopDisplay {
     globals platformGlobals
     readySender Sender<i32>
     loopStop loopStopSignal
-    reader Task<void>
+    reader own worker.Pool
     records own arena<windowRecord>
     idleInhibitors own arena<idleInhibitorRecord>
     nextKey i32
@@ -1626,7 +1626,7 @@ fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals pl
     const Channel { sender as resumeSender receiver as resumeReceiver } = channel<i32>(1)
     const Channel { sender as readySender receiver as readyReceiver } = channel<i32>(8)
     const loopStop = openLoopStop()
-    const reader = spawn wlReadLoop(connection.display, displayHandle, loopStop.fd, $wakeSender, $resumeReceiver)
+    const reader = startWaylandReader(connection.display, displayHandle, loopStop.fd, $wakeSender, $resumeReceiver)
     var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
     selectionsBindSeat(&selections, globals.seat)
     const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
@@ -2856,6 +2856,7 @@ fn closeDisplayInputs(&display loopDisplay, forgetTablets bool) void {
 
 /// Releases the surfaces and protocol objects belonging to one display.
 fn closeDisplayWindows(&display loopDisplay) void {
+    display.loopStop.Signal()
     var remaining u64 = 0
     while remaining < display.records.len() {
         const record = display.records.take(remaining) else {
@@ -2915,9 +2916,8 @@ fn stopDisplayLoop($endingDisplay loopDisplay) void {
     discard keyboard
     discard selections
     discard transferDoneSender
-    loopStop.Signal()
     joinAllSelectionTransfers(&transfers)
-    discard reader
+    reader.Cancel()
     loopStop.Close()
     discard connection
 }
