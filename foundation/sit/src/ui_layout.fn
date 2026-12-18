@@ -203,6 +203,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         ModelButton: true
         Paned: false
         Expander: false
+        TreeExpander: true
         SearchBar: true
         CenterBox: true
         Frame: false
@@ -320,6 +321,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         ModelButton: childrenRequestMode(&state, slot)
         Paned: panedRequestMode(&state, slot)
         Expander: expanderRequestMode(&state, slot)
+        TreeExpander: childrenRequestMode(&state, slot)
         SearchBar: childrenRequestMode(&state, slot)
         CenterBox: centerRequestMode(&state, slot)
         Frame: frameRequestMode(&state, slot)
@@ -593,6 +595,7 @@ fn measureIntrinsicContents(&state UiState, slot u32, kind widgetKind, orientati
         ModelButton: boxMeasure(&state, slot, orientation, forSize)
         Paned: panedMeasure(&state, slot, orientation, forSize)
         Expander: expanderMeasure(&state, slot, orientation, forSize)
+        TreeExpander: boxMeasureAs(&state, slot, .Horizontal, orientation, forSize)
         SearchBar: binMeasure(&state, slot, orientation, forSize)
         CenterBox: centerMeasure(&state, slot, orientation, forSize)
         Frame: frameMeasure(&state, slot, orientation, forSize)
@@ -1800,6 +1803,7 @@ fn allocateIntrinsicContents(&state UiState, slot u32, kind widgetKind, contentX
         ModelButton: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Paned: panedAllocate(&state, slot, contentX, contentY, aw, ah)
         Expander: expanderAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        TreeExpander: boxAllocateAs(&state, slot, .Horizontal, contentX, contentY, aw, ah, ab)
         SearchBar: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         CenterBox: centerAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Frame: frameAllocate(&state, slot, contentX, contentY, aw, ah, ab)

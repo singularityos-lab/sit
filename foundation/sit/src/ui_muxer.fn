@@ -84,6 +84,15 @@ fn classActionsOf(kind widgetKind) own arena<classAction> {
     match kind {
         Label: { labelClassActions(&list) }
         LinkButton: { linkButtonClassActions(&list) }
+        TreeExpander: {
+            addClassAction(&list, "listitem.expand")
+            addClassAction(&list, "listitem.collapse")
+            addClassAction(&list, "listitem.toggle-expand")
+        }
+        ListItemWidget: { addClassAction(&list, "listitem.scroll-to") }
+        ListView: { addClassParameterAction(&list, "list.scroll-to-item", "u") }
+        GridView: { addClassParameterAction(&list, "list.scroll-to-item", "u") }
+        ColumnView: { addClassParameterAction(&list, "list.scroll-to-item", "u") }
         Text: { textClassActions(&list) }
         TextView: { textViewClassActions(&list) }
         Window: {
@@ -124,6 +133,28 @@ fn classActionFind(kind widgetKind, name String) Option<classAction> {
 fn runClassAction(widget WidgetId, name String, parameter Option<gvariant.Variant>) void {
     if runTextKindClassAction(widget, name) return
     if runLinkButtonAction(widget, name) return
+    if runTreeExpanderAction(widget, name) return
+    if name == "listitem.scroll-to" {
+        const position = ui.Edit(fn(&state UiState) u32 capture(widget) {
+            const slot = liveSlot(&state, widget) else { return InvalidListPosition() }
+            listItemOf(&state, slot).position
+        })
+        if position != InvalidListPosition() {
+            discard widgetActivateActionVariant(widget, "list.scroll-to-item", .Some(gvariant.Uint32(position)))
+        }
+        return
+    }
+    if name == "list.scroll-to-item" {
+        match parameter {
+            Some(value): {
+                if !value.Is("u") return
+                const position = u32.From(value.Unsigned()) else { return }
+                listBaseScrollTo(widget, position, 0, [true, true])
+            }
+            None: {}
+        }
+        return
+    }
     if text.Equal(name, "color.select") {
         colorChooserActivateSelect(widget, parameter)
         return
