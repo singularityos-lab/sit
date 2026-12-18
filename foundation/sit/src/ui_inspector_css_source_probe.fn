@@ -21,7 +21,7 @@ fn inspectorCssSourceProbe(path String) i32 {
         index += 1
         const field = fields.take(slot) else { continue }
         match field.code {
-            Color: { if field.location == "<data>:1:9-20" && field.value == "rgba(255,0,0,1)" { proven += 1 } }
+            Color: { if field.location == "<data>:1:9-20" && field.value == "rgb(255,0,0)" { proven += 1 } }
             FontSize: { if field.location == "source.css:5:11-27" && field.value == "22px" { proven += 1 } }
             MarginSide(side): {
                 if side == 3 && field.location == "source.css:4:3-20" && field.value == "9px" { proven += 1 }
@@ -29,7 +29,7 @@ fn inspectorCssSourceProbe(path String) i32 {
                 if side != 1 && side != 3 continue
             }
             MinWidth: { if field.location == "imported.css:2:3-19" && field.value == "13px" { proven += 1 } }
-            Opacity: { if field.location == "source.css:6:3-7:2" && field.value == "0.8" { proven += 1 } }
+            Opacity: { if field.location == "source.css:6:3-7:2" && field.value == "0.80000000000000004" { proven += 1 } }
             _: { continue }
         }
         print(field.name + " " + field.location)

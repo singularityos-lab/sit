@@ -59,8 +59,10 @@ fn inspectorLiveProbe() i32 {
     if first == 0 return 3
     WindowSetInteractiveDebugging(true)
     const entry = findInspectorWindow(display) else { return 4 }
+    const inspectorFrame = hostedDisplayFrame(1, entry.window, 0)
+    if inspectorFrame == 0 return 5
     inspectorSelectWidget(entry, label.Id())
-    if hostedDisplayFrame(1, entry.window, 0) == 0 return 5
+    if hostedDisplayFrame(1, entry.window, inspectorFrame) == 0 return 15
     const found = inspectorProbeFindGrids(label.Id())
     const css = found.css else { return 6 }
     const summary = found.summary else { return 7 }

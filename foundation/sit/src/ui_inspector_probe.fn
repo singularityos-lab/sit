@@ -1,12 +1,24 @@
 package sit
 
-fn inspectorDetailsProbe() bool {
+import std.format
+
+fn finishInspectorProbe(result i32) i32 {
+    if result == 0 return 0
+    print("Inspector probe failed at step " + format.I32(result))
+    const display = DisplayGetDefault() else { return result }
+    display.Close()
+    result
+}
+
+fn inspectorDetailsProbe(specimen Window) bool {
     const label = NewLabel("Observed label")
     const provider = NewCssProvider()
     provider.LoadFromString("label { color: rgb(255, 0, 0); font-size: 22px; }")
     label.AddStyleProvider(provider, StyleProviderPriorityApplication())
     UpdateAccessibleText(label, .Label, "Inspector accessible name")
     UpdateAccessibleText(label, .Description, "Inspector accessible description")
+    specimen.SetChild(label)
+    if hostedDisplayFrame(0, specimen, 0) == 0 return false
     var path = inspectorCssLineage(label.Id())
     const node = path.take(0) else { return false }
     if inspectorCssNodeText(inspectorCssItem(node), 0) != "label" return false
@@ -18,7 +30,7 @@ fn inspectorDetailsProbe() bool {
         const slot = index
         index += 1
         const field = fields.take(slot) else { continue }
-        if field.name == "color" && field.value == "rgba(255,0,0,1)" { color = true }
+        if field.name == "color" && field.value == "rgb(255,0,0)" { color = true }
         if field.name == "font-size" && field.value == "22px" { font = true }
     }
     const snapshot = inspectorAccessibleSummary(label.Id())
@@ -59,7 +71,7 @@ fn inspectorWindowProbe() i32 {
     if !sameWidget(first.window.Id(), again.window.Id()) || !again.window.GetVisible() return 11
     print("Inspector selected the named second display and reused its window after hiding")
     print("Inspector listed live windows on the inspected display")
-    if !inspectorDetailsProbe() return 13
+    if !inspectorDetailsProbe(specimen) return 13
     print("Inspector read computed CSS and accessible values")
     inspected.Close()
     if findInspectorWindow(inspected).IsSome() || !again.screen.IsClosed() return 12

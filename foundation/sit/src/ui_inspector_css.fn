@@ -1,5 +1,6 @@
 package sit
 
+import reals
 import std.format
 import std.text
 
@@ -144,7 +145,12 @@ fn inspectorSelectCssNode(tree TreeListModel, selection SingleSelection, &path a
 }
 
 fn inspectorCssColor(color Rgba) String {
-    "rgba(" + rgbaText(color) + ")"
+    const red = format.I32(wholeInt(clampUnit(color.Red) * 255.0 + 0.5))
+    const green = format.I32(wholeInt(clampUnit(color.Green) * 255.0 + 0.5))
+    const blue = format.I32(wholeInt(clampUnit(color.Blue) * 255.0 + 0.5))
+    const channels = red + "," + green + "," + blue
+    if color.Alpha > 0.999 return "rgb(" + channels + ")"
+    "rgba(" + channels + "," + reals.General(clampUnit(color.Alpha), 6) + ")"
 }
 
 fn inspectorCssPixels(length f64) String {
