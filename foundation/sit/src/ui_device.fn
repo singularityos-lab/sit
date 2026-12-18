@@ -17,6 +17,8 @@ fn devicePointerId() u32 { 1 }
 
 fn deviceKeyboardId() u32 { 2 }
 
+fn deviceTouchId() u32 { 4 }
+
 fn firstTabletDeviceId() u32 { 6 }
 
 fn logicalDevice(eventId u32) Option<Device> {
@@ -33,6 +35,7 @@ fn deviceHandleId(device u32) WidgetId {
 struct seatMirror {
     hasPointer bool
     hasKeyboard bool
+    hasTouch bool
     pointerWindow u32
     pointerX f64
     pointerY f64
@@ -40,6 +43,9 @@ struct seatMirror {
     xkb xkbKeyboard
     pointerTime u32
     keyboardTime u32
+    touchTime u32
+    touchWindow Option<WidgetId>
+    touchPosition [2]f64
     capsLock bool
     numLock bool
     scrollLock bool
@@ -52,6 +58,7 @@ struct seatMirror {
 var seatState seatMirror = seatMirror {
     hasPointer = false
     hasKeyboard = false
+    hasTouch = false
     pointerWindow = 4294967295
     pointerX = 0.0
     pointerY = 0.0
@@ -59,6 +66,9 @@ var seatState seatMirror = seatMirror {
     xkb = xkbKeyboard { context = 0 keymap = 0 state = 0 }
     pointerTime = 0
     keyboardTime = 0
+    touchTime = 0
+    touchWindow = .None
+    touchPosition = [0.0, 0.0]
     capsLock = false
     numLock = false
     scrollLock = false
@@ -154,7 +164,23 @@ fn mirrorCapabilities(capabilities u32) void {
     seatState.Edit(fn(&seat seatMirror) void capture(capabilities) {
         seat.hasPointer = (capabilities & 1) != 0
         seat.hasKeyboard = (capabilities & 2) != 0
+        seat.hasTouch = (capabilities & 4) != 0
+        if !seat.hasTouch {
+            seat.touchWindow = .None
+            seat.touchTime = 0
+        }
     })
+}
+
+fn mirrorTouchPosition(window WidgetId, x f64, y f64) void {
+    seatState.Edit(fn(&seat seatMirror) void capture(window, x, y) {
+        seat.touchWindow = .Some(window)
+        seat.touchPosition = [x, y]
+    })
+}
+
+fn clearTouchPosition() void {
+    seatState.Edit(fn(&seat seatMirror) void { seat.touchWindow = .None })
 }
 
 /// gdk_device_set_timestamp from the time of an event.
@@ -162,6 +188,7 @@ fn mirrorEventTime(source InputSource, time u32) void {
     seatState.Edit(fn(&seat seatMirror) void capture(source, time) {
         match source {
             Keyboard: { seat.keyboardTime = time }
+            Touchscreen: { seat.touchTime = time }
             Mouse: { seat.pointerTime = time }
             Touchpad: { seat.pointerTime = time }
             Trackpoint: { seat.pointerTime = time }
@@ -236,6 +263,9 @@ struct Seat {
             if seat.hasKeyboard {
                 capabilities = capabilities | SeatCapabilityKeyboard()
             }
+            if seat.hasTouch {
+                capabilities = capabilities | SeatCapabilityTouch()
+            }
             capabilities
         })
     }
@@ -278,7 +308,7 @@ struct Device {
     /// gdk_device_get_name.
     fn GetName(self) String {
         if self.keyboard() return "Core Keyboard"
-        if self.id == 4 return "Wayland Touch Logical Pointer"
+        if self.id == deviceTouchId() return "Wayland Touch Logical Pointer"
         if self.id >= firstTabletDeviceId() {
             return tabletDeviceName(self.id)
         }
@@ -288,7 +318,7 @@ struct Device {
     /// gdk_device_get_source.
     fn GetSource(self) InputSource {
         if self.keyboard() return .Keyboard
-        if self.id == 4 return .Touchscreen
+        if self.id == deviceTouchId() return .Touchscreen
         if self.id == 5 return .TabletPad
         .Mouse
     }
@@ -311,6 +341,9 @@ struct Device {
 
     /// gdk_device_get_timestamp: the time of the last event of the device.
     fn GetTimestamp(self) u32 {
+        if self.id == deviceTouchId() {
+            return seatState.Edit(fn(&seat seatMirror) u32 { seat.touchTime })
+        }
         if self.id >= firstTabletDeviceId() {
             return tabletDeviceTime(self.id)
         }
@@ -370,6 +403,17 @@ struct Device {
     /// gdk_device_get_surface_at_position: the surface under the pointer and the position on it.
     fn GetSurfaceAtPosition(self) Option<DeviceSurfacePosition> {
         if self.keyboard() return .None
+        if self.id == deviceTouchId() {
+            const thread = currentUiThread()
+            return seatState.Edit(fn(&seat seatMirror) Option<DeviceSurfacePosition> capture(thread) {
+                const window = seat.touchWindow else { return .None }
+                .Some(DeviceSurfacePosition {
+                    Surface = Surface { native = window thread = thread }
+                    X = seat.touchPosition[0]
+                    Y = seat.touchPosition[1]
+                })
+            })
+        }
         if self.id >= firstTabletDeviceId() {
             return tabletDeviceSurfacePosition(self.id)
         }

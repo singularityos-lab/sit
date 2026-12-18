@@ -24,6 +24,7 @@ struct platformGlobals {
     seat Option<wlSeat>
     pointer Option<wlPointer>
     keyboard Option<wlKeyboard>
+    touch Option<wlTouch>
     decorationManager Option<orgKdeKwinServerDecorationManager>
     decorationMode u32
     wmVersion u32
@@ -350,6 +351,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         seat = seat
         pointer = .None
         keyboard = .None
+        touch = .None
         decorationManager = decorationManager
         decorationMode = decorationMode
         wmVersion = smallerVersion(wmVersion, 7)
@@ -809,6 +811,7 @@ fn takeFocusOnClick(&state UiState, slot u32) void {
 /// the capability goes away, so a pointer or keyboard that comes back gets a fresh object.
 fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
     mirrorCapabilities(capabilities)
+    updateWaylandTouchCapability(&globals, (capabilities & 4) != 0)
     const hasPointer = (capabilities & 1) != 0
     const hasKeyboard = (capabilities & 2) != 0
     match globals.pointer {
@@ -2041,6 +2044,7 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         return
     }
     handleTabletWaylandEvent(&globals, &records, keyboard.modifiers, event)
+    handleWaylandTouch(&records, &globals, keyboard.modifiers, event)
     match event {
         XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
         WlRegistryGlobal(global): monitorRegistryGlobal(global.name, global.interface, global.version)
@@ -2531,6 +2535,8 @@ task closeLoopSession($session loopSession) i32 {
         None: {}
     }
     forgetTabletDevices()
+    forgetWaylandTouchSurface(0)
+    mirrorCapabilities(0)
     forgetMonitors()
     forgetMenuExports()
     stopAllFdWatches()
@@ -2741,6 +2747,7 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
     const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+    forgetWaylandTouchSurface(surface.raw)
     discard bounds
     discard hints
     discard geometry
