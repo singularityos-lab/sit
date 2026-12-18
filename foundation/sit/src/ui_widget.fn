@@ -1074,7 +1074,7 @@ contract Widget {
             if parent == noWidget() || !widgetIsRealizedIn(&state, parent) return .None
             .Some(widgetIdOf(&state, parent))
         }) else {
-            const monitor = displayMonitorAt(0) else { return 1 }
+            const monitor = displayMonitorAt(currentDisplayHandle(), 0) else { return 1 }
             return monitor.GetScaleFactor()
         }
         ceilInt(nativeSurfaceScale(native))

@@ -732,7 +732,7 @@ contract IsWindow extends Widget {
     fn GetMonitor(self) Option<Monitor> {
         match monitorOfWindow(self.Id()) {
             Some(found): .Some(found)
-            None: displayMonitorAt(0)
+            None: displayMonitorAt(currentDisplayHandle(), 0)
         }
     }
 

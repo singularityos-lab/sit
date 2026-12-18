@@ -232,7 +232,7 @@ struct Display {
         var index = self.GetMonitorCount()
         while index > 0 {
             index -= 1
-            match displayMonitorAt(index) {
+            match self.GetMonitor(index) {
                 None: {}
                 Some(found): list.PushFront(found)
             }
@@ -242,14 +242,12 @@ struct Display {
 
     /// g_list_model_get_n_items on gdk_display_get_monitors.
     fn GetMonitorCount(self) u32 {
-        if !displayOwnsCurrentState(self.handle) return 0
-        displayMonitorCount()
+        displayMonitorCount(self.handle)
     }
 
     /// g_list_model_get_item on gdk_display_get_monitors.
     fn GetMonitor(self, position u32) Option<Monitor> {
-        if !displayOwnsCurrentState(self.handle) return .None
-        displayMonitorAt(position)
+        displayMonitorAt(self.handle, position)
     }
 
     /// items-changed of gdk_display_get_monitors: position, removed, added.
@@ -267,8 +265,9 @@ struct Display {
 
     /// gdk_display_get_monitor_at_surface.
     fn GetMonitorAtSurface(self, surface Surface) Option<Monitor> {
-        if !displayOwnsCurrentState(self.handle) return .None
-        monitorOfWindow(surface.native)
+        const monitor = monitorOfWindow(surface.native) else { return .None }
+        if monitor.GetDisplay().handle != self.handle return .None
+        .Some(monitor)
     }
 
     /// gdk_display_get_app_launch_context.

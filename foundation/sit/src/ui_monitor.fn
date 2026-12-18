@@ -65,12 +65,17 @@ struct monitorTable {
     monitors own arena<monitorRecord>
     retired own arena<monitorRecord>
     nextId u32
+    sources own arena<monitorSource>
+    entered own arena<surfaceOutput>
+    watchers own arena<WidgetId>
+}
+
+struct monitorSource {
+    display u32
     registry u64
     outputManager u64
     pendingOutputs own arena<[2]u32>
     pendingManager [2]u32
-    entered own arena<surfaceOutput>
-    watchers own arena<WidgetId>
 }
 
 @threadlocal
@@ -78,10 +83,7 @@ var monitorState monitorTable = monitorTable {
     monitors = newArena<monitorRecord>()
     retired = newArena<monitorRecord>()
     nextId = 1
-    registry = 0
-    outputManager = 0
-    pendingOutputs = newArena<[2]u32>()
-    pendingManager = [0, 0]
+    sources = newArena<monitorSource>()
     entered = newArena<surfaceOutput>()
     watchers = newArena<WidgetId>()
 }
@@ -93,10 +95,6 @@ struct monitorNote {
     property String
     values [3]i64
     monitor u32
-}
-
-fn displayHandleId() WidgetId {
-    displaySignalId(currentDisplayHandle())
 }
 
 fn monitorHandleId(id u32) WidgetId {
@@ -294,18 +292,64 @@ fn monitorIdOfOutput(&table monitorTable, output u64) u32 {
 }
 
 /// Display.GetMonitorCount: g_list_model_get_n_items on gdk_display_get_monitors.
-fn displayMonitorCount() u32 {
-    monitorState.Edit(fn(&table monitorTable) u32 {
-        const count = u32.From(table.monitors.len()) else { 0 }
-        count
+fn displayMonitorCount(display u32) u32 {
+    monitorState.Edit(fn(&table monitorTable) u32 capture(display) {
+        monitorCountIn(&table, display)
     })
 }
 
+fn monitorCountIn(&table monitorTable, display u32) u32 {
+    var index u64 = 0
+    var count u32 = 0
+    while index < table.monitors.len() {
+        const owner = visitArena<monitorRecord, u32>(&table.monitors, index, fn(record monitorRecord) u32 { record.display })
+        if owner == display { count += 1 }
+        index += 1
+    }
+    count
+}
+
 /// Display.GetMonitor: g_list_model_get_item on gdk_display_get_monitors.
-fn displayMonitorAt(position u32) Option<Monitor> {
-    const id = monitorState.Edit(fn(&table monitorTable) u32 capture(position) { monitorIdAt(&table, u64.From(position)) })
+fn displayMonitorAt(display u32, position u32) Option<Monitor> {
+    const id = monitorState.Edit(fn(&table monitorTable) u32 capture(display, position) {
+        var index u64 = 0
+        var offset u32 = 0
+        while index < table.monitors.len() {
+            const owner = visitArena<monitorRecord, u32>(&table.monitors, index, fn(record monitorRecord) u32 { record.display })
+            if owner == display {
+                if offset == position return monitorIdAt(&table, index)
+                offset += 1
+            }
+            index += 1
+        }
+        0
+    })
     if id == 0 return .None
     .Some(Monitor { id = id })
+}
+
+fn monitorAttachRegistry(display u32, registry u64) void {
+    monitorState.Edit(fn(&table monitorTable) void capture(display, registry) {
+        discard table.sources.add(monitorSource {
+            display = display registry = registry outputManager = 0
+            pendingOutputs = newArena<[2]u32>() pendingManager = [0, 0]
+        })
+    })
+}
+
+fn monitorSourceIndex(&table monitorTable, registry u64) Option<u64> {
+    var index u64 = 0
+    while index < table.sources.len() {
+        const found = table.sources.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = found.registry == registry
+        table.sources.restore(index, $found)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
 }
 
 /// registry_handle_global before the loop runs: wl_output and zxdg_output_manager_v1 are bound once the display
@@ -313,34 +357,42 @@ fn displayMonitorAt(position u32) Option<Monitor> {
 fn monitorNoteGlobal(registry u64, name u32, interface String, version u32) void {
     const output = interface == "wl_output"
     const manager = interface == "zxdg_output_manager_v1"
+    if !output && !manager return
     monitorState.Edit(fn(&table monitorTable) void capture(registry, name, output, manager, version) {
-        table.registry = registry
+        const index = monitorSourceIndex(&table, registry) else { return }
+        const found = table.sources.take(index) else { return }
+        var source = found
         if output && version >= 2 {
-            discard table.pendingOutputs.add([name, version])
+            discard source.pendingOutputs.add([name, version])
         }
         if manager && version >= 3 {
-            table.pendingManager = [name, version]
+            source.pendingManager = [name, version]
         }
+        table.sources.restore(index, $source)
     })
 }
 
 /// Binds the outputs noted while the display opened, the xdg-output manager first so every monitor gets its
 /// logical geometry from the start.
-fn monitorBindPending() void {
-    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> {
+fn monitorBindPending(registry u64) void {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(registry) {
         var notes = newArena<monitorNote>()
-        const manager = table.pendingManager
-        table.pendingManager = [0, 0]
+        const sourceIndex = monitorSourceIndex(&table, registry) else { return notes }
+        const found = table.sources.take(sourceIndex) else { return notes }
+        var source = found
+        const manager = source.pendingManager
+        source.pendingManager = [0, 0]
         if manager[0] != 0 {
-            bindOutputManager(&table, manager[0], manager[1])
+            bindOutputManager(&table, &source, manager[0], manager[1])
         }
-        var pending = replace table.pendingOutputs with newArena<[2]u32>()
+        var pending = replace source.pendingOutputs with newArena<[2]u32>()
         var index u64 = 0
         while index < pending.len() {
             const entry = visitArena<[2]u32, [2]u32>(&pending, index, fn(value [2]u32) [2]u32 { value })
-            addOutput(&table, &notes, entry[0], entry[1])
+            addOutput(&table, &source, &notes, entry[0], entry[1])
             index += 1
         }
+        table.sources.restore(sourceIndex, $source)
         notes
     })
     deliverMonitorNotes(&notes)
@@ -466,31 +518,37 @@ fn monitorHandleEvent($event wlEvent) void {
 }
 
 /// registry_handle_global while the loop runs: a hotplugged output, or the xdg-output manager arriving late.
-fn monitorRegistryGlobal(name u32, interface String, version u32) void {
+fn monitorRegistryGlobal(registry u64, name u32, interface String, version u32) void {
     const output = interface == "wl_output"
     const manager = interface == "zxdg_output_manager_v1"
     if !output && !manager return
-    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(name, output, manager, version) {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(registry, name, output, manager, version) {
         var notes = newArena<monitorNote>()
-        if table.registry == 0 return notes
+        const index = monitorSourceIndex(&table, registry) else { return notes }
+        const found = table.sources.take(index) else { return notes }
+        var source = found
         if output && version >= 2 {
-            addOutput(&table, &notes, name, version)
+            addOutput(&table, &source, &notes, name, version)
         }
-        if manager && version >= 3 && table.outputManager == 0 {
-            bindOutputManager(&table, name, version)
+        if manager && version >= 3 && source.outputManager == 0 {
+            bindOutputManager(&table, &source, name, version)
         }
+        table.sources.restore(index, $source)
         notes
     })
     deliverMonitorNotes(&notes)
 }
 
 /// gdk_wayland_display_remove_output: the monitor leaves the list and is invalidated.
-fn monitorRegistryRemove(name u32) void {
-    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(name) {
+fn monitorRegistryRemove(registry u64, name u32) void {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(registry, name) {
         var notes = newArena<monitorNote>()
-        const index = monitorIndexOfName(&table, name) else { return notes }
+        const source = monitorSourceIndex(&table, registry) else { return notes }
+        const display = visitArena<monitorSource, u32>(&table.sources, source, fn(found monitorSource) u32 { found.display })
+        const index = monitorIndexOfName(&table, display, name) else { return notes }
         var kept = newArena<monitorRecord>()
         var id u32 = 0
+        var before i64 = 0
         var position u64 = 0
         while position < table.monitors.len() {
             const taken = table.monitors.take(position) else {
@@ -504,13 +562,13 @@ fn monitorRegistryRemove(name u32) void {
                 releaseOutput(&record)
                 discard table.retired.add($record)
             } else {
+                if position < index && taken.display == display { before += 1 }
                 discard kept.add($taken)
             }
             position += 1
         }
         table.monitors = kept
-        const removedAt = i64.From(index) else { 0 }
-        discard notes.add(monitorNote { target = displayHandleId() kind = eventMonitorsChanged() property = "" values = [removedAt, 1, 0] monitor = 0 })
+        discard notes.add(monitorNote { target = displaySignalId(display) kind = eventMonitorsChanged() property = "" values = [before, 1, 0] monitor = 0 })
         discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorNotify() property = "valid" values = [0, 0, 0] monitor = id })
         discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorInvalidate() property = "" values = [0, 0, 0] monitor = id })
         notes
@@ -518,14 +576,14 @@ fn monitorRegistryRemove(name u32) void {
     deliverMonitorNotes(&notes)
 }
 
-fn monitorIndexOfName(&table monitorTable, name u32) Option<u64> {
+fn monitorIndexOfName(&table monitorTable, display u32, name u32) Option<u64> {
     var index u64 = 0
     while index < table.monitors.len() {
         const taken = table.monitors.take(index) else {
             index += 1
             continue
         }
-        const matches = taken.name == name
+        const matches = taken.display == display && taken.name == name
         table.monitors.restore(index, $taken)
         if matches return .Some(index)
         index += 1
@@ -547,9 +605,9 @@ fn releaseOutput(&record monitorRecord) void {
     record.output = 0
 }
 
-fn bindOutputManager(&table monitorTable, name u32, version u32) void {
-    const bound = wlRegistry { raw = table.registry }.Bind(name, zxdgOutputManagerV1Id(), smallerVersion(version, 3))
-    table.outputManager = bound.raw
+fn bindOutputManager(&table monitorTable, &source monitorSource, name u32, version u32) void {
+    const bound = wlRegistry { raw = source.registry }.Bind(name, zxdgOutputManagerV1Id(), smallerVersion(version, 3))
+    source.outputManager = bound.raw
     var index u64 = 0
     while index < table.monitors.len() {
         const taken = table.monitors.take(index) else {
@@ -557,7 +615,7 @@ fn bindOutputManager(&table monitorTable, name u32, version u32) void {
             continue
         }
         var record = taken
-        if record.xdgOutput == 0 {
+        if record.display == source.display && record.xdgOutput == 0 {
             record.xdgOutput = zxdgOutputManagerV1 { raw = bound.raw }.GetXdgOutput(wlOutput { raw = record.output }).raw
         }
         table.monitors.restore(index, $record)
@@ -566,24 +624,24 @@ fn bindOutputManager(&table monitorTable, name u32, version u32) void {
 }
 
 /// gdk_wayland_display_add_output: the monitor joins the list at once and gets its properties at wl_output.done.
-fn addOutput(&table monitorTable, &notes arena<monitorNote>, name u32, version u32) void {
-    const bound = wlRegistry { raw = table.registry }.Bind(name, wlOutputId(), smallerVersion(version, 4))
+fn addOutput(&table monitorTable, &source monitorSource, &notes arena<monitorNote>, name u32, version u32) void {
+    const bound = wlRegistry { raw = source.registry }.Bind(name, wlOutputId(), smallerVersion(version, 4))
     var xdgOutput u64 = 0
-    if table.outputManager != 0 {
-        xdgOutput = zxdgOutputManagerV1 { raw = table.outputManager }.GetXdgOutput(wlOutput { raw = bound.raw }).raw
+    if source.outputManager != 0 {
+        xdgOutput = zxdgOutputManagerV1 { raw = source.outputManager }.GetXdgOutput(wlOutput { raw = bound.raw }).raw
     }
     const id = table.nextId
     table.nextId += 1
-    const position = i64.From(table.monitors.len()) else { 0 }
+    const position = i64.From(monitorCountIn(&table, source.display))
     discard table.monitors.add(monitorRecord {
-        id = id display = currentDisplayHandle() name = name output = bound.raw xdgOutput = xdgOutput valid = true
+        id = id display = source.display name = name output = bound.raw xdgOutput = xdgOutput valid = true
         outputX = 0 outputY = 0 outputWidth = 0 outputHeight = 0
         logicalX = 0 logicalY = 0 logicalWidth = 0 logicalHeight = 0
         geometry = [0, 0, 0, 0] widthMm = 0 heightMm = 0
         manufacturer = "" model = "" connector = "" description = ""
         scaleFactor = 1 scale = 1.0 refreshRate = 0 subpixel = 0
     })
-    discard notes.add(monitorNote { target = displayHandleId() kind = eventMonitorsChanged() property = "" values = [position, 0, 1] monitor = 0 })
+    discard notes.add(monitorNote { target = displaySignalId(source.display) kind = eventMonitorsChanged() property = "" values = [position, 0, 1] monitor = 0 })
 }
 
 /// The gdk_monitor_set_* setters: each property notifies when its value changes.
@@ -868,33 +926,34 @@ fn narrowMonitorCount(value i64) u32 {
 }
 
 /// gdk_display_dispose for the monitors: every output is released and the list empties with the connection.
-fn forgetMonitors() void {
-    const removed = monitorState.Edit(fn(&table monitorTable) u64 {
-        const count = table.monitors.len()
+fn forgetMonitors(registry u64) void {
+    const removed = monitorState.Edit(fn(&table monitorTable) [2]u32 capture(registry) {
+        const sourceIndex = monitorSourceIndex(&table, registry) else { return [0, 0] }
+        const source = table.sources.take(sourceIndex) else { return [0, 0] }
+        var kept = newArena<monitorRecord>()
+        var count u32 = 0
         var index u64 = 0
         while index < table.monitors.len() {
             const taken = table.monitors.take(index) else {
                 index += 1
                 continue
             }
+            index += 1
+            if taken.display != source.display {
+                discard kept.add($taken)
+                continue
+            }
             var record = taken
             releaseOutput(&record)
             discard table.retired.add($record)
-            index += 1
+            count += 1
         }
-        if table.outputManager != 0 {
-            zxdgOutputManagerV1 { raw = table.outputManager }.Destroy()
+        if source.outputManager != 0 {
+            zxdgOutputManagerV1 { raw = source.outputManager }.Destroy()
         }
-        table.monitors = newArena<monitorRecord>()
-        table.registry = 0
-        table.outputManager = 0
-        table.pendingOutputs = newArena<[2]u32>()
-        table.pendingManager = [0, 0]
-        table.entered = newArena<surfaceOutput>()
-        table.watchers = newArena<WidgetId>()
-        count
+        table.monitors = kept
+        [source.display, count]
     })
-    if removed == 0 return
-    const count = i64.From(removed) else { return }
-    emitValues(displayHandleId(), eventMonitorsChanged(), 0, count, 0)
+    if removed[1] == 0 return
+    emitValues(displaySignalId(removed[0]), eventMonitorsChanged(), 0, i64.From(removed[1]), 0)
 }

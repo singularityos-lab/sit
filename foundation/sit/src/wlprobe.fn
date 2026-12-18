@@ -51,6 +51,49 @@ fn wlQueueProbe(firstName String, secondName String) i32 {
     0
 }
 
+fn wlProbeMonitorRegistry(&connection wlConnection, display Display) bool {
+    monitorAttachRegistry(display.handle, connection.registry.raw)
+    if connection.Roundtrip() < 0 return false
+    while true {
+        const event = connection.NextEvent() else { break }
+        match event {
+            WlRegistryGlobal(global): monitorNoteGlobal(global.proxy, global.name, global.interface, global.version)
+            _: {}
+        }
+    }
+    true
+}
+
+fn wlMonitorProbe(firstName String, secondName String) i32 {
+    const firstConnection = wlConnectNamed(firstName) else { return 1 }
+    const secondConnection = wlConnectNamed(secondName) else { return 2 }
+    var first = firstConnection
+    var second = secondConnection
+    const firstDisplay = Display { handle = 1 }
+    const secondDisplay = Display { handle = 2 }
+    if !wlProbeMonitorRegistry(&first, firstDisplay) return 3
+    if !wlProbeMonitorRegistry(&second, secondDisplay) return 4
+    monitorBindPending(second.registry.raw)
+    monitorBindPending(first.registry.raw)
+    if second.Roundtrip() < 0 || first.Roundtrip() < 0 return 5
+    monitorDrainQueued(second.display)
+    monitorDrainQueued(first.display)
+    const firstOutput = firstDisplay.GetMonitor(0) else { return 6 }
+    const secondOutput = secondDisplay.GetMonitor(0) else { return 7 }
+    if firstDisplay.GetMonitorCount() != 1 || secondDisplay.GetMonitorCount() != 2 return 8
+    if firstOutput.Id() == secondOutput.Id() || firstOutput.GetDisplay().handle != firstDisplay.handle return 9
+    if secondOutput.GetDisplay().handle != secondDisplay.handle return 10
+    print("first 1, second 2")
+    forgetMonitors(first.registry.raw)
+    if firstDisplay.GetMonitorCount() != 0 || secondDisplay.GetMonitorCount() != 2 return 11
+    if firstOutput.GetDisplay().handle != firstDisplay.handle return 12
+    print("first 0, second 2")
+    forgetMonitors(second.registry.raw)
+    if secondDisplay.GetMonitorCount() != 0 return 13
+    print("first 0, second 0")
+    0
+}
+
 fn wlProbe() i32 {
     const connection = match wlConnect() {
         None: {

@@ -119,7 +119,8 @@ fn smallerVersion(left u32, right u32) u32 {
 }
 
 /// Binds wl_compositor, xdg_wm_base and wl_seat from the registry announced by the first roundtrip.
-fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
+fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
+    monitorAttachRegistry(display, connection.registry.raw)
     discard connection.Roundtrip()
     var compositorName u32 = 0
     var compositorVersion u32 = 0
@@ -154,7 +155,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const event = connection.NextEvent() else { break }
         match event {
             WlRegistryGlobal(global): {
-                monitorNoteGlobal(connection.registry.raw, global.name, global.interface, global.version)
+                monitorNoteGlobal(global.proxy, global.name, global.interface, global.version)
                 if global.interface == "wl_compositor" {
                     compositorName = global.name
                     compositorVersion = global.version
@@ -342,7 +343,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         snapManager = connection.Bind(snapName, zsingularitySnapManagerV1Id(), 2).raw
     }
     surfaceExtrasSetGlobals(connection.display, compositor.raw, blurManager, snapManager)
-    monitorBindPending()
+    monitorBindPending(connection.registry.raw)
     discard connection.Roundtrip()
     monitorDrainQueued(connection.display)
     .Some(platformGlobals {
@@ -1432,9 +1433,10 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         Some(found): found
     }
     beginDisplayLifetime()
-    var globals = match bindGlobals(&connection) {
+    var globals = match bindGlobals(&connection, currentDisplayHandle()) {
         None: {
             print("sit: the compositor lacks wl_compositor or xdg_wm_base")
+            forgetMonitors(connection.registry.raw)
             finishDisplayLifetime(1)
             return .None
         }
@@ -2058,8 +2060,8 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
     handleWaylandTouch(&records, &globals, keyboard.modifiers, event)
     match event {
         XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
-        WlRegistryGlobal(global): monitorRegistryGlobal(global.name, global.interface, global.version)
-        WlRegistryGlobalRemove(removed): monitorRegistryRemove(removed.name)
+        WlRegistryGlobal(global): monitorRegistryGlobal(global.proxy, global.name, global.interface, global.version)
+        WlRegistryGlobalRemove(removed): monitorRegistryRemove(removed.proxy, removed.name)
         WlSurfaceEnter(entered): {
             const window = recordIdOfSurface(&records, entered.proxy) else { return }
             monitorSurfaceEnter(window, entered.output)
@@ -2548,7 +2550,7 @@ task closeLoopSession($session loopSession) i32 {
     forgetTabletDevices()
     forgetWaylandTouchSurface(0)
     mirrorCapabilities(0)
-    forgetMonitors()
+    forgetMonitors(connection.registry.raw)
     forgetMenuExports()
     stopAllFdWatches()
     var remaining u64 = 0

@@ -28,13 +28,6 @@ fn defaultDisplayIsAvailable() bool {
     displayLife.Edit(fn(&display displayLifetime) bool { display.active || display.handle == 0 })
 }
 
-fn displayOwnsCurrentState(handle u32) bool {
-    displayLife.Edit(fn(&display displayLifetime) bool capture(handle) {
-        if display.handle == 0 return handle == 1
-        display.active && handle == display.handle
-    })
-}
-
 fn beginDisplayLifetime() void {
     displayLife.Edit(fn(&display displayLifetime) void {
         display.handle += 1
