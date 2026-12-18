@@ -105,6 +105,114 @@ fn wlProbeDisconnect($connection own wlConnection) void {
     discard connection
 }
 
+fn managedProbeFrameReady(&display loopDisplay, window Window) bool {
+    const index = recordIndexOf(&display.records, window.Id()) else { return false }
+    visitArena<windowRecord, bool>(&display.records, index, fn(record windowRecord) bool {
+        record.configured && record.renderReady && record.sequence > 0
+    })
+}
+
+fn managedProbeSurfaceDisplay(window Window) u32 {
+    const native = window.GetNative() else { return 0 }
+    const surface = native.GetSurface() else { return 0 }
+    surface.GetDisplay().handle
+}
+
+fn managedProbeWindow(title String, display u32) Window {
+    const window = NewWindow()
+    widgetSet(window.Id(), fn(&node widgetNode) void capture(display) { node.requestedDisplay = display })
+    window.SetTitle(title)
+    window.SetDefaultSize(320, 180)
+    window.SetChild(NewLabel(title))
+    window.Present()
+    window
+}
+
+task wlManagedWindowProbe($firstName String, $secondName String) i32 {
+    const firstFound = wlConnectNamed(firstName) else { return 1 }
+    const secondFound = wlConnectNamed(secondName) else { return 2 }
+    var firstConnection = firstFound
+    var secondConnection = secondFound
+    const firstGlobals = bindGlobals(&firstConnection, 1) else { return 3 }
+    const secondGlobals = bindGlobals(&secondConnection, 2) else { return 4 }
+    const Channel { sender as wakeSender receiver as wakes } = channel<u64>(4)
+    const firstWake = wakeSender.clone()
+    const firstSource = startDisplayLoop(1, $firstConnection, $firstGlobals, $firstWake)
+    const secondSource = startDisplayLoop(2, $secondConnection, $secondGlobals, $wakeSender)
+    const loopDisplaySource { display as firstDisplay resumeSender as firstResume readyReceiver as firstReady transferDoneReceiver as firstTransfers } = firstSource
+    const loopDisplaySource { display as secondDisplay resumeSender as secondResume readyReceiver as secondReady transferDoneReceiver as secondTransfers } = secondSource
+    var first = firstDisplay
+    var second = secondDisplay
+    const firstWindow = managedProbeWindow("First display", 1)
+    const secondWindow = managedProbeWindow("Second display", 2)
+    const deadline = monotonicNanoseconds() + 12000000000
+    var displayed = false
+    while monotonicNanoseconds() < deadline {
+        const firstPass = spawn serviceLoopDisplay($first, "", false)
+        const firstStep = $firstPass.wait()
+        const secondPass = spawn serviceLoopDisplay($second, "", false)
+        const secondStep = $secondPass.wait()
+        const displayPass { display as nextFirst dispatched as firstDispatch resetting as firstReset } = firstStep
+        const displayPass { display as nextSecond dispatched as secondDispatch resetting as secondReset } = secondStep
+        discard firstDispatch
+        discard firstReset
+        discard secondDispatch
+        discard secondReset
+        first = nextFirst
+        second = nextSecond
+        discard first.connection.Flush()
+        discard second.connection.Flush()
+        if managedProbeFrameReady(&first, firstWindow) && managedProbeFrameReady(&second, secondWindow) {
+            displayed = managedProbeSurfaceDisplay(firstWindow) == 1 && managedProbeSurfaceDisplay(secondWindow) == 2
+            break
+        }
+        select {
+            const origin = wakes.receive(): {
+                if origin == first.connection.display {
+                    discard first.connection.DispatchPending()
+                    firstResume.send(1) else error {
+                        discard error
+                        break
+                    }
+                }
+                if origin == second.connection.display {
+                    discard second.connection.DispatchPending()
+                    secondResume.send(1) else error {
+                        discard error
+                        break
+                    }
+                }
+            }
+            const code = firstReady.receive(): { displayFrameReady(&first, code) }
+            const code = secondReady.receive(): { displayFrameReady(&second, code) }
+            timeout 100000000: {}
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    if displayed { print("both managed windows are on their assigned display") }
+    firstWindow.Close()
+    closeDisplayInputs(&first, false)
+    closeDisplayWindows(&first)
+    discard firstResume
+    discard firstReady
+    discard firstTransfers
+    stopDisplayLoop($first)
+    const isolated = managedProbeSurfaceDisplay(secondWindow) == 2 && managedProbeFrameReady(&second, secondWindow)
+    if isolated { print("the second managed window survives the first display closing") }
+    secondWindow.Close()
+    closeDisplayInputs(&second, false)
+    closeDisplayWindows(&second)
+    discard secondResume
+    discard secondReady
+    discard secondTransfers
+    stopDisplayLoop($second)
+    if !displayed || !isolated return 5
+    0
+}
+
 fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
     while true {
         const event = connection.NextEvent() else { break }
