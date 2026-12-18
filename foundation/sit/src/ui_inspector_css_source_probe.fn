@@ -1,0 +1,42 @@
+package sit
+
+fn inspectorCssSourceProbe(path String) i32 {
+    if !InitCheck() return 1
+    const specimen = NewWindow()
+    const label = NewLabel("Inspector shortcut target")
+    specimen.SetChild(label)
+    const file = NewCssProvider()
+    file.LoadFromPath(path)
+    label.AddStyleProvider(file, 800)
+    const memory = NewCssProvider()
+    memory.LoadFromString("label { color: red; }")
+    label.AddStyleProvider(memory, 801)
+    var pathIds = inspectorCssLineage(label.Id())
+    const node = pathIds.take(0) else { return 2 }
+    var fields = inspectorCssFields(node)
+    var index u64 = 0
+    var proven u32 = 0
+    while index < fields.len() {
+        const slot = index
+        index += 1
+        const field = fields.take(slot) else { continue }
+        match field.code {
+            Color: { if field.location == "<data>:1:9-20" && field.value == "rgba(255,0,0,1)" { proven += 1 } }
+            FontSize: { if field.location == "source.css:5:11-27" && field.value == "22px" { proven += 1 } }
+            MarginSide(side): {
+                if side == 3 && field.location == "source.css:4:3-20" && field.value == "9px" { proven += 1 }
+                if side == 1 && field.location == "source.css:3:3-19" && field.value == "4px" { proven += 1 }
+                if side != 1 && side != 3 continue
+            }
+            MinWidth: { if field.location == "imported.css:2:3-19" && field.value == "13px" { proven += 1 } }
+            Opacity: { if field.location == "source.css:6:3-7:2" && field.value == "0.8" { proven += 1 } }
+            _: { continue }
+        }
+        print(field.name + " " + field.location)
+    }
+    specimen.Destroy()
+    const display = DisplayGetDefault() else { return 3 }
+    display.Close()
+    if proven != 6 return 4
+    0
+}

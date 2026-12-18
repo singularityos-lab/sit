@@ -31,6 +31,7 @@ fn StyleProviderPriorityUser() u32 {
 struct styleProvider {
     source String
     base String
+    origin String
     colorScheme i64
     contrast i64
     motion i64
@@ -45,6 +46,7 @@ fn newStyleProvider(followsSettings bool) styleProvider {
     styleProvider {
         source = ""
         base = ""
+        origin = ""
         colorScheme = interfaceColorSchemeDefault()
         contrast = interfaceContrastNoPreference()
         motion = 0
@@ -69,6 +71,7 @@ fn newStyleProviders() own arena<styleProvider> {
         Ok(value): {
             user.source = value
             user.base = cssUrlDirectory(path)
+            user.origin = text.Copy(path)
         }
         Err(failure): {
             discard failure
@@ -287,25 +290,25 @@ struct CssProvider {
     slot u32
 
     fn LoadFromString(self, source String) void {
-        reloadProvider(self.slot, source, "")
+        reloadProvider(self.slot, source, "", "")
     }
 
     fn LoadFromPath(self, path String) void {
         match fs.ReadTextSync(path, 16777216) {
-            Ok(value): reloadProvider(self.slot, value, cssUrlDirectory(path))
+            Ok(value): reloadProvider(self.slot, value, cssUrlDirectory(path), path)
             Err(failure): {
                 discard failure
-                reloadProvider(self.slot, "", "")
+                reloadProvider(self.slot, "", "", "")
             }
         }
     }
 
     fn LoadFromResource(self, resourcePath String) void {
         const found = themeResource(resourcePath) else {
-            reloadProvider(self.slot, "", "")
+            reloadProvider(self.slot, "", "", "")
             return
         }
-        reloadProvider(self.slot, found, "resource://" + cssUrlDirectory(resourcePath))
+        reloadProvider(self.slot, found, "resource://" + cssUrlDirectory(resourcePath), resourcePath)
     }
 }
 
@@ -318,12 +321,13 @@ fn NewCssProvider() CssProvider {
     CssProvider { slot = slot }
 }
 
-fn reloadProvider(slot u32, source String, base String) void {
-    ui.Edit(fn(&state UiState) void capture(slot, source, base) {
+fn reloadProvider(slot u32, source String, base String, origin String) void {
+    ui.Edit(fn(&state UiState) void capture(slot, source, base, origin) {
         var attached = false
-        editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, &attached) {
+        editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, origin, &attached) {
             provider.source = text.Copy(source)
             provider.base = text.Copy(base)
+            provider.origin = text.Copy(origin)
             attached = provider.attached
         })
         if attached {
@@ -380,10 +384,11 @@ fn sheetOfProviders(&state UiState, &order arena<u64>) cssSheet {
         }
         const source = text.Copy(taken.source)
         const base = text.Copy(taken.base)
+        const origin = text.Copy(taken.origin)
         const features = cssFeaturesFor(taken.colorScheme, taken.contrast, taken.motion)
         state.providers.restore(slot, $taken)
         const level = u32.From(rank + 1) else { 4294967295 }
-        parseCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base)
+        parseNamedCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base, origin)
         rank += 1
     }
     sheet

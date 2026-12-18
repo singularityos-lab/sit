@@ -122,24 +122,25 @@ fn sitThemeDirectory(name String) Option<String> {
 struct lookSheet {
     source String
     base String
+    origin String
 }
 
 fn readLookSheet(path String) lookSheet {
     const present = fs.Exists(path) else { false }
-    if !present return lookSheet { source = "" base = "" }
+    if !present return lookSheet { source = "" base = "" origin = "" }
     match fs.ReadTextSync(path, 16777216) {
         Ok(value): {
-            return lookSheet { source = value base = cssUrlDirectory(path) }
+            return lookSheet { source = value base = cssUrlDirectory(path) origin = text.Copy(path) }
         }
         Err(failure): {
             discard failure
         }
     }
-    lookSheet { source = "" base = "" }
+    lookSheet { source = "" base = "" origin = "" }
 }
 
 fn sitThemeSheet(name String, file String) lookSheet {
-    const directory = sitThemeDirectory(name) else { return lookSheet { source = "" base = "" } }
+    const directory = sitThemeDirectory(name) else { return lookSheet { source = "" base = "" origin = "" } }
     readLookSheet(joinPath(directory, "singularity/" + file))
 }
 
@@ -208,16 +209,21 @@ fn toolkitThemeSheet(&state UiState, dark bool, contrast bool) lookSheet {
     if text.Contains(variant, "dark") || name == "Adwaita-dark" || name == "HighContrastInverse" {
         baseFile = "base.dark.css"
     }
-    lookSheet { source = singularitySheet(baseFile) base = "resource://" + singularityResourceDirectory() }
+    lookSheet { source = singularitySheet(baseFile) base = "resource://" + singularityResourceDirectory() origin = baseFile }
 }
 
 /// Puts source in the layer at slot; returns whether it changed.
 fn setLookLayer(&state UiState, slot u32, source String, base String) bool {
+    setLookLayerFrom(&state, slot, source, base, "")
+}
+
+fn setLookLayerFrom(&state UiState, slot u32, source String, base String, origin String) bool {
     var changed = false
-    editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, &changed) {
-        if text.Copy(provider.source) == text.Copy(source) && text.Copy(provider.base) == text.Copy(base) return
+    editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, origin, &changed) {
+        if text.Copy(provider.source) == text.Copy(source) && text.Copy(provider.base) == text.Copy(base) && text.Copy(provider.origin) == text.Copy(origin) return
         provider.source = text.Copy(source)
         provider.base = text.Copy(base)
+        provider.origin = text.Copy(origin)
         changed = true
     })
     changed
@@ -321,7 +327,7 @@ fn refreshLook(&state UiState) void {
         colors = singularitySheet("style.dark.css")
     }
     const theme = toolkitThemeSheet(&state, look.dark, look.contrast)
-    var changed = setLookLayer(&state, lookThemeSlot(), theme.source, theme.base)
+    var changed = setLookLayerFrom(&state, lookThemeSlot(), theme.source, theme.base, theme.origin)
     const accented = accentCss(readable, look.dark)
     const structure = structureCss()
     changed = setLookLayer(&state, lookBaseSlot(), colors + "\n" + accented + "\n" + singularitySheet("button-defaults.css") + "\n" + singularitySheet("singularity-button.css"), "") || changed
@@ -334,13 +340,13 @@ fn refreshLook(&state UiState) void {
     changed = setLookLayer(&state, lookContrastSlot(), contrastCss, "") || changed
     changed = setLookLayer(&state, lookScaleSlot(), scaledFontCss(structure, look.scale), "") || changed
     const user = sitThemeSheet(look.theme, "style.css")
-    changed = setLookLayer(&state, lookUserSlot(), user.source, user.base) || changed
+    changed = setLookLayerFrom(&state, lookUserSlot(), user.source, user.base, user.origin) || changed
     var variantFile = "style-light.css"
     if look.dark {
         variantFile = "style-dark.css"
     }
     const variant = sitThemeSheet(look.theme, variantFile)
-    changed = setLookLayer(&state, lookVariantSlot(), variant.source, variant.base) || changed
+    changed = setLookLayerFrom(&state, lookVariantSlot(), variant.source, variant.base, variant.origin) || changed
     changed = setLookLayer(&state, lookMaterialSlot(), materialCss(look.material, look.dark, look.accent), "") || changed
     changed = setLookLayer(&state, lookDensitySlot(), densityCss(look.density), "") || changed
     applyLookToolkit(&state, look)

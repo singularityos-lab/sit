@@ -148,29 +148,44 @@ fn inspectorCssPixels(length f64) String {
     format.F64(length) + "px"
 }
 
-fn inspectorCssSides(sides cssBoxSides) String {
-    inspectorCssPixels(sides.top) + " " + inspectorCssPixels(sides.right) + " " +
-        inspectorCssPixels(sides.bottom) + " " + inspectorCssPixels(sides.left)
+struct inspectorCssField {
+    name String
+    code cssProperty
+    value String
+    location String
 }
 
-fn inspectorCssFieldsOf(&style cssStyle) own arena<inspectorField> {
-    var fields = newArena<inspectorField>()
-    discard fields.add(inspectorField { name = "background-color" value = inspectorCssColor(style.backgroundColor) })
-    discard fields.add(inspectorField { name = "border-width" value = inspectorCssSides(style.borderWidth) })
-    discard fields.add(inspectorField { name = "color" value = inspectorCssColor(style.color) })
-    discard fields.add(inspectorField { name = "font-family" value = text.Copy(style.fontFamily) })
-    discard fields.add(inspectorField { name = "font-feature-settings" value = text.Copy(style.fontFeatures) })
-    discard fields.add(inspectorField { name = "font-size" value = inspectorCssPixels(style.fontSize) })
-    discard fields.add(inspectorField { name = "font-weight" value = format.U32(style.fontWeight) })
-    discard fields.add(inspectorField { name = "letter-spacing" value = inspectorCssPixels(style.letterSpacing) })
-    discard fields.add(inspectorField { name = "margin" value = inspectorCssSides(style.margin) })
-    discard fields.add(inspectorField { name = "min-height" value = inspectorCssPixels(style.minHeight) })
-    discard fields.add(inspectorField { name = "min-width" value = inspectorCssPixels(style.minWidth) })
-    discard fields.add(inspectorField { name = "opacity" value = format.F64(style.opacity) })
-    discard fields.add(inspectorField { name = "outline-color" value = inspectorCssColor(style.outlineColor) })
-    discard fields.add(inspectorField { name = "outline-offset" value = inspectorCssPixels(style.outlineOffset) })
-    discard fields.add(inspectorField { name = "outline-width" value = inspectorCssPixels(style.outlineWidth) })
-    discard fields.add(inspectorField { name = "padding" value = inspectorCssSides(style.padding) })
+fn inspectorAddCssField(&fields arena<inspectorCssField>, name String, value String) void {
+    discard fields.add(inspectorCssField { name = text.Copy(name) code = cssPropertyCode(name) value = text.Copy(value) location = "" })
+}
+
+fn inspectorCssFieldsOf(&style cssStyle) own arena<inspectorCssField> {
+    var fields = newArena<inspectorCssField>()
+    inspectorAddCssField(&fields, "background-color", inspectorCssColor(style.backgroundColor))
+    inspectorAddCssField(&fields, "border-bottom-width", inspectorCssPixels(style.borderWidth.bottom))
+    inspectorAddCssField(&fields, "border-left-width", inspectorCssPixels(style.borderWidth.left))
+    inspectorAddCssField(&fields, "border-right-width", inspectorCssPixels(style.borderWidth.right))
+    inspectorAddCssField(&fields, "border-top-width", inspectorCssPixels(style.borderWidth.top))
+    inspectorAddCssField(&fields, "color", inspectorCssColor(style.color))
+    inspectorAddCssField(&fields, "font-family", style.fontFamily)
+    inspectorAddCssField(&fields, "font-feature-settings", style.fontFeatures)
+    inspectorAddCssField(&fields, "font-size", inspectorCssPixels(style.fontSize))
+    inspectorAddCssField(&fields, "font-weight", format.U32(style.fontWeight))
+    inspectorAddCssField(&fields, "letter-spacing", inspectorCssPixels(style.letterSpacing))
+    inspectorAddCssField(&fields, "margin-bottom", inspectorCssPixels(style.margin.bottom))
+    inspectorAddCssField(&fields, "margin-left", inspectorCssPixels(style.margin.left))
+    inspectorAddCssField(&fields, "margin-right", inspectorCssPixels(style.margin.right))
+    inspectorAddCssField(&fields, "margin-top", inspectorCssPixels(style.margin.top))
+    inspectorAddCssField(&fields, "min-height", inspectorCssPixels(style.minHeight))
+    inspectorAddCssField(&fields, "min-width", inspectorCssPixels(style.minWidth))
+    inspectorAddCssField(&fields, "opacity", format.F64(style.opacity))
+    inspectorAddCssField(&fields, "outline-color", inspectorCssColor(style.outlineColor))
+    inspectorAddCssField(&fields, "outline-offset", inspectorCssPixels(style.outlineOffset))
+    inspectorAddCssField(&fields, "outline-width", inspectorCssPixels(style.outlineWidth))
+    inspectorAddCssField(&fields, "padding-bottom", inspectorCssPixels(style.padding.bottom))
+    inspectorAddCssField(&fields, "padding-left", inspectorCssPixels(style.padding.left))
+    inspectorAddCssField(&fields, "padding-right", inspectorCssPixels(style.padding.right))
+    inspectorAddCssField(&fields, "padding-top", inspectorCssPixels(style.padding.top))
     fields
 }
 
@@ -184,18 +199,49 @@ fn inspectorCssComputed(&state UiState, node u32) cssStyle {
     computeUiStyle(&state, node, &inherited)
 }
 
-fn inspectorCssFields(node u32) own arena<inspectorField> {
-    ui.Edit(fn(&state UiState) own arena<inspectorField> capture(node) {
-        if !inspectorCssNodeIndex(&state, node) return newArena<inspectorField>()
+fn inspectorCssFields(node u32) own arena<inspectorCssField> {
+    ui.Edit(fn(&state UiState) own arena<inspectorCssField> capture(node) {
+        if !inspectorCssNodeIndex(&state, node) return newArena<inspectorCssField>()
         const css = takeCssNode(&state.css, node)
         const owner = css.owner
         restoreCssNode(&state.css, node, $css)
+        var fields = newArena<inspectorCssField>()
         if owner != noWidget() && widgetCss(&state, owner) == node {
-            return withStyle<own arena<inspectorField>>(&state, owner, inspectorCssFieldsOf)
+            fields = withStyle<own arena<inspectorCssField>>(&state, owner, inspectorCssFieldsOf)
+        } else {
+            var style = inspectorCssComputed(&state, node)
+            fields = inspectorCssFieldsOf(&style)
         }
-        var style = inspectorCssComputed(&state, node)
-        inspectorCssFieldsOf(&style)
+        inspectorCssLocations(&state, node, &fields)
+        fields
     })
+}
+
+fn inspectorCssPropertyGrid(&fields arena<inspectorCssField>) Grid {
+    const grid = NewGrid()
+    grid.SetRowSpacing(4)
+    grid.SetColumnSpacing(16)
+    grid.SetMarginTop(8)
+    grid.SetMarginStart(8)
+    grid.SetMarginBottom(8)
+    grid.SetMarginEnd(8)
+    grid.Attach(inspectorPropertyName("CSS Property"), 0, 0, 1, 1)
+    grid.Attach(inspectorPropertyName("Value"), 1, 0, 1, 1)
+    grid.Attach(inspectorPropertyName("Location"), 2, 0, 1, 1)
+    var index u64 = 0
+    while index < fields.len() {
+        const row = i32.From(index + 1) else { break }
+        const field = fields.take(index) else { break }
+        index += 1
+        grid.Attach(inspectorPropertyName(field.name), 0, row, 1, 1)
+        const value = inspectorPropertyName(field.value)
+        value.SetSelectable(true)
+        grid.Attach(value, 1, row, 1, 1)
+        const location = inspectorPropertyName(field.location)
+        location.SetSelectable(true)
+        grid.Attach(location, 2, row, 1, 1)
+    }
+    grid
 }
 
 fn newInspectorCssPanel(widget WidgetId) Paned {
@@ -233,5 +279,5 @@ fn inspectorShowCssFields(selection SingleSelection, details ScrolledWindow) voi
     const row = TreeListRowOf(selected) else { return }
     const node = inspectorCssId(row.GetItem()) else { return }
     var fields = inspectorCssFields(node)
-    inspectorSetDetailChild(details, inspectorFieldGrid("CSS Property", "Value", &fields))
+    inspectorSetDetailChild(details, inspectorCssPropertyGrid(&fields))
 }
