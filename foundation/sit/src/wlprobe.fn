@@ -307,6 +307,76 @@ fn wlHostedDisplayProbe(name String) i32 {
     0
 }
 
+fn probeDisplayLabel(display u32, initial u32, target u32) String {
+    if display == initial return "initial"
+    if display == target return "target"
+    if display == 0 return "absent"
+    "unknown"
+}
+
+fn writeWindowMoveTrace(window Window, event String, initial u32, target u32) void {
+    print(event)
+    print("  display " + probeDisplayLabel(window.GetDisplay().handle, initial, target))
+    print("  surface " + probeDisplayLabel(managedProbeSurfaceDisplay(window), initial, target))
+}
+
+fn wlWindowMoveProbe(name String) i32 {
+    if !InitCheck() return 1
+    const initial = DisplayGetDefault() else { return 2 }
+    const target = openLoopDisplay(.Some(text.Copy(name))) else { return 3 }
+    const parent = NewWindow()
+    const window = NewWindow()
+    window.SetDefaultSize(320, 180)
+    window.SetChild(NewLabel("Window display transfer"))
+    window.SetTransientFor(parent)
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 4
+    const native = window.GetNative() else { return 5 }
+    const previous = native.GetSurface() else { return 5 }
+    if previous.GetDisplay().handle != initial.handle return 5
+    const unmap = window.OnUnmap(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "unmap", initial.handle, target.handle)
+    })
+    const unrealize = window.OnUnrealize(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "unrealize", initial.handle, target.handle)
+    })
+    const realize = window.OnRealize(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "realize", initial.handle, target.handle)
+    })
+    const mapped = window.OnMap(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "map", initial.handle, target.handle)
+    })
+    const changed = window.OnNotify("display", fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "display", initial.handle, target.handle)
+    })
+    const transient = window.OnNotify("transient-for", fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "transient-for", initial.handle, target.handle)
+    })
+    window.SetDisplay(target)
+    if hostedDisplayFrame(1, window, 0) == 0 return 6
+    const replacement = native.GetSurface() else { return 7 }
+    if currentDisplayHandle() != initial.handle || window.GetTransientFor().IsSome() || !window.GetMapped() ||
+        replacement.GetDisplay().handle != target.handle || replacement.stamp == previous.stamp ||
+        previous.GetMapped() || previous.GetDisplay().handle != initial.handle return 7
+    print("previous surface replaced and default display preserved")
+    print("set identical display")
+    window.SetDisplay(target)
+    discard Iterate(false)
+    if managedProbeSurfaceDisplay(window) != target.handle return 8
+    print("end display transitions")
+    unmap.Cancel()
+    unrealize.Cancel()
+    realize.Cancel()
+    mapped.Cancel()
+    changed.Cancel()
+    transient.Cancel()
+    window.Close()
+    parent.Close()
+    target.Close()
+    initial.Close()
+    0
+}
+
 fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
     while true {
         const event = connection.NextEvent() else { break }

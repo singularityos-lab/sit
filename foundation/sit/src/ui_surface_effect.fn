@@ -22,6 +22,7 @@ struct surfaceEffect {
     window WidgetId
     surface u64
     display u64
+    stamp u64
     configured bool
     mode u32
     strength u32
@@ -108,6 +109,29 @@ fn surfacePeerForWindow(&table surfaceExtraTable, window WidgetId) Option<surfac
     .Some(visitArena<surfaceExtraPeer, surfaceExtraPeer>(&table.peers, index, fn(peer surfaceExtraPeer) surfaceExtraPeer { peer }))
 }
 
+fn attachedSurfaceDisplay(native WidgetId) Option<u32> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<u32> capture(native) {
+        const index = surfaceEffectIndex(&table, native) else { return .None }
+        const display = visitArena<surfaceEffect, u64>(&table.surfaces, index, fn(item surfaceEffect) u64 {
+            if item.surface == 0 return 0
+            item.display
+        })
+        if display == 0 return .None
+        const peer = surfacePeerIndex(&table, display, 0) else { return .None }
+        .Some(visitArena<surfaceExtraPeer, u32>(&table.peers, peer, fn(item surfaceExtraPeer) u32 { item.handle }))
+    })
+}
+
+fn attachedSurfaceStamp(native WidgetId) u64 {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) u64 capture(native) {
+        const index = surfaceEffectIndex(&table, native) else { return 0 }
+        visitArena<surfaceEffect, u64>(&table.surfaces, index, fn(item surfaceEffect) u64 {
+            if item.surface == 0 return 0
+            item.stamp
+        })
+    })
+}
+
 fn nativeDisplayHandle(native WidgetId) u32 {
     surfaceExtras.Edit(fn(&table surfaceExtraTable) u32 capture(native) {
         const peer = surfacePeerForWindow(&table, native) else { return currentDisplayHandle() }
@@ -133,7 +157,7 @@ fn surfaceEffectEntry(&table surfaceExtraTable, window WidgetId) u64 {
         None: {}
     }
     table.surfaces.add(surfaceEffect {
-        window = window surface = 0 display = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
+        window = window surface = 0 display = 0 stamp = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
         cornerRadius = 0 dirty = false proxy = 0 fractionalProxy = 0 fractionalScale = 0.0 fractionalHas = false viewportProxy = 0
     })
 }
@@ -145,6 +169,7 @@ fn surfaceExtrasAttach(window WidgetId, display u64, surface u64, viewporter Opt
         editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(display, surface, viewporter) {
             item.surface = surface
             item.display = display
+            item.stamp += 1
             item.dirty = item.configured
             match viewporter {
                 None: {}

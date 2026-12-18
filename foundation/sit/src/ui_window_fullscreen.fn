@@ -1,8 +1,8 @@
 package sit
 
-fn fullscreenOutput(monitor Option<Monitor>) Option<wlOutput> {
+fn fullscreenOutput(monitor Option<Monitor>, display u32) Option<wlOutput> {
     const target = monitor else { return .None }
-    if !target.IsValid() return .None
+    if !target.IsValid() || target.GetDisplay().handle != display return .None
     const output = target.GetWlOutput()
     if output.raw == 0 return .None
     .Some(output)
@@ -46,7 +46,7 @@ fn sendInitialFullscreen(toplevel xdgToplevel, id WidgetId) void {
     })
     if !specified return
     if fullscreen {
-        toplevel.SetFullscreen(fullscreenOutput(monitor))
+        toplevel.SetFullscreen(fullscreenOutput(monitor, nativeDisplayHandle(id)))
         return
     }
     toplevel.UnsetFullscreen()

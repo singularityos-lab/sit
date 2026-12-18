@@ -52,7 +52,13 @@ fn widgetRootIn(&state UiState, slot u32) WidgetId {
         current = widgetLink(&state, current, 0)
     }
     match widgetKindOf(&state, top) {
-        Window: widgetIdOf(&state, top)
+        Window: {
+            const node = takeWidget(&state, top)
+            const suspended = node.windowRootSuspended
+            restoreWidget(&state, top, $node)
+            if suspended return noWidgetId()
+            widgetIdOf(&state, top)
+        }
         DragIcon: widgetIdOf(&state, top)
         _: noWidgetId()
     }
@@ -161,7 +167,7 @@ struct Native implements Widget {
     /// gtk_native_get_surface: the surface while the native is realized.
     fn GetSurface(self) Option<Surface> {
         const realized = widgetBool(self.id, fn(node widgetNode) bool { node.realized })
-        if !realized return .None
+        if !realized && !unrealizeSignalHasSurface(self.id) return .None
         .Some(surfaceHandle(self.id, self.thread))
     }
 

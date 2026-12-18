@@ -8,6 +8,7 @@ struct transientLink {
     parent WidgetId
     realized Subscription
     unrealized Subscription
+    displayChanged Subscription
     destroyed Subscription
 }
 
@@ -119,6 +120,7 @@ fn windowUnsetTransientFor(window WidgetId) void {
         Some(link): {
             link.realized.Cancel()
             link.unrealized.Cancel()
+            link.displayChanged.Cancel()
             link.destroyed.Cancel()
         }
     }
@@ -165,10 +167,16 @@ fn windowSetTransientFor(window WidgetId, parent WidgetId) void {
         })
         const realized = subscribe(parent, eventRealize(), fn() void capture(window, parent) { transientParentRealized(window, parent) })
         const unrealized = subscribe(parent, eventUnrealize(), fn() void capture(window) { transientParentUnrealized(window) })
-        const destroyed = subscribe(parent, eventDestroy(), fn() void capture(window) { transientParentDestroyed(window) })
-        ui.Edit(fn(&state UiState) void capture(window, parent, realized, unrealized, destroyed) {
-            discard state.transients.add(transientLink { window = window parent = parent realized = realized unrealized = unrealized destroyed = destroyed })
+        const displayChanged = subscribeNotify(parent, "display", fn() void capture(window, parent) {
+            windowSetDisplay(window, windowDisplayOf(parent))
         })
+        const destroyed = subscribe(parent, eventDestroy(), fn() void capture(window) { transientParentDestroyed(window) })
+        ui.Edit(fn(&state UiState) void capture(window, parent, realized, unrealized, displayChanged, destroyed) {
+            discard state.transients.add(transientLink {
+                window = window parent = parent realized = realized unrealized = unrealized displayChanged = displayChanged destroyed = destroyed
+            })
+        })
+        windowSetDisplay(window, windowDisplayOf(parent))
         if windowRealizedOf(window) && windowRealizedOf(parent) {
             transientParentRealized(window, parent)
         }

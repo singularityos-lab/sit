@@ -96,6 +96,24 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool,
     discard changes.add(mapChange { widget = changed mapped = mapped })
 }
 
+@threadlocal
+var unrealizeSignalWidget WidgetId = noWidgetId()
+
+fn setUnrealizeSignalWidget(widget WidgetId) WidgetId {
+    unrealizeSignalWidget.Edit(fn(&active WidgetId) WidgetId capture(widget) {
+        const previous = WidgetId { Slot = active.Slot Generation = active.Generation }
+        active.Slot = widget.Slot
+        active.Generation = widget.Generation
+        previous
+    })
+}
+
+fn unrealizeSignalHasSurface(widget WidgetId) bool {
+    const active = unrealizeSignalWidget.Edit(fn(&id WidgetId) WidgetId { WidgetId { Slot = id.Slot Generation = id.Generation } })
+    if !sameSurfaceNative(widget, active) return false
+    attachedSurfaceDisplay(widget).IsSome()
+}
+
 /// Brings every widget's mapped state up to date and emits ::map and ::unmap for those that changed.
 fn flushMapChanges() void {
     var realizing = realizeChanges { realized = newArena<WidgetId>() unrealized = newArena<WidgetId>() }
@@ -139,7 +157,9 @@ fn flushMapChanges() void {
     while index < realizing.unrealized.len() {
         const unrealized = visitArena<WidgetId, WidgetId>(&realizing.unrealized, index, fn(item WidgetId) WidgetId { item })
         index += 1
+        const previous = setUnrealizeSignalWidget(unrealized)
         emitEvent(unrealized, eventUnrealize())
+        discard setUnrealizeSignalWidget(previous)
     }
 }
 

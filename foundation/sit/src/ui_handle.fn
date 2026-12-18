@@ -287,7 +287,7 @@ fn windowFlags(window u32) [2]bool {
 }
 
 /// Sends one request to its toplevel, as the SitToplevel calls of SitWindow do.
-fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRequest) void {
+fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRequest, display u32) void {
     const flags = windowFlags(request.window)
     const kind = request.kind
     if kind == windowRequestMaximize() {
@@ -311,7 +311,7 @@ fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRe
         return
     }
     if kind == windowRequestFullscreen() {
-        toplevel.SetFullscreen(fullscreenOutput(request.monitor))
+        toplevel.SetFullscreen(fullscreenOutput(request.monitor, display))
         return
     }
     if kind == windowRequestUnfullscreen() {

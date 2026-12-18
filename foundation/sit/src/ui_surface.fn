@@ -18,7 +18,7 @@ fn sameSurfaceNative(left WidgetId, right WidgetId) bool {
 }
 
 fn surfaceHandle(native WidgetId, thread UiThread) Surface {
-    Surface { native = native thread = thread display = nativeDisplayHandle(native) }
+    Surface { native = native thread = thread display = nativeDisplayHandle(native) stamp = attachedSurfaceStamp(native) }
 }
 
 fn copyRegionRects(&rects arena<regionRect>) own arena<regionRect> {
@@ -105,6 +105,15 @@ struct Surface {
     native WidgetId
     thread UiThread
     display u32
+    stamp u64
+
+    fn copied(self) Surface {
+        Surface { native = self.native thread = self.thread display = self.display stamp = self.stamp }
+    }
+
+    fn isCurrent(self) bool {
+        self.stamp != 0 && self.stamp == attachedSurfaceStamp(self.native)
+    }
 
     fn nativeHandle(self) Native {
         Native { id = self.native thread = self.thread }
@@ -117,43 +126,51 @@ struct Surface {
 
     /// gdk_surface_get_width: the surface, shadow included, in application pixels.
     fn GetWidth(self) i32 {
+        if !self.isCurrent() return 0
         surfaceExtent(self.native, true)
     }
 
     /// gdk_surface_get_height.
     fn GetHeight(self) i32 {
+        if !self.isCurrent() return 0
         surfaceExtent(self.native, false)
     }
 
     /// gdk_surface_get_scale.
     fn GetScale(self) f64 {
+        if !self.isCurrent() return 1.0
         nativeSurfaceScale(self.native)
     }
 
     /// gdk_surface_get_scale_factor: the scale rounded up to a whole number.
     fn GetScaleFactor(self) i32 {
+        if !self.isCurrent() return 1
         ceilInt(nativeSurfaceScale(self.native))
     }
 
     /// gdk_surface_get_mapped.
     fn GetMapped(self) bool {
+        if !self.isCurrent() return false
         widgetBool(self.native, fn(node widgetNode) bool { node.mapped })
     }
 
     /// gdk_surface_get_frame_clock.
     fn GetFrameClock(self) Option<FrameClock> {
+        if !self.isCurrent() return .None
         self.nativeHandle().GetFrameClock()
     }
 
     /// gdk_surface_get_device_position: where the pointer is over the surface and the modifier and
     /// button mask; None while it is over another surface.
     fn GetDevicePosition(self, device Device) Option<SurfaceDevicePosition> {
+        if !self.isCurrent() return .None
         surfaceDevicePosition(self.native, device)
     }
 
     /// gdk_surface_set_input_region: only the region, in surface coordinates, takes pointer and
     /// touch input; an empty region lets every event through to the surfaces below.
     fn SetInputRegion(self, &region Region) void {
+        if !self.isCurrent() return
         var rects = newArena<regionRect>()
         var index u64 = 0
         while index < region.rects.len() {
@@ -168,17 +185,24 @@ struct Surface {
 
     /// gdk_surface_set_input_region with NULL: the whole surface takes input again.
     fn UnsetInputRegion(self) void {
+        if !self.isCurrent() return
         clearSurfaceInputShape(self.native)
     }
 
     /// GdkSurface::enter-monitor.
     fn OnEnterMonitor(self, $handler fn(Monitor) void) Subscription {
-        subscribeTarget(self.native, eventWindowEnterMonitor(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
+        const surface = self.copied()
+        subscribeTarget(self.native, eventWindowEnterMonitor(), fn(target WidgetId) void capture(surface, $handler) {
+            if surface.isCurrent() { callMonitorHandler(handler, target) }
+        })
     }
 
     /// GdkSurface::leave-monitor.
     fn OnLeaveMonitor(self, $handler fn(Monitor) void) Subscription {
-        subscribeTarget(self.native, eventWindowLeaveMonitor(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
+        const surface = self.copied()
+        subscribeTarget(self.native, eventWindowLeaveMonitor(), fn(target WidgetId) void capture(surface, $handler) {
+            if surface.isCurrent() { callMonitorHandler(handler, target) }
+        })
     }
 
     /// GDK_IS_TOPLEVEL: the surface of a window is a toplevel, the one of a popover is a popup.
@@ -192,7 +216,7 @@ struct Surface {
             }
         })
         if !toplevel return .None
-        .Some(Toplevel { native = self.native thread = self.thread })
+        .Some(Toplevel { surface = self.copied() })
     }
 }
 
@@ -212,16 +236,16 @@ fn surfaceExtent(native WidgetId, horizontal bool) i32 {
 
 /// GdkToplevel: the surface of a window.
 struct Toplevel {
-    native WidgetId
-    thread UiThread
+    surface Surface
 
     fn window(self) Window {
-        Window { id = self.native thread = self.thread }
+        Window { id = self.surface.native thread = self.surface.thread }
     }
 
     /// gdk_toplevel_get_state: the GdkToplevelState flags.
     fn GetState(self) u32 {
-        const native = self.native
+        if !self.surface.isCurrent() return 0
+        const native = self.surface.native
         ui.Edit(fn(&state UiState) u32 capture(native) {
             const slot = liveSlot(&state, native) else { return 0 }
             const node = takeWidget(&state, slot)
@@ -233,22 +257,28 @@ struct Toplevel {
 
     /// notify::state of the toplevel.
     fn OnNotifyState(self, $handler fn() void) Subscription {
-        self.window().OnNotify(toplevelStateNotify(), $handler)
+        const surface = self.surface.copied()
+        self.window().OnNotify(toplevelStateNotify(), fn() void capture(surface, $handler) {
+            if surface.isCurrent() { invokeHandler(handler) }
+        })
     }
 
     /// gdk_toplevel_begin_move.
     fn BeginMove(self, seat Seat, button u32, x f64, y f64, timestamp u32) void {
+        if !self.surface.isCurrent() return
         self.window().BeginMove(seat, button, x, y, timestamp)
     }
 
     /// gdk_toplevel_minimize.
     fn Minimize(self) bool {
+        if !self.surface.isCurrent() return false
         self.window().Minimize()
         true
     }
 
     /// gdk_toplevel_set_title.
     fn SetTitle(self, title String) void {
+        if !self.surface.isCurrent() return
         self.window().SetTitle(title)
     }
 }

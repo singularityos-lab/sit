@@ -420,6 +420,17 @@ fn presentedWindows(display u32, &resetting bool) own arena<WidgetId> {
                 restoreWidget(&state, slot, $node)
                 continue
             }
+            const id = WidgetId { Slot = slot Generation = node.generation }
+            match attachedSurfaceDisplay(id) {
+                Some(owner): {
+                    if owner != display {
+                        resetting = true
+                        restoreWidget(&state, slot, $node)
+                        continue
+                    }
+                }
+                None: {}
+            }
             const discardSurface = node.surfaceReset == 1
             if discardSurface {
                 node.surfaceReset = 2
@@ -595,7 +606,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         }
     }
     sendInitialFullscreen(toplevel, id)
-    sendPendingRequests(toplevel, globals.seat, id.Slot)
+    sendPendingRequests(toplevel, globals.seat, id.Slot, nativeDisplayHandle(id))
     surface.Commit()
     if toplevel.raw != 0 { sendInitialStartupId(id, surface) }
     windowRecord {
@@ -878,7 +889,7 @@ fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
 
 /// Sends the queued window requests to the toplevels of mapped windows; requests for windows
 /// not mapped yet wait for their first commit.
-fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) void {
+fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals, display u32) void {
     var requests = takeWindowRequests()
     var index u64 = 0
     while index < requests.len() {
@@ -886,6 +897,11 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
         index += 1
         if request.kind == windowRequestBell() {
             const native = WidgetId { Slot = request.window Generation = request.serial }
+            const owner = attachedSurfaceDisplay(native) else { continue }
+            if owner != display {
+                ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
+                continue
+            }
             const raw = launchSurfaceOfWindow(native)
             if raw != 0 { ringSystemBell(&globals, wlSurface { raw = raw }) }
             continue
@@ -904,7 +920,7 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
         }
         const record = records.take(position) else { continue }
         if record.toplevel.raw != 0 {
-            sendWindowRequest(record.toplevel, globals.seat, request)
+            sendWindowRequest(record.toplevel, globals.seat, request, display)
         }
         records.restore(position, $record)
     }
@@ -912,17 +928,17 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
 
 /// The requests queued before the window was mapped, sent before its first commit as
 /// maximize_initially and fullscreen_initially are.
-fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32) void {
+fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32, display u32) void {
     var requests = takeWindowRequests()
     var index u64 = 0
     while index < requests.len() {
         const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
         index += 1
-        if request.kind == layerRequestPush() {
+        if request.window == slot && request.kind == layerRequestPush() {
             continue
         }
         if request.window == slot && request.kind != windowRequestSetParent() && request.kind != windowRequestBell() {
-            sendWindowRequest(toplevel, seat, request)
+            sendWindowRequest(toplevel, seat, request, display)
             continue
         }
         ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
@@ -1076,7 +1092,7 @@ fn deliverPointing(&records arena<windowRecord>, &globals platformGlobals, event
     discard dispatchPointingEvent(event)
     flushStateChanges()
     flushDeadControllers()
-    drainWindowRequests(&records, &globals)
+    drainWindowRequests(&records, &globals, event.display)
 }
 
 /// The channels between the UI thread and the application's bus task.
@@ -1757,7 +1773,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         index += 1
     }
     flushMapChanges()
-    drainWindowRequests(&records, &globals)
+    drainWindowRequests(&records, &globals, handle)
     if takeDrawRequest() {
         markAllDirty(&records)
     }

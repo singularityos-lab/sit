@@ -1,0 +1,77 @@
+package sit
+
+struct windowDisplayChange {
+    serial u32
+    remap bool
+    wasMapped bool
+}
+
+fn windowDisplayOf(id WidgetId) Display {
+    const window = Window { id = id thread = currentUiThread() }
+    window.GetDisplay()
+}
+
+fn windowDisplayChangeIsCurrent(id WidgetId, serial u32) bool {
+    widgetBool(id, fn(node widgetNode) bool capture(serial) { node.displayChangeSerial == serial })
+}
+
+fn windowSetDisplay(id WidgetId, display Display) void {
+    if display.IsClosed() return
+    const oldDisplay = currentDisplayHandle()
+    const oldScale = WidgetRef { id = id thread = currentUiThread() }.GetScaleFactor()
+    const target = display.handle
+    const change = ui.Edit(fn(&state UiState) Option<windowDisplayChange> capture(id, target, oldDisplay) {
+        const slot = liveSlot(&state, id) else { return .None }
+        var node = takeWidget(&state, slot)
+        if windowDisplayHandle(node, oldDisplay) == target {
+            restoreWidget(&state, slot, $node)
+            return .None
+        }
+        node.displayChangeSerial += 1
+        const change = windowDisplayChange {
+            serial = node.displayChangeSerial remap = node.presented || node.mapped wasMapped = node.mapped
+        }
+        node.fullscreenMonitor = .None
+        node.presented = false
+        restoreWidget(&state, slot, $node)
+        .Some(change)
+    }) else { return }
+    if change.wasMapped { flushMapChanges() }
+    if !windowDisplayChangeIsCurrent(id, change.serial) return
+    widgetUnrealize(id)
+    if !windowDisplayChangeIsCurrent(id, change.serial) return
+    const parent = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        transientParentIn(&state, slot)
+    })
+    if parent.Slot != noWidget() && windowDisplayOf(parent).handle != target {
+        windowSetTransientFor(id, noWidgetId())
+    }
+    if !windowDisplayChangeIsCurrent(id, change.serial) return
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        var node = takeWidget(&state, slot)
+        node.windowRootSuspended = true
+        restoreWidget(&state, slot, $node)
+        notifyRootSubtree(&state, slot)
+    })
+    flushWidgetNotifies()
+    if !windowDisplayChangeIsCurrent(id, change.serial) return
+    widgetDo(id, fn(&state UiState, slot u32) void capture(target) {
+        var node = takeWidget(&state, slot)
+        node.windowRootSuspended = false
+        node.requestedDisplay = target
+        restoreWidget(&state, slot, $node)
+        notifyRootSubtree(&state, slot)
+        queueResize(&state, slot)
+    })
+    flushWidgetNotifies()
+    if !windowDisplayChangeIsCurrent(id, change.serial) return
+    notifyProperty(id, "display")
+    if !windowDisplayChangeIsCurrent(id, change.serial) return
+    const window = WidgetRef { id = id thread = currentUiThread() }
+    if change.remap && window.GetVisible() { requestWindowSurface(id) }
+    if window.GetScaleFactor() != oldScale {
+        widgetDo(id, fn(&state UiState, slot u32) void { widgetScaleChangedIn(&state, slot) })
+        flushWidgetNotifies()
+    }
+}

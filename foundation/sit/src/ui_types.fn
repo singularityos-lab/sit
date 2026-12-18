@@ -721,6 +721,11 @@ contract IsWindow extends Widget {
         windowRenderTexture(self.Id())
     }
 
+    /// gtk_window_set_display.
+    fn SetDisplay(self, display Display) void {
+        windowSetDisplay(self.Id(), display)
+    }
+
     /// GTK_APPLICATION_WINDOW: the window as an application window, when it is one.
     fn AsApplicationWindow(self) Option<ApplicationWindow> {
         const id = self.Id()
@@ -732,7 +737,7 @@ contract IsWindow extends Widget {
     fn GetMonitor(self) Option<Monitor> {
         match monitorOfWindow(self.Id()) {
             Some(found): .Some(found)
-            None: displayMonitorAt(currentDisplayHandle(), 0)
+            None: displayMonitorAt(self.GetDisplay().handle, 0)
         }
     }
 
