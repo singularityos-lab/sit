@@ -1068,8 +1068,8 @@ fn deliverPointing(&records arena<windowRecord>, &globals platformGlobals, event
 
 /// The channels between the UI task, its socket reader and the render threads.
 struct loopLinks {
-    wakeSender Sender<i32>
-    wakeReceiver Receiver<i32>
+    wakeSender Sender<u64>
+    wakeReceiver Receiver<u64>
     resumeSender Sender<i32>
     resumeReceiver Receiver<i32>
     readySender Sender<i32>
@@ -1077,16 +1077,16 @@ struct loopLinks {
 }
 
 fn openLoopLinks() loopLinks {
-    const Channel { sender receiver } = channel<i32>(1)
+    const Channel { sender receiver } = channel<u64>(4)
     withWake($sender, $receiver)
 }
 
-fn withWake($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>) loopLinks {
+fn withWake($wakeSender Sender<u64>, $wakeReceiver Receiver<u64>) loopLinks {
     const Channel { sender receiver } = channel<i32>(1)
     withResume($wakeSender, $wakeReceiver, $sender, $receiver)
 }
 
-fn withResume($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>, $resumeSender Sender<i32>, $resumeReceiver Receiver<i32>) loopLinks {
+fn withResume($wakeSender Sender<u64>, $wakeReceiver Receiver<u64>, $resumeSender Sender<i32>, $resumeReceiver Receiver<i32>) loopLinks {
     const Channel { sender receiver } = channel<i32>(8)
     loopLinks {
         wakeSender = wakeSender
@@ -1121,36 +1121,16 @@ fn withBusRequests($requestSender Sender<busEvent>, $busRequests Receiver<busEve
     }
 }
 
-/// The UI thread: dispatches Wayland, keeps toplevels in step with the widget tree and feeds render threads.
-/// The display connection and the state of the UI thread's main context between two iterations, as GDK's
-/// display and GMainContext keep it.
-struct loopSession {
+/// The input, windows, rendering and socket state owned by one Wayland display.
+struct loopDisplay {
+    handle u32
     connection own wlConnection
     globals platformGlobals
-    identifier String
-    application bool
-    adopted bool
-    stopped bool
-    broken bool
-    busRequests Receiver<busEvent>
-    busSender Sender<busOutgoing>
-    settingsReceiver Receiver<portalUpdate>
-    applicationControl Option<own dbus.Control>
-    busTask Task<void>
-    atspiEvents Receiver<busEvent>
-    atspiOutSender Sender<busOutgoing>
-    atspiEnds Option<atspiBusEnds>
-    atspiTask Option<Task<void>>
-    exitStatus i32
-    wakeReceiver Receiver<i32>
     resumeSender Sender<i32>
     readySender Sender<i32>
     readyReceiver Receiver<i32>
     loopStop loopStopSignal
     reader Task<void>
-    watchWakeReceiver Receiver<i32>
-    watchStepSender Sender<settingsWatchStep>
-    settingsWatcher Task<void>
     records own arena<windowRecord>
     idleInhibitors own arena<idleInhibitorRecord>
     nextKey i32
@@ -1167,11 +1147,36 @@ struct loopSession {
     cursorShown u32
     dragShape u32
     keyboard keyboardSeat
-    frameReceiver Receiver<i32>
     selections waylandSelections
     transfers own arena<selectionTransfer>
     transferDoneSender Sender<u64>
     transferDoneReceiver Receiver<u64>
+}
+
+/// Application sources and the display serviced by the UI context.
+struct loopSession {
+    activeDisplay loopDisplay
+    identifier String
+    application bool
+    adopted bool
+    stopped bool
+    broken bool
+    busRequests Receiver<busEvent>
+    busSender Sender<busOutgoing>
+    settingsReceiver Receiver<portalUpdate>
+    applicationControl Option<own dbus.Control>
+    busTask Task<void>
+    atspiEvents Receiver<busEvent>
+    atspiOutSender Sender<busOutgoing>
+    atspiEnds Option<atspiBusEnds>
+    atspiTask Option<Task<void>>
+    exitStatus i32
+    wakeReceiver Receiver<u64>
+    frameReceiver Receiver<i32>
+    watchWakeReceiver Receiver<i32>
+    watchStepSender Sender<settingsWatchStep>
+    settingsStop loopStopSignal
+    settingsWatcher Task<void>
     postReceiver Receiver<uiPost>
 }
 
@@ -1432,8 +1437,8 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         }
         Some(found): found
     }
-    beginDisplayLifetime()
-    var globals = match bindGlobals(&connection, currentDisplayHandle()) {
+    const displayHandle = beginDisplayLifetime()
+    var globals = match bindGlobals(&connection, displayHandle) {
         None: {
             print("sit: the compositor lacks wl_compositor or xdg_wm_base")
             forgetMonitors(connection.registry.raw)
@@ -1470,13 +1475,42 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
     const loopStop = openLoopStop()
     const reader = spawn wlReadLoop(connection.display, loopStop.fd, $wakeSender, $resumeReceiver)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
-    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), loopStop.fd, $watchWakeSender, $watchStepReceiver)
+    const settingsStop = openLoopStop()
+    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), settingsStop.fd, $watchWakeSender, $watchStepReceiver)
     var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
     selectionsBindSeat(&selections, globals.seat)
     const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
     .Some(loopSession {
-        connection = connection
-        globals = globals
+        activeDisplay = loopDisplay {
+            handle = displayHandle
+            connection = connection
+            globals = globals
+            resumeSender = resumeSender
+            readySender = readySender
+            readyReceiver = readyReceiver
+            loopStop = loopStop
+            reader = reader
+            records = newArena<windowRecord>()
+            idleInhibitors = newArena<idleInhibitorRecord>()
+            nextKey = 1
+            pointerWindow = .None
+            pointerSerial = 0
+            pointerX = 0.0
+            pointerY = 0.0
+            pointerSlot = noWidget()
+            buttonMask = 0
+            implicitGrab = false
+            pressSerial = 0
+            grabSerial = 0
+            axes = newAxisFrame()
+            cursorShown = 0
+            dragShape = 0
+            keyboard = newKeyboardSeat()
+            selections = selections
+            transfers = newArena<selectionTransfer>()
+            transferDoneSender = transferDoneSender
+            transferDoneReceiver = transferDoneReceiver
+        }
         identifier = identifier
         application = application
         adopted = false
@@ -1493,42 +1527,36 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         atspiTask = atspiTask
         exitStatus = exitStatus
         wakeReceiver = wakeReceiver
-        resumeSender = resumeSender
-        readySender = readySender
-        readyReceiver = readyReceiver
-        loopStop = loopStop
-        reader = reader
+        frameReceiver = openFrameWake()
         watchWakeReceiver = watchWakeReceiver
         watchStepSender = watchStepSender
+        settingsStop = settingsStop
         settingsWatcher = settingsWatcher
-        records = newArena<windowRecord>()
-        idleInhibitors = newArena<idleInhibitorRecord>()
-        nextKey = 1
-        pointerWindow = .None
-        pointerSerial = 0
-        pointerX = 0.0
-        pointerY = 0.0
-        pointerSlot = noWidget()
-        buttonMask = 0
-        implicitGrab = false
-        pressSerial = 0
-        grabSerial = 0
-        axes = newAxisFrame()
-        cursorShown = 0
-        dragShape = 0
-        keyboard = newKeyboardSeat()
-        frameReceiver = openFrameWake()
-        selections = selections
-        transfers = newArena<selectionTransfer>()
-        transferDoneSender = transferDoneSender
-        transferDoneReceiver = transferDoneReceiver
         postReceiver = takeUiPostReceiver()
     })
 }
 
 /// One pass of the UI loop: input, layout and paint, the bus, then the sources and the wait.
 task loopIterate($taken loopSession, block bool) loopStep {
-    const loopSession { connection as enteringConnection globals as enteringGlobals identifier as enteringIdentifier application as enteringApplication adopted as enteringAdopted stopped as enteringStopped broken as enteringBroken busRequests as enteringBusRequests busSender as enteringBusSender settingsReceiver as enteringSettingsReceiver applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender atspiEnds as enteringAtspiEnds atspiTask as enteringAtspiTask exitStatus as enteringExitStatus wakeReceiver as enteringWakeReceiver resumeSender as enteringResumeSender readySender as enteringReadySender readyReceiver as enteringReadyReceiver loopStop as enteringLoopStop reader as enteringReader watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsWatcher as enteringSettingsWatcher records as enteringRecords idleInhibitors as enteringIdleInhibitors nextKey as enteringNextKey pointerWindow as enteringPointerWindow pointerSerial as enteringPointerSerial pointerX as enteringPointerX pointerY as enteringPointerY pointerSlot as enteringPointerSlot buttonMask as enteringButtonMask implicitGrab as enteringImplicitGrab pressSerial as enteringPressSerial grabSerial as enteringGrabSerial axes as enteringAxes cursorShown as enteringCursorShown dragShape as enteringDragShape keyboard as enteringKeyboard frameReceiver as enteringFrameReceiver selections as enteringSelections transfers as enteringTransfers transferDoneSender as enteringTransferDoneSender transferDoneReceiver as enteringTransferDoneReceiver postReceiver as enteringPostReceiver } = taken
+    const loopSession {
+        activeDisplay
+        identifier as enteringIdentifier application as enteringApplication adopted as enteringAdopted stopped as enteringStopped
+        broken as enteringBroken busRequests as enteringBusRequests busSender as enteringBusSender settingsReceiver as enteringSettingsReceiver
+        applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender
+        atspiEnds as enteringAtspiEnds atspiTask as enteringAtspiTask exitStatus as enteringExitStatus wakeReceiver as enteringWakeReceiver
+        watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsStop as enteringSettingsStop settingsWatcher as enteringSettingsWatcher
+        frameReceiver as enteringFrameReceiver postReceiver as enteringPostReceiver
+    } = taken
+    const loopDisplay {
+        handle as displayHandle
+        connection as enteringConnection globals as enteringGlobals resumeSender as enteringResumeSender readySender as enteringReadySender
+        readyReceiver as enteringReadyReceiver loopStop as enteringLoopStop reader as enteringReader records as enteringRecords
+        idleInhibitors as enteringIdleInhibitors nextKey as enteringNextKey pointerWindow as enteringPointerWindow pointerSerial as enteringPointerSerial
+        pointerX as enteringPointerX pointerY as enteringPointerY pointerSlot as enteringPointerSlot buttonMask as enteringButtonMask
+        implicitGrab as enteringImplicitGrab pressSerial as enteringPressSerial grabSerial as enteringGrabSerial axes as enteringAxes
+        cursorShown as enteringCursorShown dragShape as enteringDragShape keyboard as enteringKeyboard
+        selections as enteringSelections transfers as enteringTransfers transferDoneSender as enteringTransferDoneSender transferDoneReceiver as enteringTransferDoneReceiver
+    } = activeDisplay
     var connection = enteringConnection
     var globals = enteringGlobals
     var identifier = enteringIdentifier
@@ -1554,6 +1582,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
     var reader = enteringReader
     var watchWakeReceiver = enteringWatchWakeReceiver
     var watchStepSender = enteringWatchStepSender
+    var settingsStop = enteringSettingsStop
     var settingsWatcher = enteringSettingsWatcher
     var records = enteringRecords
     var idleInhibitors = enteringIdleInhibitors
@@ -1889,7 +1918,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             const woken = wakeReceiver.receive(): {
                 setLoopParked(false)
                 dispatched = true
-                discard woken
+                if woken != connection.display continue
                 discard connection.DispatchPending()
                 resumeSender.send(1) else error {
                     discard error
@@ -1986,8 +2015,36 @@ task loopIterate($taken loopSession, block bool) loopStep {
     }
     loopStep {
         session = loopSession {
-            connection = connection
-            globals = globals
+            activeDisplay = loopDisplay {
+                handle = displayHandle
+                connection = connection
+                globals = globals
+                resumeSender = resumeSender
+                readySender = readySender
+                readyReceiver = readyReceiver
+                loopStop = loopStop
+                reader = reader
+                records = records
+                idleInhibitors = idleInhibitors
+                nextKey = nextKey
+                pointerWindow = pointerWindow
+                pointerSerial = pointerSerial
+                pointerX = pointerX
+                pointerY = pointerY
+                pointerSlot = pointerSlot
+                buttonMask = buttonMask
+                implicitGrab = implicitGrab
+                pressSerial = pressSerial
+                grabSerial = grabSerial
+                axes = axes
+                cursorShown = cursorShown
+                dragShape = dragShape
+                keyboard = keyboard
+                selections = selections
+                transfers = transfers
+                transferDoneSender = transferDoneSender
+                transferDoneReceiver = transferDoneReceiver
+            }
             identifier = identifier
             application = application
             adopted = adopted
@@ -2004,35 +2061,11 @@ task loopIterate($taken loopSession, block bool) loopStep {
             atspiTask = atspiTask
             exitStatus = exitStatus
             wakeReceiver = wakeReceiver
-            resumeSender = resumeSender
-            readySender = readySender
-            readyReceiver = readyReceiver
-            loopStop = loopStop
-            reader = reader
+            frameReceiver = frameReceiver
             watchWakeReceiver = watchWakeReceiver
             watchStepSender = watchStepSender
+            settingsStop = settingsStop
             settingsWatcher = settingsWatcher
-            records = records
-            idleInhibitors = idleInhibitors
-            nextKey = nextKey
-            pointerWindow = pointerWindow
-            pointerSerial = pointerSerial
-            pointerX = pointerX
-            pointerY = pointerY
-            pointerSlot = pointerSlot
-            buttonMask = buttonMask
-            implicitGrab = implicitGrab
-            pressSerial = pressSerial
-            grabSerial = grabSerial
-            axes = axes
-            cursorShown = cursorShown
-            dragShape = dragShape
-            keyboard = keyboard
-            frameReceiver = frameReceiver
-            selections = selections
-            transfers = transfers
-            transferDoneSender = transferDoneSender
-            transferDoneReceiver = transferDoneReceiver
             postReceiver = postReceiver
         }
         dispatched = dispatched
@@ -2512,7 +2545,25 @@ fn loopOnWlPointerButton(&globals platformGlobals, &records arena<windowRecord>,
 
 /// gdk_display_close: closes the windows, the bus and the loop's helper tasks.
 task closeLoopSession($session loopSession) i32 {
-    const loopSession { connection as closingConnection globals identifier application adopted stopped broken busRequests busSender settingsReceiver applicationControl busTask atspiEvents atspiOutSender atspiEnds atspiTask exitStatus wakeReceiver resumeSender readySender readyReceiver loopStop reader watchWakeReceiver watchStepSender settingsWatcher records as closingRecords idleInhibitors as closingIdleInhibitors nextKey pointerWindow pointerSerial pointerX pointerY pointerSlot buttonMask implicitGrab pressSerial grabSerial axes cursorShown dragShape keyboard frameReceiver selections transfers as closingTransfers transferDoneSender transferDoneReceiver postReceiver } = session
+    const loopSession {
+        activeDisplay
+        identifier application adopted stopped
+        broken busRequests busSender settingsReceiver
+        applicationControl busTask atspiEvents atspiOutSender
+        atspiEnds atspiTask exitStatus wakeReceiver
+        watchWakeReceiver watchStepSender settingsStop settingsWatcher
+        postReceiver frameReceiver
+    } = session
+    const loopDisplay {
+        handle as displayHandle
+        connection as closingConnection globals resumeSender readySender
+        readyReceiver loopStop reader records as closingRecords
+        idleInhibitors as closingIdleInhibitors nextKey pointerWindow pointerSerial
+        pointerX pointerY pointerSlot buttonMask
+        implicitGrab pressSerial grabSerial axes
+        cursorShown dragShape keyboard
+        selections transfers as closingTransfers transferDoneSender transferDoneReceiver
+    } = activeDisplay
     var records = closingRecords
     var idleInhibitors = closingIdleInhibitors
     var transfers = closingTransfers
@@ -2520,7 +2571,7 @@ task closeLoopSession($session loopSession) i32 {
     discard identifier
     discard adopted
     discard stopped
-    discard beginDisplayClose(currentDisplayHandle(), broken)
+    discard beginDisplayClose(displayHandle, broken)
     discard readySender
     discard readyReceiver
     discard nextKey
@@ -2579,6 +2630,7 @@ task closeLoopSession($session loopSession) i32 {
     discard watchWakeReceiver
     discard watchStepSender
     loopStop.Signal()
+    settingsStop.Signal()
     joinAllSelectionTransfers(&transfers)
     discard reader
     discard settingsWatcher
@@ -2597,6 +2649,7 @@ task closeLoopSession($session loopSession) i32 {
     discard settingsReceiver
     discard busTask
     loopStop.Close()
+    settingsStop.Close()
     launchStateUnbind()
     finishDisplayLifetime(exitStatus)
     exitStatus

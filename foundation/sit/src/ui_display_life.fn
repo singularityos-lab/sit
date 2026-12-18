@@ -28,13 +28,14 @@ fn defaultDisplayIsAvailable() bool {
     displayLife.Edit(fn(&display displayLifetime) bool { display.active || display.handle == 0 })
 }
 
-fn beginDisplayLifetime() void {
-    displayLife.Edit(fn(&display displayLifetime) void {
+fn beginDisplayLifetime() u32 {
+    displayLife.Edit(fn(&display displayLifetime) u32 {
         display.handle += 1
         display.active = true
         display.closing = false
         display.notifying = false
         display.exitStatus = 0
+        display.handle
     })
 }
 

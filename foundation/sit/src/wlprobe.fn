@@ -105,6 +105,70 @@ fn wlProbeDisconnect($connection own wlConnection) void {
     discard connection
 }
 
+task wlReaderProbe($firstName String, $secondName String) i32 {
+    const first = wlConnectNamed(firstName) else { return 1 }
+    const second = wlConnectNamed(secondName) else { return 2 }
+    const firstStop = openLoopStop()
+    const secondStop = openLoopStop()
+    const Channel { sender as wakeSender receiver as wakes } = channel<u64>(4)
+    const Channel { sender as firstResume receiver as firstResumes } = channel<i32>(1)
+    const Channel { sender as secondResume receiver as secondResumes } = channel<i32>(1)
+    const firstWake = wakeSender.clone()
+    const firstReader = spawn wlReadLoop(first.display, firstStop.fd, $firstWake, $firstResumes)
+    const secondReader = spawn wlReadLoop(second.display, secondStop.fd, $wakeSender, $secondResumes)
+    var seenFirst = false
+    var seenSecond = false
+    var pendingRegistry u64 = 0
+    var resumed = false
+    while true {
+        if seenFirst && seenSecond && pendingRegistry == 0 {
+            const registry = wlDisplay { raw = first.display }.GetRegistry()
+            pendingRegistry = registry.raw
+            discard first.Flush()
+            firstResume.send(1) else error {
+                discard error
+                break
+            }
+        }
+        select {
+            const origin = wakes.receive(): {
+                if pendingRegistry != 0 {
+                    resumed = origin == first.display && first.DispatchPending() >= 0 && wlProbeRegistryEvents(origin, 0, pendingRegistry)
+                    break
+                }
+                if origin == first.display && !seenFirst {
+                    if first.DispatchPending() < 0 || !wlProbeRegistryEvents(origin, 0, first.registry.raw) break
+                    seenFirst = true
+                    continue
+                }
+                if origin == second.display && !seenSecond {
+                    if second.DispatchPending() < 0 || !wlProbeRegistryEvents(origin, 0, second.registry.raw) break
+                    seenSecond = true
+                    continue
+                }
+                break
+            }
+            timeout 5000000000: { break }
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    firstStop.Signal()
+    secondStop.Signal()
+    discard firstResume
+    discard secondResume
+    discard firstReader
+    discard secondReader
+    firstStop.Close()
+    secondStop.Close()
+    if pendingRegistry != 0 { wlProxyDestroyRaw(pendingRegistry) }
+    if !resumed return 3
+    print("both readers dispatched their own registry on the shared wake channel")
+    0
+}
+
 fn wlSurfacePeerProbe(firstName String, secondName String) i32 {
     const firstConnection = wlConnectNamed(firstName) else { return 1 }
     const secondConnection = wlConnectNamed(secondName) else { return 2 }

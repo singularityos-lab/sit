@@ -10,6 +10,12 @@ fn ProbeMain(args [String]) i32 {
     if len(args) == 3 && args[0] == "--wayland-queues" return wlQueueProbe(args[1], args[2])
     if len(args) == 3 && args[0] == "--wayland-monitors" return wlMonitorProbe(args[1], args[2])
     if len(args) == 3 && args[0] == "--wayland-surfaces" return wlSurfacePeerProbe(args[1], args[2])
+    if len(args) == 3 && args[0] == "--wayland-readers" {
+        const firstName = text.Copy(args[1])
+        const secondName = text.Copy(args[2])
+        const probe = spawn wlReaderProbe($firstName, $secondName)
+        return $probe.wait()
+    }
     if len(args) > 0 && args[0] == "--text" return textProbe()
     if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
     if len(args) > 0 && args[0] == "--loop" return loopProbe()
