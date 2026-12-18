@@ -1862,7 +1862,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         if repeatWait < lookWait {
             lookWait = repeatWait
         }
-        if !block {
+        if !block || dispatched {
             lookWait = 0
         }
         select {
