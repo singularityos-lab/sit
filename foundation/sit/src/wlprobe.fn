@@ -16,6 +16,41 @@ fn wlProbeSmaller(left u32, right u32) u32 {
     right
 }
 
+fn wlProbeRegistryEvents(display u64, queue u64, registry u64) bool {
+    var count u32 = 0
+    while true {
+        const event = wlNextEvent(display, queue) else { break }
+        match event {
+            WlRegistryGlobal(global): {
+                if global.proxy != registry return false
+                count += 1
+            }
+            _: { return false }
+        }
+    }
+    count > 0
+}
+
+fn wlQueueProbe(firstName String, secondName String) i32 {
+    const first = wlConnectNamed(firstName) else { return 1 }
+    const second = wlConnectNamed(secondName) else { return 2 }
+    if first.Roundtrip() < 0 || second.Roundtrip() < 0 return 3
+    const queue = launchWaylandQueueCreate(first.display)
+    if queue == 0 return 4
+    const root = wlDisplay { raw = first.display }
+    const registry = root.GetRegistry()
+    launchWaylandSetQueue(registry.raw, queue)
+    const status = launchWaylandRoundtripQueue(first.display, queue)
+    const privateMatches = wlProbeRegistryEvents(first.display, queue, registry.raw)
+    wlProxyDestroyRaw(registry.raw)
+    launchWaylandQueueDestroy(first.display, queue)
+    if status < 0 || !privateMatches return 5
+    if !wlProbeRegistryEvents(second.display, 0, second.registry.raw) return 6
+    if !wlProbeRegistryEvents(first.display, 0, first.registry.raw) return 7
+    print("Both Wayland displays and the private protocol queue retained their own registry events")
+    0
+}
+
 fn wlProbe() i32 {
     const connection = match wlConnect() {
         None: {
@@ -27,7 +62,7 @@ fn wlProbe() i32 {
     discard connection.Roundtrip()
     var globals = wlProbeGlobals { compositor = 0 compositorVersion = 0 wmBase = 0 wmBaseVersion = 0 count = 0 }
     while true {
-        const next = wlNextEvent()
+        const next = connection.NextEvent()
         match next {
             None: {
                     break
@@ -69,7 +104,7 @@ fn wlProbe() i32 {
     var rounds u32 = 0
     while rounds < 3 {
         while true {
-            const next = wlNextEvent()
+            const next = connection.NextEvent()
             match next {
                 None: {
                     break
@@ -181,7 +216,7 @@ fn vkProbe() i32 {
     discard connection.Roundtrip()
     var globals = wlProbeGlobals { compositor = 0 compositorVersion = 0 wmBase = 0 wmBaseVersion = 0 count = 0 }
     while true {
-        match wlNextEvent() {
+        match connection.NextEvent() {
             None: {
                 break
             }
@@ -222,7 +257,7 @@ fn vkProbe() i32 {
     while !configured {
         discard connection.Roundtrip()
         while true {
-            match wlNextEvent() {
+            match connection.NextEvent() {
                 None: {
                     break
                 }
@@ -300,7 +335,7 @@ fn vkProbe() i32 {
         discard connection.DispatchPending()
         discard connection.Flush()
         while true {
-            match wlNextEvent() {
+            match connection.NextEvent() {
                 None: {
                     break
                 }

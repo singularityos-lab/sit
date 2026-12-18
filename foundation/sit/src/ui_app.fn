@@ -151,7 +151,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var viewporterName u32 = 0
     var presentationName u32 = 0
     while true {
-        const event = wlNextEvent() else { break }
+        const event = connection.NextEvent() else { break }
         match event {
             WlRegistryGlobal(global): {
                 monitorNoteGlobal(connection.registry.raw, global.name, global.interface, global.version)
@@ -252,7 +252,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         decorationManager = .Some(orgKdeKwinServerDecorationManager { raw = bound.raw })
         discard connection.Roundtrip()
         while true {
-            const event = wlNextEvent() else { break }
+            const event = connection.NextEvent() else { break }
             match event {
                 OrgKdeKwinServerDecorationManagerDefaultMode(announced): {
                     decorationMode = announced.mode
@@ -344,7 +344,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     surfaceExtrasSetGlobals(connection.display, compositor.raw, blurManager, snapManager)
     monitorBindPending()
     discard connection.Roundtrip()
-    monitorDrainQueued()
+    monitorDrainQueued(connection.display)
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
@@ -1573,7 +1573,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         deliverClipboardReads()
         deliverDropReads()
         while true {
-            const event = wlNextEvent() else { break }
+            const event = connection.NextEvent() else { break }
             dispatched = true
             const previous = swapInputDispatch(true)
             loopDispatchEvent(&globals, &loopStop, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &axes, &cursorShown, &keyboard, &selections, &transfers, &transferDoneSender, $event)

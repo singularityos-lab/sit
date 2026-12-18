@@ -344,27 +344,31 @@ fn monitorBindPending() void {
 
 /// The monitor events the roundtrip after binding brought: handled at once, so the monitors are complete when
 /// Init returns, as after gdk_display_open; every other event stays queued in order for the loop.
-fn monitorDrainQueued() void {
-    var taken = wlState.Edit(fn(&state wlClient) own arena<wlEvent> {
-        var kept = newArena<wlEvent>()
-        var mine = newArena<wlEvent>()
-        while state.head < state.events.len() {
-            const found = state.events.take(state.head)
-            state.head += 1
-            match found {
-                None: {}
-                Some(event): {
-                    if isMonitorEvent(event) {
-                        discard mine.add($event)
-                    } else {
-                        discard kept.add($event)
+fn monitorDrainQueued(display u64) void {
+    var taken = wlState.Edit(fn(&state wlClient) own arena<wlEvent> capture(display) {
+        const index = wlEventBufferIndex(&state, display, 0)
+        if index == state.buffers.len() return newArena<wlEvent>()
+        editArena<wlEventBuffer, own arena<wlEvent>>(&state.buffers, index, fn(&buffer wlEventBuffer) own arena<wlEvent> {
+            var kept = newArena<wlEvent>()
+            var mine = newArena<wlEvent>()
+            while buffer.head < buffer.events.len() {
+                const found = buffer.events.take(buffer.head)
+                buffer.head += 1
+                match found {
+                    None: {}
+                    Some(event): {
+                        if isMonitorEvent(event) {
+                            discard mine.add($event)
+                        } else {
+                            discard kept.add($event)
+                        }
                     }
                 }
             }
-        }
-        state.events = kept
-        state.head = 0
-        mine
+            buffer.events = kept
+            buffer.head = 0
+            mine
+        })
     })
     var index u64 = 0
     while index < taken.len() {
