@@ -113,9 +113,8 @@ fn inspectorAccessibleSummary(widget WidgetId) inspectorAccessibleSnapshot {
     })
 }
 
-fn newInspectorAccessiblePanel(widget WidgetId) Box {
+fn inspectorUpdateAccessibleGrids(widget WidgetId, summaryGrid Grid, attributeGrid Grid) void {
     const inspectorAccessibleSnapshot { role name description bounds path interfaces attributes } = inspectorAccessibleSummary(widget)
-    const panel = NewBox(.Vertical, 0)
     var summary = newArena<inspectorField>()
     discard summary.add(inspectorField { name = "Role" value = role })
     discard summary.add(inspectorField { name = "Name" value = name })
@@ -123,8 +122,23 @@ fn newInspectorAccessiblePanel(widget WidgetId) Box {
     discard summary.add(inspectorField { name = "Bounds" value = bounds })
     discard summary.add(inspectorField { name = "Object Path" value = path })
     discard summary.add(inspectorField { name = "Interface" value = interfaces })
-    panel.Append(inspectorFieldGrid("Accessible", "Value", &summary))
+    inspectorUpdateFieldGrid(summaryGrid, &summary)
     var fields = attributes
-    panel.Append(inspectorFieldGrid("Attribute", "Value", &fields))
+    inspectorUpdateFieldGrid(attributeGrid, &fields)
+}
+
+fn newInspectorAccessiblePanel(widget WidgetId) Box {
+    const panel = NewBox(.Vertical, 0)
+    const summary = inspectorFieldGrid("Accessible", "Value")
+    const attributes = inspectorFieldGrid("Attribute", "Value")
+    panel.Append(summary)
+    panel.Append(attributes)
+    inspectorUpdateAccessibleGrids(widget, summary, attributes)
+    const id = panel.Id()
+    discard panel.OnDestroy(fn() void capture(id) { inspectorUnwatchDetails(id) })
+    inspectorWatchDetails(inspectorLiveWatch {
+        panel = id target = widget css = false dirty = false
+        section = .Accessible(inspectorLiveAccessible { summary = summary attributes = attributes })
+    })
     panel
 }

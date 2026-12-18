@@ -2213,6 +2213,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         const displaySourcesPass { displays as updatedDisplays dispatched as displayDispatched resetting } = pass
         displays = updatedDisplays
         inspectorPublishRecordings()
+        inspectorRefreshDetails()
         if displayDispatched { dispatched = true }
         var outbox = takeApplicationOutbox()
         if outbox.len() > 0 {

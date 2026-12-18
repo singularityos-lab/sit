@@ -81,6 +81,7 @@ fn validateStyles(&state UiState, slot u32) void {
 /// gtk_widget_real_css_changed: a first style or one changing the size resizes the widget, one moving
 /// only its transform reallocates the parent, any other only redraws.
 fn widgetCssChanged(&state UiState, slot u32, first bool, old cssChangeKeys, now cssChangeKeys) void {
+    inspectorDetailsChanged(widgetIdOf(&state, slot), true)
     if !widgetIsRooted(&state, slot) return
     customQueueDraw(&state, slot)
     if first {

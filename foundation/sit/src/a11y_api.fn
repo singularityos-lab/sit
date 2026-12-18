@@ -171,6 +171,7 @@ fn a11yPlatformChanged(&state UiState, widget WidgetId, platform AccessiblePlatf
 fn a11yBoundsChanged(&state UiState, slot u32) void {
     if rootWindowOf(&state, slot) == noWidget() return
     const widget = widgetIdOf(&state, slot)
+    inspectorDetailsChanged(widget, false)
     if !a11yIsRealized(&state, widget) return
     atspiBoundsChange(&state, widget)
 }
