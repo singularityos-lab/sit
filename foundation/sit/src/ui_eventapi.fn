@@ -132,7 +132,7 @@ contract Gesture extends EventController {
     /// gtk_gesture_get_device.
     fn GetDevice(self) Option<Device> {
         controllerRead<Option<Device>>(self.ControllerId(), fn() Option<Device> { .None }, fn(record controllerRecord) Option<Device> {
-            logicalDevice(record.device)
+            logicalDevice(record.device, record.deviceDisplay)
         })
     }
 

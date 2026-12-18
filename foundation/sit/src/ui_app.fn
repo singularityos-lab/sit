@@ -19,6 +19,7 @@ fn applicationHandle() WidgetId {
 
 /// The Wayland globals the loop binds once.
 struct platformGlobals {
+    displayHandle u32
     compositor wlCompositor
     wmBase xdgWmBase
     seat Option<wlSeat>
@@ -277,6 +278,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     if seatName != 0 {
         const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
         seat = .Some(wlSeat { raw = bound.raw })
+        attachSeatMirror(display)
     }
     var tabletSeat Option<zwpTabletSeatV2> = .None
     if tabletName != 0 {
@@ -347,6 +349,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     discard connection.Roundtrip()
     monitorDrainQueued(connection.display)
     .Some(platformGlobals {
+        displayHandle = display
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
         seat = seat
@@ -811,7 +814,7 @@ fn takeFocusOnClick(&state UiState, slot u32) void {
 /// seat_handle_capabilities: binds a device when its capability appears and releases it when
 /// the capability goes away, so a pointer or keyboard that comes back gets a fresh object.
 fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
-    mirrorCapabilities(capabilities)
+    mirrorCapabilities(globals.displayHandle, capabilities)
     updateWaylandTouchCapability(&globals, (capabilities & 4) != 0)
     const hasPointer = (capabilities & 1) != 0
     const hasKeyboard = (capabilities & 2) != 0
@@ -1617,8 +1620,10 @@ task loopIterate($taken loopSession, block bool) loopStep {
             const event = connection.NextEvent() else { break }
             dispatched = true
             const previous = swapInputDispatch(true)
+            const previousDisplay = swapInputDisplay(displayHandle)
             loopDispatchEvent(&globals, &loopStop, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &axes, &cursorShown, &keyboard, &selections, &transfers, &transferDoneSender, $event)
-            mirrorPointer(pointerSlot, pointerX, pointerY, buttonMask)
+            mirrorPointer(displayHandle, pointerSlot, pointerX, pointerY, buttonMask)
+            discard swapInputDisplay(previousDisplay)
             discard swapInputDispatch(previous)
         }
         var resetting = false
@@ -2001,7 +2006,9 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 }
                 lookEdgeReached()
                 expireFocusRings()
+                const previousDisplay = swapInputDisplay(displayHandle)
                 keyRepeatDue(&keyboard, wlDisplay { raw = connection.display })
+                discard swapInputDisplay(previousDisplay)
                 markWindowsDirty(&records)
             }
             else error: {
@@ -2255,13 +2262,13 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         WlPointerFrame(frame): loopOnWlPointerFrame(&globals, &records, &pointerX, &pointerY, &pointerSlot, &buttonMask, &axes, &keyboard, frame)
         WlKeyboardKeymap(keymap): {
             discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
-            mirrorKeyboard(keyboard.xkb)
+            mirrorKeyboard(globals.displayHandle, keyboard.xkb)
         }
         WlKeyboardEnter(enter): loopOnWlKeyboardEnter(&records, &keyboard, enter)
         WlKeyboardLeave(leave): loopOnWlKeyboardLeave(&records, &keyboard, leave)
         WlKeyboardModifiers(modifiers): {
             keyboardModifiers(&keyboard, modifiers.modsDepressed, modifiers.modsLatched, modifiers.modsLocked, modifiers.group)
-            mirrorKeyboard(keyboard.xkb)
+            mirrorKeyboard(globals.displayHandle, keyboard.xkb)
         }
         WlKeyboardRepeatInfo(info): {
             keyboard.haveServerRepeat = true
@@ -2599,8 +2606,7 @@ task closeLoopSession($session loopSession) i32 {
         None: {}
     }
     forgetTabletDevices()
-    forgetWaylandTouchSurface(0)
-    mirrorCapabilities(0)
+    forgetSeatMirror(displayHandle)
     forgetMonitors(connection.registry.raw)
     forgetMenuExports()
     stopAllFdWatches()
@@ -2815,7 +2821,7 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
     const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
-    forgetWaylandTouchSurface(surface.raw)
+    forgetWaylandTouchSurface(nativeDisplayHandle(WidgetId { Slot = slot Generation = generation }), surface.raw)
     discard bounds
     discard hints
     discard geometry

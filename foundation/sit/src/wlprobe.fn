@@ -105,6 +105,61 @@ fn wlProbeDisconnect($connection own wlConnection) void {
     discard connection
 }
 
+fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
+    while true {
+        const event = connection.NextEvent() else { break }
+        match event {
+            WlSeatCapabilities(capabilities): seatCapabilitiesChanged(&globals, capabilities.capabilities)
+            _: {}
+        }
+    }
+}
+
+fn wlSeatPeerProbe(firstName String, secondName String) i32 {
+    const firstConnection = wlConnectNamed(firstName) else { return 1 }
+    const secondConnection = wlConnectNamed(secondName) else { return 2 }
+    var first = firstConnection
+    var second = secondConnection
+    const firstBound = bindGlobals(&first, 1) else { return 3 }
+    const secondBound = bindGlobals(&second, 2) else { return 4 }
+    var firstGlobals = firstBound
+    var secondGlobals = secondBound
+    wlProbeSeatEvents(&first, &firstGlobals)
+    wlProbeSeatEvents(&second, &secondGlobals)
+    const firstDisplay = Display { handle = 1 }
+    const secondDisplay = Display { handle = 2 }
+    const firstSeat = firstDisplay.GetDefaultSeat() else { return 5 }
+    const secondSeat = secondDisplay.GetDefaultSeat() else { return 6 }
+    if firstSeat.GetDisplay().handle != 1 || secondSeat.GetDisplay().handle != 2 return 7
+    const logical = SeatCapabilityPointer() | SeatCapabilityKeyboard()
+    if firstSeat.GetCapabilities() != (logical | SeatCapabilityTouch()) || secondSeat.GetCapabilities() != logical return 8
+    const firstPointer = firstSeat.GetPointer() else { return 9 }
+    const secondPointer = secondSeat.GetPointer() else { return 10 }
+    if firstPointer.GetDisplay().handle != 1 || secondPointer.GetDisplay().handle != 2 return 11
+    print("touch belongs only to the first seat")
+    const previous = swapInputDisplay(1)
+    const firstEvent = newInputEvent(.TouchBegin, noWidget(), .Touchscreen, 17, 0)
+    discard swapInputDisplay(2)
+    const secondEvent = newInputEvent(.TouchBegin, noWidget(), .Touchscreen, 29, 0)
+    discard swapInputDisplay(previous)
+    const firstDevice = firstEvent.GetDevice() else { return 9 }
+    const secondDevice = secondEvent.GetDevice() else { return 10 }
+    if firstDevice.GetDisplay().handle != 1 || secondDevice.GetDisplay().handle != 2 return 11
+    if firstDevice.GetTimestamp() != 17 || secondDevice.GetTimestamp() != 29 return 12
+    updateWaylandTouchCapability(&firstGlobals, false)
+    forgetSeatMirror(1)
+    surfaceExtrasForgetDisplay(first.display)
+    forgetMonitors(first.registry.raw)
+    wlProbeDisconnect($first)
+    if secondSeat.GetCapabilities() != logical || secondDevice.GetTimestamp() != 29 return 13
+    if firstDevice.GetDisplay().handle != 1 || firstDevice.GetTimestamp() != 0 return 14
+    print("second seat remains independent after the first closes")
+    forgetSeatMirror(2)
+    surfaceExtrasForgetDisplay(second.display)
+    forgetMonitors(second.registry.raw)
+    0
+}
+
 task wlReaderProbe($firstName String, $secondName String) i32 {
     const first = wlConnectNamed(firstName) else { return 1 }
     const second = wlConnectNamed(secondName) else { return 2 }
@@ -192,6 +247,7 @@ fn wlSurfacePeerProbe(firstName String, secondName String) i32 {
     firstSurface.Destroy()
     surfaceExtrasForgetDisplay(first.display)
     forgetMonitors(first.registry.raw)
+    forgetSeatMirror(1)
     wlProbeDisconnect($first)
     if firstHandle.GetDisplay().handle != 1 || secondHandle.GetDisplay().handle != 2 return 8
     if !wlProbeSurfacePeer(secondWindow, second.display, secondGlobals.compositor.raw) return 9
@@ -206,6 +262,7 @@ fn wlSurfacePeerProbe(firstName String, secondName String) i32 {
     secondSurface.Destroy()
     surfaceExtrasForgetDisplay(second.display)
     forgetMonitors(second.registry.raw)
+    forgetSeatMirror(2)
     0
 }
 

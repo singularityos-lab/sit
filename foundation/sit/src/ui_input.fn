@@ -168,6 +168,7 @@ fn pointerSequence() u64 {
 struct InputEvent {
     kind EventType
     window u32
+    display u32
     source InputSource
     time u32
     modifiers u32
@@ -205,21 +206,44 @@ struct InputEvent {
     /// gdk_event_get_device.
     fn GetDevice(self) Option<Device> {
         if eventTypeCode(self.kind) == eventTypeCode(.Delete) return .None
-        logicalDevice(eventDeviceId(self.source, self.tabletDevice))
+        logicalDevice(eventDeviceId(self.source, self.tabletDevice), self.display)
     }
 
     /// gdk_event_get_seat.
     fn GetSeat(self) Option<Seat> {
         if eventTypeCode(self.kind) == 0 return .None
-        .Some(Seat { source = self.source })
+        .Some(Seat { display = self.display })
     }
 }
 
+struct inputDisplayOwner {
+    handle u32
+}
+
+@threadlocal
+var dispatchInputDisplay inputDisplayOwner = inputDisplayOwner { handle = 0 }
+
+fn swapInputDisplay(handle u32) u32 {
+    dispatchInputDisplay.Edit(fn(&display inputDisplayOwner) u32 capture(handle) {
+        const previous = display.handle
+        display.handle = handle
+        previous
+    })
+}
+
+fn inputDisplayHandle() u32 {
+    const display = dispatchInputDisplay.Edit(fn(&owner inputDisplayOwner) u32 { owner.handle })
+    if display == 0 return currentDisplayHandle()
+    display
+}
+
 fn newInputEvent(kind EventType, window u32, source InputSource, time u32, modifiers u32) InputEvent {
-    mirrorEventTime(source, time)
+    const display = inputDisplayHandle()
+    mirrorEventTime(display, source, time)
     InputEvent {
         kind = kind
         window = window
+        display = display
         source = source
         time = time
         modifiers = modifiers
