@@ -140,11 +140,13 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
     const firstGlobals = bindGlobals(&firstConnection, 1) else { return 3 }
     const secondGlobals = bindGlobals(&secondConnection, 2) else { return 4 }
     const Channel { sender as wakeSender receiver as wakes } = channel<u64>(4)
+    const Channel { sender as completions receiver as finished } = channel<displayEvent>(24)
     const firstWake = wakeSender.clone()
-    const firstSource = startDisplayLoop(1, $firstConnection, $firstGlobals, $firstWake)
-    const secondSource = startDisplayLoop(2, $secondConnection, $secondGlobals, $wakeSender)
-    const loopDisplaySource { display as firstDisplay resumeSender as firstResume readyReceiver as firstReady transferDoneReceiver as firstTransfers } = firstSource
-    const loopDisplaySource { display as secondDisplay resumeSender as secondResume readyReceiver as secondReady transferDoneReceiver as secondTransfers } = secondSource
+    const firstCompletions = completions.clone()
+    const firstSource = startDisplayLoop(1, $firstConnection, $firstGlobals, $firstWake, $firstCompletions)
+    const secondSource = startDisplayLoop(2, $secondConnection, $secondGlobals, $wakeSender, $completions)
+    const loopDisplaySource { display as firstDisplay resumeSender as firstResume completionStop as firstStop completionTask as firstForwarding } = firstSource
+    const loopDisplaySource { display as secondDisplay resumeSender as secondResume completionStop as secondStop completionTask as secondForwarding } = secondSource
     var first = firstDisplay
     var second = secondDisplay
     const firstWindow = managedProbeWindow("First display", 1)
@@ -192,8 +194,13 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
                     }
                 }
             }
-            const code = firstReady.receive(): { displayFrameReady(&first, code) }
-            const code = secondReady.receive(): { displayFrameReady(&second, code) }
+            const completed = finished.receive(): {
+                if completed.handle == first.handle {
+                    dispatchDisplayCompletion(&first, completed)
+                } else {
+                    dispatchDisplayCompletion(&second, completed)
+                }
+            }
             timeout 100000000: {}
             else error: {
                 discard error
@@ -204,19 +211,20 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
     if displayed { print("both managed windows are on their assigned display") }
     firstWindow.Close()
     closeDisplayInputs(&first, false)
+    const stopFirst = spawn stopDisplayEvents($firstStop, $firstForwarding)
+    $stopFirst.wait()
     closeDisplayWindows(&first)
     discard firstResume
-    discard firstReady
-    discard firstTransfers
     stopDisplayLoop($first)
     const isolated = managedProbeSurfaceDisplay(secondWindow) == 2 && managedProbeFrameReady(&second, secondWindow)
     if isolated { print("the second managed window survives the first display closing") }
     secondWindow.Close()
     closeDisplayInputs(&second, false)
+    const stopSecond = spawn stopDisplayEvents($secondStop, $secondForwarding)
+    $stopSecond.wait()
     closeDisplayWindows(&second)
     discard secondResume
-    discard secondReady
-    discard secondTransfers
+    discard finished
     stopDisplayLoop($second)
     if !displayed || !isolated return 5
     0

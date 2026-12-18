@@ -1131,12 +1131,56 @@ struct loopDisplay {
     transferDoneSender Sender<u64>
 }
 
-/// Local channel endpoints the application scheduler needs for one display.
+enum displayEventPayload {
+    FrameReady(i32)
+    TransferDone(u64)
+}
+
+struct displayEvent {
+    handle u32
+    payload displayEventPayload
+}
+
+/// The reader resume and completion forwarding belong to the lifetime of one display.
 struct loopDisplaySource {
     display loopDisplay
     resumeSender Sender<i32>
-    readyReceiver Receiver<i32>
-    transferDoneReceiver Receiver<u64>
+    completionStop Sender<i32>
+    completionTask Task<void>
+}
+
+task forwardDisplayEvents(handle u32, $ready Receiver<i32>, $transfers Receiver<u64>, $stop Receiver<i32>, $events Sender<displayEvent>) void {
+    while true {
+        var next displayEventPayload = .FrameReady(0)
+        select {
+            const finished = stop.receive(): {
+                discard finished
+                return
+            }
+            const frame = ready.receive(): { next = .FrameReady(frame) }
+            const transfer = transfers.receive(): { next = .TransferDone(transfer) }
+            else error: {
+                discard error
+                return
+            }
+        }
+        select {
+            const finished = stop.receive(): {
+                discard finished
+                return
+            }
+            events.send(displayEvent { handle = handle payload = next }): {}
+            else error: {
+                discard error
+                return
+            }
+        }
+    }
+}
+
+task stopDisplayEvents($stop Sender<i32>, $forwarding Task<void>) void {
+    discard stop.send(1)
+    $forwarding.wait()
 }
 
 /// Application sources and the display serviced by the UI context.
@@ -1158,6 +1202,7 @@ struct loopSession {
     atspiTask Option<Task<void>>
     exitStatus i32
     wakeReceiver Receiver<u64>
+    displayEvents Receiver<displayEvent>
     frameReceiver Receiver<i32>
     watchWakeReceiver Receiver<i32>
     watchStepSender Sender<settingsWatchStep>
@@ -1458,7 +1503,8 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         exitStatus = applicationLocalCommandLine()
     }
     const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u64>(4)
-    const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender)
+    const Channel { sender as displayEventSender receiver as displayEvents } = channel<displayEvent>(24)
+    const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender, $displayEventSender)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
     const settingsStop = openLoopStop()
     const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), settingsStop.fd, $watchWakeSender, $watchStepReceiver)
@@ -1480,6 +1526,7 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         atspiTask = atspiTask
         exitStatus = exitStatus
         wakeReceiver = wakeReceiver
+        displayEvents = displayEvents
         frameReceiver = openFrameWake()
         watchWakeReceiver = watchWakeReceiver
         watchStepSender = watchStepSender
@@ -1490,7 +1537,7 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
 }
 
 /// Starts the reader and allocates the surface, input and rendering state of one peer.
-fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals platformGlobals, $wakeSender Sender<u64>) loopDisplaySource {
+fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals platformGlobals, $wakeSender Sender<u64>, $displayEvents Sender<displayEvent>) loopDisplaySource {
     const Channel { sender as resumeSender receiver as resumeReceiver } = channel<i32>(1)
     const Channel { sender as readySender receiver as readyReceiver } = channel<i32>(8)
     const loopStop = openLoopStop()
@@ -1498,6 +1545,8 @@ fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals pl
     var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
     selectionsBindSeat(&selections, globals.seat)
     const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
+    const Channel { sender as completionStop receiver as stopReceiver } = channel<i32>(1)
+    const completionTask = spawn forwardDisplayEvents(displayHandle, $readyReceiver, $transferDoneReceiver, $stopReceiver, $displayEvents)
     loopDisplaySource {
         display = loopDisplay {
             handle = displayHandle
@@ -1527,8 +1576,8 @@ fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals pl
             transferDoneSender = transferDoneSender
         }
         resumeSender = resumeSender
-        readyReceiver = readyReceiver
-        transferDoneReceiver = transferDoneReceiver
+        completionStop = completionStop
+        completionTask = completionTask
     }
 }
 
@@ -1890,6 +1939,14 @@ fn displayFrameReady(&display loopDisplay, readyCode i32) void {
     }
 }
 
+fn dispatchDisplayCompletion(&display loopDisplay, event displayEvent) void {
+    if event.handle != display.handle return
+    match event.payload {
+        FrameReady(code): displayFrameReady(&display, code)
+        TransferDone(id): joinSelectionTransfer(&display.transfers, id)
+    }
+}
+
 /// One pass of the UI loop: input, layout and paint, the bus, then the sources and the wait.
 task loopIterate($taken loopSession, block bool) loopStep {
     const loopSession {
@@ -1899,9 +1956,9 @@ task loopIterate($taken loopSession, block bool) loopStep {
         applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender
         atspiEnds as enteringAtspiEnds atspiTask as enteringAtspiTask exitStatus as enteringExitStatus wakeReceiver as enteringWakeReceiver
         watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsStop as enteringSettingsStop settingsWatcher as enteringSettingsWatcher
-        frameReceiver as enteringFrameReceiver postReceiver as enteringPostReceiver
+        displayEvents as enteringDisplayEvents frameReceiver as enteringFrameReceiver postReceiver as enteringPostReceiver
     } = taken
-    const loopDisplaySource { display as enteringLoop resumeSender readyReceiver transferDoneReceiver } = enteringDisplay
+    const loopDisplaySource { display as enteringLoop resumeSender completionStop completionTask } = enteringDisplay
     var display = enteringLoop
     var identifier = enteringIdentifier
     var application = enteringApplication
@@ -1919,6 +1976,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
     var atspiTask = enteringAtspiTask
     var exitStatus = enteringExitStatus
     var wakeReceiver = enteringWakeReceiver
+    var displayEvents = enteringDisplayEvents
     var watchWakeReceiver = enteringWatchWakeReceiver
     var watchStepSender = enteringWatchStepSender
     var settingsStop = enteringSettingsStop
@@ -2018,11 +2076,6 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 }
                 markWindowsDirty(&display.records)
             }
-            const finished = transferDoneReceiver.receive(): {
-                setLoopParked(false)
-                dispatched = true
-                joinSelectionTransfer(&display.transfers, finished)
-            }
             const posted = postReceiver.receive(): {
                 setLoopParked(false)
                 dispatched = true
@@ -2041,10 +2094,10 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 atspiHandleIncoming(accessible)
                 markWindowsDirty(&display.records)
             }
-            const readyCode = readyReceiver.receive(): {
+            const completed = displayEvents.receive(): {
                 setLoopParked(false)
                 dispatched = true
-                displayFrameReady(&display, readyCode)
+                dispatchDisplayCompletion(&display, completed)
             }
             timeout lookWait: {
                 setLoopParked(false)
@@ -2073,8 +2126,8 @@ task loopIterate($taken loopSession, block bool) loopStep {
             activeDisplay = loopDisplaySource {
                 display = display
                 resumeSender = resumeSender
-                readyReceiver = readyReceiver
-                transferDoneReceiver = transferDoneReceiver
+                completionStop = completionStop
+                completionTask = completionTask
             }
             identifier = identifier
             application = application
@@ -2092,6 +2145,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             atspiTask = atspiTask
             exitStatus = exitStatus
             wakeReceiver = wakeReceiver
+            displayEvents = displayEvents
             frameReceiver = frameReceiver
             watchWakeReceiver = watchWakeReceiver
             watchStepSender = watchStepSender
@@ -2649,11 +2703,11 @@ task closeLoopSession($session loopSession) i32 {
         identifier application adopted stopped
         broken busRequests busSender settingsReceiver
         applicationControl busTask atspiEvents atspiOutSender
-        atspiEnds atspiTask exitStatus wakeReceiver
+        atspiEnds atspiTask exitStatus wakeReceiver displayEvents
         watchWakeReceiver watchStepSender settingsStop settingsWatcher
         postReceiver frameReceiver
     } = session
-    const loopDisplaySource { display as endingDisplay resumeSender readyReceiver transferDoneReceiver } = closingDisplay
+    const loopDisplaySource { display as endingDisplay resumeSender completionStop completionTask } = closingDisplay
     var display = endingDisplay
     discard identifier
     discard adopted
@@ -2665,6 +2719,8 @@ task closeLoopSession($session loopSession) i32 {
     closeDisplayInputs(&display, true)
     forgetMenuExports()
     stopAllFdWatches()
+    const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+    $forwarder.wait()
     closeDisplayWindows(&display)
     if application {
         applicationShutdown()
@@ -2676,8 +2732,7 @@ task closeLoopSession($session loopSession) i32 {
     }
     discard wakeReceiver
     discard resumeSender
-    discard readyReceiver
-    discard transferDoneReceiver
+    discard displayEvents
     discard watchWakeReceiver
     discard watchStepSender
     settingsStop.Signal()
