@@ -9,6 +9,9 @@ struct inspectorWindow {
     screen Display
     window Window
     roots ListStore
+    tree TreeListModel
+    selection SingleSelection
+    objects ColumnView
     inspectedClosed Subscription
 }
 
@@ -30,7 +33,8 @@ fn findInspectorWindow(inspected Display) Option<inspectorWindow> {
             index += 1
             const entry = state.windows.take(slot) else { continue }
             const result = inspectorWindow {
-                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots inspectedClosed = entry.inspectedClosed
+                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots
+                tree = entry.tree selection = entry.selection objects = entry.objects inspectedClosed = entry.inspectedClosed
             }
             const matches = entry.inspected.handle == inspected.handle
             state.windows.restore(slot, $entry)
@@ -41,6 +45,7 @@ fn findInspectorWindow(inspected Display) Option<inspectorWindow> {
 }
 
 fn removeInspectorWindow(inspected Display) void {
+    cancelInspectorPick(inspected.handle)
     const removed = inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected) {
         var index u64 = 0
         while index < state.windows.len() {
@@ -121,7 +126,8 @@ fn inspectorToplevelsChanged() void {
             index += 1
             const entry = state.windows.take(slot) else { continue }
             discard visible.add(inspectorWindow {
-                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots inspectedClosed = entry.inspectedClosed
+                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots
+                tree = entry.tree selection = entry.selection objects = entry.objects inspectedClosed = entry.inspectedClosed
             })
             state.windows.restore(slot, $entry)
         }
@@ -267,6 +273,11 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
     const title = NewLabel("Objects")
     header.SetTitleWidget(.Some(widgetRefOfId(title.Id())))
     window.SetTitlebar(header)
+    const pick = NewButtonFromIconName("find-location-symbolic")
+    pick.SetTooltipText("Select an Object")
+    pick.SetFocusOnClick(false)
+    header.PackStart(pick)
+    discard pick.OnClicked(fn() void capture(inspected, window) { startInspectorPick(inspected, window) })
 
     const roots = NewListStore()
     const tree = NewTreeListModel(roots, false, false, fn($item ModelItem) Option<ListModel> {
@@ -350,7 +361,10 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
         windowDestroy(window.Id())
     })
     discard window.OnDestroy(fn() void capture(inspected) { removeInspectorWindow(inspected) })
-    inspectorWindow { inspected = inspected screen = screen window = window roots = roots inspectedClosed = inspectedClosed }
+    inspectorWindow {
+        inspected = inspected screen = screen window = window roots = roots
+        tree = tree selection = selection objects = objects inspectedClosed = inspectedClosed
+    }
 }
 
 /// gtk_window_set_interactive_debugging.
@@ -364,6 +378,7 @@ fn WindowSetInteractiveDebugging(enabled bool) void {
                 entry.window.Present()
                 return
             }
+            cancelInspectorPick(inspected.handle)
             entry.window.SetVisible(false)
             return
         }

@@ -1,0 +1,166 @@
+package sit
+
+struct inspectorPickState {
+    display u32
+    panel WidgetId
+    root WidgetId
+    highlighted WidgetId
+    dirtyDisplay u32
+    releaseDisplay u32
+    releaseButton u32
+}
+
+@threadlocal
+var inspectorPick inspectorPickState = inspectorPickState {
+    display = 0 panel = noWidgetId() root = noWidgetId() highlighted = noWidgetId() dirtyDisplay = 0 releaseDisplay = 0 releaseButton = 0
+}
+
+fn startInspectorPick(inspected Display, window Window) void {
+    const panel = window.Id()
+    inspectorPick.Edit(fn(&state inspectorPickState) void capture(inspected, panel) {
+        if state.highlighted.Slot != noWidget() { state.dirtyDisplay = state.display }
+        state.display = inspected.handle
+        state.panel = panel
+        state.root = noWidgetId()
+        state.highlighted = noWidgetId()
+    })
+    window.SetVisible(false)
+}
+
+fn cancelInspectorPick(display u32) void {
+    inspectorPick.Edit(fn(&state inspectorPickState) void capture(display) {
+        if state.display != display return
+        if state.highlighted.Slot != noWidget() { state.dirtyDisplay = display }
+        state.display = 0
+        state.panel = noWidgetId()
+        state.root = noWidgetId()
+        state.highlighted = noWidgetId()
+    })
+}
+
+fn inspectorPickingDisplay() u32 {
+    inspectorPick.Edit(fn(&state inspectorPickState) u32 { state.display })
+}
+
+fn takeInspectorHighlightUpdate(display u32) bool {
+    inspectorPick.Edit(fn(&state inspectorPickState) bool capture(display) {
+        if state.dirtyDisplay != display return false
+        state.dirtyDisplay = 0
+        true
+    })
+}
+
+fn inspectorPickWidget(event InputEvent) Option<WidgetId> {
+    if !event.hasPosition || event.window == noWidget() return .None
+    const panel = inspectorPick.Edit(fn(&state inspectorPickState) WidgetId { state.panel })
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(event, panel) {
+        if u64.From(event.window) >= state.nodes.len() return .None
+        const root = widgetIdOf(&state, event.window)
+        if sameWidget(widgetRootIn(&state, event.window), panel) return .None
+        const geometry = widgetGeometry(&state, event.window)
+        widgetPickIn(&state, root, event.x - realOf(geometry[0]), event.y - realOf(geometry[1]), 3)
+    })
+}
+
+fn inspectorSetHighlight(root WidgetId, widget WidgetId) void {
+    inspectorPick.Edit(fn(&state inspectorPickState) void capture(root, widget) {
+        if state.display == 0 || sameWidget(state.highlighted, widget) return
+        state.root = root
+        state.highlighted = widget
+        state.dirtyDisplay = state.display
+    })
+}
+
+fn snapshotInspectorHighlight(&state UiState, window u32, &nodes arena<GpuNode>) void {
+    const target = inspectorPick.Edit(fn(&pick inspectorPickState) WidgetId capture(window) {
+        if pick.root.Slot != window return noWidgetId()
+        pick.highlighted
+    })
+    const slot = liveSlot(&state, target) else { return }
+    if !widgetIsMapped(&state, slot) return
+    const bounds = widgetComputeBoundsIn(&state, slot, window) else { return }
+    const root = widgetGeometry(&state, window)
+    const box = SquareBox(gpuReal(bounds.X + realOf(root[0])), gpuReal(bounds.Y + realOf(root[1])), gpuReal(bounds.Width), gpuReal(bounds.Height))
+    discard nodes.add(ColorNode(box, Rgba { Red = 0.0 Green = 0.0 Blue = 1.0 Alpha = 0.2 }, .Unclipped))
+}
+
+fn inspectorConsumePickRelease(event InputEvent) bool {
+    if !eventIs(event, .ButtonRelease) return false
+    inspectorPick.Edit(fn(&state inspectorPickState) bool capture(event) {
+        if state.releaseDisplay != event.display || state.releaseButton != event.button return false
+        state.releaseDisplay = 0
+        state.releaseButton = 0
+        true
+    })
+}
+
+fn inspectorHandlePointing(event InputEvent) bool {
+    if inspectorConsumePickRelease(event) return true
+    if event.display != inspectorPickingDisplay() return false
+    match event.kind {
+        MotionNotify: {
+            const widget = inspectorPickWidget(event) else { return true }
+            const root = ui.Edit(fn(&state UiState) WidgetId capture(event) { widgetIdOf(&state, event.window) })
+            inspectorSetHighlight(root, widget)
+        }
+        ButtonPress: {
+            inspectorPick.Edit(fn(&state inspectorPickState) void capture(event) {
+                state.releaseDisplay = event.display
+                state.releaseButton = event.button
+            })
+            finishInspectorPick(event.display, inspectorPickWidget(event))
+        }
+        ButtonRelease: finishInspectorPick(event.display, inspectorPickWidget(event))
+        _: {}
+    }
+    true
+}
+
+fn inspectorHandleKey(event InputEvent) bool {
+    if event.display != inspectorPickingDisplay() return false
+    if event.keyval == 65307 { finishInspectorPick(event.display, .None) }
+    true
+}
+
+fn inspectorWidgetPath(widget WidgetId) own arena<WidgetId> {
+    var path = newArena<WidgetId>()
+    var current = widgetRefOfId(widget)
+    while current.IsAlive() {
+        discard path.add(current.Id())
+        const parent = current.GetParent() else { break }
+        current = parent
+    }
+    path
+}
+
+fn inspectorSelectWidget(entry inspectorWindow, widget WidgetId) void {
+    refreshInspectorRoots(entry)
+    var path = inspectorWidgetPath(widget)
+    var depth = path.len()
+    while depth > 0 {
+        depth -= 1
+        const wanted = path.take(depth) else { return }
+        var position u32 = 0
+        while position < entry.tree.GetNItems() {
+            const index = position
+            position += 1
+            const row = entry.tree.GetRow(index) else { continue }
+            if !sameModelItem(row.GetItem(), .Widget(wanted)) continue
+            if depth == 0 {
+                entry.selection.SetSelected(index)
+                emitValues(entry.objects.Id(), eventViewActivate(), i64.From(index), 0, 0)
+                return
+            }
+            row.SetExpanded(true)
+            break
+        }
+    }
+}
+
+fn finishInspectorPick(display u32, widget Option<WidgetId>) void {
+    cancelInspectorPick(display)
+    const entry = findInspectorWindow(Display { handle = display }) else { return }
+    entry.window.Present()
+    const picked = widget else { return }
+    inspectorSelectWidget(entry, picked)
+}

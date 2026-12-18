@@ -599,6 +599,7 @@ fn propagateEventInternal(slot u32, event InputEvent, topmost u32) bool {
 
 /// gtk_main_do_event for pointing events; the event's position is in window coordinates.
 fn dispatchPointingEvent(event InputEvent) bool {
+    if inspectorHandlePointing(event) return true
     if eventIs(event, .ProximityIn) || eventIs(event, .ProximityOut) {
         return propagateEventInternal(event.window, event, noWidget())
     }

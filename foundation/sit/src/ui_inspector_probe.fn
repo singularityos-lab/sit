@@ -59,3 +59,46 @@ fn inspectorWindowProbe() i32 {
     if findInspectorWindow(inspected).IsSome() || !again.screen.IsClosed() return 12
     0
 }
+
+fn inspectorPickerProbe() i32 {
+    if !InitCheck() return 1
+    const inspected = DisplayGetDefault() else { return 2 }
+    const specimen = NewWindow()
+    const button = NewButtonWithLabel("Inspector picker target")
+    const label = button.GetFirstChild() else { return 3 }
+    label.SetCanTarget(false)
+    label.SetSensitive(false)
+    discard button.OnClicked(fn() void capture(button) { button.SetLabel("Unexpected click") })
+    specimen.SetChild(button)
+    specimen.SetDefaultSize(320, 180)
+    specimen.SetTitle("Inspector picker target")
+    specimen.Present()
+    WindowSetInteractiveDebugging(true)
+    const inspector = findInspectorWindow(inspected) else { return 4 }
+    if hostedDisplayFrame(0, specimen, 0) == 0 || hostedDisplayFrame(1, inspector.window, 0) == 0 return 5
+    startInspectorPick(inspected, inspector.window)
+    print("Inspector picker ready")
+    const deadline = monotonicNanoseconds() + 8000000000
+    while inspectorPickingDisplay() == inspected.handle && monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    const item = inspector.selection.GetSelectedItem() else { return 6 }
+    const row = TreeListRowOf(item) else { return 7 }
+    if !sameModelItem(row.GetItem(), .Widget(label.Id())) || !inspector.window.GetVisible() return 8
+    if button.GetLabel() != "Inspector picker target" return 9
+    print("Inspector picked the insensitive non-targetable label without activating its button")
+    startInspectorPick(inspected, inspector.window)
+    print("Inspector escape ready")
+    const escapeDeadline = monotonicNanoseconds() + 8000000000
+    while inspectorPickingDisplay() == inspected.handle && monotonicNanoseconds() < escapeDeadline {
+        discard Iterate(false)
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    if inspectorPickingDisplay() != 0 || !inspector.window.GetVisible() return 10
+    print("Escape restored the Inspector")
+    inspected.Close()
+    0
+}

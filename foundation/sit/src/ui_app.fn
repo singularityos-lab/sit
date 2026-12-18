@@ -658,6 +658,7 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
         var nodes = newArena<GpuNode>()
         var scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
         snapshotWindow(&state, slot, &nodes, &scene)
+        snapshotInspectorHighlight(&state, slot, &nodes)
         captureWidgetPaintables(&state, slot)
         settleMovedFocus(&state, slot)
         var atlasBytes = bytes.FromText("")
@@ -1774,7 +1775,8 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
     }
     flushMapChanges()
     drainWindowRequests(&records, &globals, handle)
-    if takeDrawRequest() {
+    const inspectorDirty = takeInspectorHighlightUpdate(handle)
+    if takeDrawRequest() || inspectorDirty {
         markAllDirty(&records)
     }
     var framed = newArena<u32>()
