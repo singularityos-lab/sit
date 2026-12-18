@@ -1,0 +1,489 @@
+package sit.gio
+
+import reals
+import std.text
+import texts
+
+extern c fn printfLanginfoNative(item i32) *const u8 as nl_langinfo
+
+/// One argument of StrdupPrintf, as the C varargs of g_strdup_printf carry it.
+enum PrintfArg {
+    Text(String)
+    Signed(i64)
+    Unsigned(u64)
+    Double(f64)
+    Pointer(u64)
+}
+
+/// A %s argument.
+fn PrintfS(value String) PrintfArg { .Text(text.Copy(value)) }
+/// A %d, %i or %c argument.
+fn PrintfD(value i64) PrintfArg { .Signed(value) }
+/// A %u, %x, %X or %o argument.
+fn PrintfU(value u64) PrintfArg { .Unsigned(value) }
+/// A %f, %e or %g argument.
+fn PrintfF(value f64) PrintfArg { .Double(value) }
+/// A %p argument.
+fn PrintfP(address u64) PrintfArg { .Pointer(address) }
+
+struct printfSpec {
+    left bool
+    plus bool
+    space bool
+    alternate bool
+    zero bool
+    grouping bool
+    width i64
+    precision i64
+    conversion u8
+}
+
+fn printfLanginfo(item i32) String {
+    // SAFETY: nl_langinfo returns a NUL-terminated string owned by the C library for the current locale.
+    unsafe {
+        return texts.TextFromPointer(printfLanginfoNative(item))
+    }
+}
+
+fn printfRadix() String {
+    const radix = printfLanginfo(65536)
+    if radix == "" return "."
+    radix
+}
+
+fn printfByte(value String, index u64) u8 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    const narrow = u8.From(byte) else { return 0 }
+    narrow
+}
+
+fn printfRepeat(unit String, count i64) String {
+    var result = ""
+    var index i64 = 0
+    while index < count {
+        result = result + unit
+        index += 1
+    }
+    result
+}
+
+fn printfFromByte(byte u8) String {
+    var builder = text.NewBuilder()
+    discard builder.WriteCodePoint(u64.From(byte))
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn printfDigits(value u64, base u64, upper bool) String {
+    if value == 0 return "0"
+    const lower = "0123456789abcdef"
+    const capital = "0123456789ABCDEF"
+    var digits = ""
+    var rest = value
+    while rest > 0 {
+        const digit = rest % base
+        const byte = if upper { printfByte(capital, digit) } else { printfByte(lower, digit) }
+        digits = printfFromByte(byte) + digits
+        rest = rest / base
+    }
+    digits
+}
+
+fn printfGroup(digits String) String {
+    const separator = printfLanginfo(65537)
+    const grouping = printfLanginfo(65538)
+    if separator == "" || grouping == "" return text.Copy(digits)
+    var result = ""
+    var remaining = text.ByteLen(digits)
+    var groupIndex u64 = 0
+    var size u64 = u64.From(printfByte(grouping, 0))
+    while remaining > 0 {
+        if size == 0 || size == 127 || remaining <= size {
+            const head = text.Slice(digits, 0, remaining) else { return text.Copy(digits) }
+            return text.Copy(head) + result
+        }
+        const part = text.Slice(digits, remaining - size, remaining) else { return text.Copy(digits) }
+        result = separator + part + result
+        remaining = remaining - size
+        if groupIndex + 1 < text.ByteLen(grouping) {
+            groupIndex += 1
+            size = u64.From(printfByte(grouping, groupIndex))
+        }
+    }
+    result
+}
+
+fn printfPad(body String, prefix String, spec printfSpec, numeric bool) String {
+    const length = i64.From(text.ByteLen(body) + text.ByteLen(prefix)) else { return prefix + body }
+    if length >= spec.width return prefix + body
+    const missing = spec.width - length
+    if spec.left return prefix + body + printfRepeat(" ", missing)
+    if spec.zero && numeric return prefix + printfRepeat("0", missing) + body
+    printfRepeat(" ", missing) + prefix + body
+}
+
+fn printfInteger(magnitude u64, negative bool, spec printfSpec) String {
+    var base u64 = 10
+    if spec.conversion == 111 { base = 8 }
+    if spec.conversion == 120 || spec.conversion == 88 { base = 16 }
+    var digits = printfDigits(magnitude, base, spec.conversion == 88)
+    if spec.precision == 0 && magnitude == 0 { digits = "" }
+    if spec.precision > 0 {
+        const length = i64.From(text.ByteLen(digits)) else { 0 }
+        if length < spec.precision { digits = printfRepeat("0", spec.precision - length) + digits }
+    }
+    if spec.grouping && base == 10 { digits = printfGroup(digits) }
+    var prefix = ""
+    if spec.conversion == 100 || spec.conversion == 105 { prefix = printfSign(negative, spec) }
+    if spec.alternate && spec.conversion == 111 && printfByte(digits, 0) != 48 { digits = "0" + digits }
+    if spec.alternate && magnitude != 0 && spec.conversion == 120 { prefix = "0x" }
+    if spec.alternate && magnitude != 0 && spec.conversion == 88 { prefix = "0X" }
+    var zeroSpec = spec
+    if spec.precision >= 0 { zeroSpec.zero = false }
+    printfPad(digits, prefix, zeroSpec, true)
+}
+
+struct printfMantissa {
+    digits String
+    exponent i64
+}
+
+fn printfDecompose(magnitude f64, significant u32) printfMantissa {
+    if magnitude == 0.0 return printfMantissa { digits = "0" exponent = 0 }
+    const shown = reals.General(magnitude, significant)
+    var digits = ""
+    var exponent i64 = 0
+    var pointAt i64 = -1
+    var seen i64 = 0
+    var firstNonzero i64 = -1
+    var index u64 = 0
+    const length = text.ByteLen(shown)
+    while index < length {
+        const byte = printfByte(shown, index)
+        if byte == 101 || byte == 69 {
+            const tail = text.Slice(shown, index + 1, length) else { break }
+            exponent = AsciiStrtoll(text.Copy(tail), 10).Value
+            break
+        }
+        if byte == 46 {
+            pointAt = seen
+            index += 1
+            continue
+        }
+        if byte != 48 && firstNonzero < 0 { firstNonzero = seen }
+        if firstNonzero >= 0 { digits = digits + printfFromByte(byte) }
+        seen += 1
+        index += 1
+    }
+    if pointAt < 0 { pointAt = seen }
+    const position = pointAt - firstNonzero - 1
+    printfMantissa { digits = digits exponent = exponent + position }
+}
+
+fn printfExponentText(exponent i64, upper bool) String {
+    const sign = if exponent < 0 { "-" } else { "+" }
+    const magnitude = if exponent < 0 { -exponent } else { exponent }
+    const unsignedMagnitude = u64.From(magnitude) else { 0 }
+    var digits = printfDigits(unsignedMagnitude, 10, false)
+    if text.ByteLen(digits) < 2 { digits = "0" + digits }
+    const marker = if upper { "E" } else { "e" }
+    marker + sign + digits
+}
+
+fn printfFloatSpecial(value f64, upper bool) Option<String> {
+    if value != value {
+        const name = if upper { "NAN" } else { "nan" }
+        return .Some(name)
+    }
+    if value > 1.7976931348623157e308 || value < -1.7976931348623157e308 {
+        const name = if upper { "INF" } else { "inf" }
+        return .Some(name)
+    }
+    .None
+}
+
+fn printfFixedText(magnitude f64, precision i64, alternate bool) String {
+    const decimals = u32.From(precision) else { 6 }
+    const shown = reals.Fixed(magnitude, decimals)
+    const radix = printfRadix()
+    var result = ""
+    var index u64 = 0
+    const length = text.ByteLen(shown)
+    while index < length {
+        const byte = printfByte(shown, index)
+        result = result + (if byte == 46 { text.Copy(radix) } else { printfFromByte(byte) })
+        index += 1
+    }
+    if precision == 0 && alternate { result = result + radix }
+    result
+}
+
+fn printfExponentForm(magnitude f64, precision i64, alternate bool, upper bool) String {
+    const significant = u32.From(precision + 1) else { 7 }
+    const parts = printfDecompose(magnitude, significant)
+    var digits = text.Copy(parts.digits)
+    const wanted = precision + 1
+    const length = i64.From(text.ByteLen(digits)) else { 0 }
+    if length < wanted { digits = digits + printfRepeat("0", wanted - length) }
+    const head = text.Slice(digits, 0, 1) else { return "" }
+    const tail = text.Slice(digits, 1, text.ByteLen(digits)) else { return "" }
+    var body = text.Copy(head)
+    if precision > 0 || alternate { body = body + printfRadix() + tail }
+    body + printfExponentText(parts.exponent, upper)
+}
+
+fn printfStripZeros(value String) String {
+    const radix = printfRadix()
+    const found = text.Find(value, radix) else { return text.Copy(value) }
+    var end = text.ByteLen(value)
+    while end > found && printfByte(value, end - 1) == 48 { end -= 1 }
+    if end == found + text.ByteLen(radix) { end = found }
+    const kept = text.Slice(value, 0, end) else { return text.Copy(value) }
+    text.Copy(kept)
+}
+
+fn printfGeneralForm(magnitude f64, precision i64, alternate bool, upper bool) String {
+    var significant = precision
+    if significant == 0 { significant = 1 }
+    const digits = u32.From(significant) else { 6 }
+    const exponent = printfDecompose(magnitude, digits).exponent
+    if exponent < -4 || exponent >= significant {
+        const shown = printfExponentForm(magnitude, significant - 1, alternate, upper)
+        if alternate return shown
+        const marker = if upper { "E" } else { "e" }
+        const split = text.Find(shown, marker) else { return shown }
+        const mantissa = text.Slice(shown, 0, split) else { return shown }
+        const power = text.Slice(shown, split, text.ByteLen(shown)) else { return shown }
+        return printfStripZeros(text.Copy(mantissa)) + power
+    }
+    const fixed = printfFixedText(magnitude, significant - 1 - exponent, alternate)
+    if alternate return fixed
+    printfStripZeros(fixed)
+}
+
+fn printfFloat(value f64, spec printfSpec) String {
+    const conversion = spec.conversion
+    const upper = conversion == 69 || conversion == 70 || conversion == 71
+    const negative = value < 0.0 || (value == 0.0 && reals.Bits(value) != 0)
+    const magnitude = reals.Abs(value)
+    const prefix = printfSign(negative, spec)
+    var precision i64 = spec.precision
+    if precision < 0 { precision = 6 }
+    match printfFloatSpecial(magnitude, upper) {
+        Some(name): {
+            var plain = spec
+            plain.zero = false
+            return printfPad(name, prefix, plain, false)
+        }
+        None: {}
+    }
+    var body = ""
+    if conversion == 102 || conversion == 70 { body = printfFixedText(magnitude, precision, spec.alternate) }
+    if conversion == 101 || conversion == 69 { body = printfExponentForm(magnitude, precision, spec.alternate, upper) }
+    if conversion == 103 || conversion == 71 { body = printfGeneralForm(magnitude, precision, spec.alternate, upper) }
+    printfPad(body, prefix, spec, true)
+}
+
+fn printfArgSigned(argument PrintfArg) i64 {
+    match argument {
+        Signed(value): value
+        Unsigned(value): {
+            const narrow = i64.From(value) else { return -1 }
+            return narrow
+        }
+        Pointer(value): {
+            const narrow = i64.From(value) else { return -1 }
+            return narrow
+        }
+        Double(value): reals.Whole(value)
+        Text(_): 0
+    }
+}
+
+fn printfArgUnsigned(argument PrintfArg) u64 {
+    match argument {
+        Signed(value): {
+            if value >= 0 {
+                const widened = u64.From(value) else { return 0 }
+                return widened
+            }
+            const magnitude = u64.From(-(value + 1)) else { return 0 }
+            return 18446744073709551615 - magnitude
+        }
+        Unsigned(value): value
+        Pointer(value): value
+        Double(value): {
+            const widened = u64.From(reals.Whole(value)) else { return 0 }
+            return widened
+        }
+        Text(_): 0
+    }
+}
+
+fn printfArgDouble(argument PrintfArg) f64 {
+    match argument {
+        Double(value): value
+        Signed(value): reals.Of(value)
+        Unsigned(value): reals.OfUnsigned(value)
+        Pointer(value): reals.OfUnsigned(value)
+        Text(_): 0.0
+    }
+}
+
+fn printfArgText(argument PrintfArg) String {
+    match argument {
+        Text(value): text.Copy(value)
+        _: "(null)"
+    }
+}
+
+fn printfFlag(&spec printfSpec, flag u8) bool {
+    if flag == 45 {
+        spec.left = true
+        return true
+    }
+    if flag == 43 {
+        spec.plus = true
+        return true
+    }
+    if flag == 32 {
+        spec.space = true
+        return true
+    }
+    if flag == 35 {
+        spec.alternate = true
+        return true
+    }
+    if flag == 48 {
+        spec.zero = true
+        return true
+    }
+    if flag == 39 {
+        spec.grouping = true
+        return true
+    }
+    false
+}
+
+fn printfSign(negative bool, spec printfSpec) String {
+    if negative return "-"
+    if spec.plus return "+"
+    if spec.space return " "
+    ""
+}
+
+fn printfConvert(spec printfSpec, argument PrintfArg) String {
+    const conversion = spec.conversion
+    if conversion == 100 || conversion == 105 {
+        const value = printfArgSigned(argument)
+        if value < 0 {
+            const magnitude = u64.From(-(value + 1)) else { return "" }
+            return printfInteger(magnitude + 1, true, spec)
+        }
+        const magnitude = u64.From(value) else { return "" }
+        return printfInteger(magnitude, false, spec)
+    }
+    if conversion == 117 || conversion == 120 || conversion == 88 || conversion == 111 {
+        return printfInteger(printfArgUnsigned(argument), false, spec)
+    }
+    if conversion == 102 || conversion == 70 || conversion == 101 || conversion == 69 || conversion == 103 || conversion == 71 {
+        return printfFloat(printfArgDouble(argument), spec)
+    }
+    if conversion == 99 {
+        const code = printfArgUnsigned(argument) & 255
+        const byte = u8.From(code) else { return "" }
+        return printfPad(printfFromByte(byte), "", spec, false)
+    }
+    if conversion == 112 {
+        const address = printfArgUnsigned(argument)
+        if address == 0 return printfPad("(nil)", "", spec, false)
+        return printfPad(printfDigits(address, 16, false), "0x", spec, true)
+    }
+    var value = printfArgText(argument)
+    if spec.precision >= 0 {
+        const limit = u64.From(spec.precision) else { 0 }
+        if limit < text.ByteLen(value) {
+            const cut = text.Slice(value, 0, limit) else { return "" }
+            value = text.Copy(cut)
+        }
+    }
+    printfPad(value, "", spec, false)
+}
+
+/// g_strdup_printf: the format with each conversion filled from args in order, as glibc's printf writes them
+/// in the current locale (radix and grouping of LC_NUMERIC).
+fn StrdupPrintf(format String, args [PrintfArg]) String {
+    var result = ""
+    var next usize = 0
+    var index u64 = 0
+    const length = text.ByteLen(format)
+    var literalStart u64 = 0
+    while index < length {
+        if printfByte(format, index) != 37 {
+            index += 1
+            continue
+        }
+        const literal = text.Slice(format, literalStart, index) else { return result }
+        result = result + literal
+        index += 1
+        if index < length && printfByte(format, index) == 37 {
+            result = result + "%"
+            index += 1
+            literalStart = index
+            continue
+        }
+        var spec = printfSpec {
+            left = false plus = false space = false alternate = false zero = false grouping = false
+            width = 0 precision = -1 conversion = 115
+        }
+        while index < length && printfFlag(&spec, printfByte(format, index)) { index += 1 }
+        if index < length && printfByte(format, index) == 42 {
+            if next < len(args) {
+                spec.width = printfArgSigned(args[next])
+                next += 1
+            }
+            if spec.width < 0 {
+                spec.left = true
+                spec.width = -spec.width
+            }
+            index += 1
+        }
+        while index < length && printfByte(format, index) >= 48 && printfByte(format, index) <= 57 {
+            spec.width = spec.width * 10 + i64.From(printfByte(format, index) - 48)
+            index += 1
+        }
+        if index < length && printfByte(format, index) == 46 {
+            index += 1
+            spec.precision = 0
+            if index < length && printfByte(format, index) == 42 {
+                if next < len(args) {
+                    spec.precision = printfArgSigned(args[next])
+                    next += 1
+                }
+                if spec.precision < 0 { spec.precision = -1 }
+                index += 1
+            }
+            while index < length && printfByte(format, index) >= 48 && printfByte(format, index) <= 57 {
+                spec.precision = spec.precision * 10 + i64.From(printfByte(format, index) - 48)
+                index += 1
+            }
+        }
+        while index < length {
+            const modifier = printfByte(format, index)
+            if modifier != 104 && modifier != 108 && modifier != 76 && modifier != 113 && modifier != 106 && modifier != 122 && modifier != 116 break
+            index += 1
+        }
+        if index >= length break
+        spec.conversion = printfByte(format, index)
+        index += 1
+        literalStart = index
+        if next >= len(args) continue
+        result = result + printfConvert(spec, args[next])
+        next += 1
+    }
+    if literalStart < length {
+        const tail = text.Slice(format, literalStart, length) else { return result }
+        result = result + tail
+    }
+    result
+}

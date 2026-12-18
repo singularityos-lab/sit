@@ -1,0 +1,11 @@
+package sit.gio
+
+import std.env
+
+/// g_getenv keeping the difference between an unset variable (None) and an empty one.
+fn GetenvValue(variable String) Option<String> {
+    match env.Get(variable) {
+        Ok(found): found
+        Err(_): .None
+    }
+}

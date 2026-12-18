@@ -555,7 +555,9 @@ fn rasterizeIcon(&state UiState, index u64, width i32, height i32, box [4]f64, p
         None: {}
         Some(loaded): {
             var image = loaded
-            drawn = .Some(resampleLayer(&image, width, height, box))
+            var sampled = resampleLayer(&image, width, height, box)
+            if entry.symbolic { recolorSymbolicLayer(&sampled, palette, pngOnlyForeground(entry.path)) }
+            drawn = .Some(sampled)
             entry.texture = .Some(image)
         }
     }

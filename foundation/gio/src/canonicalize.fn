@@ -1,0 +1,74 @@
+package sit.gio
+
+import std.process
+import std.text
+
+fn canonByte(value String, index u64) u8 {
+    if index >= text.ByteLen(value) return 0
+    const byte = text.ByteAt(value, index) else { return 0 }
+    const narrow = u8.From(byte) else { return 0 }
+    narrow
+}
+
+fn canonCut(value String, from u64, to u64) String {
+    const removedHead = text.Slice(value, 0, from) else { return text.Copy(value) }
+    const kept = text.Slice(value, to, text.ByteLen(value)) else { return text.Copy(value) }
+    removedHead + kept
+}
+
+fn canonSegment(canon String, p u64) i32 {
+    const here = canonByte(canon, p)
+    const after = canonByte(canon, p + 1)
+    if here == 46 && (after == 0 || after == 47) return 1
+    if here == 46 && after == 46 && (canonByte(canon, p + 2) == 0 || canonByte(canon, p + 2) == 47) return 2
+    0
+}
+
+/// g_get_current_dir: the working directory, or the root when it cannot be read.
+fn GetCurrentDir() String {
+    const found = process.WorkingDirectory() else { return "/" }
+    found
+}
+
+/// g_canonicalize_filename: an absolute path without ".", ".." or repeated separators, relative paths taken from
+/// relativeTo or the working directory; "//" at the start is kept as POSIX allows.
+fn CanonicalizeFilename(filename String, relativeTo Option<String>) String {
+    var canon = text.Copy(filename)
+    if !PathIsAbsolute(filename) {
+        const base = match relativeTo {
+            Some(given): text.Copy(given)
+            None: GetCurrentDir()
+        }
+        canon = BuildFilename(base, filename)
+    }
+    var start u64 = 0
+    while canonByte(canon, start) == 47 { start += 1 }
+    var slashes = start
+    if slashes > 2 {
+        slashes -= 1
+        canon = canonCut(canon, start - slashes, start)
+        start -= slashes
+    }
+    var p = start
+    while p < text.ByteLen(canon) {
+        const kind = canonSegment(canon, p)
+        if kind == 1 { canon = canonCut(canon, p, p + 1) }
+        if kind == 2 {
+            const q = p + 2
+            var back = if p >= start + 2 { p - 2 } else { start }
+            while back > start && canonByte(canon, back) != 47 { back -= 1 }
+            if canonByte(canon, back) == 47 { back += 1 }
+            canon = canonCut(canon, back, q)
+            p = back
+        }
+        if kind == 0 {
+            while p < text.ByteLen(canon) && canonByte(canon, p) != 47 { p += 1 }
+            if p < text.ByteLen(canon) { p += 1 }
+        }
+        var q = p
+        while q < text.ByteLen(canon) && canonByte(canon, q) == 47 { q += 1 }
+        if q != p { canon = canonCut(canon, p, q) }
+    }
+    if p > start && canonByte(canon, p - 1) == 47 { canon = canonCut(canon, p - 1, p) }
+    canon
+}

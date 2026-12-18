@@ -1,0 +1,24 @@
+package sit.gio
+
+import sinty.collections
+
+/// g_unichar_isdefined: a code point that is neither unassigned nor a surrogate.
+fn UnicharIsdefined(codepoint u32) bool {
+    const category = UnicharCategory(codepoint)
+    category != 2 && category != 4
+}
+
+/// g_unichar_fully_decompose: the full canonical decomposition of codepoint, or the full compatibility
+/// decomposition when compat is set; a code point without one decomposes to itself.
+fn UnicharFullyDecompose(codepoint u32, compat bool) collections.Vec<u32> {
+    var result = collections.NewVec<u32>()
+    if !compat {
+        unicharDecomposeInto(&result, codepoint)
+        return result
+    }
+    unicodeShared.Edit(fn(&tables unicodeTables) void capture(codepoint, &result) {
+        unicodeEnsureTables(&tables)
+        unicharCompatibilityDecomposeInto(&tables, &result, codepoint)
+    })
+    result
+}

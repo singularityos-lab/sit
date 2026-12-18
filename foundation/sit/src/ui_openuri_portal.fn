@@ -10,12 +10,6 @@ import sit.gio as gio
 import std.text
 
 @layout(c)
-struct PortalSockAddrUn {
-    Family u16
-    Path [108]u8
-}
-
-@layout(c)
 struct PortalIoVec {
     Base *const u8
     Length usize
@@ -48,12 +42,10 @@ struct PortalTimespec {
 extern c fn portalPpollNative(entries *u8, count u64, limit *const PortalTimespec, signals *const u8) i32 as ppoll
 
 extern c fn portalSocketNative(domain i32, kind i32, protocol i32) i32 as socket
-extern c fn portalConnectNative(fd i32, address *const PortalSockAddrUn, length u32) i32 as connect
 extern c fn portalSendNative(fd i32, buffer *const u8, length usize, flags i32) isize as send
 extern c fn portalRecvNative(fd i32, buffer *u8, length usize, flags i32) isize as recv
 extern c fn portalSendmsgNative(fd i32, message *const PortalMsgHdr, flags i32) isize as sendmsg
 extern c fn portalCloseNative(fd i32) i32 as close
-extern c fn portalOpenNative(path *const u8, flags i32, ...) i32 as open
 extern c fn portalErrnoNative() *i32 as __errno_location
 
 fn portalNativeBytes(memory *void) *u8 {
@@ -92,10 +84,6 @@ fn portalErrnoInterrupted() i32 {
 
 fn portalSocketStreamCloexec() i32 {
     524289
-}
-
-fn portalSockaddrFamilyUnix() u16 {
-    1
 }
 
 fn portalMsgNoSignal() i32 {
@@ -244,37 +232,10 @@ fn portalConnectSocket(path String) i32 {
         const slice = text.Slice(name, 1, text.ByteLen(name)) else { "" }
         name = text.Copy(slice)
     }
-    const nameLength = text.ByteLen(name)
-    const memory = nativeZeroed(110)
-    var offset u64 = 2
-    if abstract {
-        offset = 3
+    if gio.UnixSocketConnect(fd, name, abstract) != 0 {
+        portalCloseFd(fd)
+        return -1
     }
-    const offsetIndex = usize.From(offset)
-    // SAFETY: memory is a zeroed sockaddr_un of 110 bytes.
-    unsafe {
-        const address = pointerCast<*PortalSockAddrUn>(memory)
-        (*address).Family = portalSockaddrFamilyUnix()
-        const addressBytes = pointerCast<*u8>(address)
-        portalCopyTextToNative(name, addressBytes + offsetIndex)
-        const lengthValue = offset + nameLength
-        const baseLength = u32.From(lengthValue) else {
-            nativeRelease(memory)
-            portalCloseFd(fd)
-            return -1
-        }
-        var length = baseLength
-        if !abstract {
-            length += 1
-        }
-        const status = portalConnectNative(fd, address, length)
-        if status != 0 {
-            nativeRelease(memory)
-            portalCloseFd(fd)
-            return -1
-        }
-    }
-    nativeRelease(memory)
     fd
 }
 
@@ -892,14 +853,8 @@ fn gtkOpenuriPortalOpenFile(filePath String, openFolder bool, ask bool, writable
     if writable {
         flags = flags | portalOpenFlagReadWrite()
     }
-    const pathBuffer = nativeCString(filePath)
-    var fd i32 = -1
-    // SAFETY: pathBuffer holds filePath as a nul-terminated C string.
-    unsafe {
-        fd = portalOpenNative(portalNativeConst(pathBuffer), flags, 0)
-    }
+    const fd = gio.Open(filePath, flags, 0)
     const openErrno = portalErrnoValue()
-    nativeRelease(pathBuffer)
     if fd < 0 {
         launchReleaseExported(exported)
         return .Err(.Io(launchIoFailure { code = gio.IoErrorCodeFromErrno(openErrno) message = "Failed to open file" }))

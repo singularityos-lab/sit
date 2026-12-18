@@ -46,6 +46,12 @@ fn BuildFilename3(first String, second String, third String) String {
     return BuildFilename(joined, third)
 }
 
+/// g_build_filename with four elements.
+fn BuildFilename4(first String, second String, third String, fourth String) String {
+    const joined = BuildFilename3(first, second, third)
+    return BuildFilename(joined, fourth)
+}
+
 /// g_path_get_basename.
 fn PathBasename(path String) String {
     return mimePathBasename(path)

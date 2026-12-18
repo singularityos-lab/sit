@@ -1,0 +1,22 @@
+package sit.gio
+
+import texts
+
+extern c fn openNative(path *const u8, flags i32, ...) i32 as open
+
+fn openOnce(filename String, flags i32, mode i32) i32 {
+    const native = texts.NewCText(filename)
+    var descriptor i32 = -1
+    // SAFETY: the path text outlives the call; mode is read only with O_CREAT or O_TMPFILE.
+    unsafe { descriptor = openNative(native.Pointer(), flags, mode) }
+    descriptor
+}
+
+/// g_open: open(2), retried while it fails with EINTR.
+fn Open(filename String, flags i32, mode i32) i32 {
+    var descriptor = openOnce(filename, flags, mode)
+    while descriptor == -1 && CurrentErrno() == 4 {
+        descriptor = openOnce(filename, flags, mode)
+    }
+    descriptor
+}

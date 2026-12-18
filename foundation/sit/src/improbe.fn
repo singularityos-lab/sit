@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import std.format
 import std.text
 
@@ -12,7 +13,7 @@ task imeProbePoll(fd i32, milliseconds i32) i32 {
         const entry = pointerCast<*WaylandPollFd>(entries)
         (*entry).Fd = fd
         (*entry).Events = 1
-        const waited = wlPollBlocking(pointerCast<*u8>(entries), 1, milliseconds)
+        const waited = gio.PollFds(pointerCast<*u8>(entries), 1, milliseconds)
         ready = waited
     }
     nativeRelease(entries)

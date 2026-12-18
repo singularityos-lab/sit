@@ -1,0 +1,182 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+struct appInfoMonitorHandler {
+    id u64
+    call Option<fn() void>
+}
+
+struct appInfoDirMonitor {
+    path String
+    monitor FileMonitor
+}
+
+struct appInfoMonitorHub {
+    handlers collections.Vec<appInfoMonitorHandler>
+    nextId u64
+    pending bool
+    watching bool
+    watched collections.Vec<String>
+    dirMonitors collections.Vec<appInfoDirMonitor>
+}
+
+@threadlocal
+var appInfoMonitors appInfoMonitorHub = appInfoMonitorHub {
+    handlers = collections.NewVec<appInfoMonitorHandler>() nextId = 1 pending = false watching = false
+    watched = collections.NewVec<String>() dirMonitors = collections.NewVec<appInfoDirMonitor>()
+}
+
+/// GAppInfoMonitor: announces that the installed applications changed.
+struct AppInfoMonitor {
+    /// The changed signal.
+    fn OnChanged(self, $handler fn() void) u64 {
+        var pending Option<fn() void> = .Some(handler)
+        appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) u64 capture(&pending) {
+            const id = hub.nextId
+            hub.nextId += 1
+            hub.handlers.Push(appInfoMonitorHandler { id = id call = replace pending with .None })
+            id
+        })
+    }
+
+    /// g_signal_handler_disconnect for a changed handler.
+    fn Disconnect(self, id u64) void {
+        appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(id) {
+            var index = 0
+            while index < hub.handlers.Len() {
+                var matches = false
+                hub.handlers.Visit(index, fn(handler appInfoMonitorHandler) void capture(id, &matches) { matches = handler.id == id })
+                if matches {
+                    discard hub.handlers.RemoveAt(index)
+                    return
+                }
+                index += 1
+            }
+        })
+    }
+}
+
+/// g_app_info_monitor_get.
+fn AppInfoMonitorGet() AppInfoMonitor { AppInfoMonitor {} }
+
+/// g_app_info_monitor_fire: every monitor announces the change from the next context dispatch.
+fn appInfoMonitorFire() void {
+    appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void { hub.pending = true })
+    monitors.Edit(fn(&hub monitorHub) void { wakeContext(&hub) })
+}
+
+/// desktop_file_dir_changed: the first change in a directory drops its watch until the directories are loaded again,
+/// and announces that the installed applications changed.
+fn appInfoDirChanged(path String) void {
+    var dropped Option<FileMonitor> = .None
+    appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(path, &dropped) {
+        var index = 0
+        while index < hub.dirMonitors.Len() {
+            var matches = false
+            hub.dirMonitors.Visit(index, fn(entry appInfoDirMonitor) void capture(path, &matches) { matches = text.Equal(entry.path, path) })
+            if matches {
+                const entry = hub.dirMonitors.RemoveAt(index)
+                dropped = .Some(entry.monitor)
+                break
+            }
+            index += 1
+        }
+        var at = 0
+        while at < hub.watched.Len() {
+            if text.Equal(collections.TextAt(hub.watched, at), path) {
+                discard hub.watched.RemoveAt(at)
+                break
+            }
+            at += 1
+        }
+    })
+    match dropped {
+        Some(monitor): monitor.Cancel()
+        None: {}
+    }
+    appInfoMonitorFire()
+}
+
+/// The desktop file directories are watched each time they are loaded, as desktop_file_dirs_lock does.
+fn appInfoWatchDirs(paths collections.Vec<String>) void {
+    var fresh = collections.NewVec<String>()
+    appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(paths, &fresh) {
+        var index = 0
+        while index < paths.Len() {
+            const path = collections.TextAt(paths, index)
+            index += 1
+            if collections.HasText(hub.watched, path) continue
+            hub.watched.Push(text.Copy(path))
+            fresh.Push(text.Copy(path))
+        }
+        hub.watching = true
+    })
+    var index = 0
+    while index < fresh.Len() {
+        const path = collections.TextAt(fresh, index)
+        index += 1
+        const dirPath = text.Copy(path)
+        const monitor = MonitorPath(path, true, fn(child String, other String, event FileEvent) void capture($dirPath) {
+            discard child
+            discard other
+            discard event
+            appInfoDirChanged(dirPath)
+        }) else { continue }
+        appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(path, monitor) {
+            hub.dirMonitors.Push(appInfoDirMonitor { path = text.Copy(path) monitor = monitor })
+        })
+    }
+}
+
+/// Emits a pending changed signal of the application info monitor.
+fn AppInfoMonitorDispatch() void {
+    const due = appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) bool {
+        const due = hub.pending
+        hub.pending = false
+        due
+    })
+    if !due return
+    var ids = collections.NewVec<u64>()
+    appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(&ids) {
+        hub.handlers.Each(fn(index i32, handler appInfoMonitorHandler) void capture(&ids) {
+            discard index
+            ids.Push(handler.id)
+        })
+    })
+    var index = 0
+    while index < ids.Len() {
+        var id u64 = 0
+        ids.Visit(index, fn(value u64) void capture(&id) { id = value })
+        index += 1
+        var taken Option<fn() void> = .None
+        appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(id, &taken) {
+            var at = 0
+            while at < hub.handlers.Len() {
+                var matches = false
+                hub.handlers.Visit(at, fn(handler appInfoMonitorHandler) void capture(id, &matches) { matches = handler.id == id })
+                if matches {
+                    hub.handlers.Edit(at, fn(&handler appInfoMonitorHandler) void capture(&taken) { taken = replace handler.call with .None })
+                    return
+                }
+                at += 1
+            }
+        })
+        const call = replace taken with .None else { continue }
+        call()
+        var back Option<fn() void> = .Some(call)
+        appInfoMonitors.Edit(fn(&hub appInfoMonitorHub) void capture(id, &back) {
+            var at = 0
+            while at < hub.handlers.Len() {
+                var matches = false
+                hub.handlers.Visit(at, fn(handler appInfoMonitorHandler) void capture(id, &matches) { matches = handler.id == id })
+                if matches {
+                    hub.handlers.Edit(at, fn(&handler appInfoMonitorHandler) void capture(&back) { handler.call = replace back with .None })
+                    return
+                }
+                at += 1
+            }
+        })
+    }
+}

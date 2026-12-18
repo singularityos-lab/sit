@@ -1,0 +1,122 @@
+package sit.gio
+
+import std.text
+
+/// The outcome of g_ascii_strtoll and g_ascii_strtoull: the number, the byte offset of endptr and the errno they set.
+struct AsciiNumber {
+    Value i64
+    Unsigned u64
+    End u64
+    Errno i32
+}
+
+struct asciiParsed {
+    value u64
+    end u64
+    errno i32
+    negative bool
+}
+
+fn asciiParseSpace(byte u64) bool {
+    byte == 32 || byte == 12 || byte == 10 || byte == 13 || byte == 9 || byte == 11
+}
+
+fn asciiParseUpper(byte u64) u64 {
+    if byte >= 97 && byte <= 122 return byte - 32
+    byte
+}
+
+fn asciiParseByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte
+}
+
+fn asciiParseNoConversion(value String, save u64, negative bool) asciiParsed {
+    var end u64 = 0
+    if save >= 2 && asciiParseUpper(asciiParseByte(value, save - 1)) == 88 && asciiParseByte(value, save - 2) == 48 {
+        end = save - 1
+    }
+    asciiParsed { value = 0 end = end errno = 0 negative = negative }
+}
+
+fn asciiParseLongLong(value String, requested u32) asciiParsed {
+    var base = u64.From(requested)
+    if base == 1 || base > 36 return asciiParsed { value = 0 end = 0 errno = 22 negative = false }
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length && asciiParseSpace(asciiParseByte(value, index)) { index += 1 }
+    if index >= length return asciiParseNoConversion(value, 0, false)
+    var negative = false
+    const sign = asciiParseByte(value, index)
+    if sign == 45 {
+        negative = true
+        index += 1
+    } else {
+        if sign == 43 { index += 1 }
+    }
+    if asciiParseByte(value, index) == 48 {
+        if (base == 0 || base == 16) && asciiParseUpper(asciiParseByte(value, index + 1)) == 88 {
+            index += 2
+            base = 16
+        } else {
+            if base == 0 { base = 8 }
+        }
+    } else {
+        if base == 0 { base = 10 }
+    }
+    const save = index
+    const largest u64 = 18446744073709551615
+    const cutoff = largest / base
+    const cutlim = largest % base
+    var overflow = false
+    var number u64 = 0
+    while index < length {
+        var digit = asciiParseByte(value, index)
+        if digit >= 48 && digit <= 57 {
+            digit = digit - 48
+        } else {
+            const upper = asciiParseUpper(digit)
+            if upper < 65 || upper > 90 break
+            digit = upper - 65 + 10
+        }
+        if digit >= base break
+        if number > cutoff || (number == cutoff && digit > cutlim) {
+            overflow = true
+        } else {
+            number = number * base + digit
+        }
+        index += 1
+    }
+    if index == save return asciiParseNoConversion(value, save, negative)
+    if overflow return asciiParsed { value = 18446744073709551615 end = index errno = 34 negative = negative }
+    asciiParsed { value = number end = index errno = 0 negative = negative }
+}
+
+/// g_ascii_strtoll: a signed 64-bit number in the C locale, clamped to the i64 range with ERANGE.
+fn AsciiStrtoll(value String, base u32) AsciiNumber {
+    const parsed = asciiParseLongLong(value, base)
+    if parsed.negative && parsed.value > 9223372036854775808 {
+        return AsciiNumber { Value = -9223372036854775807 - 1 Unsigned = 0 End = parsed.end Errno = 34 }
+    }
+    if !parsed.negative && parsed.value > 9223372036854775807 {
+        return AsciiNumber { Value = 9223372036854775807 Unsigned = 0 End = parsed.end Errno = 34 }
+    }
+    if parsed.negative {
+        if parsed.value == 9223372036854775808 {
+            return AsciiNumber { Value = -9223372036854775807 - 1 Unsigned = 0 End = parsed.end Errno = parsed.errno }
+        }
+        const magnitude = i64.From(parsed.value) else { 0 }
+        return AsciiNumber { Value = 0 - magnitude Unsigned = 0 End = parsed.end Errno = parsed.errno }
+    }
+    const positive = i64.From(parsed.value) else { 0 }
+    AsciiNumber { Value = positive Unsigned = 0 End = parsed.end Errno = parsed.errno }
+}
+
+/// g_ascii_strtoull: an unsigned 64-bit number in the C locale; a leading minus negates it as strtoull does.
+fn AsciiStrtoull(value String, base u32) AsciiNumber {
+    const parsed = asciiParseLongLong(value, base)
+    if parsed.negative && parsed.value != 0 && parsed.errno != 34 {
+        return AsciiNumber { Value = 0 Unsigned = 18446744073709551615 - parsed.value + 1 End = parsed.end Errno = parsed.errno }
+    }
+    AsciiNumber { Value = 0 Unsigned = parsed.value End = parsed.end Errno = parsed.errno }
+}

@@ -1,0 +1,95 @@
+package sit
+
+import std.bytes
+import std.fs
+import std.text
+
+fn pngByte(data bytes.Bytes, index u64) u64 {
+    const value = data.At(index) else { return 0 }
+    value
+}
+
+fn pngWord(data bytes.Bytes, index u64) u64 {
+    (pngByte(data, index) << 24) | (pngByte(data, index + 1) << 16) | (pngByte(data, index + 2) << 8) | pngByte(data, index + 3)
+}
+
+fn pngTextKeywordIs(data bytes.Bytes, start u64, length u64, keyword String) bool {
+    const size = text.ByteLen(keyword)
+    if length <= size return false
+    var index u64 = 0
+    while index < size {
+        const expected = text.ByteAt(keyword, index) else { return false }
+        if pngByte(data, start + index) != u64.From(expected) return false
+        index += 1
+    }
+    pngByte(data, start + size) == 0
+}
+
+/// gdk_load_png with an options table, as gdk_texture_new_from_bytes_with_fg reads it: whether the PNG
+/// carries an uncompressed tEXt chunk named only-foreground, the mark gtk-encode-symbolic-svg writes
+/// on symbolic PNGs drawn with the foreground color alone.
+fn pngOnlyForeground(path String) bool {
+    const data = match fs.ReadBytesSync(path, 67108864) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            return false
+        }
+    }
+    const size = data.Len() else { return false }
+    if size < 8 return false
+    if pngByte(data, 0) != 137 || pngByte(data, 1) != 80 || pngByte(data, 2) != 78 || pngByte(data, 3) != 71 return false
+    var offset u64 = 8
+    while offset + 12 <= size {
+        const length = pngWord(data, offset)
+        const kind = pngWord(data, offset + 4)
+        const start = offset + 8
+        if start + length + 4 > size return false
+        if kind == 1950701684 && pngTextKeywordIs(data, start, length, "only-foreground") return true
+        if kind == 1229278788 return false
+        offset = start + length + 4
+    }
+    false
+}
+
+fn symbolicChannel(value f64) f64 {
+    if value < 0.0 return 0.0
+    if value > 1.0 return 1.0
+    value
+}
+
+/// The symbolic branches of gtk_icon_paintable_snapshot_with_weight for a texture: an only-foreground
+/// icon is a mask filled with the foreground color, any other goes through init_color_matrix, whose
+/// red, green and blue planes select the success, warning and error colors over the foreground.
+fn recolorSymbolicLayer(&layer rgbaLayer, palette [4]Rgba, onlyForeground bool) void {
+    const cells = usize.From(layer.width * layer.height) else { return }
+    const fg = palette[0]
+    const sc = palette[1]
+    const wc = palette[2]
+    const ec = palette[3]
+    var cell usize = 0
+    while cell < cells {
+        const pixel = layerPixel(&layer, cell)
+        const alpha = pixel[3]
+        if alpha <= 0.0 {
+            setLayerPixel(&layer, cell, [0.0, 0.0, 0.0, 0.0])
+            cell += 1
+            continue
+        }
+        if onlyForeground {
+            const coverage = fg.Alpha * alpha
+            setLayerPixel(&layer, cell, [fg.Red * coverage, fg.Green * coverage, fg.Blue * coverage, coverage])
+            cell += 1
+            continue
+        }
+        const red = pixel[0] / alpha
+        const green = pixel[1] / alpha
+        const blue = pixel[2] / alpha
+        const outRed = symbolicChannel(red * (sc.Red - fg.Red) + green * (wc.Red - fg.Red) + blue * (ec.Red - fg.Red) + fg.Red)
+        const outGreen = symbolicChannel(red * (sc.Green - fg.Green) + green * (wc.Green - fg.Green) + blue * (ec.Green - fg.Green) + fg.Green)
+        const outBlue = symbolicChannel(red * (sc.Blue - fg.Blue) + green * (wc.Blue - fg.Blue) + blue * (ec.Blue - fg.Blue) + fg.Blue)
+        const outAlpha = symbolicChannel(alpha * fg.Alpha)
+        setLayerPixel(&layer, cell, [outRed * outAlpha, outGreen * outAlpha, outBlue * outAlpha, outAlpha])
+        cell += 1
+    }
+}

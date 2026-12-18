@@ -1,0 +1,57 @@
+package sit.gio
+
+import std.text
+
+fn utf8SkipTable(value String, index u64) u64 {
+    const c = text.ByteAt(value, index) else { 0 }
+    if c < 192 return 1
+    if c < 224 return 2
+    if c < 240 return 3
+    if c < 248 return 4
+    if c < 252 return 5
+    if c < 254 return 6
+    1
+}
+
+/// g_utf8_pointer_to_offset: the characters between two byte positions of value.
+fn Utf8PointerToOffset(value String, from u64, to u64) i64 {
+    if to < from return -Utf8PointerToOffset(value, to, from)
+    var offset i64 = 0
+    var index = from
+    while index < to {
+        const step = utf8SkipTable(value, index)
+        index += step
+        offset += 1
+    }
+    offset
+}
+
+/// g_utf8_offset_to_pointer: the byte position offset characters away from the start of value, as
+/// string.index_of_nth_char gives it; negative offsets step back from the start with GLib's stutter stepping.
+fn Utf8OffsetToPointer(value String, offset i64) i64 {
+    var position i64 = 0
+    var left = offset
+    if left > 0 {
+        while left > 0 {
+            const at = u64.From(position) else { return position }
+            const step = i64.From(utf8SkipTable(value, at)) else { 1 }
+            position += step
+            left -= 1
+        }
+        return position
+    }
+    while left != 0 {
+        const start = position
+        position += left
+        while position > 0 {
+            const at = u64.From(position) else { break }
+            const c = text.ByteAt(value, at) else { 0 }
+            if (c & 192) != 128 break
+            position -= 1
+        }
+        const from = u64.From(position) else { return position }
+        const to = u64.From(start) else { return position }
+        left += Utf8PointerToOffset(value, from, to)
+    }
+    position
+}

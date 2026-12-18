@@ -45,6 +45,7 @@ fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
         scene.bounds = [-1073741823.0, -1073741823.0, 1073741823.0, 1073741823.0]
         const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
         replayCustomOps(&state, noWidget(), &commands, &nodes, &scene, .Unclipped, white)
+        releaseCairoOps(&state, &commands)
         if nodes.len() == 0 return .None
         const extent = nodeExtent(&nodes)
         const bounds = RenderViewport { X = extent[0] Y = extent[1] Width = extent[2] - extent[0] Height = extent[3] - extent[1] }

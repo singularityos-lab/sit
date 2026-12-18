@@ -100,6 +100,7 @@ enum snapOp {
     InsetShadow(shadowOp)
     OutsetShadow(shadowOp)
     Paintable(paintableOp)
+    Cairo(paintableOp)
     ScaledTexture(scaledTextureOp)
     Glass(glassOp)
     MaskPush(u8)
@@ -407,8 +408,9 @@ fn runCustomAllocate(id WidgetId, allocation [3]i32) void {
 
 /// Runs the measure and allocate callbacks the last layout pass queued; true when any ran.
 fn flushCustomWork(allocatePending bool) bool {
+    const positioned = flushOverlayPositions()
     var work = takeCustomWork(allocatePending)
-    if work.len() == 0 return false
+    if work.len() == 0 return positioned
     var index u64 = 0
     while index < work.len() {
         const taken = work.take(index) else {
@@ -544,7 +546,8 @@ fn recordCustomDraws(root u32) void {
         const height = target.height
         const found = takeCustomHandlers(id) else { continue }
         var handlers = found
-        discard takeSnapOps()
+        var stray = takeSnapOps()
+        ui.Edit(fn(&state UiState) void capture(&stray) { releaseCairoOps(&state, &stray) })
         match replace handlers.draw with .None {
             None: {}
             Some(callback): {
@@ -560,7 +563,8 @@ fn recordCustomDraws(root u32) void {
             const slot = liveSlot(&state, id) else { return }
             const found = takeCustom(&state, slot) else { return }
             var record = found
-            record.ops = ops
+            var previous = replace record.ops with ops
+            releaseCairoOps(&state, &previous)
             storeCustom(&state, slot, $record)
         })
     }
@@ -580,6 +584,33 @@ fn recordSnapOp(recording u64, op snapOp) void {
         discard ops.add(value)
         recorder.standalone.restore(recording - 1, $ops)
     })
+}
+
+/// Unreferences the textures the cairo nodes of ops own, as dropping GskCairoNode drops its surface.
+fn releaseCairoOps(&state UiState, &ops arena<snapOp>) void {
+    var index u64 = 0
+    while index < ops.len() {
+        const owned = visitArena<snapOp, Option<PaintableId>>(&ops, index, fn(value snapOp) Option<PaintableId> {
+            match value {
+                Cairo(paint): .Some(paint.paintable)
+                _: .None
+            }
+        })
+        index += 1
+        match owned {
+            Some(id): releasePaintable(&state, id)
+            None: {}
+        }
+    }
+}
+
+/// The textures of the cairo nodes a destroyed custom widget last drew.
+fn releaseCustomCairo(&state UiState, slot u32) void {
+    const found = takeCustom(&state, slot) else { return }
+    var record = found
+    releaseCairoOps(&state, &record.ops)
+    record.ops = newArena<snapOp>()
+    storeCustom(&state, slot, $record)
 }
 
 fn takeSnapOps() own arena<snapOp> {
@@ -756,6 +787,37 @@ struct Snapshot {
         recordSnapOp(self.recording, .Paintable(paintableOp { paintable = id width = width height = height }))
     }
 
+    /// gtk_snapshot_append_cairo: draw paints, in snapshot coordinates, a surface covering x, y, width, height
+    /// at the window's scale; the node keeps the result as its texture.
+    fn AppendCairo(self, x f64, y f64, width f64, height f64, draw fn(Canvas) void) void {
+        if width <= 0.0 || height <= 0.0 return
+        const scale = ui.With(fn(state UiState) i32 { state.scale })
+        const factor = largerInt(scale, 1)
+        const pixelWidth = ceilInt(width * realOf(factor))
+        const pixelHeight = ceilInt(height * realOf(factor))
+        if pixelWidth <= 0 || pixelHeight <= 0 return
+        var surface = NewImageSurface(pixelWidth, pixelHeight)
+        var canvas = NewCanvas(surface)
+        canvas.Scale(realOf(pixelWidth) / width, realOf(pixelHeight) / height)
+        canvas.Translate(-x, -y)
+        draw(canvas)
+        const surfaceId = surface.id
+        const surfaceGeneration = surface.generation
+        var pixels = canvases.Edit(fn(&store canvasStore) own texturePixels capture(surfaceId, surfaceGeneration) {
+            surfaceTexturePixels(&store, surfaceId, surfaceGeneration)
+        })
+        const texture = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+            const moved = replace pixels with emptyTexturePixels()
+            const created = createTexture(&state, $moved, false)
+            retainPaintable(&state, created)
+            created
+        })
+        recordSnapOp(self.recording, .Save)
+        recordSnapOp(self.recording, .Translate([x, y]))
+        recordSnapOp(self.recording, .Cairo(paintableOp { paintable = texture width = width height = height }))
+        recordSnapOp(self.recording, .Restore)
+    }
+
     /// gtk_widget_snapshot_child.
     fn AppendChild(self, child Widget) void {
         recordSnapOp(self.recording, .Child(child.Id()))
@@ -779,8 +841,13 @@ struct Snapshot {
         if self.unowned return
         const recording = self.recording
         if recording == 0 return
-        snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording) {
-            discard recorder.standalone.take(recording - 1)
+        var abandoned = snapRecording.Edit(fn(&recorder snapRecorder) Option<own arena<snapOp>> capture(recording) {
+            recorder.standalone.take(recording - 1)
+        })
+        ui.Edit(fn(&state UiState) void capture(&abandoned) {
+            const taken = replace abandoned with .None else { return }
+            var ops = taken
+            releaseCairoOps(&state, &ops)
         })
     }
 
@@ -1180,6 +1247,13 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
                     }
                     const geometry = [gpuReal(shape.geometry[0]), gpuReal(shape.geometry[1]), gpuReal(shape.geometry[2]), gpuReal(shape.geometry[3])]
                     discard piece.add(GradientNode(kind, bounds, areaBox, place, geometry, shape.repeating, gpuReal(shape.aspect), first, u64.From(shape.count), .Unclipped))
+                }
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            Cairo(paint): {
+                var piece = newArena<GpuNode>()
+                if paintableLive(&state, paint.paintable) {
+                    snapshotPaintable(&state, paint.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]), realOf(origin[1])), paint.width, paint.height, color)
                 }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }

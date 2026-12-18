@@ -1,0 +1,43 @@
+package sit.gio
+
+import std.text
+
+/// g_ascii_isspace: space, tab, newline, vertical tab, form feed or carriage return.
+fn AsciiIsspace(byte u64) bool {
+    byte == 32 || (byte >= 9 && byte <= 13)
+}
+
+/// g_ascii_isalnum: an ASCII letter or digit.
+fn AsciiIsalnum(byte u64) bool {
+    (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+}
+
+/// g_strchug: the string without its leading ASCII whitespace.
+fn StrChug(value String) String {
+    const length = text.ByteLen(value)
+    var start u64 = 0
+    while start < length {
+        const byte = text.ByteAt(value, start) else { 0 }
+        if !AsciiIsspace(byte) break
+        start += 1
+    }
+    const result = text.Slice(value, start, length) else { return "" }
+    result
+}
+
+/// g_strchomp: the string without its trailing ASCII whitespace.
+fn StrChomp(value String) String {
+    var end = text.ByteLen(value)
+    while end > 0 {
+        const byte = text.ByteAt(value, end - 1) else { 0 }
+        if !AsciiIsspace(byte) break
+        end -= 1
+    }
+    const result = text.Slice(value, 0, end) else { return "" }
+    result
+}
+
+/// g_strstrip: g_strchomp (g_strchug (string)).
+fn StrStrip(value String) String {
+    StrChomp(StrChug(value))
+}

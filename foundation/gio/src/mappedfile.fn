@@ -1,0 +1,106 @@
+package sit.gio
+
+import std.bytes
+import texts
+
+extern c fn mappedMmapNative(address *void, length usize, protection i32, flags i32, fd i32, offset i64) *void as mmap
+extern c fn mappedMunmapNative(address *void, length usize) i32 as munmap
+extern c fn mappedMemmemNative(haystack *const u8, haystackLength usize, needle *const u8, needleLength usize) *const u8 as memmem
+
+/// GMappedFile: a read-only private mapping of a file, released when dropped.
+struct MappedFile {
+    address u64
+    length u64
+
+    /// g_mapped_file_get_length.
+    fn GetLength(self) u64 {
+        self.length
+    }
+
+    /// The byte at index, or 0 past the end.
+    fn ByteAt(self, index u64) u64 {
+        if index >= self.length return 0
+        var value u8 = 0
+        // SAFETY: index lies inside the live mapping.
+        unsafe { value = *pointerFromAddress<*u8>(usize.From(self.address + index)) }
+        u64.From(value)
+    }
+
+    /// The first offset at or after from where needle occurs, or -1.
+    fn Find(self, needle bytes.Bytes, from u64) i64 {
+        const needleLength = needle.Len() else { return -1 }
+        if needleLength == 0 || from >= self.length || self.length - from < needleLength return -1
+        const scratch = nativeBytes(needleLength)
+        needle.CopyToRaw(scratch, needleLength) else {
+            nativeFreeBytes(scratch)
+            return -1
+        }
+        var found i64 = -1
+        // SAFETY: the searched range lies inside the live mapping and scratch holds needleLength bytes.
+        unsafe {
+            const start = pointerFromAddress<*const u8>(usize.From(self.address + from))
+            const hit = mappedMemmemNative(start, usize.From(self.length - from), scratch, usize.From(needleLength))
+            if !isNull(hit) {
+                const offset = i64.From(u64.From(pointerAddress(hit)) - self.address) else { -1 }
+                found = offset
+            }
+        }
+        nativeFreeBytes(scratch)
+        found
+    }
+
+    /// A copy of the bytes in [start, end).
+    fn Slice(self, start u64, end u64) Result<own bytes.Bytes, bytes.Error> {
+        if start > end || end > self.length return .Err(.OutOfBounds)
+        if start == end return .Ok(bytes.FromText(""))
+        // SAFETY: the range lies inside the live mapping.
+        unsafe { return bytes.CopyFromRaw(pointerFromAddress<*const u8>(usize.From(self.address + start)), end - start) }
+    }
+
+    fn drop(&self) void {
+        if self.address != 0 && self.length != 0 {
+            // SAFETY: address and length describe the mapping this value owns; it is unmapped once.
+            unsafe { discard mappedMunmapNative(pointerFromAddress<*void>(usize.From(self.address)), usize.From(self.length)) }
+        }
+        self.address = 0
+        self.length = 0
+    }
+}
+
+/// g_mapped_file_new (read-only): an empty file maps to no memory.
+fn NewMappedFile(filename String) Result<own MappedFile, GioError> {
+    const native = texts.NewCText(filename)
+    var descriptor i32 = -1
+    // SAFETY: the path text lives across the call; O_RDONLY | O_CLOEXEC.
+    unsafe { descriptor = openNative(native.Pointer(), 524288) }
+    if descriptor < 0 {
+        const errno = CurrentErrno()
+        return .Err(fileError(FileErrorFromErrno(errno), "Failed to open file “" + filename + "”: open() failed: " + ErrorStringForErrno(errno)))
+    }
+    const info = Stat(filename) else errno {
+        // SAFETY: descriptor was opened above and is closed once.
+        unsafe { discard gioCloseNative(descriptor) }
+        return .Err(fileError(FileErrorFromErrno(errno), "Failed to get attributes of file “" + filename + "”: fstat() failed: " + ErrorStringForErrno(errno)))
+    }
+    if info.Size == 0 {
+        // SAFETY: descriptor was opened above and is closed once.
+        unsafe { discard gioCloseNative(descriptor) }
+        return .Ok(own MappedFile { address = 0 length = 0 })
+    }
+    var address u64 = 0
+    var failed = false
+    // SAFETY: PROT_READ, MAP_PRIVATE over the whole regular file the descriptor names.
+    unsafe {
+        const mapped = mappedMmapNative(null<*void>(), usize.From(info.Size), 1, 2, descriptor, 0)
+        address = u64.From(pointerAddress(mapped))
+        failed = address == 18446744073709551615
+    }
+    var errno i32 = 0
+    if failed { errno = CurrentErrno() }
+    // SAFETY: descriptor was opened above and is closed once.
+    unsafe { discard gioCloseNative(descriptor) }
+    if failed {
+        return .Err(fileError(FileErrorFromErrno(errno), "Failed to map “" + filename + "”: mmap() failed: " + ErrorStringForErrno(errno)))
+    }
+    .Ok(own MappedFile { address = address length = info.Size })
+}

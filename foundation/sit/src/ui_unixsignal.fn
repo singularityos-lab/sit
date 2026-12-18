@@ -6,6 +6,8 @@ extern c fn unixSignalWriteNative(fd i32, data *u8, size usize) isize as write
 
 extern c fn unixSignalErrnoNative() *i32 as __errno_location
 
+extern c fn unixSignalRaiseNative(signum i32) i32 as raise
+
 export c var unixSignalWakeFd i32 as sit_unix_signal_wake_fd = -1
 
 extern c fn unixSignalHandler(signum i32) void as sit_unix_signal_handler {
@@ -272,5 +274,15 @@ fn stopUnixSignal(id u32) void {
     })
     if last {
         unixSignalInstall(signum, false)
+    }
+}
+
+/// signal(signum, SIG_DFL) followed by raise(signum): ends the process the way the signal would have without a
+/// handler, after the handler has done its own work.
+fn RaiseUnixSignalDefault(signum i32) void {
+    unixSignalInstall(signum, false)
+    // SAFETY: raise only delivers the signal to the calling thread.
+    unsafe {
+        discard unixSignalRaiseNative(signum)
     }
 }

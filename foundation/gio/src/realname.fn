@@ -1,0 +1,94 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+import texts
+
+fn passwdGecos(entry *void) Option<String> {
+    if isNull(entry) return .None
+    var gecos = ""
+    // SAFETY: entry is a live struct passwd until the next lookup; pw_gecos follows pw_name, pw_passwd, pw_uid and pw_gid.
+    unsafe {
+        const base = pointerCast<*const u8>(entry)
+        const field = *pointerCast<*const *const u8>(base + 24)
+        if isNull(field) return .None
+        gecos = texts.TextFromPointer(field)
+    }
+    .Some(gecos)
+}
+
+fn userDatabaseEntry() *void {
+    var uid u32 = 0
+    // SAFETY: getuid has no preconditions.
+    unsafe { uid = fileUidNative() }
+    const logname = Getenv("LOGNAME")
+    if text.ByteLen(logname) > 0 {
+        const native = texts.NewCText(logname)
+        var entry = userByIdNativeNull()
+        // SAFETY: the name text lives across the lookup.
+        unsafe { entry = userByNameNative(native.Pointer()) }
+        if !isNull(entry) && passwdUid(entry) == uid return entry
+    }
+    var entry = userByIdNativeNull()
+    // SAFETY: getpwuid returns a static entry or null.
+    unsafe { entry = userByIdNative(uid) }
+    entry
+}
+
+/// g_get_real_name: the first field of the GECOS entry with every '&' replaced by the capitalised user name, or
+/// "Unknown".
+fn GetRealName() String {
+    const entry = userDatabaseEntry()
+    const gecos = passwdGecos(entry) else { return "Unknown" }
+    const name = passwdName(entry) else { return "Unknown" }
+    if gecos == "" return "Unknown"
+    const fields = StrSplit(gecos, ",")
+    const first = collections.TextAt(fields, 0)
+    var capital = text.Copy(name)
+    if text.ByteLen(name) > 0 {
+        const lead = text.ByteAt(name, 0) else { 0 }
+        if lead >= 97 && lead <= 122 {
+            capital = texts.FromCode(lead - 32) + texts.Slice(name, 1, text.ByteLen(name))
+        }
+    }
+    StrJoinv(capital, StrSplit(first, "&"))
+}
+
+methods Settings {
+    /// The settings-schema property of the object.
+    fn GetSettingsSchema(self) SettingsSchema {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) SettingsSchema capture(handle) {
+            var copied = emptySchema("")
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&copied) { copied = settingsSchemaCopy(record.schema) })
+            copied
+        })
+    }
+}
+
+fn settingsSchemaListCopy(items texts.List) texts.List {
+    var copied = texts.NewList()
+    var index = 0
+    while index < items.Len() {
+        copied.Append(text.Copy(items.At(index)))
+        index += 1
+    }
+    copied
+}
+
+fn settingsSchemaCopy(schema SettingsSchema) SettingsSchema {
+    var records = collections.NewVec<schemaKeyRecord>()
+    schema.records.Each(fn(index i32, record schemaKeyRecord) void capture(&records) {
+        discard index
+        records.Push(schemaKeyRecord { name = text.Copy(record.name) data = variantCopy(record.data) })
+    })
+    SettingsSchema {
+        Id = text.Copy(schema.Id)
+        path = text.Copy(schema.path)
+        keys = settingsSchemaListCopy(schema.keys)
+        children = settingsSchemaListCopy(schema.children)
+        listed = settingsSchemaListCopy(schema.listed)
+        records = records
+        listOf = text.Copy(schema.listOf)
+    }
+}

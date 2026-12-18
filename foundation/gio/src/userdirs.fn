@@ -1,0 +1,37 @@
+package sit.gio
+
+import std.text
+
+/// GUserDirectory.
+enum UserDirectory {
+    Desktop
+    Documents
+    Download
+    Music
+    Pictures
+    PublicShare
+    Templates
+    Videos
+}
+
+fn userDirectoryIndex(directory UserDirectory) i32 {
+    match directory {
+        Desktop: 0
+        Documents: 1
+        Download: 2
+        Music: 3
+        Pictures: 4
+        PublicShare: 5
+        Templates: 6
+        Videos: 7
+    }
+}
+
+/// g_get_user_special_dir: the directory user-dirs.dirs sets, None when unset; the desktop falls back to
+/// HOME/Desktop.
+fn GetUserSpecialDir(directory UserDirectory) Option<String> {
+    const index = userDirectoryIndex(directory)
+    const value = mimeDb.Edit(fn(&state MimeDbState) String capture(index) { mimeUserDir(&state, index) })
+    if text.ByteLen(value) == 0 return .None
+    .Some(value)
+}

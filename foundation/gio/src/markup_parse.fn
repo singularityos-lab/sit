@@ -1,0 +1,1235 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// G_MARKUP_ERROR_BAD_UTF8.
+fn MarkupErrorBadUtf8() i32 { 0 }
+
+/// G_MARKUP_ERROR_EMPTY.
+fn MarkupErrorEmpty() i32 { 1 }
+
+/// G_MARKUP_ERROR_PARSE.
+fn MarkupErrorParse() i32 { 2 }
+
+/// G_MARKUP_ERROR_UNKNOWN_ELEMENT.
+fn MarkupErrorUnknownElement() i32 { 3 }
+
+/// G_MARKUP_ERROR_UNKNOWN_ATTRIBUTE.
+fn MarkupErrorUnknownAttribute() i32 { 4 }
+
+/// G_MARKUP_ERROR_INVALID_CONTENT.
+fn MarkupErrorInvalidContent() i32 { 5 }
+
+/// G_MARKUP_ERROR_MISSING_ATTRIBUTE.
+fn MarkupErrorMissingAttribute() i32 { 6 }
+
+/// G_MARKUP_TREAT_CDATA_AS_TEXT.
+fn MarkupTreatCdataAsText() u32 { 2 }
+
+/// G_MARKUP_PREFIX_ERROR_POSITION.
+fn MarkupPrefixErrorPosition() u32 { 4 }
+
+/// G_MARKUP_IGNORE_QUALIFIED.
+fn MarkupIgnoreQualified() u32 { 8 }
+
+/// A G_MARKUP_ERROR with the given code and message.
+fn MarkupError(code i32, message String) GioError {
+    GioError { Domain = .Markup Code = code Message = text.Copy(message) }
+}
+
+/// GMarkupParser: the callbacks of a markup parse; they reach the user data through the context.
+struct MarkupParser<T> {
+    StartElement Option<fn(&MarkupParseContext<T>, $String, $collections.Vec<String>, $collections.Vec<String>) Result<void, GioError>>
+    EndElement Option<fn(&MarkupParseContext<T>, $String) Result<void, GioError>>
+    Text Option<fn(&MarkupParseContext<T>, $String) Result<void, GioError>>
+    Passthrough Option<fn(&MarkupParseContext<T>, $String) Result<void, GioError>>
+    Error Option<fn(&MarkupParseContext<T>, $GioError) GioError>
+}
+
+/// A GMarkupParser with no callbacks, as the ignore parser of G_MARKUP_IGNORE_QUALIFIED.
+fn EmptyMarkupParser<T>() MarkupParser<T> {
+    MarkupParser<T> { StartElement = .None EndElement = .None Text = .None Passthrough = .None Error = .None }
+}
+
+struct markupTracker<T> {
+    prevDepth i32
+    prevParser MarkupParser<T>
+}
+
+fn mStart() u32 { 0 }
+fn mAfterOpenAngle() u32 { 1 }
+fn mAfterCloseAngle() u32 { 2 }
+fn mAfterElisionSlash() u32 { 3 }
+fn mInsideOpenTagName() u32 { 4 }
+fn mInsideAttributeName() u32 { 5 }
+fn mAfterAttributeName() u32 { 6 }
+fn mBetweenAttributes() u32 { 7 }
+fn mAfterAttributeEqualsSign() u32 { 8 }
+fn mInsideAttributeValueSq() u32 { 9 }
+fn mInsideAttributeValueDq() u32 { 10 }
+fn mInsideText() u32 { 11 }
+fn mAfterCloseTagSlash() u32 { 12 }
+fn mInsideCloseTagName() u32 { 13 }
+fn mAfterCloseTagName() u32 { 14 }
+fn mInsidePassthrough() u32 { 15 }
+fn mError() u32 { 16 }
+
+fn markupDash() String { UnicharToUtf8(8212) }
+
+fn markupIsCommonNameEnd(c u64) bool { c == 61 || c == 47 || c == 62 || c == 32 }
+
+fn markupXmlIsspace(c u64) bool { c == 32 || c == 9 || c == 10 || c == 13 }
+
+fn markupAsciiIsalpha(c u64) bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+
+fn markupAsciiIsalnum(c u64) bool { markupAsciiIsalpha(c) || (c >= 48 && c <= 57) }
+
+fn markupByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    byte
+}
+
+fn markupSlice(value String, from u64, to u64) String {
+    if to <= from return ""
+    const piece = text.Slice(value, from, to) else { return "" }
+    text.Copy(piece)
+}
+
+fn markupFormat1(template String, value String) String { StrdupPrintf(template, [PrintfS(value)]) }
+
+fn markupFormat2(template String, first String, second String) String { StrdupPrintf(template, [PrintfS(first), PrintfS(second)]) }
+
+fn markupFormat3(template String, first String, second String, third String) String {
+    StrdupPrintf(template, [PrintfS(first), PrintfS(second), PrintfS(third)])
+}
+
+fn markupSequenceLength(lead u64) u64 {
+    if lead < 128 return 1
+    if lead >= 194 && lead <= 223 return 2
+    if lead >= 224 && lead <= 239 return 3
+    if lead >= 240 && lead <= 244 return 4
+    0
+}
+
+/// The code point at index when it is a complete, valid UTF-8 sequence within limit, as g_utf8_get_char_validated.
+fn markupCharValidated(value String, index u64, limit u64) Option<u32> {
+    if index >= limit return .None
+    const lead = markupByte(value, index)
+    const length = markupSequenceLength(lead)
+    if length == 0 || index + length > limit return .None
+    var codepoint u64 = lead
+    if length == 2 { codepoint = lead & 31 }
+    if length == 3 { codepoint = lead & 15 }
+    if length == 4 { codepoint = lead & 7 }
+    var i u64 = 1
+    while i < length {
+        const next = markupByte(value, index + i)
+        if (next & 192) != 128 return .None
+        if i == 1 {
+            if lead == 224 && next < 160 return .None
+            if lead == 237 && next > 159 return .None
+            if lead == 240 && next < 144 return .None
+            if lead == 244 && next > 143 return .None
+        }
+        codepoint = (codepoint << 6) | (next & 63)
+        i += 1
+    }
+    const narrow = u32.From(codepoint) else { return .None }
+    .Some(narrow)
+}
+
+/// g_utf8_validate_len over a byte range: complete sequences only, no NUL.
+fn Utf8ValidateRange(value String, from u64, to u64) bool {
+    var index = from
+    while index < to {
+        const lead = markupByte(value, index)
+        if lead == 0 return false
+        if markupCharValidated(value, index, to).IsNone() return false
+        index += markupSequenceLength(lead)
+    }
+    true
+}
+
+/// g_utf8_validate on a whole string.
+fn Utf8Validate(value String) bool { Utf8ValidateRange(value, 0, text.ByteLen(value)) }
+
+fn markupHexByte(byte u64) String {
+    const digits = "0123456789abcdef"
+    "\\x" + markupSlice(digits, byte >> 4, (byte >> 4) + 1) + markupSlice(digits, byte & 15, (byte & 15) + 1)
+}
+
+/// utf8_str: the next character for an error message, or \xNN when it is not valid UTF-8.
+fn markupUtf8Str(value String, index u64, limit u64) String {
+    match markupCharValidated(value, index, limit) {
+        Some(codepoint): UnicharToUtf8(codepoint)
+        None: {
+            var byte u64 = 0
+            if limit > index { byte = markupByte(value, index) }
+            markupHexByte(byte)
+        }
+    }
+}
+
+struct markupUlong {
+    value u64
+    end u64
+    failed bool
+}
+
+fn markupDigitValue(c u64, base u64) Option<u64> {
+    var digit u64 = 99
+    if c >= 48 && c <= 57 { digit = c - 48 }
+    if c >= 97 && c <= 122 { digit = c - 87 }
+    if c >= 65 && c <= 90 { digit = c - 55 }
+    if digit >= base return .None
+    .Some(digit)
+}
+
+/// strtoul(3) in the C locale from start, with the end index and whether it failed (no digits or ERANGE).
+fn markupStrtoul(value String, start u64, base u64) markupUlong {
+    const length = text.ByteLen(value)
+    const largest u64 = 18446744073709551615
+    var index = start
+    while index < length {
+        const c = markupByte(value, index)
+        if !(c == 32 || (c >= 9 && c <= 13)) break
+        index += 1
+    }
+    var negative = false
+    const sign = markupByte(value, index)
+    if sign == 43 || sign == 45 {
+        negative = sign == 45
+        index += 1
+    }
+    if base == 16 && markupByte(value, index) == 48 {
+        const x = markupByte(value, index + 1)
+        if (x == 120 || x == 88) && markupDigitValue(markupByte(value, index + 2), 16).IsSome() { index += 2 }
+    }
+    const digitsStart = index
+    var result u64 = 0
+    var overflow = false
+    while index < length {
+        const digit = markupDigitValue(markupByte(value, index), base) else { break }
+        if result > (largest - digit) / base {
+            overflow = true
+        } else {
+            result = result * base + digit
+        }
+        index += 1
+    }
+    if index == digitsStart return markupUlong { value = 0 end = start failed = false }
+    if overflow return markupUlong { value = largest end = index failed = true }
+    if negative && result > 0 { result = largest - result + 1 }
+    markupUlong { value = result end = index failed = false }
+}
+
+fn gioStrReplaceOnce(value String, pattern String, replacement String) String {
+    const at = text.Find(value, pattern) else { return text.Copy(value) }
+    markupSlice(value, 0, at) + replacement + markupSlice(value, at + text.ByteLen(pattern), text.ByteLen(value))
+}
+
+fn markupBadUtf8Template() String { glibGettext("Invalid UTF-8 encoded text in name " + markupDash() + " not valid “%s”") }
+
+fn markupStillOpenTemplate() String {
+    glibGettext("Document ended unexpectedly with elements still open " + markupDash() + " “%s” was the last element opened")
+}
+
+fn markupAmpersandTail() String {
+    "most likely you used an ampersand character without intending to start an entity " + markupDash() + " escape ampersand as &amp;"
+}
+
+/// GMarkupParseContext: parses XML-like markup in chunks and reports elements, text and passthrough to a parser.
+struct MarkupParseContext<T> {
+    /// The user data given to g_markup_parse_context_new.
+    Data T
+    parser MarkupParser<T>
+    flags u32
+    lineNumber i32
+    charNumber i32
+    state u32
+    hasPartial bool
+    partial String
+    tagStack collections.Vec<String>
+    attrNames collections.Vec<String>
+    attrValues collections.Vec<String>
+    current String
+    iter u64
+    end u64
+    start u64
+    documentEmpty bool
+    parsing bool
+    awaitingPop bool
+    balance i32
+    subparserStack collections.Vec<markupTracker<T>>
+    subparserDepth i32
+    failure Option<GioError>
+    lending bool
+    lentPushed bool
+    lentPopped bool
+
+    /// g_markup_parse_context_get_element.
+    fn GetElement(self) Option<String> {
+        if self.tagStack.Len() == 0 return .None
+        .Some(collections.TextAt(self.tagStack, 0))
+    }
+
+    /// g_markup_parse_context_get_element_stack: the open elements, the current one first.
+    fn GetElementStack(self) collections.Vec<String> {
+        var copy = collections.NewVec<String>()
+        self.tagStack.Each(fn(index i32, name String) void capture(&copy) {
+            discard index
+            copy.Push(text.Copy(name))
+        })
+        copy
+    }
+
+    /// The line of g_markup_parse_context_get_position.
+    fn GetLineNumber(self) i32 { self.lineNumber }
+
+    /// The character of g_markup_parse_context_get_position.
+    fn GetCharNumber(self) i32 { self.charNumber }
+
+    /// g_markup_parse_context_push.
+    fn Push(&self, $parser MarkupParser<T>) void {
+        const depth = self.subparserDepth
+        const previous = replace self.parser with parser
+        if self.lending { self.lentPushed = true }
+        self.subparserStack.Insert(0, markupTracker<T> { prevDepth = depth prevParser = previous })
+        self.subparserDepth = self.tagStack.Len()
+    }
+
+    /// g_markup_parse_context_pop.
+    fn Pop(&self) void {
+        if !self.awaitingPop { self.possiblyFinishSubparser() }
+        self.awaitingPop = false
+    }
+
+    fn currentElement(self) String {
+        if self.tagStack.Len() == 0 return ""
+        collections.TextAt(self.tagStack, 0)
+    }
+
+    fn currentAttribute(self) String {
+        if self.attrNames.Len() == 0 return ""
+        collections.TextAt(self.attrNames, self.attrNames.Len() - 1)
+    }
+
+    fn popSubparserStack(&self) void {
+        if self.subparserStack.Len() == 0 return
+        const tracker = self.subparserStack.RemoveAt(0)
+        const markupTracker { prevDepth as depth prevParser as previous } = tracker
+        self.awaitingPop = true
+        if self.lending { self.lentPopped = true }
+        self.parser = previous
+        self.subparserDepth = depth
+    }
+
+    fn lend(&self) MarkupParser<T> {
+        self.lending = true
+        self.lentPushed = false
+        self.lentPopped = false
+        replace self.parser with EmptyMarkupParser<T>()
+    }
+
+    fn giveBack(&self, $lent MarkupParser<T>) void {
+        self.lending = false
+        if self.lentPopped {
+            self.lentPopped = false
+            self.lentPushed = false
+            return
+        }
+        if self.lentPushed {
+            self.lentPushed = false
+            var pending Option<MarkupParser<T>> = .Some(lent)
+            self.subparserStack.Edit(0, fn(&tracker markupTracker<T>) void capture(&pending) {
+                const back = replace pending with .None else { return }
+                tracker.prevParser = back
+            })
+            return
+        }
+        self.parser = lent
+    }
+
+    fn reportError(&self, $problem GioError) GioError {
+        const lent = self.lend()
+        const reported = markupCallError<T>(lent.Error, &self, $problem)
+        self.giveBack($lent)
+        reported
+    }
+
+    fn markError(&self, $problem GioError) GioError {
+        self.state = mError()
+        var reported = self.reportError($problem)
+        while self.subparserStack.Len() > 0 {
+            self.popSubparserStack()
+            self.awaitingPop = false
+            const again = self.reportError($reported)
+            reported = again
+        }
+        reported
+    }
+
+    fn keep(&self, problem GioError) void {
+        if self.failure.IsNone() { self.failure = .Some(copyGioError(problem)) }
+    }
+
+    fn fail(&self, problem GioError) void {
+        const reported = self.markError(copyGioError(problem))
+        self.keep(reported)
+    }
+
+    fn positionPrefix(self) String {
+        StrdupPrintf(glibGettext("Error on line %d char %d: "), [PrintfD(markupLong(self.lineNumber)), PrintfD(markupLong(self.charNumber))])
+    }
+
+    fn setErrorLiteral(&self, code i32, message String) void {
+        const problem = MarkupError(code, self.positionPrefix() + message)
+        self.fail(problem)
+    }
+
+    fn propagate(&self, source GioError) void {
+        var problem = copyGioError(source)
+        if (self.flags & MarkupPrefixErrorPosition()) != 0 {
+            problem = GioError { Domain = source.Domain Code = source.Code Message = self.positionPrefix() + text.Copy(source.Message) }
+        }
+        self.fail(problem)
+    }
+
+    fn setUnescapeError(&self, remaining String, remainingFrom u64, message String) void {
+        var newlines i32 = 0
+        var index = remainingFrom
+        const length = text.ByteLen(remaining)
+        while index < length {
+            if markupByte(remaining, index) == 10 { newlines += 1 }
+            index += 1
+        }
+        const problem = MarkupError(MarkupErrorParse(), StrdupPrintf(glibGettext("Error on line %d: %s"), [PrintfD(markupLong(self.lineNumber - newlines)), PrintfS(message)]))
+        self.fail(problem)
+    }
+
+    fn slowNameValidate(&self, name String) bool {
+        if !Utf8Validate(name) {
+            self.setErrorLiteral(MarkupErrorBadUtf8(), markupFormat1(markupBadUtf8Template(), name))
+            return false
+        }
+        const first = markupByte(name, 0)
+        const firstOk = markupAsciiIsalpha(first) || (!markupIsCommonNameEnd(first) && (first == 95 || first == 58 || UnicharIsAlpha(Utf8GetChar(name, 0))))
+        if !firstOk {
+            self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("“%s” is not a valid name"), name))
+            return false
+        }
+        const length = text.ByteLen(name)
+        var index = markupSequenceLength(first)
+        if index == 0 { index = 1 }
+        while index < length {
+            const c = markupByte(name, index)
+            const ok = markupAsciiIsalnum(c) || (!markupIsCommonNameEnd(c) && (c == 46 || c == 45 || c == 95 || c == 58 || UnicharIsAlpha(Utf8GetChar(name, index))))
+            if !ok {
+                const template = gioStrReplaceOnce(glibGettext("“%s” is not a valid name: “%c”"), "%c", markupSlice(name, index, index + 1))
+                self.setErrorLiteral(MarkupErrorParse(), markupFormat1(template, name))
+                return false
+            }
+            var step = markupSequenceLength(c)
+            if step == 0 { step = 1 }
+            index += step
+        }
+        true
+    }
+
+    fn nameValidate(&self, name String) bool {
+        const first = markupByte(name, 0)
+        if markupIsCommonNameEnd(first) || !(markupAsciiIsalpha(first) || first == 95 || first == 58) return self.slowNameValidate(name)
+        var mask = first
+        const length = text.ByteLen(name)
+        var index u64 = 1
+        while index < length {
+            const c = markupByte(name, index)
+            mask = mask | c
+            const ok = markupAsciiIsalnum(c) || (!markupIsCommonNameEnd(c) && (c == 46 || c == 45 || c == 95 || c == 58))
+            if !ok return self.slowNameValidate(name)
+            index += 1
+        }
+        if (mask & 128) != 0 return self.slowNameValidate(name)
+        true
+    }
+
+    fn textValidate(&self, value String) bool {
+        if !Utf8Validate(value) {
+            self.setErrorLiteral(MarkupErrorBadUtf8(), markupFormat1(markupBadUtf8Template(), value))
+            return false
+        }
+        true
+    }
+
+    fn unescapePartial(&self, &isAscii bool) bool {
+        isAscii = false
+        const normalizeAttribute = self.state == mInsideAttributeValueSq() || self.state == mInsideAttributeValueDq()
+        const source = text.Copy(self.partial)
+        const length = text.ByteLen(source)
+        var out = text.NewBuilder()
+        var mask u64 = 0
+        var from u64 = 0
+        var run u64 = 0
+        while from < length {
+            const c = markupByte(source, from)
+            mask = mask | c
+            const special = c == 13 || c == 38 || (normalizeAttribute && (c == 9 || c == 10))
+            if !special {
+                from += 1
+                continue
+            }
+            if from > run { discard out.Write(markupSlice(source, run, from)) }
+            if c != 38 {
+                if c == 13 {
+                    if normalizeAttribute { discard out.Write(" ") } else { discard out.Write("\n") }
+                    if markupByte(source, from + 1) == 10 { from += 1 }
+                } else {
+                    discard out.Write(" ")
+                }
+                from += 1
+                run = from
+                continue
+            }
+            from += 1
+            if markupByte(source, from) == 35 {
+                from += 1
+                var base u64 = 10
+                if markupByte(source, from) == 120 {
+                    base = 16
+                    from += 1
+                }
+                const parsed = markupStrtoul(source, from, base)
+                if parsed.end == from || parsed.failed {
+                    const template = gioStrReplaceOnce(glibGettext("Failed to parse “%-.*s”, which should have been a digit inside a character reference (&#234; for example) " + markupDash() + " perhaps the digit is too large"), "%-.*s", markupSlice(source, from, parsed.end))
+                    self.setUnescapeError(source, from, template)
+                    return false
+                }
+                if markupByte(source, parsed.end) != 59 {
+                    self.setUnescapeError(source, from, glibGettext("Character reference did not end with a semicolon; " + markupAmpersandTail()))
+                    return false
+                }
+                const l = parsed.value
+                const permitted = (l > 0 && l <= 55295) || (l >= 57344 && l <= 65533) || (l >= 65536 && l <= 1114111)
+                if !permitted {
+                    const template = gioStrReplaceOnce(glibGettext("Character reference “%-.*s” does not encode a permitted character"), "%-.*s", markupSlice(source, from, parsed.end))
+                    self.setUnescapeError(source, from, template)
+                    return false
+                }
+                discard out.WriteCodePoint(l)
+                if l >= 128 { mask = mask | 128 }
+                from = parsed.end + 1
+                run = from
+                continue
+            }
+            const rest = markupSlice(source, from, length)
+            var replacement = ""
+            var skip u64 = 0
+            if text.StartsWith(rest, "lt;") {
+                replacement = "<"
+                skip = 3
+            }
+            if text.StartsWith(rest, "gt;") {
+                replacement = ">"
+                skip = 3
+            }
+            if text.StartsWith(rest, "amp;") {
+                replacement = "&"
+                skip = 4
+            }
+            if text.StartsWith(rest, "quot;") {
+                replacement = "\""
+                skip = 5
+            }
+            if text.StartsWith(rest, "apos;") {
+                replacement = "'"
+                skip = 5
+            }
+            if skip > 0 {
+                discard out.Write(replacement)
+                from += skip
+                run = from
+                continue
+            }
+            if markupByte(source, from) == 59 {
+                self.setUnescapeError(source, from, glibGettext("Empty entity “&;” seen; valid entities are: &amp; &quot; &lt; &gt; &apos;"))
+                return false
+            }
+            match text.Find(rest, ";") {
+                Some(offset): {
+                    const template = gioStrReplaceOnce(glibGettext("Entity name “%-.*s” is not known"), "%-.*s", markupSlice(source, from, from + offset))
+                    self.setUnescapeError(source, from, template)
+                }
+                None: self.setUnescapeError(source, from, glibGettext("Entity did not end with a semicolon; " + markupAmpersandTail()))
+            }
+            return false
+        }
+        if length > run { discard out.Write(markupSlice(source, run, length)) }
+        const finished = out.Finish() else { return false }
+        self.partial = finished
+        isAscii = (mask & 128) == 0
+        true
+    }
+
+    fn atEnd(self) bool { self.iter == self.end }
+
+    fn currentByte(self) u64 { markupByte(self.current, self.iter) }
+
+    fn advanceChar(&self) bool {
+        self.iter += 1
+        self.charNumber += 1
+        if self.iter == self.end return false
+        if self.currentByte() == 10 {
+            self.lineNumber += 1
+            self.charNumber = 1
+        }
+        true
+    }
+
+    fn skipSpaces(&self) void {
+        while true {
+            if !markupXmlIsspace(self.currentByte()) return
+            if !self.advanceChar() return
+        }
+    }
+
+    fn advanceToNameEnd(&self) void {
+        while true {
+            const c = self.currentByte()
+            if markupIsCommonNameEnd(c) || markupXmlIsspace(c) return
+            if !self.advanceChar() return
+        }
+    }
+
+    fn addToPartial(&self, from u64, to u64) void {
+        if !self.hasPartial {
+            self.hasPartial = true
+            self.partial = ""
+        }
+        if from != to { self.partial = self.partial + markupSlice(self.current, from, to) }
+    }
+
+    fn takePartial(&self) String {
+        self.hasPartial = false
+        replace self.partial with ""
+    }
+
+    fn truncatePartial(&self) void {
+        if self.hasPartial { self.partial = "" }
+    }
+
+    fn charHere(self) String { markupUtf8Str(self.current, self.iter, self.end) }
+
+    fn pushPartialAsTag(&self) void {
+        const name = self.takePartial()
+        self.tagStack.Insert(0, $name)
+    }
+
+    fn popTag(&self) void {
+        if self.tagStack.Len() > 0 { discard self.tagStack.RemoveAt(0) }
+    }
+
+    fn possiblyFinishSubparser(&self) void {
+        if self.subparserStack.Len() > 0 && self.tagStack.Len() == self.subparserDepth { self.popSubparserStack() }
+    }
+
+    fn ensureNoOutstandingSubparser(&self) void {
+        if self.awaitingPop {
+            Critical("GLib", "During the first end_element call after invoking a subparser you must pop the subparser stack and handle the freeing of the subparser user_data.  This can be done by calling the end function of the subparser.  Very probably, your program just leaked memory.")
+        }
+        self.awaitingPop = false
+    }
+
+    fn addAttribute(&self, name String) bool {
+        if self.attrNames.Len() >= 1001 return false
+        self.attrNames.Push(text.Copy(name))
+        self.attrValues.Push("")
+        true
+    }
+
+    fn clearAttributes(&self) void {
+        self.attrNames = collections.NewVec<String>()
+        self.attrValues = collections.NewVec<String>()
+    }
+
+    fn emitStartElement(&self) void {
+        const ignoreQualified = (self.flags & MarkupIgnoreQualified()) != 0
+        if ignoreQualified && text.Contains(self.currentElement(), ":") {
+            self.Push(EmptyMarkupParser<T>())
+            self.clearAttributes()
+            return
+        }
+        var names = collections.NewVec<String>()
+        var values = collections.NewVec<String>()
+        var i = 0
+        while i < self.attrNames.Len() {
+            const attrName = collections.TextAt(self.attrNames, i)
+            if !(ignoreQualified && text.Contains(attrName, ":")) {
+                names.Push($attrName)
+                values.Push(collections.TextAt(self.attrValues, i))
+            }
+            i += 1
+        }
+        const startName = self.currentElement()
+        if !self.nameValidate(startName) return
+        const lent = self.lend()
+        const result = markupCallStart<T>(lent.StartElement, &self, $startName, $names, $values)
+        self.giveBack($lent)
+        self.clearAttributes()
+        match result {
+            Ok: {}
+            Err(problem): self.propagate(problem)
+        }
+    }
+
+    fn emitEndElement(&self) void {
+        self.possiblyFinishSubparser()
+        if (self.flags & MarkupIgnoreQualified()) != 0 && text.Contains(self.currentElement(), ":") {
+            self.Pop()
+            self.popTag()
+            return
+        }
+        const endName = self.currentElement()
+        const lent = self.lend()
+        const result = markupCallEnd<T>(lent.EndElement, &self, $endName)
+        self.giveBack($lent)
+        self.ensureNoOutstandingSubparser()
+        match result {
+            Ok: {}
+            Err(problem): {
+                self.fail(problem)
+            }
+        }
+        self.popTag()
+    }
+
+    fn callText(&self, value String) Result<void, GioError> {
+        const lent = self.lend()
+        const result = markupCallText<T>(lent.Text, &self, text.Copy(value))
+        self.giveBack($lent)
+        result
+    }
+
+    fn callPassthrough(&self, value String) Result<void, GioError> {
+        const lent = self.lend()
+        const result = markupCallPassthrough<T>(lent.Passthrough, &self, text.Copy(value))
+        self.giveBack($lent)
+        result
+    }
+
+    fn hasText(self) bool { self.parser.Text.IsSome() }
+
+    fn hasPassthrough(self) bool { self.parser.Passthrough.IsSome() }
+
+    fn stepStart(&self) void {
+        self.skipSpaces()
+        if self.atEnd() return
+        if self.currentByte() == 60 {
+            discard self.advanceChar()
+            self.state = mAfterOpenAngle()
+            self.start = self.iter
+            self.documentEmpty = false
+            return
+        }
+        self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document must begin with an element (e.g. <book>)"))
+    }
+
+    fn stepAfterOpenAngle(&self) void {
+        const c = self.currentByte()
+        if c == 63 || c == 33 {
+            if !self.hasPartial {
+                self.hasPartial = true
+                self.partial = ""
+            }
+            self.partial = self.partial + "<"
+            self.start = self.iter
+            self.balance = 1
+            self.state = mInsidePassthrough()
+            return
+        }
+        if c == 47 {
+            discard self.advanceChar()
+            self.state = mAfterCloseTagSlash()
+            return
+        }
+        if !markupIsCommonNameEnd(c) {
+            self.state = mInsideOpenTagName()
+            self.start = self.iter
+            return
+        }
+        self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("“%s” is not a valid character following a “<” character; it may not begin an element name"), self.charHere()))
+    }
+
+    fn stepAfterCloseAngle(&self) void {
+        self.start = self.iter
+        if self.tagStack.Len() == 0 {
+            self.state = mStart()
+            return
+        }
+        self.state = mInsideText()
+    }
+
+    fn stepAfterElisionSlash(&self) void {
+        if self.currentByte() == 62 {
+            discard self.advanceChar()
+            self.state = mAfterCloseAngle()
+            self.emitEndElement()
+            return
+        }
+        self.setErrorLiteral(MarkupErrorParse(), markupFormat2(glibGettext("Odd character “%s”, expected a “>” character to end the empty-element tag “%s”"), self.charHere(), self.currentElement()))
+    }
+
+    fn stepInsideOpenTagName(&self) void {
+        self.advanceToNameEnd()
+        self.addToPartial(self.start, self.iter)
+        if self.atEnd() return
+        self.pushPartialAsTag()
+        self.state = mBetweenAttributes()
+    }
+
+    fn stepInsideAttributeName(&self) void {
+        self.advanceToNameEnd()
+        self.addToPartial(self.start, self.iter)
+        if !self.atEnd() { self.state = mAfterAttributeName() }
+    }
+
+    fn stepAfterAttributeName(&self) void {
+        self.skipSpaces()
+        if self.atEnd() return
+        if !self.nameValidate(self.partial) return
+        if !self.addAttribute(self.partial) {
+            self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("Too many attributes in element “%s”"), self.currentElement()))
+            return
+        }
+        discard self.takePartial()
+        if self.currentByte() == 61 {
+            discard self.advanceChar()
+            self.state = mAfterAttributeEqualsSign()
+            return
+        }
+        self.setErrorLiteral(MarkupErrorParse(), markupFormat3(glibGettext("Odd character “%s”, expected a “=” after attribute name “%s” of element “%s”"), self.charHere(), self.currentAttribute(), self.currentElement()))
+    }
+
+    fn stepBetweenAttributes(&self) void {
+        self.skipSpaces()
+        if self.atEnd() return
+        const c = self.currentByte()
+        if c == 47 {
+            discard self.advanceChar()
+            self.state = mAfterElisionSlash()
+        } else {
+            if c == 62 {
+                discard self.advanceChar()
+                self.state = mAfterCloseAngle()
+            } else {
+                if !markupIsCommonNameEnd(c) {
+                    self.state = mInsideAttributeName()
+                    self.start = self.iter
+                } else {
+                    self.setErrorLiteral(MarkupErrorParse(), markupFormat2(glibGettext("Odd character “%s”, expected a “>” or “/” character to end the start tag of element “%s”, or optionally an attribute; perhaps you used an invalid character in an attribute name"), self.charHere(), self.currentElement()))
+                }
+            }
+        }
+        if self.state == mAfterElisionSlash() || self.state == mAfterCloseAngle() { self.emitStartElement() }
+    }
+
+    fn stepAfterAttributeEqualsSign(&self) void {
+        self.skipSpaces()
+        if self.atEnd() return
+        const c = self.currentByte()
+        if c == 34 {
+            discard self.advanceChar()
+            self.state = mInsideAttributeValueDq()
+            self.start = self.iter
+            return
+        }
+        if c == 39 {
+            discard self.advanceChar()
+            self.state = mInsideAttributeValueSq()
+            self.start = self.iter
+            return
+        }
+        self.setErrorLiteral(MarkupErrorParse(), markupFormat3(glibGettext("Odd character “%s”, expected an open quote mark after the equals sign when giving value for attribute “%s” of element “%s”"), self.charHere(), self.currentAttribute(), self.currentElement()))
+    }
+
+    fn stepInsideAttributeValue(&self) void {
+        var delim u64 = 34
+        if self.state == mInsideAttributeValueSq() { delim = 39 }
+        while true {
+            if self.currentByte() == delim break
+            if !self.advanceChar() break
+        }
+        self.addToPartial(self.start, self.iter)
+        if self.atEnd() return
+        var isAscii = false
+        if self.unescapePartial(&isAscii) && (isAscii || self.textValidate(self.partial)) {
+            const value = self.takePartial()
+            const last = self.attrValues.Len() - 1
+            if last >= 0 { self.attrValues.Put(last, $value) }
+            discard self.advanceChar()
+            self.state = mBetweenAttributes()
+        }
+        self.truncatePartial()
+    }
+
+    fn stepInsideText(&self) void {
+        while true {
+            if self.currentByte() == 60 break
+            if !self.advanceChar() break
+        }
+        self.addToPartial(self.start, self.iter)
+        if self.atEnd() return
+        var isAscii = false
+        if self.unescapePartial(&isAscii) && (isAscii || self.textValidate(self.partial)) {
+            match self.callText(self.partial) {
+                Ok: {
+                    discard self.advanceChar()
+                    self.state = mAfterOpenAngle()
+                    self.start = self.iter
+                }
+                Err(problem): self.propagate(problem)
+            }
+        }
+        self.truncatePartial()
+    }
+
+    fn stepAfterCloseTagSlash(&self) void {
+        const c = self.currentByte()
+        if !markupIsCommonNameEnd(c) {
+            self.state = mInsideCloseTagName()
+            self.start = self.iter
+            return
+        }
+        const shown = self.charHere()
+        self.setErrorLiteral(MarkupErrorParse(), markupFormat2(glibGettext("“%s” is not a valid character following the characters “</”; “%s” may not begin an element name"), shown, shown))
+    }
+
+    fn stepInsideCloseTagName(&self) void {
+        self.advanceToNameEnd()
+        self.addToPartial(self.start, self.iter)
+        if !self.atEnd() { self.state = mAfterCloseTagName() }
+    }
+
+    fn stepAfterCloseTagName(&self) void {
+        self.skipSpaces()
+        if self.atEnd() return
+        const closeName = self.takePartial()
+        if self.currentByte() != 62 {
+            self.setErrorLiteral(MarkupErrorParse(), markupFormat2(glibGettext("“%s” is not a valid character following the close element name “%s”; the allowed character is “>”"), self.charHere(), closeName))
+        } else {
+            if self.tagStack.Len() == 0 {
+                self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("Element “%s” was closed, no element is currently open"), closeName))
+            } else {
+                if !text.Equal(closeName, self.currentElement()) {
+                    self.setErrorLiteral(MarkupErrorParse(), markupFormat2(glibGettext("Element “%s” was closed, but the currently open element is “%s”"), closeName, self.currentElement()))
+                } else {
+                    discard self.advanceChar()
+                    self.state = mAfterCloseAngle()
+                    self.start = self.iter
+                    self.emitEndElement()
+                }
+            }
+        }
+        self.hasPartial = true
+        self.partial = ""
+    }
+
+    fn passthroughEnded(self) bool {
+        const chunk = text.Copy(self.partial)
+        const length = text.ByteLen(chunk)
+        if markupByte(chunk, 1) == 63 && length > 0 && markupByte(chunk, length - 1) == 63 return true
+        if text.StartsWith(chunk, "<!--") && length >= 2 && text.EndsWith(chunk, "--") return true
+        if text.StartsWith(chunk, "<![CDATA[") && length >= 2 && text.EndsWith(chunk, "]]") return true
+        text.StartsWith(chunk, "<!DOCTYPE") && self.balance == 0
+    }
+
+    fn stepInsidePassthrough(&self) void {
+        while true {
+            const c = self.currentByte()
+            if c == 60 { self.balance += 1 }
+            if c == 62 {
+                self.balance -= 1
+                self.addToPartial(self.start, self.iter)
+                self.start = self.iter
+                if self.passthroughEnded() break
+            }
+            if !self.advanceChar() break
+        }
+        if self.atEnd() {
+            self.addToPartial(self.start, self.iter)
+            return
+        }
+        discard self.advanceChar()
+        self.addToPartial(self.start, self.iter)
+        const chunk = text.Copy(self.partial)
+        const chunkLength = text.ByteLen(chunk)
+        var called Option<Result<void, GioError>> = .None
+        if (self.flags & MarkupTreatCdataAsText()) != 0 && text.StartsWith(chunk, "<![CDATA[") {
+            var innerEnd u64 = 9
+            if chunkLength >= 12 { innerEnd = chunkLength - 3 }
+            const inner = markupSlice(chunk, 9, innerEnd)
+            if self.hasText() && self.textValidate(inner) { called = .Some(self.callText(inner)) }
+        } else {
+            if self.hasPassthrough() && self.textValidate(chunk) { called = .Some(self.callPassthrough(chunk)) }
+        }
+        const result Result<void, GioError> = match called {
+            Some(outcome): outcome
+            None: .Ok
+        }
+        self.truncatePartial()
+        match result {
+            Ok: {
+                if self.state != mError() {
+                    self.state = mAfterCloseAngle()
+                    self.start = self.iter
+                }
+            }
+            Err(problem): self.propagate(problem)
+        }
+    }
+
+    fn result(&self) Result<void, GioError> {
+        if self.state != mError() return .Ok
+        const stored = markupStoredFailure(self.failure)
+        match stored {
+            Some(problem): .Err(problem)
+            None: .Err(MarkupError(MarkupErrorParse(), ""))
+        }
+    }
+
+    /// g_markup_parse_context_parse: feeds one chunk of the document.
+    fn Parse(&self, chunk String) Result<void, GioError> {
+        if self.state == mError() || self.parsing return self.result()
+        if text.ByteLen(chunk) == 0 return .Ok
+        self.parsing = true
+        self.current = text.Copy(chunk)
+        self.iter = 0
+        self.end = text.ByteLen(chunk)
+        self.start = 0
+        while self.iter != self.end && self.state != mError() {
+            const state = self.state
+            if state == mStart() { self.stepStart() }
+            if state == mAfterOpenAngle() { self.stepAfterOpenAngle() }
+            if state == mAfterCloseAngle() { self.stepAfterCloseAngle() }
+            if state == mAfterElisionSlash() { self.stepAfterElisionSlash() }
+            if state == mInsideOpenTagName() { self.stepInsideOpenTagName() }
+            if state == mInsideAttributeName() { self.stepInsideAttributeName() }
+            if state == mAfterAttributeName() { self.stepAfterAttributeName() }
+            if state == mBetweenAttributes() { self.stepBetweenAttributes() }
+            if state == mAfterAttributeEqualsSign() { self.stepAfterAttributeEqualsSign() }
+            if state == mInsideAttributeValueSq() || state == mInsideAttributeValueDq() { self.stepInsideAttributeValue() }
+            if state == mInsideText() { self.stepInsideText() }
+            if state == mAfterCloseTagSlash() { self.stepAfterCloseTagSlash() }
+            if state == mInsideCloseTagName() { self.stepInsideCloseTagName() }
+            if state == mAfterCloseTagName() { self.stepAfterCloseTagName() }
+            if state == mInsidePassthrough() { self.stepInsidePassthrough() }
+        }
+        self.parsing = false
+        self.result()
+    }
+
+    /// g_markup_parse_context_end_parse: reports an error when the document is incomplete.
+    fn EndParse(&self) Result<void, GioError> {
+        if self.state == mError() || self.parsing return self.result()
+        discard self.takePartial()
+        if self.documentEmpty {
+            self.setErrorLiteral(MarkupErrorEmpty(), glibGettext("Document was empty or contained only whitespace"))
+            return self.result()
+        }
+        self.parsing = true
+        const state = self.state
+        if state == mAfterOpenAngle() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly just after an open angle bracket “<”")) }
+        if state == mAfterCloseAngle() && self.tagStack.Len() > 0 {
+            self.setErrorLiteral(MarkupErrorParse(), markupFormat1(markupStillOpenTemplate(), self.currentElement()))
+        }
+        if state == mAfterElisionSlash() {
+            self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("Document ended unexpectedly, expected to see a close angle bracket ending the tag <%s/>"), self.currentElement()))
+        }
+        if state == mInsideOpenTagName() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly inside an element name")) }
+        if state == mInsideAttributeName() || state == mAfterAttributeName() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly inside an attribute name")) }
+        if state == mBetweenAttributes() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly inside an element-opening tag.")) }
+        if state == mAfterAttributeEqualsSign() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly after the equals sign following an attribute name; no attribute value")) }
+        if state == mInsideAttributeValueSq() || state == mInsideAttributeValueDq() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly while inside an attribute value")) }
+        if state == mInsideText() { self.setErrorLiteral(MarkupErrorParse(), markupFormat1(markupStillOpenTemplate(), self.currentElement())) }
+        if state == mAfterCloseTagSlash() || state == mInsideCloseTagName() || state == mAfterCloseTagName() {
+            if self.tagStack.Len() > 0 {
+                self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("Document ended unexpectedly inside the close tag for element “%s”"), self.currentElement()))
+            } else {
+                self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly inside the close tag for an unopened element"))
+            }
+        }
+        if state == mInsidePassthrough() { self.setErrorLiteral(MarkupErrorParse(), glibGettext("Document ended unexpectedly inside a comment or processing instruction")) }
+        self.parsing = false
+        self.result()
+    }
+}
+
+/// g_markup_parse_context_new.
+fn NewMarkupParseContext<T>($parser MarkupParser<T>, flags u32, $data T) MarkupParseContext<T> {
+    MarkupParseContext<T> {
+        Data = data parser = parser flags = flags lineNumber = 1 charNumber = 1 state = mStart()
+        hasPartial = false partial = "" tagStack = collections.NewVec<String>()
+        attrNames = collections.NewVec<String>() attrValues = collections.NewVec<String>()
+        current = "" iter = 0 end = 0 start = 0 documentEmpty = true parsing = false awaitingPop = false balance = 0
+        subparserStack = collections.NewVec<markupTracker<T>>() subparserDepth = -1 failure = .None lending = false lentPushed = false lentPopped = false
+    }
+}
+
+/// g_markup_parse_boolean.
+fn MarkupParseBoolean(value String) Option<bool> {
+    const lower = AsciiStrdown(value)
+    if lower == "false" || lower == "f" || lower == "no" || lower == "n" || lower == "0" return .Some(false)
+    if lower == "true" || lower == "t" || lower == "yes" || lower == "y" || lower == "1" return .Some(true)
+    .None
+}
+
+/// G_MARKUP_COLLECT_STRING.
+fn MarkupCollectString() u32 { 1 }
+
+/// G_MARKUP_COLLECT_BOOLEAN.
+fn MarkupCollectBoolean() u32 { 3 }
+
+/// G_MARKUP_COLLECT_TRISTATE.
+fn MarkupCollectTristate() u32 { 4 }
+
+/// G_MARKUP_COLLECT_OPTIONAL.
+fn MarkupCollectOptional() u32 { 65536 }
+
+/// One attribute requested from g_markup_collect_attributes: its collect type and name.
+struct MarkupCollectSpec {
+    Type u32
+    Name String
+}
+
+/// g_markup_collect_attributes: the value of each requested attribute in order, or the error GLib sets.
+fn MarkupCollectAttributes(elementName String, names collections.Vec<String>, values collections.Vec<String>, specs collections.Vec<MarkupCollectSpec>) Result<collections.Vec<Option<String>>, GioError> {
+    var collected u64 = 0
+    var result = collections.NewVec<Option<String>>()
+    var failure Option<GioError> = .None
+    specs.Each(fn(index i32, spec MarkupCollectSpec) void capture(elementName, names, values, &collected, &result, &failure) {
+        discard index
+        if failure.IsSome() return
+        var mandatory = (spec.Type & MarkupCollectOptional()) == 0
+        const kind = spec.Type & (MarkupCollectOptional() - 1)
+        if kind == MarkupCollectTristate() { mandatory = false }
+        var i = 0
+        while i < names.Len() {
+            const taken = i < 40 && (collected & markupBit(i)) != 0
+            if !taken && collections.TextAt(names, i) == spec.Name break
+            i += 1
+        }
+        if i < 40 { collected = collected | markupBit(i) }
+        var value Option<String> = .None
+        if i < names.Len() { value = .Some(collections.TextAt(values, i)) }
+        if value.IsNone() && mandatory {
+            failure = .Some(MarkupError(MarkupErrorMissingAttribute(), "element '" + text.Copy(elementName) + "' requires attribute '" + text.Copy(spec.Name) + "'"))
+            return
+        }
+        if kind == MarkupCollectBoolean() || kind == MarkupCollectTristate() {
+            const unparsed = markupUnparsedBoolean(value)
+            if unparsed.IsSome() {
+                const shown = markupOptionText(unparsed)
+                failure = .Some(MarkupError(MarkupErrorInvalidContent(), "element '" + text.Copy(elementName) + "', attribute '" + text.Copy(spec.Name) + "', value '" + shown + "' cannot be parsed as a boolean value"))
+                return
+            }
+        }
+        result.Push($value)
+    })
+    match failure {
+        Some(problem): { return .Err(problem) }
+        None: {}
+    }
+    var i = 0
+    while i < names.Len() {
+        const seen = i < 64 && (collected & markupBit(i)) != 0
+        if !seen {
+            const name = collections.TextAt(names, i)
+            var j = 0
+            while j < i {
+                if collections.TextAt(names, j) == name break
+                j += 1
+            }
+            if i == j return .Err(MarkupError(MarkupErrorUnknownAttribute(), "attribute '" + name + "' invalid for element '" + elementName + "'"))
+            return .Err(MarkupError(MarkupErrorInvalidContent(), "attribute '" + name + "' given multiple times for element '" + elementName + "'"))
+        }
+        i += 1
+    }
+    .Ok(result)
+}
+
+fn markupBit(index i32) u64 {
+    const shift = u64.From(index) else { return 0 }
+    const one u64 = 1
+    one << shift
+}
+
+fn markupLong(value i32) i64 {
+    i64.From(value)
+}
+
+fn copyGioError(problem GioError) GioError { GioError { Domain = problem.Domain Code = problem.Code Message = text.Copy(problem.Message) } }
+
+fn markupCallStart<T>(
+    handler Option<fn(&MarkupParseContext<T>, $String, $collections.Vec<String>, $collections.Vec<String>) Result<void, GioError>>,
+    &context MarkupParseContext<T>,
+    $name String,
+    $names collections.Vec<String>,
+    $values collections.Vec<String>
+) Result<void, GioError> {
+    match handler {
+        Some(callback): callback(&context, $name, $names, $values)
+        None: .Ok
+    }
+}
+
+fn markupCallEnd<T>(handler Option<fn(&MarkupParseContext<T>, $String) Result<void, GioError>>, &context MarkupParseContext<T>, $name String) Result<void, GioError> {
+    match handler {
+        Some(callback): callback(&context, $name)
+        None: .Ok
+    }
+}
+
+fn markupCallText<T>(handler Option<fn(&MarkupParseContext<T>, $String) Result<void, GioError>>, &context MarkupParseContext<T>, $value String) Result<void, GioError> {
+    match handler {
+        Some(callback): callback(&context, $value)
+        None: .Ok
+    }
+}
+
+fn markupCallPassthrough<T>(handler Option<fn(&MarkupParseContext<T>, $String) Result<void, GioError>>, &context MarkupParseContext<T>, $value String) Result<void, GioError> {
+    match handler {
+        Some(callback): callback(&context, $value)
+        None: .Ok
+    }
+}
+
+fn markupCallError<T>(handler Option<fn(&MarkupParseContext<T>, $GioError) GioError>, &context MarkupParseContext<T>, $problem GioError) GioError {
+    match handler {
+        Some(callback): callback(&context, $problem)
+        None: problem
+    }
+}
+
+fn markupStoredFailure(failure Option<GioError>) Option<GioError> {
+    match failure {
+        Some(problem): .Some(copyGioError(problem))
+        None: .None
+    }
+}
+
+fn markupUnparsedBoolean(value Option<String>) Option<String> {
+    match value {
+        Some(found): {
+            if MarkupParseBoolean(found).IsNone() return .Some(text.Copy(found))
+            .None
+        }
+        None: .None
+    }
+}
+
+fn markupOptionText(value Option<String>) String {
+    match value {
+        Some(found): text.Copy(found)
+        None: ""
+    }
+}

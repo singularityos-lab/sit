@@ -1,0 +1,15 @@
+package sit.gio
+
+import texts
+
+extern c fn chmodNative(path *const u8, mode u32) i32 as chmod
+
+/// g_chmod: sets the permission bits of a file; 0 on success, -1 with errno set otherwise.
+fn Chmod(filename String, mode i32) i32 {
+    const native = texts.NewCText(filename)
+    const bits = u32.From(mode) else { return -1 }
+    var status i32 = -1
+    // SAFETY: the path text outlives the call.
+    unsafe { status = chmodNative(native.Pointer(), bits) }
+    status
+}

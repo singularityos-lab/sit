@@ -1,0 +1,149 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// g_strsplit with max_tokens below one: every piece between delimiters, none for an empty string.
+fn StrSplit(value String, delimiter String) collections.Vec<String> {
+    var pieces = collections.NewVec<String>()
+    const length = text.ByteLen(value)
+    if length == 0 return pieces
+    const step = text.ByteLen(delimiter)
+    var start u64 = 0
+    var index u64 = 0
+    while step > 0 && index + step <= length {
+        const window = text.Slice(value, index, index + step) else { "" }
+        if window == delimiter {
+            const piece = text.Slice(value, start, index) else { "" }
+            pieces.Push($piece)
+            index += step
+            start = index
+        } else {
+            index += 1
+        }
+    }
+    const last = text.Slice(value, start, length) else { "" }
+    pieces.Push($last)
+    pieces
+}
+
+/// g_strjoinv: the pieces with separator between each pair.
+fn StrJoinv(separator String, pieces collections.Vec<String>) String {
+    var joined = ""
+    var index = 0
+    while index < pieces.Len() {
+        if index > 0 { joined = joined + separator }
+        joined = joined + collections.TextAt(pieces, index)
+        index += 1
+    }
+    joined
+}
+
+/// g_string_replace with no limit: every non-overlapping find, left to right, becomes the replacement.
+fn StrReplace(value String, find String, replacement String) String {
+    const length = text.ByteLen(value)
+    const step = text.ByteLen(find)
+    var builder = text.NewBuilder()
+    if step == 0 {
+        discard builder.Write(replacement)
+        var at u64 = 0
+        while at < length {
+            const width = utf8SkipAt(value, at)
+            const piece = text.Slice(value, at, at + width) else { "" }
+            discard builder.Write(piece)
+            discard builder.Write(replacement)
+            at += width
+        }
+        const result = builder.Finish() else { return "" }
+        return result
+    }
+    var run u64 = 0
+    var index u64 = 0
+    while index + step <= length {
+        const window = text.Slice(value, index, index + step) else { "" }
+        if window == find {
+            const kept = text.Slice(value, run, index) else { "" }
+            discard builder.Write(kept)
+            discard builder.Write(replacement)
+            index += step
+            run = index
+        } else {
+            index += 1
+        }
+    }
+    const rest = text.Slice(value, run, length) else { "" }
+    discard builder.Write(rest)
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn utf8SkipAt(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { 0 }
+    var width u64 = 1
+    if byte >= 240 {
+        width = 4
+    } else {
+        if byte >= 224 {
+            width = 3
+        } else {
+            if byte >= 192 { width = 2 }
+        }
+    }
+    const length = text.ByteLen(value)
+    if index + width > length return length - index
+    width
+}
+
+/// g_ascii_isxdigit.
+fn AsciiIsxdigit(byte u64) bool {
+    (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)
+}
+
+/// g_ascii_xdigit_value: the value of a hexadecimal digit, -1 for any other byte.
+fn AsciiXdigitValue(byte u64) i32 {
+    var digit u64 = 0
+    if byte >= 48 && byte <= 57 {
+        digit = byte - 48
+    } else {
+        if byte >= 97 && byte <= 102 {
+            digit = byte - 87
+        } else {
+            if byte < 65 || byte > 70 return -1
+            digit = byte - 55
+        }
+    }
+    const value = i32.From(digit) else { return -1 }
+    value
+}
+
+/// g_strsplit_set with max_tokens below one: every piece between any of the delimiter bytes, empty pieces
+/// included, none for an empty string.
+fn StrSplitSet(value String, delimiters String) collections.Vec<String> {
+    var pieces = collections.NewVec<String>()
+    const length = text.ByteLen(value)
+    if length == 0 return pieces
+    var start u64 = 0
+    var index u64 = 0
+    while index < length {
+        const current = text.ByteAt(value, index) else { 0 }
+        if strSplitSetHas(delimiters, current) {
+            const piece = text.Slice(value, start, index) else { "" }
+            pieces.Push($piece)
+            start = index + 1
+        }
+        index += 1
+    }
+    const last = text.Slice(value, start, length) else { "" }
+    pieces.Push($last)
+    pieces
+}
+
+fn strSplitSetHas(delimiters String, byte u64) bool {
+    var index u64 = 0
+    while index < text.ByteLen(delimiters) {
+        const candidate = text.ByteAt(delimiters, index) else { 0 }
+        if candidate == byte return true
+        index += 1
+    }
+    false
+}

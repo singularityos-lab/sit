@@ -1,0 +1,44 @@
+package sit.gio
+
+import std.bytes
+
+fn base64Rank(c u64) u64 {
+    if c >= 65 && c <= 90 return c - 65
+    if c >= 97 && c <= 122 return c - 71
+    if c >= 48 && c <= 57 return c + 4
+    if c == 43 return 62
+    if c == 47 return 63
+    if c == 61 return 0
+    255
+}
+
+/// g_base64_decode: characters outside the alphabet are skipped; '=' ends a group short.
+fn Base64Decode(value String) own bytes.Bytes {
+    const input = bytes.FromText(value)
+    const length = input.Len() else { 0 }
+    const opened = bytes.NewBuilder((length * 3) / 4 + 3) else { return bytes.FromText("") }
+    var output = opened
+    var v u64 = 0
+    var i = 0
+    var last0 u64 = 0
+    var last1 u64 = 0
+    var index u64 = 0
+    while index < length {
+        const c = input.At(index) else { 0 }
+        index += 1
+        const rank = base64Rank(c)
+        if rank == 255 continue
+        last1 = last0
+        last0 = c
+        v = ((v * 64) | rank) & 4294967295
+        i += 1
+        if i == 4 {
+            discard output.WriteByte((v / 65536) & 255)
+            if last1 != 61 { discard output.WriteByte((v / 256) & 255) }
+            if last0 != 61 { discard output.WriteByte(v & 255) }
+            i = 0
+        }
+    }
+    const finished = output.Finish() else { return bytes.FromText("") }
+    finished
+}

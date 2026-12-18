@@ -342,6 +342,7 @@ struct spawnBuffers {
     hasDirectory bool
     pidSlot *u8
     pidValueEnd u64
+    hasPidSlot bool
 }
 
 fn pidEnvText() String {
@@ -363,8 +364,8 @@ fn countCStrings(values collections.Vec<String>, extra String) u64 {
     total
 }
 
-fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>) spawnBuffers {
-    const extraText = pidEnvText()
+fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>, launchedPid bool) spawnBuffers {
+    const extraText = if launchedPid { pidEnvText() } else { "" }
     var argCount u64 = 0
     var argBytes u64 = 0
     var index = 0
@@ -395,7 +396,7 @@ fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collecti
     index = 0
     while index < envp.Len() {
         const item = vecTextAt(envp, index)
-        if environMatches(item, "GIO_LAUNCHED_DESKTOP_FILE_PID") {
+        if launchedPid && environMatches(item, "GIO_LAUNCHED_DESKTOP_FILE_PID") {
             hasPidEntry = true
             pidEntryIndex = intIndexToI64(index)
             envBytes += text.ByteLen(extraText) + 1
@@ -405,7 +406,7 @@ fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collecti
         envCount += 1
         index += 1
     }
-    if !hasPidEntry {
+    if launchedPid && !hasPidEntry {
         envCount += 1
         envBytes += text.ByteLen(extraText) + 1
     }
@@ -434,7 +435,7 @@ fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collecti
         }
         index += 1
     }
-    if !hasPidEntry {
+    if launchedPid && !hasPidEntry {
         const position = envCount - 1
         pointerArraySet(envPtrs, position, pointerOffset(envBuf, offset))
         const entryStart = offset
@@ -463,6 +464,7 @@ fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collecti
         hasDirectory = hasDir
         pidSlot = pidSlot
         pidValueEnd = pidEnd
+        hasPidSlot = launchedPid
     }
 }
 
@@ -523,8 +525,118 @@ fn readAllFd(fd i32, buffer *u8, capacity u64) u64 {
 }
 
 /// Spawns path with argv and envp in workingDir, returning the child pid as g_spawn_async_with_fds does.
-fn spawnChildProcess(path String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>) Result<i32, GioError> {
-    var buffers = buildSpawnBuffers(path, argv, envp, workingDir)
+fn spawnChildProcess(path String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>, launchedPid bool) Result<i32, GioError> {
+    spawnChildProcessWith(path, argv, envp, workingDir, launchedPid, false, .None)
+}
+
+fn spawnExecError(program String, code i32) GioError {
+    var kind = SpawnErrorFailed()
+    if code == 13 { kind = SpawnErrorAcces() }
+    if code == 1 { kind = SpawnErrorPerm() }
+    if code == 7 { kind = SpawnErrorTooBig() }
+    if code == 8 { kind = SpawnErrorNoexec() }
+    if code == 36 { kind = SpawnErrorNameTooLong() }
+    if code == 2 { kind = SpawnErrorNoent() }
+    if code == 12 { kind = SpawnErrorNomem() }
+    if code == 20 { kind = SpawnErrorNotdir() }
+    if code == 40 { kind = SpawnErrorLoop() }
+    if code == 26 { kind = SpawnErrorTxtbusy() }
+    if code == 5 { kind = SpawnErrorIo() }
+    if code == 23 { kind = SpawnErrorNfile() }
+    if code == 24 { kind = SpawnErrorMfile() }
+    if code == 22 { kind = SpawnErrorInval() }
+    if code == 21 { kind = SpawnErrorIsdir() }
+    if code == 80 { kind = SpawnErrorLibbad() }
+    spawnError(kind, "Failed to execute child process “" + program + "” (" + ErrorStringForErrno(code) + ")")
+}
+
+fn runChildSetup(childSetup Option<fn() void>) void {
+    match childSetup {
+        Some(setup): setup()
+        None: {}
+    }
+}
+
+/// Spawns path as a direct child that the caller reaps, as g_spawn_async_with_fds does with G_SPAWN_DO_NOT_REAP_CHILD.
+fn spawnDirectChild(path String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>, launchedPid bool, childSetup Option<fn() void>) Result<i32, GioError> {
+    var buffers = buildSpawnBuffers(path, argv, envp, workingDir, launchedPid)
+    var errPipe = NativeIntPair { First = 0 Second = 0 }
+    // SAFETY: the pair holds two descriptor slots.
+    unsafe {
+        const errResult = gioPipe2Native(pointerCast<*i32>(addressOf(errPipe)), 524288)
+        if errResult != 0 {
+            const errno = CurrentErrno()
+            freeSpawnBuffers(&buffers)
+            return .Err(spawnError(SpawnErrorFailed(), "Failed to create pipe (" + ErrorStringForErrno(errno) + ")"))
+        }
+    }
+    var child i32 = 0
+    // SAFETY: fork takes no arguments.
+    unsafe {
+        child = gioForkNative()
+    }
+    if child < 0 {
+        const errno = CurrentErrno()
+        // SAFETY: descriptors are open and owned here.
+        unsafe {
+            gioCloseNative(errPipe.First)
+            gioCloseNative(errPipe.Second)
+        }
+        freeSpawnBuffers(&buffers)
+        return .Err(spawnError(SpawnErrorFork(), "Failed to fork (" + ErrorStringForErrno(errno) + ")"))
+    }
+    if child == 0 {
+        // SAFETY: the child only runs the setup and system calls until it execs or exits.
+        unsafe {
+            gioCloseNative(errPipe.First)
+            if buffers.hasDirectory {
+                const changed = gioChdirNative(buffers.directoryBuffer.data)
+                if changed != 0 {
+                    writeChildError(errPipe.Second, 1, CurrentErrno())
+                    gioCloseNative(errPipe.Second)
+                    gioExitNative(1)
+                }
+            }
+            if buffers.hasPidSlot {
+                const pid = gioGetpidNative()
+                patchPidDigits(buffers.pidSlot, pid)
+            }
+        }
+        runChildSetup(childSetup)
+        // SAFETY: the buffers stay valid until execve replaces the process image.
+        unsafe {
+            const programPointer = buffers.programBuffer.data
+            const argsPointer = pointerCast<**u8>(buffers.argumentsPointers)
+            const envPointer = pointerCast<**u8>(buffers.environmentPointers)
+            discard gioExecveNative(programPointer, argsPointer, envPointer)
+            writeChildError(errPipe.Second, 2, CurrentErrno())
+            gioCloseNative(errPipe.Second)
+            gioExitNative(1)
+        }
+    }
+    // SAFETY: the parent closes the write end and reads the child report until exec closes it.
+    unsafe {
+        gioCloseNative(errPipe.Second)
+        var errBytes = NativeIntPair { First = 0 Second = 0 }
+        const errCount = readAllFd(errPipe.First, pointerCast<*u8>(addressOf(errBytes)), 8)
+        gioCloseNative(errPipe.First)
+        freeSpawnBuffers(&buffers)
+        if errCount >= 8 {
+            var cleanStatus i32 = 0
+            discard gioWaitpidNative(child, addressOf(cleanStatus), 0)
+            if errBytes.First == 1 {
+                const dirText = optionText(workingDir, "")
+                return .Err(spawnError(SpawnErrorChdir(), "Failed to change to directory “" + dirText + "” (" + ErrorStringForErrno(errBytes.Second) + ")"))
+            }
+            return .Err(spawnExecError(path, errBytes.Second))
+        }
+    }
+    .Ok(child)
+}
+
+fn spawnChildProcessWith(path String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>, launchedPid bool, doNotReap bool, childSetup Option<fn() void>) Result<i32, GioError> {
+    if doNotReap return spawnDirectChild(path, argv, envp, workingDir, launchedPid, childSetup)
+    var buffers = buildSpawnBuffers(path, argv, envp, workingDir, launchedPid)
     var errPipe = NativeIntPair { First = 0 Second = 0 }
     var pidPipe = NativeIntPair { First = 0 Second = 0 }
     const pipeFlags = 524288
@@ -590,12 +702,20 @@ fn spawnChildProcess(path String, argv collections.Vec<String>, envp collections
                     gioExitNative(1)
                 }
             }
-            const pid = gioGetpidNative()
-            patchPidDigits(buffers.pidSlot, pid)
+            if buffers.hasPidSlot {
+                const pid = gioGetpidNative()
+                patchPidDigits(buffers.pidSlot, pid)
+            }
+        }
+        runChildSetup(childSetup)
+        // SAFETY: the buffers stay valid until execve replaces the process image.
+        unsafe {
             const programPointer = buffers.programBuffer.data
             const argsPointer = pointerCast<**u8>(buffers.argumentsPointers)
             const envPointer = pointerCast<**u8>(buffers.environmentPointers)
             discard gioExecveNative(programPointer, argsPointer, envPointer)
+            writeChildError(errPipe.Second, 2, CurrentErrno())
+            gioCloseNative(errPipe.Second)
             gioExitNative(1)
         }
     }
@@ -629,6 +749,7 @@ fn spawnChildProcess(path String, argv collections.Vec<String>, envp collections
                 const dirText = optionText(workingDir, "")
                 return .Err(spawnError(SpawnErrorChdir(), "Failed to change to directory “" + dirText + "” (" + ErrorStringForErrno(code) + ")"))
             }
+            if kind == 2 return .Err(spawnExecError(path, code))
             return .Err(spawnError(SpawnErrorFork(), "Failed to fork child process (" + ErrorStringForErrno(code) + ")"))
         }
         if pidCount < 4 || grandchildPid <= 0 {
@@ -779,7 +900,7 @@ fn notifyDesktopLaunch($bus Option<own dbus.Connection>, info AppInfo, pid i32, 
 }
 
 /// g_desktop_app_info_launch_uris_with_spawn: runs one process per URI group.
-fn launchUrisWithSpawn(info AppInfo, execLine Option<String>, uris collections.Vec<String>, context AppLaunchContext, $bus Option<own dbus.Connection>) spawnOutcome {
+fn launchUrisWithSpawn(info AppInfo, execLine Option<String>, uris collections.Vec<String>, context AppLaunchContext, $bus Option<own dbus.Connection>, manager launchManager) spawnOutcome {
     var link = bus
     var envp = context.GetEnvironment()
     var cursor = uriCursor { uris = copyTextVec(uris) pos = 0 }
@@ -845,13 +966,14 @@ fn launchUrisWithSpawn(info AppInfo, execLine Option<String>, uris collections.V
             }
         }
         const launchPath = if directExecutable { program } else { optionText(programPath, "") }
-        const spawned = spawnChildProcess(launchPath, argv, envp, info.path) else error {
+        const spawned = spawnChildProcessWith(launchPath, argv, envp, info.path, true, (manager.spawnFlags & SpawnDoNotReapChild()) != 0, manager.userSetup) else error {
             if optionHasText(snId) {
                 emitLaunchFailed(context, optionText(snId, ""))
             }
             return spawnOutcome { connection = link error = .Some(error) }
         }
         const pid = spawned
+        launchNotifyPid(manager.pidCallback, info, pid)
         if context.present {
             emitLaunched(context, info, pid, snId)
         }
@@ -955,7 +1077,28 @@ fn optionIsSomeConnection(value Option<own dbus.Connection>) bool {
 }
 
 /// g_desktop_app_info_launch_uris_internal for one AppInfo.
+/// The spawn flags, child setup and pid callback of g_desktop_app_info_launch_uris_as_manager.
+struct launchManager {
+    spawnFlags u32
+    userSetup Option<fn() void>
+    pidCallback Option<fn($AppInfo, i32) void>
+}
+
+fn defaultLaunchManager() launchManager {
+    launchManager { spawnFlags = SpawnSearchPath() userSetup = .None pidCallback = .None }
+}
+
+/// G_SPAWN_DO_NOT_REAP_CHILD.
+fn SpawnDoNotReapChild() u32 { 2 }
+
+/// G_SPAWN_SEARCH_PATH.
+fn SpawnSearchPath() u32 { 4 }
+
 fn launchUrisInternal(info AppInfo, execLine Option<String>, uris collections.Vec<String>, context AppLaunchContext) Result<void, GioError> {
+    launchUrisManaged(info, execLine, uris, context, defaultLaunchManager())
+}
+
+fn launchUrisManaged(info AppInfo, execLine Option<String>, uris collections.Vec<String>, context AppLaunchContext, manager launchManager) Result<void, GioError> {
     var bus = connectSessionBus()
     if optionHasText(info.appId) {
         if optionIsSomeConnection(bus) {
@@ -971,7 +1114,7 @@ fn launchUrisInternal(info AppInfo, execLine Option<String>, uris collections.Ve
             return .Ok
         }
     }
-    const outcome = launchUrisWithSpawn(info, execLine, uris, context, $bus)
+    const outcome = launchUrisWithSpawn(info, execLine, uris, context, $bus, manager)
     const spawnOutcome { connection, error } = outcome
     match connection {
         Some(live): { discard live }
@@ -988,6 +1131,11 @@ methods AppInfo {
     /// g_app_info_launch_uris.
     fn LaunchUris(self, uris collections.Vec<String>, context AppLaunchContext) Result<void, GioError> {
         return launchUrisInternal(self, self.exec, uris, context)
+    }
+
+    /// g_desktop_app_info_launch_uris_as_manager.
+    fn LaunchUrisAsManager(self, uris collections.Vec<String>, context AppLaunchContext, spawnFlags u32, $userSetup Option<fn() void>, $pidCallback Option<fn($AppInfo, i32) void>) Result<void, GioError> {
+        return launchUrisManaged(self, self.exec, uris, context, launchManager { spawnFlags = spawnFlags userSetup = userSetup pidCallback = pidCallback })
     }
 
     /// g_app_info_launch: launches the given URIs with a null context.
@@ -1033,7 +1181,7 @@ methods AppInfo {
         const execLine = keyText(self.keyfile, group, "Exec")
         if optionHasText(execLine) {
             var uris = collections.NewVec<String>()
-            const outcome = launchUrisWithSpawn(self, execLine, uris, context, $bus)
+            const outcome = launchUrisWithSpawn(self, execLine, uris, context, $bus, defaultLaunchManager())
             const spawnOutcome { connection, error } = outcome
             match connection {
                 Some(live): { discard live }
@@ -1128,4 +1276,28 @@ task AppInfoLaunchUrisAsync($info AppInfo, $uris collections.Vec<String>, $conte
 /// g_file_query_default_handler: the default application for a URI.
 fn QueryDefaultHandler(uri String) Result<AppInfo, GioError> {
     queryDefaultHandler(uri)
+}
+
+/// g_spawn_command_line_async: runs the parsed command line, found through PATH, with the inherited environment;
+/// the child is not reaped by the caller.
+fn SpawnCommandLineAsync(commandLine String) Result<void, GioError> {
+    const argv = ShellParseArgv(commandLine) else problem { return .Err(problem) }
+    const program = vecTextAt(argv, 0)
+    var path = text.Copy(program)
+    if !text.Contains(program, "/") {
+        path = FindProgramInPath(program)
+        if text.ByteLen(path) == 0 {
+            return .Err(spawnError(SpawnErrorNoent(), "Failed to execute child process “" + program + "” (" + ErrorStringForErrno(2) + ")"))
+        }
+    }
+    const spawned = spawnChildProcess(path, argv, ProcessEnvironment(), .None, false) else problem { return .Err(problem) }
+    discard spawned
+    .Ok
+}
+
+fn launchNotifyPid(callback Option<fn($AppInfo, i32) void>, info AppInfo, pid i32) void {
+    match callback {
+        Some(found): found(CloneAppInfo(info), pid)
+        None: {}
+    }
 }

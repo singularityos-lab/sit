@@ -310,6 +310,12 @@ fn desktopDirsSnapshot() collections.Vec<desktopDir> {
         readMimeappsLists(&dir)
         dirs.Push($dir)
     }
+    var watchPaths = collections.NewVec<String>()
+    dirs.Each(fn(at i32, dir desktopDir) void capture(&watchPaths) {
+        discard at
+        watchPaths.Push(text.Copy(dir.path))
+    })
+    appInfoWatchDirs(watchPaths)
     dirs
 }
 

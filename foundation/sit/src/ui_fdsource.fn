@@ -1,5 +1,7 @@
 package sit
 
+import sit.gio as gio
+
 extern c fn fdSourceReadNative(fd i32, buffer *u8, size usize) isize as read
 
 /// The due time of a source that runs only when its descriptor is ready.
@@ -90,7 +92,7 @@ task fdPollLoop(id u32, fd i32, events u32, rearmFd i32, stopFd i32, $posts Send
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            discard wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
+            discard gio.PollFds(pointerCast<*u8>(entry), 2, -1)
             stopped = (*polls).StopRevents != 0
             seen = (*polls).WatchedRevents
         }
@@ -125,7 +127,7 @@ task waitRearm(rearmFd i32, stopFd i32) bool {
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            discard wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
+            discard gio.PollFds(pointerCast<*u8>(entry), 2, -1)
             stopped = (*polls).StopRevents != 0
             rearmed = (*polls).WatchedRevents != 0
         }

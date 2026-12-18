@@ -1,0 +1,101 @@
+package sit.gio
+
+import std.fs
+import std.text
+import sinty.collections
+
+struct hiddenCacheData {
+    hiddenFiles Option<collections.Vec<String>>
+    timestampSecs i64
+}
+
+@threadlocal
+var hiddenCache collections.Map<hiddenCacheData> = collections.NewMap<hiddenCacheData>()
+
+fn hiddenCacheTtlSecs() i64 { 5 }
+
+fn hiddenCacheExpire(nowSecs i64) void {
+    hiddenCache.Edit(fn(&cache collections.Map<hiddenCacheData>) void capture(nowSecs) {
+        var stale = collections.NewVec<String>()
+        cache.Each(fn(key String, data hiddenCacheData) void capture(&stale, nowSecs) {
+            if nowSecs > data.timestampSecs + hiddenCacheTtlSecs() { stale.Push(text.Copy(key)) }
+        })
+        stale.Each(fn(index i32, key String) void capture(&cache) {
+            discard index
+            discard cache.Remove(key)
+        })
+    })
+}
+
+fn readHiddenFile(dirname String) Option<collections.Vec<String>> {
+    const filename = BuildFilename(dirname, ".hidden")
+    const contents = fs.ReadTextSync(filename, 16777216) else { return .None }
+    .Some(StrSplit(contents, "\n"))
+}
+
+fn hiddenTableLists(files Option<collections.Vec<String>>, basename String) bool {
+    var result = false
+    match files {
+        Some(table): {
+            table.Each(fn(index i32, line String) void capture(basename, &result) {
+                discard index
+                if text.Equal(line, basename) { result = true }
+            })
+        }
+        None: {}
+    }
+    result
+}
+
+fn fileIsHiddenListed(path String, basename String) bool {
+    const dirname = PathDirname(path)
+    const nowSecs = GetMonotonicTime() / 1000000
+    hiddenCacheExpire(nowSecs)
+    const cached = hiddenCache.With(fn(cache collections.Map<hiddenCacheData>) bool capture(dirname) { cache.Has(dirname) })
+    if !cached {
+        var listed = readHiddenFile(dirname)
+        hiddenCache.Edit(fn(&cache collections.Map<hiddenCacheData>) void capture(dirname, &listed, nowSecs) {
+            const moved = replace listed with .None
+            cache.Set(text.Copy(dirname), hiddenCacheData { hiddenFiles = moved timestampSecs = nowSecs })
+        })
+    }
+    hiddenCache.With(fn(cache collections.Map<hiddenCacheData>) bool capture(dirname, basename) {
+        var result = false
+        discard cache.Visit(dirname, fn(data hiddenCacheData) void capture(basename, &result) {
+            result = hiddenTableLists(data.hiddenFiles, basename)
+        })
+        result
+    })
+}
+
+fn localFileIsLostFoundDir(path String, pathDev u64) bool {
+    if !text.EndsWith(path, "/lost+found") return false
+    const mountDir = findMountpointFor(path, pathDev) else { return false }
+    var mountDirLen = text.ByteLen(mountDir)
+    if mountDirLen == 1 { mountDirLen = 0 }
+    if mountDirLen + text.ByteLen("/lost+found") != text.ByteLen(path) return false
+    const statbuf = Lstat(path) else { return false }
+    (statbuf.Mode & 61440) == 16384 && statbuf.Uid == 0 && statbuf.Gid == 0
+}
+
+fn findMountpointFor(file String, dev u64) Option<String> {
+    var dir = text.Copy(file)
+    while true {
+        const parent = PathDirname(dir)
+        if parent == dir return .Some(dir)
+        const status = Lstat(parent) else { return .None }
+        if status.Dev != dev return .Some(dir)
+        dir = parent
+    }
+    .None
+}
+
+/// standard::is-hidden of a local file: a dot name, a name listed in its directory's .hidden file, or a filesystem's lost+found.
+fn FileIsHidden(path String) bool {
+    const basename = PathBasename(path)
+    if text.ByteLen(basename) == 0 return false
+    if text.StartsWith(basename, ".") return true
+    if fileIsHiddenListed(path, basename) return true
+    const statbuf = Stat(path) else { return false }
+    localFileIsLostFoundDir(path, statbuf.Dev)
+}

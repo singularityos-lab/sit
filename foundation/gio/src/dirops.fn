@@ -1,0 +1,24 @@
+package sit.gio
+
+import texts
+
+extern c fn dirRemoveNative(path *const u8) i32 as rmdir
+
+/// g_mkdir: 0, or -1 with errno set.
+fn Mkdir(filename String, mode i32) i32 {
+    const permissions = u32.From(mode) else { return -1 }
+    const native = texts.NewCText(filename)
+    var result i32 = -1
+    // SAFETY: the path text lives across the call.
+    unsafe { result = fileMkdirNative(native.Pointer(), permissions) }
+    result
+}
+
+/// g_rmdir: 0, or -1 with errno set.
+fn Rmdir(filename String) i32 {
+    const native = texts.NewCText(filename)
+    var result i32 = -1
+    // SAFETY: the path text lives across the call.
+    unsafe { result = dirRemoveNative(native.Pointer()) }
+    result
+}

@@ -1,0 +1,31 @@
+package sit.gio
+
+import std.text
+import texts
+
+/// g_utf8_strchr as a byte offset: the first occurrence of the character, -1 when absent.
+fn Utf8Strchr(value String, character u64) i64 {
+    const needle = texts.FromCode(character)
+    const found = text.Find(value, needle) else { return -1 }
+    const offset = i64.From(found) else { return -1 }
+    offset
+}
+
+/// g_utf8_strrchr as a byte offset: the last occurrence of the character, -1 when absent.
+fn Utf8Strrchr(value String, character u64) i64 {
+    const needle = texts.FromCode(character)
+    const width = text.ByteLen(needle)
+    const total = text.ByteLen(value)
+    if width == 0 || width > total return -1
+    var index = total - width
+    while true {
+        const piece = text.Slice(value, index, index + width) else { return -1 }
+        if text.Equal(piece, needle) {
+            const offset = i64.From(index) else { return -1 }
+            return offset
+        }
+        if index == 0 return -1
+        index -= 1
+    }
+    -1
+}

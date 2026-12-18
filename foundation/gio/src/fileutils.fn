@@ -13,6 +13,7 @@ extern c fn fileErrnoNative() *i32 as __errno_location
 extern c fn fileMkdirNative(path *const u8, mode u32) i32 as mkdir
 extern c fn fileUnlinkNative(path *const u8) i32 as unlink
 extern c fn fileRenameNative(from *const u8, to *const u8) i32 as rename
+extern c fn unsetenvNative(name *const u8) i32 as unsetenv
 
 /// G_FILE_TEST_IS_REGULAR.
 fn FileTestIsRegular() u32 { 1 }
@@ -118,9 +119,14 @@ fn fileError(code i32, message String) GioError {
     GioError { Domain = .File Code = code Message = text.Copy(message) }
 }
 
+/// g_file_set_contents: an atomic replace that keeps an existing file's owner and mode, 0666 otherwise.
+fn FileSetContents(path String, data bytes.Bytes) Result<void, GioError> {
+    FileSetContentsFull(path, data, FileSetContentsFlagsConsistent() | FileSetContentsFlagsOnlyExisting(), 438)
+}
+
 /// g_file_set_contents_full: with CONSISTENT the bytes go to a temporary file beside the target,
 /// synced when DURABLE or when replacing an existing file, then renamed over it.
-fn FileSetContents(path String, data bytes.Bytes, flags u32, mode i32) Result<void, GioError> {
+fn FileSetContentsFull(path String, data bytes.Bytes, flags u32, mode i32) Result<void, GioError> {
     const permissions = u32.From(mode) else { return .Err(fileError(24, "Invalid file mode")) }
     if (flags & (FileSetContentsFlagsConsistent() | FileSetContentsFlagsDurable())) == 0 {
         const descriptor = linux.OpenFile(path, 577, permissions) else error {
@@ -207,6 +213,14 @@ fn Getenv(variable String) String {
 }
 
 /// g_setenv: false when the variable exists and overwrite is false is still success, as in GLib.
+/// g_unsetenv: removes variable from the environment of this process.
+fn Unsetenv(variable String) void {
+    if variable == "" || text.Contains(variable, "=") return
+    const native = texts.NewCText(variable)
+    // SAFETY: native is a NUL-terminated copy that outlives the call; unsetenv copies nothing.
+    unsafe { discard unsetenvNative(native.Pointer()) }
+}
+
 fn Setenv(variable String, valueValue String, overwrite bool) bool {
     if !overwrite {
         match env.Get(variable) {

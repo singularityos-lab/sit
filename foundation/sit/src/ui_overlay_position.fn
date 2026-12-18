@@ -1,0 +1,241 @@
+package sit
+
+struct overlayPositionHandler {
+    overlay WidgetId
+    run Option<fn(WidgetRef) Option<Rectangle>>
+}
+
+struct overlayPositionEntry {
+    overlay WidgetId
+    child WidgetId
+    rect [4]i32
+}
+
+struct overlayPositionTable {
+    handlers own arena<overlayPositionHandler>
+    cache own arena<overlayPositionEntry>
+    queue own arena<WidgetId>
+}
+
+@threadlocal
+var overlayPositions overlayPositionTable = overlayPositionTable {
+    handlers = newArena<overlayPositionHandler>() cache = newArena<overlayPositionEntry>() queue = newArena<WidgetId>()
+}
+
+fn sameWidgetId(a WidgetId, b WidgetId) bool {
+    a.Slot == b.Slot && a.Generation == b.Generation
+}
+
+fn overlayHasPositionHandler(overlay WidgetId) bool {
+    overlayPositions.Edit(fn(&table overlayPositionTable) bool capture(overlay) {
+        var index u64 = 0
+        while index < table.handlers.len() {
+            const id = visitArena<overlayPositionHandler, WidgetId>(&table.handlers, index, fn(entry overlayPositionHandler) WidgetId { entry.overlay })
+            if sameWidgetId(id, overlay) return true
+            index += 1
+        }
+        false
+    })
+}
+
+/// The position get-child-position last gave a child, queuing the overlay so the handler runs after this layout pass.
+fn overlayCachedPosition(overlay WidgetId, child WidgetId) Option<[4]i32> {
+    if !overlayHasPositionHandler(overlay) return .None
+    overlayPositions.Edit(fn(&table overlayPositionTable) Option<[4]i32> capture(overlay, child) {
+        var queued = false
+        var q u64 = 0
+        while q < table.queue.len() {
+            const id = visitArena<WidgetId, WidgetId>(&table.queue, q, fn(entry WidgetId) WidgetId { entry })
+            if sameWidgetId(id, overlay) { queued = true }
+            q += 1
+        }
+        if !queued { discard table.queue.add(overlay) }
+        var index u64 = 0
+        while index < table.cache.len() {
+            const entry = visitArena<overlayPositionEntry, overlayPositionEntry>(&table.cache, index, fn(value overlayPositionEntry) overlayPositionEntry { value })
+            if sameWidgetId(entry.overlay, overlay) && sameWidgetId(entry.child, child) return .Some(entry.rect)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn overlayPositionChanged(&table overlayPositionTable, overlay WidgetId, &fresh arena<overlayPositionEntry>) bool {
+    var previous u64 = 0
+    var index u64 = 0
+    while index < table.cache.len() {
+        const entry = visitArena<overlayPositionEntry, overlayPositionEntry>(&table.cache, index, fn(value overlayPositionEntry) overlayPositionEntry { value })
+        index += 1
+        if !sameWidgetId(entry.overlay, overlay) continue
+        previous += 1
+        var matched = false
+        var f u64 = 0
+        while f < fresh.len() {
+            const next = visitArena<overlayPositionEntry, overlayPositionEntry>(&fresh, f, fn(value overlayPositionEntry) overlayPositionEntry { value })
+            f += 1
+            if sameWidgetId(next.child, entry.child) {
+                matched = next.rect[0] == entry.rect[0] && next.rect[1] == entry.rect[1] && next.rect[2] == entry.rect[2] && next.rect[3] == entry.rect[3]
+                break
+            }
+        }
+        if !matched return true
+    }
+    previous != fresh.len()
+}
+
+/// Replaces the positions stored for one overlay; true when any of them differs from before.
+fn storeOverlayPositions(overlay WidgetId, $fresh own arena<overlayPositionEntry>) bool {
+    var pending Option<own arena<overlayPositionEntry>> = .Some($fresh)
+    overlayPositions.Edit(fn(&table overlayPositionTable) bool capture(overlay, &pending) {
+        const taken = replace pending with .None
+        const moved = taken else { return false }
+        var entries = moved
+        const changed = overlayPositionChanged(&table, overlay, &entries)
+        var kept = newArena<overlayPositionEntry>()
+        var index u64 = 0
+        while index < table.cache.len() {
+            const entry = visitArena<overlayPositionEntry, overlayPositionEntry>(&table.cache, index, fn(value overlayPositionEntry) overlayPositionEntry { value })
+            index += 1
+            if !sameWidgetId(entry.overlay, overlay) { discard kept.add(entry) }
+        }
+        var e u64 = 0
+        while e < entries.len() {
+            const entry = visitArena<overlayPositionEntry, overlayPositionEntry>(&entries, e, fn(value overlayPositionEntry) overlayPositionEntry { value })
+            e += 1
+            discard kept.add(entry)
+        }
+        table.cache = kept
+        changed
+    })
+}
+
+/// Forgets the handler and positions of an overlay that no longer exists.
+fn dropOverlayPositions(overlay WidgetId) void {
+    overlayPositions.Edit(fn(&table overlayPositionTable) void capture(overlay) {
+        var handlers = newArena<overlayPositionHandler>()
+        var index u64 = 0
+        while index < table.handlers.len() {
+            const taken = table.handlers.take(index)
+            index += 1
+            const handler = taken else { continue }
+            if !sameWidgetId(handler.overlay, overlay) { discard handlers.add($handler) }
+        }
+        table.handlers = handlers
+        var kept = newArena<overlayPositionEntry>()
+        var c u64 = 0
+        while c < table.cache.len() {
+            const entry = visitArena<overlayPositionEntry, overlayPositionEntry>(&table.cache, c, fn(value overlayPositionEntry) overlayPositionEntry { value })
+            c += 1
+            if !sameWidgetId(entry.overlay, overlay) { discard kept.add(entry) }
+        }
+        table.cache = kept
+    })
+}
+
+fn takeOverlayPositionHandler(overlay WidgetId) Option<fn(WidgetRef) Option<Rectangle>> {
+    overlayPositions.Edit(fn(&table overlayPositionTable) Option<fn(WidgetRef) Option<Rectangle>> capture(overlay) {
+        var index u64 = 0
+        while index < table.handlers.len() {
+            const taken = table.handlers.take(index) else {
+                index += 1
+                continue
+            }
+            var handler = taken
+            const matches = sameWidgetId(handler.overlay, overlay)
+            const run = if matches { replace handler.run with .None } else { .None }
+            table.handlers.restore(index, $handler)
+            if matches return run
+            index += 1
+        }
+        .None
+    })
+}
+
+fn restoreOverlayPositionHandler(overlay WidgetId, $run fn(WidgetRef) Option<Rectangle>) void {
+    var pending Option<fn(WidgetRef) Option<Rectangle>> = .Some($run)
+    overlayPositions.Edit(fn(&table overlayPositionTable) void capture(overlay, &pending) {
+        var index u64 = 0
+        while index < table.handlers.len() {
+            const taken = table.handlers.take(index) else {
+                index += 1
+                continue
+            }
+            var handler = taken
+            if sameWidgetId(handler.overlay, overlay) {
+                handler.run = replace pending with .None
+            }
+            table.handlers.restore(index, $handler)
+            index += 1
+        }
+    })
+}
+
+/// Runs get-child-position for every overlay allocated in the last layout pass; true when a position changed, so the
+/// overlay is allocated again with it.
+fn flushOverlayPositions() bool {
+    const drained = overlayPositions.Edit(fn(&table overlayPositionTable) own arena<WidgetId> { replace table.queue with newArena<WidgetId>() })
+    var queue = drained
+    var changed = false
+    var q u64 = 0
+    while q < queue.len() {
+        const overlay = visitArena<WidgetId, WidgetId>(&queue, q, fn(entry WidgetId) WidgetId { entry })
+        q += 1
+        const alive = ui.Edit(fn(&state UiState) bool capture(overlay) {
+            const slot = liveSlot(&state, overlay) else { return false }
+            discard slot
+            true
+        })
+        if !alive {
+            dropOverlayPositions(overlay)
+            continue
+        }
+        const listed = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(overlay) {
+            var found = newArena<WidgetId>()
+            const slot = liveSlot(&state, overlay) else { return found }
+            const main = overlayMain(&state, slot)
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                if child != main { discard found.add(widgetIdOf(&state, child)) }
+                child = widgetLink(&state, child, 2)
+            }
+            found
+        })
+        var children = listed
+        const taken = takeOverlayPositionHandler(overlay)
+        const run = taken else { continue }
+        var fresh = newArena<overlayPositionEntry>()
+        var c u64 = 0
+        while c < children.len() {
+            const child = visitArena<WidgetId, WidgetId>(&children, c, fn(entry WidgetId) WidgetId { entry })
+            c += 1
+            const placed = run(WidgetRef { id = child thread = currentUiThread() })
+            match placed {
+                Some(value): { discard fresh.add(overlayPositionEntry { overlay = overlay child = child rect = [value.X, value.Y, value.Width, value.Height] }) }
+                None: {}
+            }
+        }
+        restoreOverlayPositionHandler(overlay, $run)
+        const moved = storeOverlayPositions(overlay, $fresh)
+        if moved {
+            changed = true
+            ui.Edit(fn(&state UiState) void capture(overlay) {
+                const slot = liveSlot(&state, overlay) else { return }
+                queueAllocate(&state, slot)
+            })
+        }
+    }
+    changed
+}
+
+/// GtkOverlay::get-child-position: places an overlay child at the rectangle the handler returns, or by its
+/// alignment when it returns None.
+fn setOverlayPositionHandler(overlay WidgetId, $handler fn(WidgetRef) Option<Rectangle>) void {
+    var pending Option<fn(WidgetRef) Option<Rectangle>> = .Some($handler)
+    overlayPositions.Edit(fn(&table overlayPositionTable) void capture(overlay, &pending) {
+        discard table.handlers.add(overlayPositionHandler { overlay = overlay run = replace pending with .None })
+    })
+    ui.Edit(fn(&state UiState) void capture(overlay) {
+        const slot = liveSlot(&state, overlay) else { return }
+        queueAllocate(&state, slot)
+    })
+}

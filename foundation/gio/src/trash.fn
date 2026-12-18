@@ -1,0 +1,483 @@
+package sit.gio
+
+import sinty.collections as col
+import std.bytes
+import std.format
+import std.fs
+import std.text
+import texts
+
+extern c fn trashGeteuidNative() u32 as geteuid
+
+/// GUnixMountEntry: one line of the mount table.
+struct UnixMountEntry {
+    MountPath String
+    DevicePath String
+    FsType String
+    Root String
+    Options String
+}
+
+/// g_unix_mount_entry_is_system_internal.
+methods UnixMountEntry {
+    fn IsSystemInternal(self) bool {
+        UnixGuessSystemInternal(self.MountPath, self.FsType, self.DevicePath, .Some(text.Copy(self.Root)))
+    }
+}
+
+fn trashUnescapeMount(value String) String {
+    const length = text.ByteLen(value)
+    const made = bytes.NewBuilder(length) else { return text.Copy(value) }
+    var out = made
+    var index u64 = 0
+    while index < length {
+        const code = text.ByteAt(value, index) else { break }
+        if code == 92 && index + 3 < length {
+            const a = text.ByteAt(value, index + 1) else { break }
+            const b = text.ByteAt(value, index + 2) else { break }
+            const c = text.ByteAt(value, index + 3) else { break }
+            if a >= 48 && a <= 55 && b >= 48 && b <= 55 && c >= 48 && c <= 55 {
+                discard out.WriteByte(((a - 48) << 6) | ((b - 48) << 3) | (c - 48))
+                index += 4
+                continue
+            }
+        }
+        discard out.WriteByte(code)
+        index += 1
+    }
+    const finished = out.Finish() else { return text.Copy(value) }
+    const decoded = finished.Text() else { return text.Copy(value) }
+    decoded
+}
+
+fn trashMountEntries() col.Vec<UnixMountEntry> {
+    var entries = col.NewVec<UnixMountEntry>()
+    const raw = FileGetContents("/proc/self/mountinfo") else { return entries }
+    const source = raw.Text() else { return entries }
+    const lines = StrSplit(source, "\n")
+    var index = 0
+    while index < lines.Len() {
+        const line = col.TextAt(lines, index)
+        index += 1
+        if line == "" continue
+        const fields = StrSplit(line, " ")
+        var dash = -1
+        var at = 6
+        while at < fields.Len() {
+            if col.TextAt(fields, at) == "-" {
+                dash = at
+                break
+            }
+            at += 1
+        }
+        if dash < 0 || dash + 3 > fields.Len() continue
+        var options = col.TextAt(fields, 5)
+        const superOptions = col.TextAt(fields, dash + 3)
+        if superOptions != "" { options = options + "," + superOptions }
+        entries.Push(UnixMountEntry {
+            MountPath = trashUnescapeMount(col.TextAt(fields, 4))
+            DevicePath = trashUnescapeMount(col.TextAt(fields, dash + 2))
+            FsType = col.TextAt(fields, dash + 1)
+            Root = trashUnescapeMount(col.TextAt(fields, 3))
+            Options = options
+        })
+    }
+    entries
+}
+
+/// g_unix_mount_entry_at: the mount whose mount path is mountPath; the last match wins as later mounts shadow earlier ones.
+fn UnixMountEntryAt(mountPath String) Option<UnixMountEntry> {
+    var found Option<UnixMountEntry> = .None
+    const entries = trashMountEntries()
+    entries.Each(fn(index i32, entry UnixMountEntry) void capture(mountPath, &found) {
+        discard index
+        if !text.Equal(entry.MountPath, mountPath) return
+        found = .Some(UnixMountEntry {
+            MountPath = text.Copy(entry.MountPath) DevicePath = text.Copy(entry.DevicePath) FsType = text.Copy(entry.FsType)
+            Root = text.Copy(entry.Root) Options = text.Copy(entry.Options)
+        })
+    })
+    found
+}
+
+/// g_unix_mount_point_at: the fstab options for mountPath, if fstab lists it.
+fn UnixMountPointOptionsAt(mountPath String) Option<String> {
+    const raw = FileGetContents("/etc/fstab") else { return .None }
+    const source = raw.Text() else { return .None }
+    const lines = StrSplit(source, "\n")
+    var index = 0
+    while index < lines.Len() {
+        const line = StrStrip(col.TextAt(lines, index))
+        index += 1
+        if line == "" || text.StartsWith(line, "#") continue
+        const fields = StrSplit(StrReplace(line, "\t", " "), " ")
+        var kept = col.NewVec<String>()
+        var at = 0
+        while at < fields.Len() {
+            const field = col.TextAt(fields, at)
+            at += 1
+            if field != "" { kept.Push(text.Copy(field)) }
+        }
+        if kept.Len() < 4 continue
+        if !text.Equal(trashUnescapeMount(col.TextAt(kept, 1)), mountPath) continue
+        return .Some(col.TextAt(kept, 3))
+    }
+    .None
+}
+
+fn trashStripTrailingSlashes(path String) String {
+    var length = text.ByteLen(path)
+    while length > 1 {
+        const last = text.ByteAt(path, length - 1) else { break }
+        if last != 47 break
+        length -= 1
+    }
+    const head = text.Slice(path, 0, length) else { return text.Copy(path) }
+    text.Copy(head)
+}
+
+fn trashExpandSymlink(link String) String {
+    const value = FileReadLink(link) else { return text.Copy(link) }
+    if PathIsAbsolute(value) return CanonicalizeFilename(value, .None)
+    const parent = PathDirname(trashStripTrailingSlashes(link))
+    CanonicalizeFilename(BuildFilename(parent, value), .None)
+}
+
+struct trashExpanded {
+    path String
+    dev u64
+}
+
+fn trashExpandSymlinks(path String) Option<trashExpanded> {
+    var target = text.Copy(path)
+    var recursions = 0
+    while true {
+        const status = Lstat(target) else { return .None }
+        if (status.Mode & 61440) != 40960 return .Some(trashExpanded { path = target dev = status.Dev })
+        target = trashExpandSymlink(target)
+        recursions += 1
+        if recursions > 40 return .None
+    }
+    .None
+}
+
+fn trashGetParent(path String) Option<trashExpanded> {
+    const parent = PathDirname(trashStripTrailingSlashes(path))
+    if parent == "." return .None
+    trashExpandSymlinks(parent)
+}
+
+fn trashExpandAllSymlinks(path String) Option<String> {
+    const parent = trashGetParent(path) else { return .None }
+    if parent.path != "/" {
+        const expanded = trashExpandAllSymlinks(parent.path) else { return .Some("") }
+        return .Some(BuildFilename(expanded, PathBasename(path)))
+    }
+    .Some(text.Copy(path))
+}
+
+fn trashFindMountpointFor(file String, dev u64, resolveBasenameSymlink bool) Option<String> {
+    var dir = text.Copy(file)
+    if resolveBasenameSymlink {
+        const expanded = trashExpandSymlinks(file) else { return .None }
+        dir = text.Copy(expanded.path)
+    }
+    while dir != "/" {
+        const parent = trashGetParent(dir) else { return .None }
+        if parent.dev != dev return .Some(dir)
+        dir = text.Copy(parent.path)
+    }
+    .Some(dir)
+}
+
+/// _g_local_file_find_topdir_for: the mount point of the filesystem holding file.
+fn FileFindTopdirFor(file String) Option<String> {
+    const dir = trashGetParent(file) else { return .None }
+    trashFindMountpointFor(dir.path, dir.dev, true)
+}
+
+fn trashUniqueFilename(basename String, id i32) String {
+    if id == 1 return text.Copy(basename)
+    const dot = text.Find(basename, ".")
+    match dot {
+        Some(at): {
+            const head = text.Slice(basename, 0, at) else { return text.Copy(basename) }
+            const tail = text.Slice(basename, at, text.ByteLen(basename)) else { return text.Copy(basename) }
+            head + "." + format.I64(i64.From(id)) + tail
+        }
+        None: basename + "." + format.I64(i64.From(id))
+    }
+}
+
+fn trashPathHasPrefix(path String, prefix String) bool {
+    const prefixLen = text.ByteLen(prefix)
+    if !text.StartsWith(path, prefix) return false
+    if prefixLen == 0 return true
+    const last = text.ByteAt(prefix, prefixLen - 1) else { return false }
+    if last == 47 return true
+    if text.ByteLen(path) == prefixLen return true
+    const next = text.ByteAt(path, prefixLen) else { return false }
+    next == 47
+}
+
+fn trashTryMakeRelative(path String, base String) String {
+    const path2 = trashExpandAllSymlinks(path) else { return text.Copy(path) }
+    const base2 = trashExpandAllSymlinks(base) else { return text.Copy(path) }
+    if !trashPathHasPrefix(path2, base2) return text.Copy(path)
+    var start = text.ByteLen(base2)
+    while start < text.ByteLen(path2) {
+        const code = text.ByteAt(path2, start) else { break }
+        if code != 47 break
+        start += 1
+    }
+    const rest = text.Slice(path2, start, text.ByteLen(path2)) else { return text.Copy(path) }
+    text.Copy(rest)
+}
+
+fn trashIgnoreMount(mount UnixMountEntry) bool {
+    var options = text.Copy(mount.Options)
+    if options == "" {
+        match UnixMountPointOptionsAt(mount.MountPath) {
+            Some(found): { options = found }
+            None: {}
+        }
+    }
+    if options != "" {
+        if text.Find(options, "x-gvfs-trash").IsSome() return false
+        if text.Find(options, "x-gvfs-notrash").IsSome() return true
+    }
+    mount.IsSystemInternal()
+}
+
+fn trashIgnorePath(topdir String) bool {
+    const mount = UnixMountEntryAt(topdir) else { return true }
+    trashIgnoreMount(mount)
+}
+
+fn trashError(pattern String, file String, errno i32) GioError {
+    ioError(IoErrorFromErrno(errno), StrdupPrintf(Gettext(pattern), [PrintfS(file), PrintfS(ErrorStringForErrno(errno))]))
+}
+
+fn trashGeteuid() u32 {
+    var uid u32 = 0
+    // SAFETY: geteuid has no preconditions.
+    unsafe { uid = trashGeteuidNative() }
+    uid
+}
+
+fn trashCheckRemovingRecursively(dir String, userOwned bool, uid u32) Result<void, GioError> {
+    const opened = fs.OpenDir(dir) else { return .Err(trashError("Error opening directory “%s”: %s", dir, CurrentErrno())) }
+    var reader = opened
+    while true {
+        const next = reader.Next() else { break }
+        const name = next else { break }
+        const child = BuildFilename(dir, name)
+        if !userOwned {
+            discard reader.Close()
+            return .Err(ioError(14, StrdupPrintf(Gettext("Unable to trash child file %s"), [PrintfS(child)])))
+        }
+        const status = Lstat(child) else { continue }
+        if (status.Mode & 61440) == 16384 {
+            match trashCheckRemovingRecursively(child, status.Uid == uid, uid) {
+                Ok: {}
+                Err(problem): {
+                    discard reader.Close()
+                    return .Err(problem)
+                }
+            }
+        }
+    }
+    discard reader.Close()
+    .Ok
+}
+
+/// g_file_trash on a local path: moves it to the freedesktop trash of its filesystem with a .trashinfo record.
+fn FileTrash(filename String) Result<void, GioError> {
+    const fileStat = Lstat(filename) else errno { return .Err(trashError("Error trashing file %s: %s", filename, errno)) }
+    const homeStat = Stat(HomeDirectory()) else errno { return .Err(trashError("Error trashing file %s: %s", filename, errno)) }
+    var checkedDev = fileStat.Dev
+    if (fileStat.Mode & 61440) != 16384 {
+        const parentStat = Stat(PathDirname(filename)) else errno { return .Err(trashError("Error trashing file %s: %s", filename, errno)) }
+        checkedDev = parentStat.Dev
+    }
+    var isHomedirTrash = false
+    var trashdir = ""
+    var topdir = ""
+    if checkedDev == homeStat.Dev {
+        isHomedirTrash = true
+        trashdir = BuildFilename(XdgUserDataDir(), "Trash")
+        if MkdirWithParents(trashdir, 448) < 0 {
+            const errno = CurrentErrno()
+            return .Err(ioError(IoErrorFromErrno(errno), StrdupPrintf(Gettext("Unable to create trash directory %s: %s"), [PrintfS(trashdir), PrintfS(ErrorStringForErrno(errno))])))
+        }
+        topdir = XdgUserDataDir()
+    } else {
+        const uid = trashGeteuid()
+        const uidText = format.U64(u64.From(uid))
+        const found = FileFindTopdirFor(filename) else {
+            return .Err(trashError("Unable to find toplevel directory to trash %s", filename, 95))
+        }
+        topdir = found
+        if trashIgnorePath(topdir) return .Err(ioError(15, Gettext("Trashing on system internal mounts is not supported")))
+        var success = false
+        const globaldir = BuildFilename(topdir, ".Trash")
+        match Lstat(globaldir) {
+            Ok(global): {
+                if (global.Mode & 61440) == 16384 && (global.Mode & 512) != 0 {
+                    trashdir = BuildFilename(globaldir, uidText)
+                    success = true
+                    match Lstat(trashdir) {
+                        Ok(existing): {
+                            if (existing.Mode & 61440) != 16384 || existing.Uid != uid {
+                                trashdir = ""
+                                success = false
+                            }
+                        }
+                        Err(missing): {
+                            discard missing
+                            if Mkdir(trashdir, 448) == -1 {
+                                trashdir = ""
+                                success = false
+                            }
+                        }
+                    }
+                }
+            }
+            Err(missing): { discard missing }
+        }
+        if trashdir == "" {
+            trashdir = BuildFilename(topdir, ".Trash-" + uidText)
+            success = true
+            var triedCreate = false
+            while true {
+                match Lstat(trashdir) {
+                    Ok(existing): {
+                        if (existing.Mode & 61440) != 16384 || existing.Uid != uid {
+                            if triedCreate { discard Remove(trashdir) }
+                            success = false
+                        }
+                        break
+                    }
+                    Err(missing): {
+                        discard missing
+                        if !triedCreate && Mkdir(trashdir, 448) != -1 {
+                            triedCreate = true
+                            continue
+                        }
+                        success = false
+                        break
+                    }
+                }
+            }
+        }
+        if !success {
+            return .Err(ioError(15, StrdupPrintf(Gettext("Unable to find or create trash directory %s to trash %s"), [PrintfS(trashdir), PrintfS(filename)])))
+        }
+    }
+    const infodir = BuildFilename(trashdir, "info")
+    const filesdir = BuildFilename(trashdir, "files")
+    const infoMade = Mkdir(infodir, 448) != -1 || CurrentErrno() == 17
+    const filesMade = infoMade && (Mkdir(filesdir, 448) != -1 || CurrentErrno() == 17)
+    if !filesMade {
+        return .Err(ioError(15, StrdupPrintf(Gettext("Unable to find or create trash directory %s to trash %s"), [PrintfS(trashdir), PrintfS(filename)])))
+    }
+    var basename = PathBasename(filename)
+    var id = 1
+    var trashname = ""
+    var infofile = ""
+    var openErrno = 0
+    var created = false
+    var nameError Option<GioError> = .None
+    while true {
+        trashname = trashUniqueFilename(basename, id)
+        id += 1
+        infofile = BuildFilename(infodir, trashname + ".trashinfo")
+        const native = texts.NewCText(infofile)
+        var fd = -1
+        // SAFETY: open with a live path text, O_CREAT|O_EXCL|O_CLOEXEC and mode 0666.
+        unsafe { fd = openNative(native.Pointer(), 524480, 438) }
+        if fd == -1 {
+            openErrno = CurrentErrno()
+            if openErrno == 17 continue
+            if openErrno == 36 {
+                if text.ByteLen(basename) <= 10 break
+                const shorter = text.Slice(basename, 10, text.ByteLen(basename)) else { break }
+                basename = text.Copy(shorter)
+                id = 1
+                continue
+            }
+            break
+        }
+        // SAFETY: fd is the descriptor just opened and is closed once.
+        unsafe { discard gioCloseNative(fd) }
+        match FileSetContentsFull(infofile, bytes.FromText(""), FileSetContentsFlagsConsistent() | FileSetContentsFlagsOnlyExisting(), 384) {
+            Ok: {
+                created = true
+                break
+            }
+            Err(problem): {
+                discard Unlink(infofile)
+                if problem.Domain == .File && problem.Code == 3 {
+                    if text.ByteLen(basename) <= 7 {
+                        nameError = .Some(problem)
+                        break
+                    }
+                    const shorter = text.Slice(basename, 7, text.ByteLen(basename)) else { break }
+                    basename = text.Copy(shorter)
+                    id = 1
+                    continue
+                }
+                nameError = .Some(problem)
+                break
+            }
+        }
+    }
+    if !created {
+        match nameError {
+            Some(problem): { return .Err(problem) }
+            None: {}
+        }
+        return .Err(trashError("Unable to create trashing info file for %s: %s", filename, openErrno))
+    }
+    var originalName = text.Copy(filename)
+    if !isHomedirTrash { originalName = trashTryMakeRelative(filename, topdir) }
+    const escaped = UriEscapeString(originalName, "/", false)
+    var deleteTime = "9999-12-31T23:59:59"
+    match NewDateTimeNowLocal() {
+        Some(now): {
+            match now.Format("%Y-%m-%dT%H:%M:%S") {
+                Some(formatted): { deleteTime = formatted }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const data = "[Trash Info]\nPath=" + escaped + "\nDeletionDate=" + deleteTime + "\n"
+    match FileSetContentsFull(infofile, bytes.FromText(data), FileSetContentsFlagsConsistent() | FileSetContentsFlagsOnlyExisting(), 384) {
+        Ok: {}
+        Err(problem): {
+            discard Unlink(infofile)
+            return .Err(problem)
+        }
+    }
+    if (fileStat.Mode & 61440) == 16384 {
+        const uid = trashGeteuid()
+        if fileStat.Uid == uid {
+            match trashCheckRemovingRecursively(filename, true, uid) {
+                Ok: {}
+                Err(problem): {
+                    discard Unlink(infofile)
+                    return .Err(problem)
+                }
+            }
+        }
+    }
+    const trashfile = BuildFilename(filesdir, trashname)
+    if Rename(filename, trashfile) == -1 {
+        const errno = CurrentErrno()
+        discard Unlink(infofile)
+        if errno == 18 return .Err(trashError("Unable to trash file %s across filesystem boundaries", filename, 95))
+        return .Err(trashError("Unable to trash file %s: %s", filename, errno))
+    }
+    .Ok
+}

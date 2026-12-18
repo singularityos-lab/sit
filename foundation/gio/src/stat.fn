@@ -1,0 +1,134 @@
+package sit.gio
+
+import texts
+
+extern c fn statxNative(directory i32, path *const u8, flags i32, mask u32, buffer *u8) i32 as statx
+extern c fn utimensatNative(directory i32, path *const u8, times *u8, flags i32) i32 as utimensat
+
+/// GStatBuf: the fields of a file's status the callers read.
+struct StatBuf {
+    Mode u32
+    Uid u32
+    Gid u32
+    Nlink u32
+    Ino u64
+    Size u64
+    Dev u64
+    Atime i64
+    Mtime i64
+    Ctime i64
+    AtimeNsec u32
+    MtimeNsec u32
+    CtimeNsec u32
+}
+
+fn statU32(base u64, offset u64) u32 {
+    var value u32 = 0
+    // SAFETY: base points to a 256 byte struct statx the kernel filled.
+    unsafe { value = *pointerFromAddress<*u32>(usize.From(base + offset)) }
+    value
+}
+
+fn statU16(base u64, offset u64) u32 {
+    var value u16 = 0
+    // SAFETY: base points to a 256 byte struct statx the kernel filled.
+    unsafe { value = *pointerFromAddress<*u16>(usize.From(base + offset)) }
+    u32.From(value)
+}
+
+fn statU64(base u64, offset u64) u64 {
+    var value u64 = 0
+    // SAFETY: base points to a 256 byte struct statx the kernel filled.
+    unsafe { value = *pointerFromAddress<*u64>(usize.From(base + offset)) }
+    value
+}
+
+fn statI64(base u64, offset u64) i64 {
+    var value i64 = 0
+    // SAFETY: base points to a 256 byte struct statx the kernel filled.
+    unsafe { value = *pointerFromAddress<*i64>(usize.From(base + offset)) }
+    value
+}
+
+fn statMakedev(major u32, minor u32) u64 {
+    const high = u64.From(major)
+    const low = u64.From(minor)
+    ((high & 0xfffff000) << 32) | ((high & 0xfff) << 8) | ((low & 0xffffff00) << 12) | (low & 0xff)
+}
+
+/// g_stat: the status of the file a path leads to, following symbolic links, or the errno stat sets.
+fn Stat(filename String) Result<StatBuf, i32> {
+    statWith(filename, 0)
+}
+
+/// g_lstat: the status of the path itself, without following a final symbolic link.
+fn Lstat(filename String) Result<StatBuf, i32> {
+    statWith(filename, 256)
+}
+
+fn statWith(filename String, flags i32) Result<StatBuf, i32> {
+    const native = texts.NewCText(filename)
+    const buffer = nativeBytes(256)
+    var code i32 = 0
+    // SAFETY: AT_FDCWD with a live path text and a 256 byte statx buffer; STATX_BASIC_STATS.
+    unsafe { code = statxNative(-100, native.Pointer(), flags, 2047, buffer) }
+    if code != 0 {
+        const errno = CurrentErrno()
+        nativeFreeBytes(buffer)
+        return .Err(errno)
+    }
+    var base u64 = 0
+    // SAFETY: only the address of the live buffer is taken.
+    unsafe { base = u64.From(pointerAddress(buffer)) }
+    const result = StatBuf {
+        Mode = statU16(base, 28)
+        Uid = statU32(base, 20)
+        Gid = statU32(base, 24)
+        Nlink = statU32(base, 16)
+        Ino = statU64(base, 32)
+        Size = statU64(base, 40)
+        Dev = statMakedev(statU32(base, 136), statU32(base, 140))
+        Atime = statI64(base, 64)
+        Mtime = statI64(base, 112)
+        Ctime = statI64(base, 96)
+        AtimeNsec = statU32(base, 72)
+        MtimeNsec = statU32(base, 120)
+        CtimeNsec = statU32(base, 104)
+    }
+    nativeFreeBytes(buffer)
+    .Ok(result)
+}
+
+/// g_file_set_attribute_uint64 (G_FILE_ATTRIBUTE_TIME_MODIFIED) on a local path: utimensat with the
+/// new modification seconds and the access time the file already has, or the errno it sets.
+fn FileSetModificationTime(filename String, seconds u64) Result<void, i32> {
+    var accessSeconds i64 = 0
+    var accessNsec u32 = 0
+    match Stat(filename) {
+        Ok(current): {
+            accessSeconds = current.Atime
+            accessNsec = current.AtimeNsec
+        }
+        Err(code): { discard code }
+    }
+    const modifiedSeconds = i64.From(seconds) else { return .Err(75) }
+    const native = texts.NewCText(filename)
+    const times = nativeBytes(32)
+    var code i32 = 0
+    // SAFETY: times is a live 32 byte buffer holding two struct timespec; AT_FDCWD with a live path text.
+    unsafe {
+        const base = u64.From(pointerAddress(times))
+        *pointerFromAddress<*i64>(usize.From(base)) = accessSeconds
+        *pointerFromAddress<*i64>(usize.From(base + 8)) = i64.From(accessNsec)
+        *pointerFromAddress<*i64>(usize.From(base + 16)) = modifiedSeconds
+        *pointerFromAddress<*i64>(usize.From(base + 24)) = 0
+        code = utimensatNative(-100, native.Pointer(), times, 0)
+    }
+    if code != 0 {
+        const errno = CurrentErrno()
+        nativeFreeBytes(times)
+        return .Err(errno)
+    }
+    nativeFreeBytes(times)
+    .Ok
+}

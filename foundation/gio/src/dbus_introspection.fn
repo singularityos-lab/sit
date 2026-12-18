@@ -1,0 +1,675 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// G_DBUS_PROPERTY_INFO_FLAGS_NONE.
+fn DBusPropertyInfoFlagsNone() u32 { 0 }
+
+/// G_DBUS_PROPERTY_INFO_FLAGS_READABLE.
+fn DBusPropertyInfoFlagsReadable() u32 { 1 }
+
+/// G_DBUS_PROPERTY_INFO_FLAGS_WRITABLE.
+fn DBusPropertyInfoFlagsWritable() u32 { 2 }
+
+/// GDBusAnnotationInfo; an absent array is the NULL array of GLib, which generate_xml writes differently.
+struct DBusAnnotationInfo {
+    Key String
+    Value String
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+/// GDBusArgInfo.
+struct DBusArgInfo {
+    Name Option<String>
+    Signature String
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+/// GDBusMethodInfo.
+struct DBusMethodInfo {
+    Name String
+    InArgs Option<collections.Vec<DBusArgInfo>>
+    OutArgs Option<collections.Vec<DBusArgInfo>>
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+/// GDBusSignalInfo.
+struct DBusSignalInfo {
+    Name String
+    Args Option<collections.Vec<DBusArgInfo>>
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+/// GDBusPropertyInfo.
+struct DBusPropertyInfo {
+    Name String
+    Signature String
+    Flags u32
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+/// GDBusInterfaceInfo.
+struct DBusInterfaceInfo {
+    Name String
+    Methods Option<collections.Vec<DBusMethodInfo>>
+    Signals Option<collections.Vec<DBusSignalInfo>>
+    Properties Option<collections.Vec<DBusPropertyInfo>>
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+/// GDBusNodeInfo.
+struct DBusNodeInfo {
+    Path Option<String>
+    Interfaces Option<collections.Vec<DBusInterfaceInfo>>
+    Nodes Option<collections.Vec<DBusNodeInfo>>
+    Annotations Option<collections.Vec<DBusAnnotationInfo>>
+}
+
+fn newAnnotationInfo() DBusAnnotationInfo { DBusAnnotationInfo { Key = "" Value = "" Annotations = .None } }
+
+fn newArgInfo() DBusArgInfo { DBusArgInfo { Name = .None Signature = "" Annotations = .None } }
+
+fn newMethodInfo() DBusMethodInfo { DBusMethodInfo { Name = "" InArgs = .None OutArgs = .None Annotations = .None } }
+
+fn newSignalInfo() DBusSignalInfo { DBusSignalInfo { Name = "" Args = .None Annotations = .None } }
+
+fn newPropertyInfo() DBusPropertyInfo { DBusPropertyInfo { Name = "" Signature = "" Flags = 0 Annotations = .None } }
+
+fn newInterfaceInfo() DBusInterfaceInfo {
+    DBusInterfaceInfo { Name = "" Methods = .None Signals = .None Properties = .None Annotations = .None }
+}
+
+fn newNodeInfo() DBusNodeInfo { DBusNodeInfo { Path = .None Interfaces = .None Nodes = .None Annotations = .None } }
+
+struct dbusParseData {
+    annotations collections.Vec<DBusAnnotationInfo>
+    annotationsStack collections.Vec<collections.Vec<DBusAnnotationInfo>>
+    args collections.Vec<DBusArgInfo>
+    outArgs collections.Vec<DBusArgInfo>
+    methodList collections.Vec<DBusMethodInfo>
+    signals collections.Vec<DBusSignalInfo>
+    properties collections.Vec<DBusPropertyInfo>
+    interfaces collections.Vec<DBusInterfaceInfo>
+    interfacesStack collections.Vec<collections.Vec<DBusInterfaceInfo>>
+    nodes collections.Vec<DBusNodeInfo>
+    nodesStack collections.Vec<collections.Vec<DBusNodeInfo>>
+    numArgs i32
+    lastArgWasIn bool
+
+    fn stealAnnotations(&self) collections.Vec<DBusAnnotationInfo> { replace self.annotations with collections.NewVec<DBusAnnotationInfo>() }
+
+    fn stealArgs(&self) collections.Vec<DBusArgInfo> { replace self.args with collections.NewVec<DBusArgInfo>() }
+
+    fn stealOutArgs(&self) collections.Vec<DBusArgInfo> { replace self.outArgs with collections.NewVec<DBusArgInfo>() }
+
+    fn stealMethods(&self) collections.Vec<DBusMethodInfo> { replace self.methodList with collections.NewVec<DBusMethodInfo>() }
+
+    fn stealSignals(&self) collections.Vec<DBusSignalInfo> { replace self.signals with collections.NewVec<DBusSignalInfo>() }
+
+    fn stealProperties(&self) collections.Vec<DBusPropertyInfo> { replace self.properties with collections.NewVec<DBusPropertyInfo>() }
+
+    fn stealInterfaces(&self) collections.Vec<DBusInterfaceInfo> { replace self.interfaces with collections.NewVec<DBusInterfaceInfo>() }
+
+    fn stealNodes(&self) collections.Vec<DBusNodeInfo> { replace self.nodes with collections.NewVec<DBusNodeInfo>() }
+
+    fn popAnnotations(&self) void {
+        const previous = self.annotationsStack.Pop() else { return }
+        self.annotations = previous
+    }
+
+    fn pushAnnotations(&self) void {
+        const current = self.stealAnnotations()
+        self.annotationsStack.Push($current)
+    }
+}
+
+fn newDbusParseData() dbusParseData {
+    dbusParseData {
+        annotations = collections.NewVec<DBusAnnotationInfo>()
+        annotationsStack = collections.NewVec<collections.Vec<DBusAnnotationInfo>>()
+        args = collections.NewVec<DBusArgInfo>()
+        outArgs = collections.NewVec<DBusArgInfo>()
+        methodList = collections.NewVec<DBusMethodInfo>()
+        signals = collections.NewVec<DBusSignalInfo>()
+        properties = collections.NewVec<DBusPropertyInfo>()
+        interfaces = collections.NewVec<DBusInterfaceInfo>()
+        interfacesStack = collections.NewVec<collections.Vec<DBusInterfaceInfo>>()
+        nodes = collections.NewVec<DBusNodeInfo>()
+        nodesStack = collections.NewVec<collections.Vec<DBusNodeInfo>>()
+        numArgs = 0
+        lastArgWasIn = false
+    }
+}
+
+fn dbusInvalidContent(message String) GioError { MarkupError(MarkupErrorInvalidContent(), message) }
+
+fn dbusSpec(kind u32, name String) MarkupCollectSpec { MarkupCollectSpec { Type = kind Name = text.Copy(name) } }
+
+fn dbusOptionalSpec(name String) MarkupCollectSpec { dbusSpec(MarkupCollectString() | MarkupCollectOptional(), name) }
+
+fn dbusRequiredSpec(name String) MarkupCollectSpec { dbusSpec(MarkupCollectString(), name) }
+
+fn dbusCollected(values collections.Vec<Option<String>>, index i32) Option<String> {
+    var found Option<String> = .None
+    values.Visit(index, fn(value Option<String>) void capture(&found) {
+        match value {
+            Some(collected): { found = .Some(text.Copy(collected)) }
+            None: {}
+        }
+    })
+    found
+}
+
+fn dbusCollectedText(values collections.Vec<Option<String>>, index i32) String {
+    match dbusCollected(values, index) {
+        Some(value): value
+        None: ""
+    }
+}
+
+fn dbusParent(stack collections.Vec<String>) String {
+    if stack.Len() < 2 return ""
+    collections.TextAt(stack, 1)
+}
+
+fn dbusParserStartElement(
+    &context MarkupParseContext<dbusParseData>,
+    $elementName String,
+    $names collections.Vec<String>,
+    $values collections.Vec<String>
+) Result<void, GioError> {
+    const stack = context.GetElementStack()
+    const depth = stack.Len()
+    const parent = dbusParent(stack)
+    if elementName == "node" {
+        if !(depth >= 1) return .Err(dbusInvalidContent("<node> elements can only be top-level or embedded in other <node> elements"))
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusOptionalSpec("name"))
+        specs.Push(dbusOptionalSpec("xmlns:doc"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        var node = newNodeInfo()
+        node.Path = dbusCollected(collected, 0)
+        context.Data.nodes.Push($node)
+        const interfaces = context.Data.stealInterfaces()
+        context.Data.interfacesStack.Push($interfaces)
+        const nodes = context.Data.stealNodes()
+        context.Data.nodesStack.Push($nodes)
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    if elementName == "interface" {
+        if depth < 2 || parent != "node" return .Err(dbusInvalidContent("<interface> elements can only be embedded in <node> elements"))
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusRequiredSpec("name"))
+        specs.Push(dbusOptionalSpec("version"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        var info = newInterfaceInfo()
+        info.Name = dbusCollectedText(collected, 0)
+        context.Data.interfaces.Push($info)
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    if elementName == "method" {
+        if depth < 2 || parent != "interface" return .Err(dbusInvalidContent("<method> elements can only be embedded in <interface> elements"))
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusRequiredSpec("name"))
+        specs.Push(dbusOptionalSpec("version"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        var info = newMethodInfo()
+        info.Name = dbusCollectedText(collected, 0)
+        context.Data.methodList.Push($info)
+        context.Data.numArgs = 0
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    if elementName == "signal" {
+        if depth < 2 || parent != "interface" return .Err(dbusInvalidContent("<signal> elements can only be embedded in <interface> elements"))
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusRequiredSpec("name"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        var info = newSignalInfo()
+        info.Name = dbusCollectedText(collected, 0)
+        context.Data.signals.Push($info)
+        context.Data.numArgs = 0
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    if elementName == "property" {
+        if depth < 2 || parent != "interface" return .Err(dbusInvalidContent("<property> elements can only be embedded in <interface> elements"))
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusRequiredSpec("name"))
+        specs.Push(dbusRequiredSpec("type"))
+        specs.Push(dbusRequiredSpec("access"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        const access = dbusCollectedText(collected, 2)
+        var flags u32 = 0
+        if access == "read" {
+            flags = DBusPropertyInfoFlagsReadable()
+        } else {
+            if access == "write" {
+                flags = DBusPropertyInfoFlagsWritable()
+            } else {
+                if access == "readwrite" {
+                    flags = DBusPropertyInfoFlagsReadable() | DBusPropertyInfoFlagsWritable()
+                } else {
+                    return .Err(dbusInvalidContent("Unknown value '" + access + "' of access attribute for element <property>"))
+                }
+            }
+        }
+        var info = newPropertyInfo()
+        info.Name = dbusCollectedText(collected, 0)
+        info.Signature = dbusCollectedText(collected, 1)
+        info.Flags = flags
+        context.Data.properties.Push($info)
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    if elementName == "arg" {
+        if depth < 2 || (parent != "method" && parent != "signal") {
+            return .Err(dbusInvalidContent("<arg> elements can only be embedded in <method> or <signal> elements"))
+        }
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusOptionalSpec("name"))
+        specs.Push(dbusOptionalSpec("direction"))
+        specs.Push(dbusRequiredSpec("type"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        var isIn = parent == "method"
+        match dbusCollected(collected, 1) {
+            Some(direction): {
+                if direction == "in" {
+                    isIn = true
+                } else {
+                    if direction == "out" {
+                        isIn = false
+                    } else {
+                        return .Err(dbusInvalidContent("Unknown value '" + direction + "' of direction attribute"))
+                    }
+                }
+            }
+            None: {}
+        }
+        if isIn && parent == "signal" return .Err(dbusInvalidContent("Only direction 'out' is allowed for <arg> elements embedded in <signal>"))
+        const nameToUse = match dbusCollected(collected, 0) {
+            Some(name): name
+            None: StrdupPrintf("arg_%d", [PrintfD(markupLong(context.Data.numArgs))])
+        }
+        context.Data.numArgs += 1
+        var info = newArgInfo()
+        info.Name = .Some(nameToUse)
+        info.Signature = dbusCollectedText(collected, 2)
+        if isIn {
+            context.Data.args.Push($info)
+            context.Data.lastArgWasIn = true
+        } else {
+            context.Data.outArgs.Push($info)
+            context.Data.lastArgWasIn = false
+        }
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    if elementName == "annotation" {
+        const allowed = parent == "node" || parent == "interface" || parent == "signal" || parent == "method" || parent == "property" || parent == "arg" || parent == "annotation"
+        if depth < 2 || !allowed {
+            return .Err(dbusInvalidContent("<annotation> elements can only be embedded in <node>, <interface>, <signal>, <method>, <property>, <arg> or <annotation> elements"))
+        }
+        var specs = collections.NewVec<MarkupCollectSpec>()
+        specs.Push(dbusRequiredSpec("name"))
+        specs.Push(dbusRequiredSpec("value"))
+        const collected = MarkupCollectAttributes(elementName, names, values, specs) else problem { return .Err(problem) }
+        var info = newAnnotationInfo()
+        info.Key = dbusCollectedText(collected, 0)
+        info.Value = dbusCollectedText(collected, 1)
+        context.Data.annotations.Push($info)
+        context.Data.pushAnnotations()
+        return .Ok
+    }
+    context.Data.pushAnnotations()
+    .Ok
+}
+
+fn dbusParserEndElement(&context MarkupParseContext<dbusParseData>, $elementName String) Result<void, GioError> {
+    var havePoppedAnnotations = false
+    if elementName == "node" {
+        const nodes = context.Data.stealNodes()
+        const interfaces = context.Data.stealInterfaces()
+        const outerInterfaces = context.Data.interfacesStack.Pop() else { return .Ok }
+        context.Data.interfaces = outerInterfaces
+        const outerNodes = context.Data.nodesStack.Pop() else { return .Ok }
+        context.Data.nodes = outerNodes
+        const annotations = context.Data.stealAnnotations()
+        const last = context.Data.nodes.Len() - 1
+        if last >= 0 {
+            var node = context.Data.nodes.Take(last)
+            node.Interfaces = .Some(interfaces)
+            node.Nodes = .Some(nodes)
+            node.Annotations = .Some(annotations)
+            context.Data.nodes.Put(last, $node)
+        }
+    }
+    if elementName == "interface" {
+        const methodInfos = context.Data.stealMethods()
+        const signals = context.Data.stealSignals()
+        const properties = context.Data.stealProperties()
+        const annotations = context.Data.stealAnnotations()
+        const last = context.Data.interfaces.Len() - 1
+        if last >= 0 {
+            var info = context.Data.interfaces.Take(last)
+            info.Methods = .Some(methodInfos)
+            info.Signals = .Some(signals)
+            info.Properties = .Some(properties)
+            info.Annotations = .Some(annotations)
+            context.Data.interfaces.Put(last, $info)
+        }
+    }
+    if elementName == "method" {
+        const inArgs = context.Data.stealArgs()
+        const outArgs = context.Data.stealOutArgs()
+        const annotations = context.Data.stealAnnotations()
+        const last = context.Data.methodList.Len() - 1
+        if last >= 0 {
+            var info = context.Data.methodList.Take(last)
+            info.InArgs = .Some(inArgs)
+            info.OutArgs = .Some(outArgs)
+            info.Annotations = .Some(annotations)
+            context.Data.methodList.Put(last, $info)
+        }
+    }
+    if elementName == "signal" {
+        const args = context.Data.stealOutArgs()
+        const annotations = context.Data.stealAnnotations()
+        const last = context.Data.signals.Len() - 1
+        if last >= 0 {
+            var info = context.Data.signals.Take(last)
+            info.Args = .Some(args)
+            info.Annotations = .Some(annotations)
+            context.Data.signals.Put(last, $info)
+        }
+    }
+    if elementName == "property" {
+        const annotations = context.Data.stealAnnotations()
+        const last = context.Data.properties.Len() - 1
+        if last >= 0 {
+            var info = context.Data.properties.Take(last)
+            info.Annotations = .Some(annotations)
+            context.Data.properties.Put(last, $info)
+        }
+    }
+    if elementName == "arg" {
+        const annotations = context.Data.stealAnnotations()
+        if context.Data.lastArgWasIn {
+            const last = context.Data.args.Len() - 1
+            if last >= 0 {
+                var info = context.Data.args.Take(last)
+                info.Annotations = .Some(annotations)
+                context.Data.args.Put(last, $info)
+            }
+        } else {
+            const last = context.Data.outArgs.Len() - 1
+            if last >= 0 {
+                var info = context.Data.outArgs.Take(last)
+                info.Annotations = .Some(annotations)
+                context.Data.outArgs.Put(last, $info)
+            }
+        }
+    }
+    if elementName == "annotation" {
+        const embedded = context.Data.stealAnnotations()
+        context.Data.popAnnotations()
+        havePoppedAnnotations = true
+        const last = context.Data.annotations.Len() - 1
+        if last >= 0 {
+            var info = context.Data.annotations.Take(last)
+            info.Annotations = .Some(embedded)
+            context.Data.annotations.Put(last, $info)
+        }
+    }
+    if !havePoppedAnnotations { context.Data.popAnnotations() }
+    .Ok
+}
+
+fn dbusParserError(&context MarkupParseContext<dbusParseData>, $problem GioError) GioError {
+    const prefix = StrdupPrintf("%d:%d: ", [PrintfD(markupLong(context.GetLineNumber())), PrintfD(markupLong(context.GetCharNumber()))])
+    GioError { Domain = problem.Domain Code = problem.Code Message = prefix + problem.Message }
+}
+
+/// g_dbus_node_info_new_for_xml: parses D-Bus introspection XML into its single top-level node.
+fn NewDBusNodeInfoForXml(xmlData String) Result<DBusNodeInfo, GioError> {
+    const parser = MarkupParser<dbusParseData> {
+        StartElement = .Some(dbusParserStartElement)
+        EndElement = .Some(dbusParserEndElement)
+        Text = .None
+        Passthrough = .None
+        Error = .Some(dbusParserError)
+    }
+    var context = NewMarkupParseContext<dbusParseData>($parser, MarkupIgnoreQualified(), newDbusParseData())
+    const parsed = context.Parse(xmlData)
+    match parsed {
+        Ok: {}
+        Err(problem): { return .Err(problem) }
+    }
+    const ended = context.EndParse()
+    match ended {
+        Ok: {}
+        Err(problem): { return .Err(problem) }
+    }
+    var nodes = context.Data.stealNodes()
+    if nodes.Len() != 1 {
+        return .Err(dbusInvalidContent(StrdupPrintf("Expected a single node in introspection XML, found %d", [PrintfD(markupLong(nodes.Len()))])))
+    }
+    .Ok(nodes.Take(0))
+}
+
+/// g_dbus_annotation_info_lookup: the value of the annotation named name.
+fn DBusAnnotationInfoLookup(annotations Option<collections.Vec<DBusAnnotationInfo>>, name String) Option<String> {
+    var found Option<String> = .None
+    match annotations {
+        Some(list): {
+            list.Each(fn(index i32, info DBusAnnotationInfo) void capture(name, &found) {
+                discard index
+                if found.IsNone() && text.Equal(info.Key, name) { found = .Some(text.Copy(info.Value)) }
+            })
+        }
+        None: {}
+    }
+    found
+}
+
+methods DBusNodeInfo {
+    /// g_dbus_node_info_lookup_interface: the index of the interface named name.
+    fn LookupInterface(self, name String) Option<i32> {
+        var found Option<i32> = .None
+        dbusEach(self.Interfaces, fn(index i32, info DBusInterfaceInfo) void capture(name, &found) {
+            if found.IsNone() && text.Equal(info.Name, name) { found = .Some(index) }
+        })
+        found
+    }
+
+    /// g_dbus_node_info_generate_xml.
+    fn GenerateXml(self, indent u32, &builder text.Builder) void {
+        discard builder.Write(dbusIndent(indent) + "<node")
+        discard builder.Write(dbusNameAttribute(self.Path))
+        if self.Interfaces.IsNone() && self.Nodes.IsNone() && self.Annotations.IsNone() {
+            discard builder.Write("/>\n")
+            return
+        }
+        discard builder.Write(">\n")
+        dbusAnnotationsXml(self.Annotations, indent + 2, &builder)
+        dbusEach(self.Interfaces, fn(index i32, info DBusInterfaceInfo) void capture(indent, &builder) {
+            discard index
+            info.GenerateXml(indent + 2, &builder)
+        })
+        dbusEach(self.Nodes, fn(index i32, info DBusNodeInfo) void capture(indent, &builder) {
+            discard index
+            info.GenerateXml(indent + 2, &builder)
+        })
+        discard builder.Write(dbusIndent(indent) + "</node>\n")
+    }
+}
+
+methods DBusInterfaceInfo {
+    /// g_dbus_interface_info_lookup_method: the index of the method named name.
+    fn LookupMethod(self, name String) Option<i32> {
+        var found Option<i32> = .None
+        dbusEach(self.Methods, fn(index i32, info DBusMethodInfo) void capture(name, &found) {
+            if found.IsNone() && text.Equal(info.Name, name) { found = .Some(index) }
+        })
+        found
+    }
+
+    /// g_dbus_interface_info_lookup_signal: the index of the signal named name.
+    fn LookupSignal(self, name String) Option<i32> {
+        var found Option<i32> = .None
+        dbusEach(self.Signals, fn(index i32, info DBusSignalInfo) void capture(name, &found) {
+            if found.IsNone() && text.Equal(info.Name, name) { found = .Some(index) }
+        })
+        found
+    }
+
+    /// g_dbus_interface_info_lookup_property: the index of the property named name.
+    fn LookupProperty(self, name String) Option<i32> {
+        var found Option<i32> = .None
+        dbusEach(self.Properties, fn(index i32, info DBusPropertyInfo) void capture(name, &found) {
+            if found.IsNone() && text.Equal(info.Name, name) { found = .Some(index) }
+        })
+        found
+    }
+
+    /// g_dbus_interface_info_generate_xml.
+    fn GenerateXml(self, indent u32, &builder text.Builder) void {
+        discard builder.Write(dbusIndent(indent) + "<interface name=\"" + self.Name + "\">\n")
+        dbusAnnotationsXml(self.Annotations, indent + 2, &builder)
+        dbusEach(self.Methods, fn(index i32, info DBusMethodInfo) void capture(indent, &builder) {
+            discard index
+            dbusMethodXml(info, indent + 2, &builder)
+        })
+        dbusEach(self.Signals, fn(index i32, info DBusSignalInfo) void capture(indent, &builder) {
+            discard index
+            dbusSignalXml(info, indent + 2, &builder)
+        })
+        dbusEach(self.Properties, fn(index i32, info DBusPropertyInfo) void capture(indent, &builder) {
+            discard index
+            dbusPropertyXml(info, indent + 2, &builder)
+        })
+        discard builder.Write(dbusIndent(indent) + "</interface>\n")
+    }
+}
+
+fn dbusIndent(indent u32) String {
+    var out = ""
+    var i u32 = 0
+    while i < indent {
+        out = out + " "
+        i += 1
+    }
+    out
+}
+
+fn dbusAnnotationsXml(annotations Option<collections.Vec<DBusAnnotationInfo>>, indent u32, &builder text.Builder) void {
+    match annotations {
+        Some(list): {
+            list.Each(fn(index i32, info DBusAnnotationInfo) void capture(indent, &builder) {
+                discard index
+                dbusAnnotationXml(info, indent, &builder)
+            })
+        }
+        None: {}
+    }
+}
+
+fn dbusAnnotationXml(info DBusAnnotationInfo, indent u32, &builder text.Builder) void {
+    discard builder.Write(dbusIndent(indent) + "<annotation name=\"" + MarkupEscapeText(info.Key) + "\" value=\"" + MarkupEscapeText(info.Value) + "\"")
+    if info.Annotations.IsNone() {
+        discard builder.Write("/>\n")
+        return
+    }
+    discard builder.Write(">\n")
+    dbusAnnotationsXml(info.Annotations, indent + 2, &builder)
+    discard builder.Write(dbusIndent(indent) + "</annotation>\n")
+}
+
+fn dbusArgXml(info DBusArgInfo, indent u32, extraAttributes Option<String>, &builder text.Builder) void {
+    discard builder.Write(dbusIndent(indent) + "<arg type=\"" + info.Signature + "\"")
+    discard builder.Write(dbusNameAttribute(info.Name))
+    match extraAttributes {
+        Some(extra): { discard builder.Write(" " + extra) }
+        None: {}
+    }
+    if info.Annotations.IsNone() {
+        discard builder.Write("/>\n")
+        return
+    }
+    discard builder.Write(">\n")
+    dbusAnnotationsXml(info.Annotations, indent + 2, &builder)
+    discard builder.Write(dbusIndent(indent) + "</arg>\n")
+}
+
+fn dbusArgsXml(args Option<collections.Vec<DBusArgInfo>>, indent u32, extraAttributes Option<String>, &builder text.Builder) void {
+    match args {
+        Some(list): {
+            list.Each(fn(index i32, info DBusArgInfo) void capture(indent, extraAttributes, &builder) {
+                discard index
+                dbusArgXml(info, indent, extraAttributes, &builder)
+            })
+        }
+        None: {}
+    }
+}
+
+fn dbusMethodXml(info DBusMethodInfo, indent u32, &builder text.Builder) void {
+    discard builder.Write(dbusIndent(indent) + "<method name=\"" + info.Name + "\"")
+    if info.Annotations.IsNone() && info.InArgs.IsNone() && info.OutArgs.IsNone() {
+        discard builder.Write("/>\n")
+        return
+    }
+    discard builder.Write(">\n")
+    dbusAnnotationsXml(info.Annotations, indent + 2, &builder)
+    dbusArgsXml(info.InArgs, indent + 2, .Some("direction=\"in\""), &builder)
+    dbusArgsXml(info.OutArgs, indent + 2, .Some("direction=\"out\""), &builder)
+    discard builder.Write(dbusIndent(indent) + "</method>\n")
+}
+
+fn dbusSignalXml(info DBusSignalInfo, indent u32, &builder text.Builder) void {
+    discard builder.Write(dbusIndent(indent) + "<signal name=\"" + info.Name + "\"")
+    if info.Annotations.IsNone() && info.Args.IsNone() {
+        discard builder.Write("/>\n")
+        return
+    }
+    discard builder.Write(">\n")
+    dbusAnnotationsXml(info.Annotations, indent + 2, &builder)
+    dbusArgsXml(info.Args, indent + 2, .None, &builder)
+    discard builder.Write(dbusIndent(indent) + "</signal>\n")
+}
+
+fn dbusPropertyXml(info DBusPropertyInfo, indent u32, &builder text.Builder) void {
+    const readable = (info.Flags & DBusPropertyInfoFlagsReadable()) != 0
+    const writable = (info.Flags & DBusPropertyInfoFlagsWritable()) != 0
+    var access = "write"
+    if readable && writable {
+        access = "readwrite"
+    } else {
+        if readable { access = "read" }
+    }
+    discard builder.Write(dbusIndent(indent) + "<property type=\"" + info.Signature + "\" name=\"" + info.Name + "\" access=\"" + access + "\"")
+    if info.Annotations.IsNone() {
+        discard builder.Write("/>\n")
+        return
+    }
+    discard builder.Write(">\n")
+    dbusAnnotationsXml(info.Annotations, indent + 2, &builder)
+    discard builder.Write(dbusIndent(indent) + "</property>\n")
+}
+
+fn dbusEach<T>(list Option<collections.Vec<T>>, visit fn(i32, T) void) void {
+    match list {
+        Some(found): found.Each(visit)
+        None: {}
+    }
+}
+
+fn dbusNameAttribute(name Option<String>) String {
+    match name {
+        Some(value): " name=\"" + value + "\""
+        None: ""
+    }
+}

@@ -4,10 +4,8 @@ import std.bytes
 import std.text
 
 extern c fn packetSocketNative(domain i32, kind i32, protocol i32) i32 as socket
-extern c fn packetConnectNative(fd i32, address *const u8, length u32) i32 as connect
 extern c fn packetSendNative(fd i32, data *const u8, size usize, flags i32) isize as send
 extern c fn packetRecvNative(fd i32, data *u8, size usize, flags i32) isize as recv
-extern c fn packetPollNative(entries *u8, count u64, milliseconds i32) i32 as poll
 extern c fn packetSockoptNative(fd i32, level i32, name i32, value *u8, length *u32) i32 as getsockopt
 
 /// How a packet send ended.
@@ -174,7 +172,7 @@ struct UnixPacketSocket {
         while true {
             var ready i32 = -1
             // SAFETY: entry is one pollfd that outlives the call.
-            unsafe { ready = packetPollNative(pointerCast<*u8>(entry), 1, milliseconds) }
+            unsafe { ready = PollFds(pointerCast<*u8>(entry), 1, milliseconds) }
             if ready > 0 {
                 outcome = true
                 break
@@ -210,37 +208,22 @@ fn ConnectUnixPacket(path String, seconds u32) Option<own UnixPacketSocket> {
     unsafe { descriptor = packetSocketNative(1, packetSeqpacketNonblockCloexec(), 0) }
     if descriptor < 0 return .None
     var socket = own UnixPacketSocket { descriptor = descriptor blocking = true waitSeconds = seconds closed = false }
-    const name = newCBuffer(path)
-    const address = uniZeroed(usize.From(packetAddressSize()))
-    if isNull(address) return .None
     var connected = false
-    // SAFETY: address is a zeroed sockaddr_un of 110 bytes; the path, shorter than sun_path, is copied after the
-    // two byte family and keeps its terminator from the zeroed tail.
-    unsafe {
-        const base = pointerCast<*u8>(address)
-        *base = 1
-        var index u64 = 0
-        while index < nameLength {
-            *(base + usize.From(index + 2)) = *(name.data + usize.From(index))
-            index += 1
-        }
-        while true {
-            const status = packetConnectNative(descriptor, pointerCast<*const u8>(address), 110)
-            if status == 0 {
-                connected = true
-                break
-            }
-            const problem = fileErrno()
-            if problem == packetInterrupted() continue
-            if problem == packetInProgress() {
-                if socket.wait(packetPollOut()) {
-                    connected = socket.connectResult()
-                }
-            }
+    while true {
+        const status = UnixSocketConnect(descriptor, path, false)
+        if status == 0 {
+            connected = true
             break
         }
+        const problem = fileErrno()
+        if problem == packetInterrupted() continue
+        if problem == packetInProgress() {
+            if socket.wait(packetPollOut()) {
+                connected = socket.connectResult()
+            }
+        }
+        break
     }
-    uniRelease(address)
     if !connected return .None
     .Some(socket)
 }

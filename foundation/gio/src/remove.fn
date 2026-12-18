@@ -1,0 +1,14 @@
+package sit.gio
+
+import texts
+
+extern c fn removeNative(path *const u8) i32 as remove
+
+/// g_remove: deletes a file or an empty directory; 0 on success, -1 with errno set otherwise.
+fn Remove(filename String) i32 {
+    const native = texts.NewCText(filename)
+    var status i32 = -1
+    // SAFETY: the path text outlives the call.
+    unsafe { status = removeNative(native.Pointer()) }
+    status
+}

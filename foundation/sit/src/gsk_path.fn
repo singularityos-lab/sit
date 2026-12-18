@@ -1,0 +1,260 @@
+package sit
+
+import reals
+import sinty.collections as collections
+
+enum pathOpKind {
+    Move
+    Line
+    Curve
+    Close
+}
+
+struct pathOp {
+    kind pathOpKind
+    x1 f64
+    y1 f64
+    x2 f64
+    y2 f64
+    x3 f64
+    y3 f64
+}
+
+fn pathPoint(kind pathOpKind, x f64, y f64) pathOp {
+    pathOp { kind = kind x1 = x y1 = y x2 = x y2 = y x3 = x y3 = y }
+}
+
+/// GskPath: the immutable outline a PathBuilder made.
+struct Path {
+    ops collections.Vec<pathOp>
+
+    /// gsk_path_is_empty.
+    fn IsEmpty(self) bool { self.ops.Len() == 0 }
+
+    /// gsk_path_get_bounds: the box of every point and control point.
+    fn Bounds(self) Option<WidgetBounds> {
+        var found = false
+        var left = 0.0
+        var top = 0.0
+        var right = 0.0
+        var bottom = 0.0
+        self.ops.Each(fn(index i32, op pathOp) void capture(&found, &left, &top, &right, &bottom) {
+            discard index
+            if op.kind == .Close return
+            const xs = [op.x1, op.x2, op.x3]
+            const ys = [op.y1, op.y2, op.y3]
+            var i usize = 0
+            while i < 3 {
+                if !found {
+                    left = xs[i]
+                    right = xs[i]
+                    top = ys[i]
+                    bottom = ys[i]
+                    found = true
+                }
+                left = reals.Smaller(left, xs[i])
+                right = reals.Larger(right, xs[i])
+                top = reals.Smaller(top, ys[i])
+                bottom = reals.Larger(bottom, ys[i])
+                i += 1
+            }
+        })
+        if !found return .None
+        .Some(WidgetBounds { X = left Y = top Width = right - left Height = bottom - top })
+    }
+
+    /// gsk_path_to_cairo: replays the outline on a canvas as a new path.
+    fn ToCanvas(self, canvas Canvas) void {
+        canvas.NewPath()
+        self.ops.Each(fn(index i32, op pathOp) void capture(canvas) {
+            discard index
+            match op.kind {
+                Move: canvas.MoveTo(op.x1, op.y1)
+                Line: canvas.LineTo(op.x1, op.y1)
+                Curve: canvas.CurveTo(op.x1, op.y1, op.x2, op.y2, op.x3, op.y3)
+                Close: canvas.ClosePath()
+            }
+        })
+    }
+}
+
+/// GskPathBuilder.
+struct PathBuilder {
+    ops collections.Vec<pathOp>
+    currentX f64
+    currentY f64
+    startX f64
+    startY f64
+
+    /// gsk_path_builder_move_to.
+    fn MoveTo(&self, x f64, y f64) void {
+        self.ops.Push(pathPoint(.Move, x, y))
+        self.currentX = x
+        self.currentY = y
+        self.startX = x
+        self.startY = y
+    }
+
+    /// gsk_path_builder_line_to.
+    fn LineTo(&self, x f64, y f64) void {
+        self.ops.Push(pathPoint(.Line, x, y))
+        self.currentX = x
+        self.currentY = y
+    }
+
+    /// gsk_path_builder_cubic_to.
+    fn CubicTo(&self, x1 f64, y1 f64, x2 f64, y2 f64, x3 f64, y3 f64) void {
+        self.ops.Push(pathOp { kind = .Curve x1 = x1 y1 = y1 x2 = x2 y2 = y2 x3 = x3 y3 = y3 })
+        self.currentX = x3
+        self.currentY = y3
+    }
+
+    /// gsk_path_builder_close.
+    fn Close(&self) void {
+        self.ops.Push(pathPoint(.Close, self.startX, self.startY))
+        self.currentX = self.startX
+        self.currentY = self.startY
+    }
+
+    /// gsk_path_builder_svg_arc_to: an elliptical arc as SVG draws it, in cubic segments of at most a quarter turn.
+    fn SvgArcTo(&self, rx f64, ry f64, xAxisRotation f64, largeArc bool, positiveSweep bool, x f64, y f64) void {
+        const x1 = self.currentX
+        const y1 = self.currentY
+        if x1 == x && y1 == y return
+        var radiusX = reals.Abs(rx)
+        var radiusY = reals.Abs(ry)
+        if radiusX == 0.0 || radiusY == 0.0 {
+            self.LineTo(x, y)
+            return
+        }
+        const phi = xAxisRotation * piValue() / 180.0
+        const cosPhi = cosine(phi)
+        const sinPhi = sine(phi)
+        const dx = (x1 - x) / 2.0
+        const dy = (y1 - y) / 2.0
+        const x1p = cosPhi * dx + sinPhi * dy
+        const y1p = -sinPhi * dx + cosPhi * dy
+        const lambda = (x1p * x1p) / (radiusX * radiusX) + (y1p * y1p) / (radiusY * radiusY)
+        if lambda > 1.0 {
+            const grow = reals.Sqrt(lambda)
+            radiusX = radiusX * grow
+            radiusY = radiusY * grow
+        }
+        const rx2 = radiusX * radiusX
+        const ry2 = radiusY * radiusY
+        const numerator = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p
+        const denominator = rx2 * y1p * y1p + ry2 * x1p * x1p
+        var factor = 0.0
+        if denominator > 0.0 { factor = reals.Sqrt(reals.Larger(0.0, numerator / denominator)) }
+        if largeArc == positiveSweep { factor = -factor }
+        const cxp = factor * radiusX * y1p / radiusY
+        const cyp = -factor * radiusY * x1p / radiusX
+        const cx = cosPhi * cxp - sinPhi * cyp + (x1 + x) / 2.0
+        const cy = sinPhi * cxp + cosPhi * cyp + (y1 + y) / 2.0
+        const theta1 = arcTangent2((y1p - cyp) / radiusY, (x1p - cxp) / radiusX)
+        const theta2 = arcTangent2((-y1p - cyp) / radiusY, (-x1p - cxp) / radiusX)
+        var delta = theta2 - theta1
+        const turn = 2.0 * piValue()
+        if positiveSweep && delta < 0.0 { delta += turn }
+        if !positiveSweep && delta > 0.0 { delta -= turn }
+        const segments = reals.Larger(1.0, reals.Ceil(reals.Abs(delta) / (piValue() / 2.0)))
+        const step = delta / segments
+        const handle = 4.0 / 3.0 * tangent(step / 4.0)
+        var angle = theta1
+        var index = 0.0
+        while index < segments {
+            const next = angle + step
+            const cosA = cosine(angle)
+            const sinA = sine(angle)
+            const cosB = cosine(next)
+            const sinB = sine(next)
+            const ax = radiusX * (cosA - handle * sinA)
+            const ay = radiusY * (sinA + handle * cosA)
+            const bx = radiusX * (cosB + handle * sinB)
+            const by = radiusY * (sinB - handle * cosB)
+            const ex = radiusX * cosB
+            const ey = radiusY * sinB
+            const endX = if index + 1.0 >= segments { x } else { cosPhi * ex - sinPhi * ey + cx }
+            const endY = if index + 1.0 >= segments { y } else { sinPhi * ex + cosPhi * ey + cy }
+            self.CubicTo(
+                cosPhi * ax - sinPhi * ay + cx, sinPhi * ax + cosPhi * ay + cy,
+                cosPhi * bx - sinPhi * by + cx, sinPhi * bx + cosPhi * by + cy,
+                endX, endY
+            )
+            angle = next
+            index += 1.0
+        }
+    }
+
+    /// gsk_path_builder_to_path.
+    fn ToPath(self) Path {
+        var copied = collections.NewVec<pathOp>()
+        self.ops.Each(fn(index i32, op pathOp) void capture(&copied) {
+            discard index
+            copied.Push(op)
+        })
+        Path { ops = copied }
+    }
+}
+
+/// gsk_path_builder_new.
+fn NewPathBuilder() PathBuilder {
+    PathBuilder { ops = collections.NewVec<pathOp>() currentX = 0.0 currentY = 0.0 startX = 0.0 startY = 0.0 }
+}
+
+/// GskStroke.
+struct Stroke {
+    LineWidth f64
+    LineCap LineCap
+    LineJoin LineJoin
+    MiterLimit f64
+
+    /// gsk_stroke_set_line_cap.
+    fn SetLineCap(&self, cap LineCap) void { self.LineCap = cap }
+
+    /// gsk_stroke_set_line_join.
+    fn SetLineJoin(&self, join LineJoin) void { self.LineJoin = join }
+
+    /// gsk_stroke_set_miter_limit.
+    fn SetMiterLimit(&self, limit f64) void { self.MiterLimit = reals.Larger(limit, 0.0) }
+
+    fn joinWidth(self) f64 {
+        var width = match self.LineCap {
+            Butt: 0.0
+            Round: self.LineWidth
+            Square: 1.4142135623730951 * self.LineWidth
+        }
+        width = match self.LineJoin {
+            Miter: reals.Larger(width, reals.Larger(self.MiterLimit, 1.0) * self.LineWidth)
+            Round: reals.Larger(width, self.LineWidth)
+            Bevel: reals.Larger(width, self.LineWidth)
+        }
+        width / 2.0
+    }
+}
+
+/// gsk_stroke_new.
+fn NewStroke(lineWidth f64) Stroke {
+    Stroke { LineWidth = reals.Larger(lineWidth, 0.0) LineCap = .Butt LineJoin = .Miter MiterLimit = 4.0 }
+}
+
+methods Snapshot {
+    /// gtk_snapshot_append_stroke: the path stroked with color, rasterized over its stroke bounds.
+    fn AppendStroke(self, path Path, stroke Stroke, color Rgba) void {
+        const bounds = path.Bounds() else { return }
+        const grow = stroke.joinWidth()
+        const left = reals.Floor(bounds.X - grow)
+        const top = reals.Floor(bounds.Y - grow)
+        const right = reals.Ceil(bounds.X + bounds.Width + grow)
+        const bottom = reals.Ceil(bounds.Y + bounds.Height + grow)
+        self.AppendCairo(left, top, right - left, bottom - top, fn(canvas Canvas) void capture(path, stroke, color) {
+            path.ToCanvas(canvas)
+            canvas.SetLineWidth(stroke.LineWidth)
+            canvas.SetLineCap(stroke.LineCap)
+            canvas.SetLineJoin(stroke.LineJoin)
+            canvas.SetMiterLimit(stroke.MiterLimit)
+            canvas.SetSourceRgba(color.Red, color.Green, color.Blue, color.Alpha)
+            canvas.Stroke()
+        })
+    }
+}

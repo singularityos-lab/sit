@@ -172,6 +172,11 @@ struct commandLineRecord {
 }
 
 /// g_application_id_is_valid.
+fn ApplicationIdIsValid(identifier String) bool {
+    applicationIdIsValid(identifier)
+}
+
+/// g_application_id_is_valid.
 fn applicationIdIsValid(identifier String) bool {
     const total = text.ByteLen(identifier)
     if total == 0 || total > 255 return false

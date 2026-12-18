@@ -75,6 +75,28 @@ struct Regex {
         }
     }
 
+    /// g_regex_replace_literal: every match from startPosition on replaced by replacement taken as plain text.
+    fn ReplaceLiteral(self, value String, startPosition i32, replacement String) Result<String, GioError> {
+        if startPosition < 0 return .Err(regexError(4, "start position is negative"))
+        const start = u64.From(startPosition) else { return .Err(regexError(4, "start position is negative")) }
+        const valueLen = text.ByteLen(value)
+        if start > valueLen return .Err(regexError(4, "start position is past the end"))
+        var builder = text.NewBuilder()
+        var strPos u64 = 0
+        var searchPos = start
+        var prevStart i64 = -1
+        var prevEnd i64 = -1
+        while true {
+            const found = regexNextMatch(self.program, value, &searchPos, &prevStart, &prevEnd) else { break }
+            regexAppendRange(&builder, value, strPos, regexToU64(found.Start))
+            regexAppendRange(&builder, replacement, 0, text.ByteLen(replacement))
+            strPos = regexToU64(found.End)
+        }
+        regexAppendRange(&builder, value, strPos, valueLen)
+        const result = builder.Finish() else { return .Err(regexError(4, "internal error")) }
+        .Ok(result)
+    }
+
     /// g_regex_match_full from a byte offset: the first match starting at or after from.
     fn MatchAt(self, subject RegexSubject, from i32) Option<RegexHit> {
         if from < 0 return .None

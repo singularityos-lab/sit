@@ -1,0 +1,54 @@
+package sit.gio
+
+import texts
+
+extern c fn strtodLocaleNewNative(mask i32, name *const u8, base *void) *void as newlocale
+extern c fn strtodNative(value *const u8, end **u8, locale *void) f64 as strtod_l
+
+struct strtodLocale {
+    opened bool
+    handle u64
+}
+
+@threadlocal
+var strtodState strtodLocale = strtodLocale { opened = false handle = 0 }
+
+/// The outcome of g_ascii_strtod: the number, the byte offset of endptr and the errno it set.
+struct AsciiDouble {
+    Value f64
+    End u64
+    Errno i32
+}
+
+fn strtodCLocale() u64 {
+    strtodState.Edit(fn(&state strtodLocale) u64 {
+        if state.opened return state.handle + 0
+        state.opened = true
+        const name = texts.NewCText("C")
+        var handle u64 = 0
+        // SAFETY: name is a NUL terminated locale name; LC_ALL_MASK asks for every category of the C locale.
+        unsafe {
+            handle = u64.From(pointerAddress(strtodLocaleNewNative(8127, name.Pointer(), pointerFromAddress<*void>(0))))
+        }
+        state.handle = handle
+        handle
+    })
+}
+
+/// g_ascii_strtod: strtod_l in the C locale, as GLib does where newlocale exists.
+fn AsciiStrtod(value String) AsciiDouble {
+    const locale = strtodCLocale()
+    const native = texts.NewCText(value)
+    var number f64 = 0.0
+    var end u64 = 0
+    var code i32 = 0
+    // SAFETY: native lives across the call, end receives a pointer into it, and errno is this thread's own slot.
+    unsafe {
+        var stop *u8 = pointerFromAddress<*u8>(0)
+        *fileErrnoNative() = 0
+        number = strtodNative(native.Pointer(), addressOf(stop), pointerFromAddress<*void>(usize.From(locale)))
+        code = *fileErrnoNative()
+        end = u64.From(pointerAddress(stop)) - u64.From(pointerAddress(native.Pointer()))
+    }
+    AsciiDouble { Value = number End = end Errno = code }
+}

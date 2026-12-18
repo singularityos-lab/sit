@@ -52,3 +52,11 @@ fn DbusIsName(value String) bool {
     if !dbusInitialBusNameCharacter(first, false, true) return false
     dbusValidName(value, 1, length, false, true)
 }
+
+/// g_dbus_is_unique_name: a name such as :1.42, at most 255 bytes.
+fn DbusIsUniqueName(value String) bool {
+    const length = text.ByteLen(value)
+    if length == 0 || length > 255 return false
+    if dbusNameByte(value, 0) != 58 return false
+    dbusValidName(value, 1, length, true, true)
+}

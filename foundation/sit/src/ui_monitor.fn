@@ -104,6 +104,11 @@ fn monitorHandleId(id u32) WidgetId {
 struct Monitor {
     id u32
 
+    /// g_object_ref: another handle to the same monitor.
+    fn Ref(self) Monitor {
+        Monitor { id = self.id }
+    }
+
     /// A number that stays the same for this output while it is connected.
     fn Id(self) u64 {
         u64.From(self.id)

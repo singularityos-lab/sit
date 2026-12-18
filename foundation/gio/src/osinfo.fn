@@ -1,0 +1,212 @@
+package sit.gio
+
+import std.fs
+import std.text
+
+extern c fn osInfoUnameNative(buffer *u8) i32 as uname
+
+fn osInfoFieldLength() u64 { 65 }
+fn osInfoCanonical() String { "abcdefghijklmnopqrstuvwxyz0123456789_-." }
+
+/// G_OS_INFO_KEY_NAME.
+fn OsInfoKeyName() String { "NAME" }
+/// G_OS_INFO_KEY_PRETTY_NAME.
+fn OsInfoKeyPrettyName() String { "PRETTY_NAME" }
+/// G_OS_INFO_KEY_VERSION.
+fn OsInfoKeyVersion() String { "VERSION" }
+/// G_OS_INFO_KEY_VERSION_CODENAME.
+fn OsInfoKeyVersionCodename() String { "VERSION_CODENAME" }
+/// G_OS_INFO_KEY_VERSION_ID.
+fn OsInfoKeyVersionId() String { "VERSION_ID" }
+/// G_OS_INFO_KEY_ID.
+fn OsInfoKeyId() String { "ID" }
+/// G_OS_INFO_KEY_HOME_URL.
+fn OsInfoKeyHomeUrl() String { "HOME_URL" }
+/// G_OS_INFO_KEY_DOCUMENTATION_URL.
+fn OsInfoKeyDocumentationUrl() String { "DOCUMENTATION_URL" }
+/// G_OS_INFO_KEY_SUPPORT_URL.
+fn OsInfoKeySupportUrl() String { "SUPPORT_URL" }
+/// G_OS_INFO_KEY_BUG_REPORT_URL.
+fn OsInfoKeyBugReportUrl() String { "BUG_REPORT_URL" }
+/// G_OS_INFO_KEY_PRIVACY_POLICY_URL.
+fn OsInfoKeyPrivacyPolicyUrl() String { "PRIVACY_POLICY_URL" }
+
+fn osInfoLineValue(line String, prefix String) Option<String> {
+    if !text.StartsWith(line, prefix) return .None
+    const value = text.Slice(line, text.ByteLen(prefix), text.ByteLen(line)) else { return .None }
+    match ShellUnquote(value) {
+        Ok(unquoted): .Some(unquoted)
+        Err(failure): {
+            discard failure
+            .Some(text.Copy(value))
+        }
+    }
+}
+
+fn osInfoFromOsRelease(keyName String, buffer String) Option<String> {
+    const prefix = keyName + "="
+    const length = text.ByteLen(buffer)
+    var start u64 = 0
+    var index u64 = 0
+    var result Option<String> = .None
+    while index <= length {
+        var atEnd = index == length
+        if !atEnd {
+            const byte = text.ByteAt(buffer, index) else { 0 }
+            atEnd = byte == 10
+        }
+        if atEnd {
+            const line = text.Slice(buffer, start, index) else { "" }
+            match osInfoLineValue(line, prefix) {
+                Some(value): {
+                    result = .Some(value)
+                    break
+                }
+                None: {}
+            }
+            start = index + 1
+        }
+        index = index + 1
+    }
+    match result {
+        Some(value): {
+            return .Some(value)
+        }
+        None: {}
+    }
+    if keyName == OsInfoKeyName() return .Some("Linux")
+    if keyName == OsInfoKeyId() return .Some("linux")
+    if keyName == OsInfoKeyPrettyName() return .Some("Linux")
+    .None
+}
+
+fn osInfoField(buffer *void, field u64) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < osInfoFieldLength() {
+        var byte u8 = 0
+        // SAFETY: buffer holds the six 65-byte fields of struct utsname.
+        unsafe {
+            const base = u64.From(pointerAddress(buffer))
+            byte = *pointerFromAddress<*u8>(usize.From(base + field * osInfoFieldLength() + index))
+        }
+        if byte == 0 break
+        discard builder.WriteCodePoint(u64.From(byte))
+        index = index + 1
+    }
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn osInfoCut(value String, stops String) String {
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(value, index) else { 0 }
+        if osInfoHasByte(stops, byte) {
+            const head = text.Slice(value, 0, index) else { text.Copy(value) }
+            return head
+        }
+        index = index + 1
+    }
+    text.Copy(value)
+}
+
+fn osInfoHasByte(set String, byte u64) bool {
+    const length = text.ByteLen(set)
+    var index u64 = 0
+    while index < length {
+        const candidate = text.ByteAt(set, index) else { 0 }
+        if candidate == byte return true
+        index = index + 1
+    }
+    false
+}
+
+fn osInfoCanon(value String) String {
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(value, index) else { 0 }
+        if osInfoHasByte(osInfoCanonical(), byte) {
+            discard builder.WriteCodePoint(byte)
+        } else {
+            discard builder.WriteCodePoint(95)
+        }
+        index = index + 1
+    }
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn osInfoVersionId(sysname String, release String) String {
+    if sysname == "NetBSD" return osInfoCanon(AsciiStrdown(osInfoCut(release, "-_")))
+    if sysname == "GNU" return osInfoCanon(AsciiStrdown(osInfoCut(release, "/")))
+    if text.StartsWith(sysname, "GNU/") || sysname == "FreeBSD" || sysname == "DragonFly" {
+        return osInfoCanon(AsciiStrdown(osInfoCut(release, "-(")))
+    }
+    osInfoCanon(AsciiStrdown(release))
+}
+
+/// The fields of struct utsname that uname(2) fills.
+struct Utsname {
+    Sysname String
+    Nodename String
+    Release String
+    Version String
+    Machine String
+}
+
+/// uname(2), as Posix.utsname () reads it.
+fn Uname() Option<Utsname> {
+    const buffer = uniZeroed(390)
+    var status i32 = -1
+    // SAFETY: struct utsname on Linux is six 65-byte fields, which the zeroed buffer holds.
+    unsafe {
+        status = osInfoUnameNative(pointerCast<*u8>(buffer))
+    }
+    if status == -1 {
+        uniRelease(buffer)
+        return .None
+    }
+    const names = Utsname {
+        Sysname = osInfoField(buffer, 0)
+        Nodename = osInfoField(buffer, 1)
+        Release = osInfoField(buffer, 2)
+        Version = osInfoField(buffer, 3)
+        Machine = osInfoField(buffer, 4)
+    }
+    uniRelease(buffer)
+    .Some(names)
+}
+
+fn osInfoFromUname(keyName String) Option<String> {
+    const names = Uname() else { return .None }
+    const sysname = text.Copy(names.Sysname)
+    const release = text.Copy(names.Release)
+    if keyName == OsInfoKeyName() return .Some(text.Copy(sysname))
+    if keyName == OsInfoKeyVersion() return .Some(text.Copy(release))
+    if keyName == OsInfoKeyPrettyName() return .Some(sysname + " " + release)
+    if keyName == OsInfoKeyId() return .Some(osInfoCanon(AsciiStrdown(sysname)))
+    if keyName == OsInfoKeyVersionId() return .Some(osInfoVersionId(sysname, release))
+    .None
+}
+
+/// g_get_os_info: one key of /etc/os-release (or /usr/lib/os-release), with the uname fallback when neither file exists.
+fn GetOsInfo(keyName String) Option<String> {
+    const files [2]String = ["/etc/os-release", "/usr/lib/os-release"]
+    var index usize = 0
+    while index < 2 {
+        match fs.ReadTextSync(files[index], 16777216) {
+            Ok(buffer): {
+                return osInfoFromOsRelease(keyName, buffer)
+            }
+            Err(failure): {
+                if failure != .NotFound return .None
+            }
+        }
+        index = index + 1
+    }
+    osInfoFromUname(keyName)
+}

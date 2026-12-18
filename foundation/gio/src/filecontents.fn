@@ -1,0 +1,112 @@
+package sit.gio
+
+import std.bytes
+import std.text
+import texts
+
+/// g_file_error_from_errno.
+fn FileErrorFromErrno(errno i32) i32 {
+    if errno == 17 return 0
+    if errno == 21 return 1
+    if errno == 13 return 2
+    if errno == 36 return 3
+    if errno == 2 return 4
+    if errno == 20 return 5
+    if errno == 6 return 6
+    if errno == 19 return 7
+    if errno == 30 return 8
+    if errno == 26 return 9
+    if errno == 14 return 10
+    if errno == 40 return 11
+    if errno == 28 return 12
+    if errno == 12 return 13
+    if errno == 24 return 14
+    if errno == 23 return 15
+    if errno == 9 return 16
+    if errno == 22 return 17
+    if errno == 32 return 18
+    if errno == 11 return 19
+    if errno == 4 return 20
+    if errno == 5 return 21
+    if errno == 1 return 22
+    if errno == 38 return 23
+    24
+}
+
+/// g_access.
+fn Access(filename String, mode i32) i32 {
+    const native = texts.NewCText(filename)
+    var result i32 = -1
+    // SAFETY: the path text lives across the call.
+    unsafe { result = gioAccessNative(native.Pointer(), mode) }
+    result
+}
+
+/// g_file_get_contents: the whole file, read until end of file.
+fn FileGetContents(filename String) Result<own bytes.Bytes, GioError> {
+    fileReadUpTo(filename, 9223372036854775807)
+}
+
+/// g_file_read followed by g_input_stream_read_all of limit bytes: the first limit bytes of the file, fewer when it
+/// ends sooner.
+fn FileReadPrefix(filename String, limit u64) Result<own bytes.Bytes, GioError> {
+    fileReadUpTo(filename, limit)
+}
+
+fn fileReadUpTo(filename String, limit u64) Result<own bytes.Bytes, GioError> {
+    const descriptor = openOnce(filename, 524288, 0)
+    if descriptor < 0 {
+        const errno = CurrentErrno()
+        return .Err(fileError(FileErrorFromErrno(errno), "Failed to open file “" + filename + "”: " + ErrorStringForErrno(errno)))
+    }
+    const started = bytes.NewBuilder(9223372036854775807) else {
+        discard gioCloseDescriptor(descriptor)
+        return .Err(fileError(13, "Could not allocate memory to read file “" + filename + "”"))
+    }
+    var builder = started
+    const chunk u64 = 65536
+    const buffer = nativeBytes(chunk)
+    var failure i32 = 0
+    var total u64 = 0
+    while total < limit {
+        var want = chunk
+        if limit - total < want { want = limit - total }
+        var count isize = 0
+        // SAFETY: the buffer holds chunk writable bytes and want is at most chunk.
+        unsafe { count = gioReadNative(descriptor, buffer, usize.From(want)) }
+        if count < 0 {
+            const errno = CurrentErrno()
+            if errno == 4 continue
+            failure = errno
+            break
+        }
+        if count == 0 break
+        const length = u64.From(count) else { break }
+        total += length
+        const piece = bytes.CopyFromRaw(buffer, length) else {
+            failure = 12
+            break
+        }
+        builder.Write(piece) else {
+            failure = 12
+            break
+        }
+    }
+    nativeFreeBytes(buffer)
+    discard gioCloseDescriptor(descriptor)
+    if failure != 0 {
+        discard builder.Close()
+        return .Err(fileError(FileErrorFromErrno(failure), "Failed to read from file “" + filename + "”: " + ErrorStringForErrno(failure)))
+    }
+    const finished = builder.Finish() else {
+        return .Err(fileError(13, "Could not allocate memory to read file “" + filename + "”"))
+    }
+    .Ok(finished)
+}
+
+fn gioCloseDescriptor(descriptor i32) i32 {
+    var result i32 = 0
+    // SAFETY: the descriptor is owned by the caller and closed once.
+    unsafe { result = gioCloseNative(descriptor) }
+    result
+}

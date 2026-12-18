@@ -1,0 +1,301 @@
+package sit
+
+import gvariant
+import reals
+import std.format
+import sinty.collections as col
+import std.text
+import sit.gio as gio
+
+/// G_SETTINGS_BIND_DEFAULT.
+fn SettingsBindDefault() u32 { 0 }
+/// G_SETTINGS_BIND_GET.
+fn SettingsBindGet() u32 { 1 }
+/// G_SETTINGS_BIND_SET.
+fn SettingsBindSet() u32 { 2 }
+/// G_SETTINGS_BIND_NO_SENSITIVITY.
+fn SettingsBindNoSensitivity() u32 { 4 }
+/// G_SETTINGS_BIND_GET_NO_CHANGES.
+fn SettingsBindGetNoChanges() u32 { 8 }
+/// G_SETTINGS_BIND_INVERT_BOOLEAN.
+fn SettingsBindInvertBoolean() u32 { 16 }
+
+/// g_object_get of a boolean property of a widget; GtkWidget's own properties, then those of its class.
+fn WidgetBooleanProperty(widget Widget, name String) bool {
+    const ref = widget.AsWidget()
+    if name == "visible" return ref.GetVisible()
+    if name == "sensitive" return ref.GetSensitive()
+    if name == "can-focus" return ref.GetCanFocus()
+    if name == "focusable" return ref.GetFocusable()
+    if name == "can-target" return ref.GetCanTarget()
+    if name == "hexpand" return ref.GetHexpand()
+    if name == "vexpand" return ref.GetVexpand()
+    const kind = propertyKindOf(ref.id) else { return false }
+    match kind {
+        Switch: { if name == "active" return Switch { id = ref.id thread = ref.thread }.GetActive() }
+        CheckButton: { if name == "active" return CheckButton { id = ref.id thread = ref.thread }.GetActive() }
+        ToggleButton: { if name == "active" return ToggleButton { id = ref.id thread = ref.thread }.GetActive() }
+        Revealer: { if name == "reveal-child" return Revealer { id = ref.id thread = ref.thread }.GetRevealChild() }
+        Expander: { if name == "expanded" return Expander { id = ref.id thread = ref.thread }.GetExpanded() }
+        _: {}
+    }
+    missingPropertyWarning("g_object_get_is_valid_property", widgetTypeName(kind), name)
+    false
+}
+
+/// g_object_set of a boolean property of a widget.
+fn SetWidgetBooleanProperty(widget Widget, name String, value bool) void {
+    const ref = widget.AsWidget()
+    if name == "visible" {
+        ref.SetVisible(value)
+        return
+    }
+    if name == "sensitive" {
+        ref.SetSensitive(value)
+        return
+    }
+    if name == "can-focus" {
+        ref.SetCanFocus(value)
+        return
+    }
+    if name == "focusable" {
+        ref.SetFocusable(value)
+        return
+    }
+    if name == "can-target" {
+        ref.SetCanTarget(value)
+        return
+    }
+    if name == "hexpand" {
+        ref.SetHexpand(value)
+        return
+    }
+    if name == "vexpand" {
+        ref.SetVexpand(value)
+        return
+    }
+    const kind = propertyKindOf(ref.id) else { return }
+    match kind {
+        Switch: {
+            if name == "active" {
+                Switch { id = ref.id thread = ref.thread }.SetActive(value)
+                return
+            }
+        }
+        CheckButton: {
+            if name == "active" {
+                CheckButton { id = ref.id thread = ref.thread }.SetActive(value)
+                return
+            }
+        }
+        ToggleButton: {
+            if name == "active" {
+                ToggleButton { id = ref.id thread = ref.thread }.SetActive(value)
+                return
+            }
+        }
+        Revealer: {
+            if name == "reveal-child" {
+                Revealer { id = ref.id thread = ref.thread }.SetRevealChild(value)
+                return
+            }
+        }
+        Expander: {
+            if name == "expanded" {
+                Expander { id = ref.id thread = ref.thread }.SetExpanded(value)
+                return
+            }
+        }
+        _: {}
+    }
+    missingPropertyWarning("g_object_set_is_valid_property", widgetTypeName(kind), name)
+}
+
+fn settingsBindIsBoolean(kind String) bool { kind == "b" }
+
+fn settingsBindIsNumeric(kind String) bool {
+    kind == "y" || kind == "n" || kind == "q" || kind == "i" || kind == "u" || kind == "x" || kind == "t" || kind == "d"
+}
+
+fn settingsBindNumber(value gvariant.Variant, kind String) f64 {
+    if kind == "d" return value.Double()
+    if kind == "y" || kind == "q" || kind == "u" || kind == "t" return reals.OfUnsigned(value.Unsigned())
+    reals.Of(value.Signed())
+}
+
+fn settingsBindVariant(kind String, number f64) gvariant.Variant {
+    if kind == "d" return gvariant.Double(number)
+    const whole = reals.Whole(number)
+    if kind == "y" {
+        const byte = u8.From(whole) else { 0 }
+        return gvariant.Byte(u64.From(byte))
+    }
+    if kind == "n" {
+        const short = i16.From(whole) else { 0 }
+        return gvariant.Int16(short)
+    }
+    if kind == "q" {
+        const short = u16.From(whole) else { 0 }
+        return gvariant.Uint16(short)
+    }
+    if kind == "i" {
+        const int = i32.From(whole) else { 0 }
+        return gvariant.Int32(int)
+    }
+    if kind == "u" {
+        const int = u32.From(whole) else { 0 }
+        return gvariant.Uint32(int)
+    }
+    if kind == "t" {
+        const long = u64.From(whole) else { 0 }
+        return gvariant.Uint64(long)
+    }
+    gvariant.Int64(whole)
+}
+
+fn settingsBindIsBooleanProperty(widget WidgetRef, name String) bool {
+    if name == "visible" || name == "sensitive" || name == "can-focus" || name == "focusable" ||
+        name == "can-target" || name == "hexpand" || name == "vexpand" return true
+    name == "active" || name == "reveal-child" || name == "expanded"
+}
+
+fn settingsBindApply(settings gio.Settings, key String, widget WidgetRef, property String, kind String, invert bool) void {
+    const value = settings.GetValue(key)
+    if settingsBindIsBoolean(kind) {
+        var flag = value.Bool()
+        if invert { flag = !flag }
+        if WidgetBooleanProperty(widget, property) != flag { SetWidgetBooleanProperty(widget, property, flag) }
+        return
+    }
+    const number = settingsBindNumber(value, kind)
+    if widget.GetNumericProperty(property) != number { widget.SetNumericProperty(property, number) }
+}
+
+fn settingsBindStore(settings gio.Settings, key String, widget WidgetRef, property String, kind String, invert bool) void {
+    if settingsBindIsBoolean(kind) {
+        var flag = WidgetBooleanProperty(widget, property)
+        if invert { flag = !flag }
+        if settings.GetBoolean(key) != flag { discard settings.SetBoolean(key, flag) }
+        return
+    }
+    const number = widget.GetNumericProperty(property)
+    if settingsBindNumber(settings.GetValue(key), kind) != number { discard settings.SetValue(key, settingsBindVariant(kind, number)) }
+}
+
+/// g_settings_bind: keeps a key and a widget property in step until the widget is destroyed. Boolean keys bind to
+/// boolean properties, numeric keys to numeric ones; with SET and without NO_SENSITIVITY the widget follows the
+/// writability of the key.
+fn SettingsBind(settings gio.Settings, key String, object Widget, property String, flags u32) void {
+    const widget = object.AsWidget()
+    if !settings.GetSettingsSchema().HasKey(key) {
+        Critical("GLib-GIO", "g_settings_bind: key '" + key + "' not found in schema '" + settings.GetSchemaId() + "'")
+        return
+    }
+    var get = (flags & SettingsBindGet()) != 0
+    var set = (flags & SettingsBindSet()) != 0
+    if !get && !set {
+        get = true
+        set = true
+    }
+    const kind = settings.GetValue(key).Type()
+    const invert = (flags & SettingsBindInvertBoolean()) != 0
+    const boolProperty = settingsBindIsBooleanProperty(widget, property)
+    if settingsBindIsBoolean(kind) != boolProperty || (!settingsBindIsBoolean(kind) && !settingsBindIsNumeric(kind)) {
+        Critical("GLib-GIO", "g_settings_bind: property '" + property + "' on class '" + widget.GetTypeName() +
+            "' has a type that cannot be bound to key '" + key + "' of type '" + kind + "'")
+        return
+    }
+    if invert && !settingsBindIsBoolean(kind) {
+        Critical("GLib-GIO", "g_settings_bind: G_SETTINGS_BIND_INVERT_BOOLEAN is only valid for boolean keys and properties")
+        return
+    }
+    if set && (flags & SettingsBindNoSensitivity()) == 0 && property != "sensitive" {
+        widget.SetSensitive(settings.IsWritable(key))
+    }
+    const boundKey = text.Copy(key)
+    const boundProperty = text.Copy(property)
+    const running = NewSettingsBindGuard()
+    var changedId u64 = 0
+    if get {
+        settingsBindApply(settings, key, widget, property, kind, invert)
+        if (flags & SettingsBindGetNoChanges()) == 0 {
+            const changedKey = text.Copy(boundKey)
+            const changedProperty = text.Copy(boundProperty)
+            const changedKind = text.Copy(kind)
+            const changedGuard = running.Share()
+            changedId = settings.OnChanged(key, fn(changed String) void capture(settings, $changedKey, widget, $changedProperty, $changedKind, invert, $changedGuard) {
+                discard changed
+                if changedGuard.Busy() return
+                changedGuard.Enter()
+                settingsBindApply(settings, changedKey, widget, changedProperty, changedKind, invert)
+                changedGuard.Leave()
+            })
+        }
+    }
+    if set {
+        const notifyKey = text.Copy(boundKey)
+        const notifyProperty = text.Copy(boundProperty)
+        const notifyKind = text.Copy(kind)
+        const notifyGuard = running.Share()
+        discard widget.OnNotify(property, fn() void capture(settings, $notifyKey, widget, $notifyProperty, $notifyKind, invert, $notifyGuard) {
+            if notifyGuard.Busy() return
+            notifyGuard.Enter()
+            settingsBindStore(settings, notifyKey, widget, notifyProperty, notifyKind, invert)
+            notifyGuard.Leave()
+        })
+    }
+    const handler = changedId
+    discard widget.OnDestroy(fn() void capture(settings, handler, $running) {
+        if handler != 0 { settings.Disconnect(handler) }
+        running.Drop()
+    })
+}
+
+struct settingsBindGuards {
+    next u64
+    busy col.Map<bool>
+}
+
+@threadlocal
+var settingsBindGuardTable settingsBindGuards = settingsBindGuards { next = 0 busy = col.NewMap<bool>() }
+
+/// The re-entrancy guard of one binding, as the binding's running flag in gsettings.c.
+struct SettingsBindGuard {
+    key String
+
+    fn Busy(self) bool {
+        const key = text.Copy(self.key)
+        settingsBindGuardTable.Edit(fn(&t settingsBindGuards) bool capture(key) {
+            var flag = false
+            discard t.busy.Visit(key, fn(value bool) void capture(&flag) { flag = value })
+            flag
+        })
+    }
+
+    fn Enter(self) void {
+        const key = text.Copy(self.key)
+        settingsBindGuardTable.Edit(fn(&t settingsBindGuards) void capture(key) { t.busy.Set(key, true) })
+    }
+
+    fn Leave(self) void {
+        const key = text.Copy(self.key)
+        settingsBindGuardTable.Edit(fn(&t settingsBindGuards) void capture(key) { t.busy.Set(key, false) })
+    }
+
+    fn Share(self) SettingsBindGuard {
+        SettingsBindGuard { key = text.Copy(self.key) }
+    }
+
+    fn Drop(self) void {
+        const key = text.Copy(self.key)
+        settingsBindGuardTable.Edit(fn(&t settingsBindGuards) void capture(key) { discard t.busy.Remove(key) })
+    }
+}
+
+fn NewSettingsBindGuard() SettingsBindGuard {
+    const next = settingsBindGuardTable.Edit(fn(&t settingsBindGuards) u64 {
+        t.next += 1
+        t.next
+    })
+    SettingsBindGuard { key = format.U64(next) }
+}

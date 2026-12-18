@@ -1,0 +1,66 @@
+package sit.gio
+
+import std.text
+import texts
+
+extern c fn xattrGetNative(path *const u8, name *const u8, value *u8, size u64) i64 as lgetxattr
+
+fn xattrHexDigit(value u8) u64 {
+    if value < 10 return u64.From(value) + 48
+    u64.From(value) + 87
+}
+
+fn xattrEscape(buffer *void, length u64) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < length {
+        var byte u8 = 0
+        // SAFETY: index is below the length lgetxattr wrote into this buffer.
+        unsafe {
+            const base = u64.From(pointerAddress(buffer))
+            byte = *pointerFromAddress<*u8>(usize.From(base + index))
+        }
+        if byte < 32 || byte > 126 || byte == 92 {
+            discard builder.WriteCodePoint(92)
+            discard builder.WriteCodePoint(120)
+            discard builder.WriteCodePoint(xattrHexDigit(byte >> 4))
+            discard builder.WriteCodePoint(xattrHexDigit(byte & 15))
+        } else {
+            discard builder.WriteCodePoint(u64.From(byte))
+        }
+        index = index + 1
+    }
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+/// The xattr::NAME attribute of a file info queried with G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS: the user.NAME
+/// extended attribute, with bytes outside printable ASCII and the backslash written as \xNN as GIO does.
+fn FileXattrUser(path String, name String) Option<String> {
+    const nativePath = texts.NewCText(path)
+    const nativeName = texts.NewCText("user." + name)
+    var size i64 = -1
+    // SAFETY: both names are NUL-terminated texts that outlive the call; a null buffer asks only for the size.
+    unsafe {
+        size = xattrGetNative(nativePath.Pointer(), nativeName.Pointer(), pointerFromAddress<*u8>(0), 0)
+    }
+    if size < 0 return .None
+    const capacity = u64.From(size) else { return .None }
+    const buffer = uniZeroed(usize.From(capacity + 1))
+    var read i64 = -1
+    // SAFETY: buffer holds capacity + 1 zeroed bytes and the names outlive the call.
+    unsafe {
+        read = xattrGetNative(nativePath.Pointer(), nativeName.Pointer(), pointerCast<*u8>(buffer), capacity)
+    }
+    if read < 0 {
+        uniRelease(buffer)
+        return .None
+    }
+    const length = u64.From(read) else {
+        uniRelease(buffer)
+        return .None
+    }
+    const value = xattrEscape(buffer, length)
+    uniRelease(buffer)
+    .Some(value)
+}

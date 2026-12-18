@@ -1,0 +1,197 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+fn hashTableUnused() u32 { 0 }
+fn hashTableTombstone() u32 { 1 }
+fn hashTableMinShift() i32 { 3 }
+
+struct strHashSlots {
+    size i32
+    mod u32
+    mask u32
+    nnodes i32
+    noccupied i32
+    hashes collections.Vec<u32>
+    keys collections.Vec<String>
+}
+
+fn newStrHashSlots() strHashSlots {
+    var slots = strHashSlots {
+        size = 0 mod = 0 mask = 0 nnodes = 0 noccupied = 0
+        hashes = collections.NewVec<u32>() keys = collections.NewVec<String>()
+    }
+    strHashSetShift(&slots, hashTableMinShift())
+    slots
+}
+
+fn strHashSetShift(&slots strHashSlots, shift i32) void {
+    slots.size = 1 << shift
+    slots.mod = mimePrimeMod(shift)
+    const mask = u32.From(slots.size - 1) else { 0 }
+    slots.mask = mask
+    var hashes = collections.NewVec<u32>()
+    var keys = collections.NewVec<String>()
+    var index = 0
+    while index < slots.size {
+        hashes.Push(hashTableUnused())
+        keys.Push("")
+        index += 1
+    }
+    slots.hashes = hashes
+    slots.keys = keys
+}
+
+fn strHashAt(&slots strHashSlots, index u32) u32 {
+    const position = i32.From(index) else { return 0 }
+    mimeSetReadHash(&slots.hashes, position)
+}
+
+fn strHashKeyAt(&slots strHashSlots, index u32) String {
+    const position = i32.From(index) else { return "" }
+    mimeSetReadKey(&slots.keys, position)
+}
+
+fn strHashValue(key String) u32 {
+    const hash = StrHash(key)
+    if hash < 2 return 2
+    hash
+}
+
+fn strHashLookupNode(&slots strHashSlots, key String, hashValue u32) u32 {
+    var nodeIndex = mimeSetHashToIndex(hashValue, slots.mod)
+    var firstTombstone u32 = 0
+    var haveTombstone = false
+    var step u32 = 0
+    var nodeHash = strHashAt(&slots, nodeIndex)
+    while nodeHash != hashTableUnused() {
+        if nodeHash == hashValue {
+            if text.Equal(strHashKeyAt(&slots, nodeIndex), key) return nodeIndex
+        } else {
+            if nodeHash == hashTableTombstone() && !haveTombstone {
+                firstTombstone = nodeIndex
+                haveTombstone = true
+            }
+        }
+        step += 1
+        nodeIndex = (nodeIndex + step) & slots.mask
+        nodeHash = strHashAt(&slots, nodeIndex)
+    }
+    if haveTombstone return firstTombstone
+    nodeIndex
+}
+
+fn strHashResize(&slots strHashSlots) void {
+    var table = mimeStringSet {
+        size = slots.size mod = slots.mod mask = slots.mask nnodes = slots.nnodes noccupied = slots.noccupied
+        hashes = replace slots.hashes with collections.NewVec<u32>() keys = replace slots.keys with collections.NewVec<String>()
+    }
+    mimeSetResize(&table)
+    slots.size = table.size
+    slots.mod = table.mod
+    slots.mask = table.mask
+    slots.noccupied = slots.nnodes
+    const mimeStringSet { hashes as hashes keys as keys size as size mod as mod mask as mask nnodes as nnodes noccupied as noccupied } = table
+    discard size
+    discard mod
+    discard mask
+    discard nnodes
+    discard noccupied
+    slots.hashes = hashes
+    slots.keys = keys
+}
+
+fn strHashMaybeResize(&slots strHashSlots) void {
+    const noccupied = slots.noccupied
+    const size = slots.size
+    if (size > slots.nnodes * 4 && size > (1 << hashTableMinShift())) || size <= noccupied + noccupied / 16 {
+        strHashResize(&slots)
+    }
+}
+
+/// GHashTable created with g_str_hash and g_str_equal: string keys, any value, walked in the order
+/// g_hash_table_foreach visits its buckets.
+struct StrHashTable<V> {
+    slots strHashSlots
+    values collections.Map<V>
+
+    /// g_hash_table_size.
+    fn Len(self) i32 { self.slots.nnodes }
+
+    /// g_hash_table_contains.
+    fn Contains(self, key String) bool { self.values.Has(key) }
+
+    /// g_hash_table_insert: a key already present keeps its slot and gets the new value.
+    fn Insert(&self, key String, $value V) void {
+        const hashValue = strHashValue(key)
+        const nodeIndex = strHashLookupNode(&self.slots, key, hashValue)
+        const oldHash = strHashAt(&self.slots, nodeIndex)
+        if oldHash >= 2 {
+            self.values.Set(key, $value)
+            return
+        }
+        const position = i32.From(nodeIndex) else { return }
+        self.slots.hashes.Edit(position, fn(&slot u32) void capture(hashValue) { slot = hashValue })
+        self.slots.keys.Edit(position, fn(&slot String) void capture(key) { slot = text.Copy(key) })
+        self.values.Set(key, $value)
+        self.slots.nnodes += 1
+        if oldHash == hashTableUnused() {
+            self.slots.noccupied += 1
+            strHashMaybeResize(&self.slots)
+        }
+    }
+
+    /// g_hash_table_remove: false when the key is absent.
+    fn Remove(&self, key String) bool {
+        if !self.values.Has(key) return false
+        const nodeIndex = strHashLookupNode(&self.slots, key, strHashValue(key))
+        const position = i32.From(nodeIndex) else { return false }
+        self.slots.hashes.Edit(position, fn(&slot u32) void { slot = hashTableTombstone() })
+        self.slots.keys.Edit(position, fn(&slot String) void { slot = "" })
+        discard self.values.Remove(key)
+        self.slots.nnodes -= 1
+        strHashMaybeResize(&self.slots)
+        true
+    }
+
+    /// g_hash_table_remove_all.
+    fn RemoveAll(&self) void {
+        var index = 0
+        while index < self.slots.size {
+            self.slots.hashes.Edit(index, fn(&slot u32) void { slot = hashTableUnused() })
+            self.slots.keys.Edit(index, fn(&slot String) void { slot = "" })
+            index += 1
+        }
+        self.slots.nnodes = 0
+        self.slots.noccupied = 0
+        self.values.Clear()
+        strHashMaybeResize(&self.slots)
+    }
+
+    /// The keys in g_hash_table_foreach order.
+    fn Keys(self) collections.Vec<String> {
+        var out = collections.NewVec<String>()
+        var index = 0
+        while index < self.slots.size {
+            var hashValue u32 = 0
+            self.slots.hashes.Visit(index, fn(item u32) void capture(&hashValue) { hashValue = item })
+            if hashValue >= 2 {
+                self.slots.keys.Visit(index, fn(item String) void capture(&out) { out.Push(text.Copy(item)) })
+            }
+            index += 1
+        }
+        out
+    }
+
+    /// Reads the value of a key, when present.
+    fn Visit(self, key String, reader fn(V) void) bool { self.values.Visit(key, reader) }
+
+    /// Changes the value of a key in place, when present.
+    fn Edit(&self, key String, change fn(&V) void) bool { self.values.Edit(key, change) }
+}
+
+/// g_hash_table_new (g_str_hash, g_str_equal).
+fn NewStrHashTable<V>() StrHashTable<V> {
+    StrHashTable<V> { slots = newStrHashSlots() values = collections.NewMap<V>() }
+}

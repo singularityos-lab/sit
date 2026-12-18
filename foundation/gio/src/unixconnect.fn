@@ -1,0 +1,46 @@
+package sit.gio
+
+import std.text
+
+extern c fn unixConnectNative(fd i32, address *const u8, length u32) i32 as connect
+
+/// connect(2) of fd to a Unix socket address built as GUnixSocketAddress does: G_UNIX_SOCKET_ADDRESS_ABSTRACT when
+/// abstract, sized to its name, otherwise G_UNIX_SOCKET_ADDRESS_PATH, a full sockaddr_un. 0 on success, -1 with
+/// errno set otherwise; a name that does not fit sun_path fails with ENAMETOOLONG.
+fn UnixSocketConnect(fd i32, name String, abstract bool) i32 {
+    const nameLength = text.ByteLen(name)
+    var offset u64 = 2
+    if abstract { offset = 3 }
+    if offset + nameLength >= 110 {
+        unixSetErrno(36)
+        return -1
+    }
+    const sized = u32.From(offset + nameLength) else { 110 }
+    var length u32 = 110
+    if abstract { length = sized }
+    const address = uniZeroed(110)
+    if isNull(address) return -1
+    const bytes = newCBuffer(name)
+    var status i32 = -1
+    // SAFETY: address is a zeroed sockaddr_un of 110 bytes; the name, shorter than sun_path, is copied after the
+    // family (and the abstract zero byte) and keeps the terminator from the zeroed tail.
+    unsafe {
+        const base = pointerCast<*u8>(address)
+        *base = 1
+        var index u64 = 0
+        while index < nameLength {
+            *(base + usize.From(offset + index)) = *(bytes.data + usize.From(index))
+            index += 1
+        }
+        status = unixConnectNative(fd, pointerCast<*const u8>(address), length)
+    }
+    const problem = fileErrno()
+    uniRelease(address)
+    unixSetErrno(problem)
+    status
+}
+
+fn unixSetErrno(code i32) void {
+    // SAFETY: errno is the calling thread's own slot.
+    unsafe { *fileErrnoNative() = code }
+}

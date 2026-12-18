@@ -185,7 +185,7 @@ fn translitItemForOneLocale(&tables translitTables, key String) Option<u32> {
     var index = 0
     while index < tables.localeNames.Len() {
         var same = false
-        tables.localeNames.Visit(index, fn(name String) void capture(key, &same) { same = text.Copy(name) == key })
+        tables.localeNames.Visit(index, fn(name String) void capture(key, &same) { same = text.Equal(name, key) })
         if same {
             const at = u64.From(index) else { return .None }
             return .Some(uniPointAt(&tables.localeItems, at))

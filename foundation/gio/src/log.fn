@@ -1,0 +1,64 @@
+package sit.gio
+
+import std.io
+import std.text
+
+/// g_warning in a caller's log domain.
+fn Warning(domain String, message String) void {
+    if text.ByteLen(domain) == 0 {
+        discard io.WriteStderrText("WARNING **: " + message + "\n")
+        return
+    }
+    discard io.WriteStderrText(domain + "-WARNING **: " + message + "\n")
+}
+
+/// g_critical in a caller's log domain.
+fn Critical(domain String, message String) void {
+    if text.ByteLen(domain) == 0 {
+        discard io.WriteStderrText("CRITICAL **: " + message + "\n")
+        return
+    }
+    discard io.WriteStderrText(domain + "-CRITICAL **: " + message + "\n")
+}
+
+/// g_debug in a caller's log domain, shown only when G_MESSAGES_DEBUG names the domain or "all".
+fn Debug(domain String, message String) void {
+    if !DebugDomainEnabled(domain) return
+    if text.ByteLen(domain) == 0 {
+        discard io.WriteStdoutText("DEBUG: " + message + "\n")
+        return
+    }
+    discard io.WriteStdoutText(domain + "-DEBUG: " + message + "\n")
+}
+
+/// Whether G_MESSAGES_DEBUG enables debug messages of a domain.
+fn DebugDomainEnabled(domain String) bool {
+    const wanted = match GetenvValue("G_MESSAGES_DEBUG") {
+        Some(value): value
+        None: ""
+    }
+    const size = text.ByteLen(wanted)
+    if size == 0 return false
+    var start u64 = 0
+    var index u64 = 0
+    while index <= size {
+        const byte = text.ByteAt(wanted, index) else { 32 }
+        if byte == 32 || byte == 44 {
+            const word = text.Slice(wanted, start, index) else { "" }
+            if word == "all" return true
+            if text.ByteLen(domain) != 0 && word == domain return true
+            start = index + 1
+        }
+        index += 1
+    }
+    false
+}
+
+/// g_message in a caller's log domain.
+fn Message(domain String, message String) void {
+    if text.ByteLen(domain) == 0 {
+        discard io.WriteStderrText("Message: " + message + "\n")
+        return
+    }
+    discard io.WriteStderrText(domain + "-Message: " + message + "\n")
+}

@@ -1,5 +1,6 @@
 package sit
 
+import reals
 import std.bytes
 
 fn memoryAlphaPremultiplied() u8 { 0 }
@@ -174,11 +175,11 @@ fn memoryReadByte(data bytes.Bytes, at u64) u64 {
 
 fn memoryReadChannel(data bytes.Bytes, at u64, channel u8) f64 {
     if channel == memoryChannelU8() {
-        return f64.From(nearestF32(f64.From(memoryReadByte(data, at)) / 255.0))
+        return f64.From(nearestF32(reals.OfUnsigned(memoryReadByte(data, at)) / 255.0))
     }
     if channel == memoryChannelU16() {
         const raw = memoryReadByte(data, at) | (memoryReadByte(data, at + 1) << 8)
-        return f64.From(nearestF32(f64.From(raw) / 65535.0))
+        return f64.From(nearestF32(reals.OfUnsigned(raw) / 65535.0))
     }
     if channel == memoryChannelF16() {
         const half = memoryReadByte(data, at) | (memoryReadByte(data, at + 1) << 8)
@@ -279,7 +280,7 @@ struct memoryPixelLayout {
     alpha [4]u64
 }
 
-fn memoryChannelAt(index i32, channel u64) bool {
+fn memorySlotIs(index i32, channel u64) bool {
     const slot = u64.From(index) else { return false }
     slot == channel
 }
@@ -290,10 +291,10 @@ fn memoryPixelByte(layout memoryPixelLayout, at u64) u8 {
     const channel = at / layout.size
     const part = usize.From(at % layout.size)
     const desc = layout.desc
-    if memoryChannelAt(desc.red, channel) return memoryLowByte(layout.red[part])
-    if !desc.gray && memoryChannelAt(desc.green, channel) return memoryLowByte(layout.green[part])
-    if !desc.gray && memoryChannelAt(desc.blue, channel) return memoryLowByte(layout.blue[part])
-    if memoryChannelAt(desc.alpha, channel) return memoryLowByte(layout.alpha[part])
+    if memorySlotIs(desc.red, channel) return memoryLowByte(layout.red[part])
+    if !desc.gray && memorySlotIs(desc.green, channel) return memoryLowByte(layout.green[part])
+    if !desc.gray && memorySlotIs(desc.blue, channel) return memoryLowByte(layout.blue[part])
+    if memorySlotIs(desc.alpha, channel) return memoryLowByte(layout.alpha[part])
     0
 }
 

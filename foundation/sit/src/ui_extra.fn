@@ -93,6 +93,7 @@ fn restoreExtra(&state UiState, slot u32, $data extraData) void {
 fn releaseExtra(&state UiState, slot u32) void {
     const index = extraIndexOf(&state, slot)
     if index == noWidget() return
+    releaseCustomCairo(&state, slot)
     const data = state.extras.take(u64.From(index)) else { panic("extra record is lent") }
     state.extras.restore(u64.From(index), $extraData.None)
     disposeExtra(&state, data)

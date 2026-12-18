@@ -1,0 +1,284 @@
+package sit.gio
+
+import std.text
+import texts
+
+extern c fn fileCopySymlinkNative(target *const u8, path *const u8) i32 as symlink
+
+/// G_FILE_COPY_NONE.
+fn FileCopyFlagsNone() u32 { 0 }
+/// G_FILE_COPY_OVERWRITE.
+fn FileCopyFlagsOverwrite() u32 { 1 }
+/// G_FILE_COPY_BACKUP.
+fn FileCopyFlagsBackup() u32 { 2 }
+/// G_FILE_COPY_NOFOLLOW_SYMLINKS.
+fn FileCopyFlagsNofollowSymlinks() u32 { 4 }
+/// G_FILE_COPY_ALL_METADATA.
+fn FileCopyFlagsAllMetadata() u32 { 8 }
+/// G_FILE_COPY_TARGET_DEFAULT_PERMS.
+fn FileCopyFlagsTargetDefaultPerms() u32 { 32 }
+/// G_FILE_COPY_TARGET_DEFAULT_MODIFIED_TIME.
+fn FileCopyFlagsTargetDefaultModifiedTime() u32 { 64 }
+
+/// g_io_error_from_file_error.
+fn IoErrorFromFileError(fileError i32) i32 {
+    if fileError == 0 return 2
+    if fileError == 1 return 3
+    if fileError == 2 return 14
+    if fileError == 3 return 9
+    if fileError == 4 return 1
+    if fileError == 5 return 4
+    if fileError == 6 return 6
+    if fileError == 7 return 47
+    if fileError == 8 return 21
+    if fileError == 9 return 26
+    if fileError == 11 return 11
+    if fileError == 12 || fileError == 13 return 12
+    if fileError == 14 || fileError == 15 return 31
+    if fileError == 17 return 13
+    if fileError == 18 return 44
+    if fileError == 19 return 27
+    if fileError == 22 return 14
+    if fileError == 23 return 15
+    0
+}
+
+/// g_io_error_from_errno.
+fn IoErrorFromErrno(errno i32) i32 {
+    const mapped = IoErrorFromFileError(FileErrorFromErrno(errno))
+    if mapped != 0 return mapped
+    if errno == 31 return 11
+    if errno == 42 || errno == 61 || errno == 74 return 35
+    if errno == 125 return 19
+    if errno == 39 return 5
+    if errno == 95 || errno == 93 || errno == 94 || errno == 96 || errno == 97 return 15
+    if errno == 110 return 24
+    if errno == 16 return 26
+    if errno == 11 return 27
+    if errno == 98 return 33
+    if errno == 113 return 37
+    if errno == 101 || errno == 100 return 38
+    if errno == 111 || errno == 99 return 39
+    if errno == 104 return 44
+    if errno == 107 return 45
+    if errno == 89 return 48
+    if errno == 90 return 46
+    if errno == 88 return 13
+    0
+}
+
+fn copyIoError(code i32, message String) GioError {
+    GioError { Domain = .Io Code = code Message = text.Copy(message) }
+}
+
+fn copyErrnoError(errno i32, prefix String) GioError {
+    copyIoError(IoErrorFromErrno(errno), prefix + ErrorStringForErrno(errno))
+}
+
+fn copyModeIs(mode u32, kind u32) bool {
+    (mode & 61440) == kind
+}
+
+/// g_file_copy for local paths: regular files are copied through a stream, symbolic links are
+/// recreated with NOFOLLOW_SYMLINKS, directories and special files are refused as GIO refuses them.
+fn FileCopy(source String, destination String, flags u32) Result<void, GioError> {
+    const nofollow = (flags & FileCopyFlagsNofollowSymlinks()) != 0
+    const overwrite = (flags & FileCopyFlagsOverwrite()) != 0
+    const queried = if nofollow { Lstat(source) } else { Stat(source) }
+    const info = queried else errno {
+        return .Err(copyErrnoError(errno, "Error when getting information for file “" + source + "”: "))
+    }
+    if nofollow && copyModeIs(info.Mode, 40960) {
+        return copySymlink(source, destination, overwrite)
+    }
+    if copyModeIs(info.Mode, 16384) {
+        return .Err(copyDirectoryError(destination, overwrite))
+    }
+    if !copyModeIs(info.Mode, 32768) {
+        return .Err(copyIoError(IoErrorNotSupported(), "Can’t copy special file"))
+    }
+    const sourceText = texts.NewCText(source)
+    var input i32 = -1
+    // SAFETY: the path text lives across the call; O_RDONLY | O_CLOEXEC.
+    unsafe { input = openNative(sourceText.Pointer(), 524288) }
+    if input < 0 {
+        const errno = CurrentErrno()
+        return .Err(copyErrnoError(errno, "Error opening file “" + source + "”: "))
+    }
+    const written = copyIntoDestination(input, destination, overwrite)
+    // SAFETY: input is a descriptor this function opened and closes once.
+    unsafe { discard gioCloseNative(input) }
+    written else error { return .Err(error) }
+    if (flags & FileCopyFlagsTargetDefaultPerms()) == 0 {
+        const permissions = i32.From(info.Mode & 4095) else { 438 }
+        discard Chmod(destination, permissions)
+    }
+    if (flags & FileCopyFlagsAllMetadata()) != 0 {
+        copyTimes(destination, info, (flags & FileCopyFlagsTargetDefaultModifiedTime()) != 0)
+    }
+    .Ok
+}
+
+fn copyDirectoryError(destination String, overwrite bool) GioError {
+    match Stat(destination) {
+        Ok(target): {
+            if overwrite && copyModeIs(target.Mode, 16384) {
+                return copyIoError(29, "Can’t copy directory over directory")
+            }
+            if !overwrite return copyIoError(IoErrorExists(), "Target file exists")
+        }
+        Err(errno): { discard errno }
+    }
+    copyIoError(25, "Can’t recursively copy directory")
+}
+
+fn copySymlink(source String, destination String, overwrite bool) Result<void, GioError> {
+    const target = FileReadLink(source) else error { return .Err(error) }
+    match Lstat(destination) {
+        Ok(existing): {
+            if !overwrite return .Err(copyIoError(IoErrorExists(), "Target file exists"))
+            if copyModeIs(existing.Mode, 16384) {
+                return .Err(copyIoError(29, "Can’t copy over directory"))
+            }
+            if Unlink(destination) != 0 {
+                const errno = CurrentErrno()
+                return .Err(copyErrnoError(errno, "Error removing file “" + destination + "”: "))
+            }
+        }
+        Err(errno): { discard errno }
+    }
+    const targetText = texts.NewCText(target)
+    const pathText = texts.NewCText(destination)
+    var code i32 = 0
+    // SAFETY: both texts live across the call.
+    unsafe { code = fileCopySymlinkNative(targetText.Pointer(), pathText.Pointer()) }
+    if code != 0 {
+        const errno = CurrentErrno()
+        return .Err(copyErrnoError(errno, "Error making symbolic link “" + destination + "”: "))
+    }
+    .Ok
+}
+
+fn copyIntoDestination(input i32, destination String, overwrite bool) Result<void, GioError> {
+    if !overwrite {
+        const pathText = texts.NewCText(destination)
+        var output i32 = -1
+        // SAFETY: the path text lives across the call; O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666.
+        unsafe { output = openNative(pathText.Pointer(), 524481, 438) }
+        if output < 0 {
+            const errno = CurrentErrno()
+            return .Err(copyErrnoError(errno, "Error opening file “" + destination + "”: "))
+        }
+        const streamed = copyStream(input, output)
+        // SAFETY: output is a descriptor this function opened and closes once.
+        unsafe { discard gioCloseNative(output) }
+        return streamed
+    }
+    match Stat(destination) {
+        Ok(existing): {
+            if copyModeIs(existing.Mode, 16384) {
+                return .Err(copyIoError(IoErrorIsDirectory(), "Target file is a directory"))
+            }
+            if !copyModeIs(existing.Mode, 32768) {
+                return .Err(copyIoError(6, "Target file is not a regular file"))
+            }
+        }
+        Err(errno): { discard errno }
+    }
+    const directory = PathDirname(destination)
+    var temporary = ""
+    var output i32 = -1
+    var attempts = 0
+    while output < 0 && attempts < 100 {
+        const suffix = UuidStringRandom()
+        const tag = text.Slice(suffix, 0, 6) else { "XXXXXX" }
+        temporary = BuildFilename(directory, ".goutputstream-" + tag)
+        const tempText = texts.NewCText(temporary)
+        // SAFETY: the path text lives across the call; O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666.
+        unsafe { output = openNative(tempText.Pointer(), 524481, 438) }
+        if output < 0 {
+            const errno = CurrentErrno()
+            if errno != 17 {
+                return .Err(copyErrnoError(errno, "Error opening file “" + destination + "”: "))
+            }
+        }
+        attempts += 1
+    }
+    if output < 0 {
+        return .Err(copyErrnoError(17, "Error opening file “" + destination + "”: "))
+    }
+    const streamed = copyStream(input, output)
+    // SAFETY: output is a descriptor this function opened and closes once.
+    unsafe { discard gioCloseNative(output) }
+    streamed else error {
+        discard Unlink(temporary)
+        return .Err(error)
+    }
+    if Rename(temporary, destination) != 0 {
+        const errno = CurrentErrno()
+        discard Unlink(temporary)
+        return .Err(copyErrnoError(errno, "Error renaming temporary file: "))
+    }
+    .Ok
+}
+
+fn copyStream(input i32, output i32) Result<void, GioError> {
+    const buffer = nativeBytes(262144)
+    while true {
+        var count isize = 0
+        // SAFETY: buffer holds 262144 writable bytes.
+        unsafe { count = gioReadNative(input, buffer, 262144) }
+        if count < 0 {
+            const errno = CurrentErrno()
+            if errno == 4 continue
+            nativeFreeBytes(buffer)
+            return .Err(copyErrnoError(errno, "Error reading from file: "))
+        }
+        if count == 0 break
+        var done isize = 0
+        while done < count {
+            var wrote isize = 0
+            // SAFETY: the range [done, count) lies inside the filled part of buffer.
+            unsafe {
+                const offset = usize.From(done) else { 0 }
+                const remaining = usize.From(count - done) else { 0 }
+                wrote = gioWriteNative(output, buffer + offset, remaining)
+            }
+            if wrote < 0 {
+                const errno = CurrentErrno()
+                if errno == 4 continue
+                nativeFreeBytes(buffer)
+                return .Err(copyErrnoError(errno, "Error writing to file: "))
+            }
+            done += wrote
+        }
+    }
+    nativeFreeBytes(buffer)
+    .Ok
+}
+
+fn copyTimes(destination String, info StatBuf, keepModified bool) void {
+    var modifiedSeconds = info.Mtime
+    var modifiedNsec = info.MtimeNsec
+    if keepModified {
+        match Stat(destination) {
+            Ok(current): {
+                modifiedSeconds = current.Mtime
+                modifiedNsec = current.MtimeNsec
+            }
+            Err(errno): { discard errno }
+        }
+    }
+    const native = texts.NewCText(destination)
+    const times = nativeBytes(32)
+    // SAFETY: times is a live 32 byte buffer holding two struct timespec; AT_FDCWD with a live path text.
+    unsafe {
+        const base = u64.From(pointerAddress(times))
+        *pointerFromAddress<*i64>(usize.From(base)) = info.Atime
+        *pointerFromAddress<*i64>(usize.From(base + 8)) = i64.From(info.AtimeNsec)
+        *pointerFromAddress<*i64>(usize.From(base + 16)) = modifiedSeconds
+        *pointerFromAddress<*i64>(usize.From(base + 24)) = i64.From(modifiedNsec)
+        discard utimensatNative(-100, native.Pointer(), times, 0)
+    }
+    nativeFreeBytes(times)
+}

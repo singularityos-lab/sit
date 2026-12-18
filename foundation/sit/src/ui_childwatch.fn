@@ -1,0 +1,48 @@
+package sit
+
+extern c fn childWatchPidfdNative(pid i32, flags u32) i32 as pidfd_open
+extern c fn childWatchCloseNative(fd i32) i32 as close
+
+fn childWatchReap(pid i32) Option<i32> {
+    var status i32 = 0
+    var reaped i32 = -1
+    // SAFETY: status is a local int that waitpid fills for this one child.
+    unsafe { reaped = appChooserWaitNative(pid, addressOf(status), 1) }
+    if reaped == 0 return .None
+    if reaped < 0 return .Some(0)
+    .Some(status)
+}
+
+/// g_child_watch_add_full: callback runs once with the pid and its wait status after the child ends.
+fn AddChildWatch(priority i32, pid i32, $callback fn(i32, i32) void) u32 {
+    var descriptor = -1
+    // SAFETY: pidfd_open takes a process id and flags only.
+    unsafe { descriptor = childWatchPidfdNative(pid, 0) }
+    if descriptor >= 0 {
+        return AddFd(priority, descriptor, 1, fn(condition u32) bool capture(pid, descriptor, $callback) {
+            discard condition
+            const status = childWatchReap(pid) else { return true }
+            // SAFETY: descriptor is the pidfd this source opened and closes once.
+            unsafe { discard childWatchCloseNative(descriptor) }
+            callback(pid, status)
+            false
+        })
+    }
+    AddTimeout(priority, 100, fn() bool capture(pid, $callback) {
+        const status = childWatchReap(pid) else { return true }
+        callback(pid, status)
+        false
+    })
+}
+
+/// WIFEXITED.
+fn ProcessIfExited(status i32) bool { (status & 127) == 0 }
+/// WEXITSTATUS.
+fn ProcessExitStatus(status i32) i32 { (status >> 8) & 255 }
+/// WIFSIGNALED.
+fn ProcessIfSignaled(status i32) bool {
+    const low = status & 127
+    low != 0 && low != 127
+}
+/// WTERMSIG.
+fn ProcessTermSig(status i32) i32 { status & 127 }

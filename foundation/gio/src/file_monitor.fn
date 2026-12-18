@@ -438,6 +438,7 @@ struct deliveredEvent {
 /// are read, paired and turned into monitor events, and every due event reaches its callback.
 fn ContextDispatch() void {
     SettingsDispatch()
+    AppInfoMonitorDispatch()
     const now = monitorNow()
     var delivered = monitors.Edit(fn(&hub monitorHub) collections.Vec<deliveredEvent> capture(now) {
         drainContextWake(&hub)

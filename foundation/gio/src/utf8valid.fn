@@ -1,0 +1,65 @@
+package sit.gio
+
+import std.bytes
+
+fn utf8BytesAt(data bytes.Bytes, index u64) u64 {
+    const byte = data.At(index) else { 0 }
+    byte
+}
+
+fn utf8BytesSequence(data bytes.Bytes, index u64, limit u64) u64 {
+    const lead = utf8BytesAt(data, index)
+    if lead == 0 return 0
+    const length = markupSequenceLength(lead)
+    if length == 0 || index + length > limit return 0
+    var i u64 = 1
+    while i < length {
+        const next = utf8BytesAt(data, index + i)
+        if (next & 192) != 128 return 0
+        if i == 1 {
+            if lead == 224 && next < 160 return 0
+            if lead == 237 && next > 159 return 0
+            if lead == 240 && next < 144 return 0
+            if lead == 244 && next > 143 return 0
+        }
+        i += 1
+    }
+    length
+}
+
+/// g_utf8_make_valid over the bytes in [from, to): every invalid byte becomes U+FFFD.
+fn Utf8MakeValidBytes(data bytes.Bytes, from u64, to u64) String {
+    const opened = bytes.NewBuilder(to - from + 16) else { return "" }
+    var output = opened
+    var index = from
+    while index < to {
+        const length = utf8BytesSequence(data, index, to)
+        if length == 0 {
+            discard output.WriteByte(239)
+            discard output.WriteByte(191)
+            discard output.WriteByte(189)
+            index += 1
+            continue
+        }
+        var i u64 = 0
+        while i < length {
+            discard output.WriteByte(utf8BytesAt(data, index + i))
+            i += 1
+        }
+        index += length
+    }
+    const finished = output.Finish() else { return "" }
+    const result = finished.Text() else { return "" }
+    result
+}
+
+/// g_utf8_validate over the bytes in [from, to): complete sequences only, no NUL.
+fn Utf8ValidateBytes(data bytes.Bytes, from u64, to u64) bool {
+    var index = from
+    while index < to {
+        const length = utf8BytesSequence(data, index, to)
+        if length == 0 return false
+        index += length
+    }
+    true
+}

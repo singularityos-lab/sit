@@ -472,6 +472,11 @@ fn GetDisplayName(self) String {
     optionText(self.fullname, "")
 }
 
+/// g_desktop_app_info_get_startup_wm_class: the StartupWMClass key.
+fn GetStartupWmClass(self) Option<String> {
+    copyOptionText(self.startupWmClass)
+}
+
 /// g_app_info_get_description: the Comment key.
 fn GetDescription(self) Option<String> {
     copyOptionText(self.comment)
