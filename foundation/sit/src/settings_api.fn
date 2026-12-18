@@ -443,6 +443,10 @@ fn reactToProperty(&state UiState, name String) void {
         decorationsLayoutChanged(&state)
         return
     }
+    if name == "sit-theme-name" {
+        refreshLook(&state)
+        return
+    }
     if name == "sit-font-name" {
         refreshDefaultFont(&state)
         return
