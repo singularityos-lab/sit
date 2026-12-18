@@ -1,0 +1,46 @@
+package sit
+
+fn inspectorCssTreeProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const window = NewWindow()
+    const label = NewLabel("Inspector shortcut target")
+    window.SetChild(label)
+    window.SetDefaultSize(320, 180)
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 3
+
+    var path = inspectorCssLineage(label.Id())
+    const node = path.take(0) else { return 4 }
+    const roots = NewListStore()
+    roots.Append(inspectorCssItem(node))
+    const tree = NewTreeListModel(roots, false, false, inspectorCssChildren)
+    const selection = NewSingleSelection(tree)
+    const parent = tree.GetRow(0) else { return 5 }
+    parent.SetExpanded(true)
+    selection.SetSelected(0)
+    const children = parent.GetChildren() else { return 6 }
+    if children.GetNItems() != 0 return 7
+
+    label.SetMarkup("<a href='https://example.invalid/first'>First</a>")
+    discard Iterate(false)
+    if children.GetNItems() != 1 || selection.GetSelected() != 0 return 8
+    const first = parent.GetChildRow(0) else { return 9 }
+    const firstItem = first.GetItem()
+    const sameParent = tree.GetRow(0) else { return 10 }
+    if sameParent.id != parent.id || !sameParent.GetExpanded() return 11
+    print("An expanded empty CSS node gained a child without replacing its selection")
+
+    label.SetText("No link")
+    discard Iterate(false)
+    if children.GetNItems() != 0 || selection.GetSelected() != 0 || inspectorCssId(firstItem).IsSome() return 12
+    label.SetMarkup("<a href='https://example.invalid/second'>Second</a>")
+    discard Iterate(false)
+    const replacement = parent.GetChildRow(0) else { return 13 }
+    if replacement.id == first.id || children.GetNItems() != 1 ||
+        inspectorCssId(first.GetItem()).IsSome() || !inspectorCssId(replacement.GetItem()).IsSome() ||
+        selection.GetSelected() != 0 return 14
+    print("Removing and replacing CSS children preserved the parent row")
+    display.Close()
+    0
+}

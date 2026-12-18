@@ -1,0 +1,79 @@
+package sit
+
+struct cssObservationChange {
+    model WidgetId
+    node u32
+    generation u32
+}
+
+fn cssNodeModelKey(&tree cssTree, node u32) u64 {
+    const item = takeCssNode(&tree, node)
+    const generation = item.generation
+    restoreCssNode(&tree, node, $item)
+    (u64.From(generation) << 32) | u64.From(node)
+}
+
+fn cssModelNode(&tree cssTree, key u64) Option<u32> {
+    const node = u32.From(key & 4294967295) else { return .None }
+    if u64.From(node) >= tree.nodes.len() return .None
+    const slot = takeCssNode(&tree, node)
+    const live = slot.live && u64.From(slot.generation) == (key >> 32)
+    restoreCssNode(&tree, node, $slot)
+    if !live return .None
+    .Some(node)
+}
+
+/// gtk_css_node_observe_children keeps the model attached even while its child list is empty.
+fn observeCssChildrenIn(&state UiState, node u32) ListModel {
+    var value = takeCssNode(&state.css, node)
+    const previous = value.observer
+    if previous.Slot != noWidget() {
+        restoreCssNode(&state.css, node, $value)
+        return ListModel { handle = previous }
+    }
+    const model = createModelIn(&state, modelKindStore())
+    value.observer = model
+    restoreCssNode(&state.css, node, $value)
+    const entries = cssObservationEntries(&state.css, node)
+    setObservationEntries(&state, model, $entries, false)
+    ListModel { handle = model }
+}
+
+fn cssObservationEntries(&tree cssTree, parent u32) own arena<modelEntry> {
+    var found = newArena<modelEntry>()
+    var child = cssNodeLink(&tree, parent, 3)
+    while child != noCssNode() {
+        const key = cssNodeModelKey(&tree, child)
+        discard found.add(modelEntry { serial = key item = .Key(key) })
+        child = cssNodeLink(&tree, child, 2)
+    }
+    found
+}
+
+fn noteCssChildrenChanged(&tree cssTree, node u32) void {
+    if node == noCssNode() return
+    var value = takeCssNode(&tree, node)
+    if value.observer.Slot != noWidget() && !value.observerDirty {
+        const change = cssObservationChange { model = value.observer node = node generation = value.generation }
+        discard tree.observationChanges.add(change)
+        value.observerDirty = true
+    }
+    restoreCssNode(&tree, node, $value)
+}
+
+fn refreshCssObserversIn(&state UiState) void {
+    var changes = replace state.css.observationChanges with newArena<cssObservationChange>()
+    var index u64 = 0
+    while index < changes.len() {
+        const slot = index
+        index += 1
+        const change = changes.take(slot) else { continue }
+        var node = takeCssNode(&state.css, change.node)
+        const same = node.live && node.generation == change.generation
+        if same { node.observerDirty = false }
+        restoreCssNode(&state.css, change.node, $node)
+        var entries = newArena<modelEntry>()
+        if same { entries = cssObservationEntries(&state.css, change.node) }
+        setObservationEntries(&state, change.model, $entries, true)
+    }
+}

@@ -2220,6 +2220,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         const displaySourcesPass { displays as updatedDisplays dispatched as displayDispatched resetting } = pass
         displays = updatedDisplays
         inspectorPublishRecordings()
+        flushWidgetObservedModels()
         inspectorRefreshDetails()
         if displayDispatched { dispatched = true }
         var outbox = takeApplicationOutbox()

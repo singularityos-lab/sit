@@ -6,7 +6,7 @@ enum inspectorLiveSection {
 }
 
 struct inspectorLiveCss {
-    node u32
+    key u64
     grid Grid
 }
 
@@ -102,8 +102,13 @@ fn inspectorRefreshDetails() void {
         if !widgetRefOfId(update.panel).IsAlive() continue
         match update.section {
             Css(css): {
-                var fields = inspectorCssFields(css.node)
-                inspectorUpdateCssGrid(css.grid, &fields)
+                match inspectorCssId(.Key(css.key)) {
+                    Some(node): {
+                        var fields = inspectorCssFields(node)
+                        inspectorUpdateCssGrid(css.grid, &fields)
+                    }
+                    None: { inspectorClearFieldRows(css.grid, 1, 3) }
+                }
             }
             Accessible(accessible): {
                 if widgetRefOfId(update.target).IsAlive() {

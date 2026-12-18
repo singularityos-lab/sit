@@ -9,7 +9,7 @@ fn inspectorDetailsProbe() bool {
     UpdateAccessibleText(label, .Description, "Inspector accessible description")
     var path = inspectorCssLineage(label.Id())
     const node = path.take(0) else { return false }
-    if inspectorCssNodeText(.Key(u64.From(node)), 0) != "label" return false
+    if inspectorCssNodeText(inspectorCssItem(node), 0) != "label" return false
     var fields = inspectorCssFields(node)
     var color = false
     var font = false

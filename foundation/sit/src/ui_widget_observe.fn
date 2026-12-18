@@ -147,6 +147,7 @@ fn clearWidgetObservedLists(&state UiState, slot u32) void {
 
 fn flushWidgetObservedModels() void {
     var changes = ui.Edit(fn(&state UiState) own arena<widgetObservationChange> {
+        refreshCssObserversIn(&state)
         replace state.listModels.observationChanges with newArena<widgetObservationChange>()
     })
     var index u64 = 0

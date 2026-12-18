@@ -34,14 +34,24 @@ fn inspectorUpdateFieldGrid(grid Grid, &fields arena<inspectorField>) void {
     inspectorClearFieldRows(grid, next, 2)
 }
 
-fn inspectorCssId(item ModelItem) Option<u32> {
+fn inspectorCssItemKey(item ModelItem) Option<u64> {
     match item {
-        Key(value): {
-            const node = u32.From(value) else { return .None }
-            .Some(node)
-        }
+        Key(value): .Some(value)
         _: .None
     }
+}
+
+fn inspectorCssId(item ModelItem) Option<u32> {
+    const key = inspectorCssItemKey(item) else { return .None }
+    ui.Edit(fn(&state UiState) Option<u32> capture(key) { cssModelNode(&state.css, key) })
+}
+
+fn inspectorCssKey(node u32) u64 {
+    ui.Edit(fn(&state UiState) u64 capture(node) { cssNodeModelKey(&state.css, node) })
+}
+
+fn inspectorCssItem(node u32) ModelItem {
+    .Key(inspectorCssKey(node))
 }
 
 fn inspectorCssNodeIndex(&state UiState, node u32) bool {
@@ -91,21 +101,11 @@ fn inspectorCssNodeText(item ModelItem, column u8) String {
 }
 
 fn inspectorCssChildren($item ModelItem) Option<ListModel> {
-    const parent = inspectorCssId(item) else { return .None }
-    var children = ui.Edit(fn(&state UiState) own arena<ModelItem> capture(parent) {
-        var found = newArena<ModelItem>()
-        if !inspectorCssNodeIndex(&state, parent) return found
-        var child = cssNodeLink(&state.css, parent, 3)
-        while child != noCssNode() {
-            discard found.add(.Key(u64.From(child)))
-            child = cssNodeLink(&state.css, child, 2)
-        }
-        found
+    const key = inspectorCssItemKey(item) else { return .None }
+    ui.Edit(fn(&state UiState) Option<ListModel> capture(key) {
+        const node = cssModelNode(&state.css, key) else { return .None }
+        .Some(observeCssChildrenIn(&state, node))
     })
-    if children.len() == 0 return .None
-    const store = NewListStore()
-    storeSplice(store.ModelHandle(), 0, 0, $children)
-    .Some(store.AsListModel())
 }
 
 fn inspectorCssLineage(widget WidgetId) own arena<u32> {
@@ -240,7 +240,7 @@ fn newInspectorCssPanel(widget WidgetId) Paned {
     const depth = path.len()
     if depth > 0 {
         const root = visitArena<u32, u32>(&path, depth - 1, fn(value u32) u32 { value })
-        roots.Append(.Key(u64.From(root)))
+        roots.Append(inspectorCssItem(root))
     }
     const tree = NewTreeListModel(roots, false, false, inspectorCssChildren)
     const selection = NewSingleSelection(tree)
@@ -297,6 +297,6 @@ fn inspectorShowCssFields(selection SingleSelection, grid Grid) void {
     inspectorUpdateCssGrid(grid, &fields)
     inspectorWatchDetails(inspectorLiveWatch {
         panel = panel target = inspectorCssOwner(node) css = true dirty = false
-        section = .Css(inspectorLiveCss { node = node grid = grid })
+        section = .Css(inspectorLiveCss { key = inspectorCssKey(node) grid = grid })
     })
 }
