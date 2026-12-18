@@ -1,0 +1,59 @@
+package sit
+
+import reals
+import std.format
+
+fn dragProbeCoordinate(value f64) String {
+    format.I32(wholeInt(reals.Floor(value + 0.5)))
+}
+
+fn dragProbePrint(drag GestureDrag, phase String, x f64, y f64) void {
+    const start = drag.GetStartPoint() else {
+        print(phase + " without a sequence")
+        return
+    }
+    const offset = drag.GetOffset() else {
+        print(phase + " without a sequence")
+        return
+    }
+    print(phase + " start " + dragProbeCoordinate(start[0]) + " " + dragProbeCoordinate(start[1]) +
+        " offset " + dragProbeCoordinate(offset[0]) + " " + dragProbeCoordinate(offset[1]) +
+        " signal " + dragProbeCoordinate(x) + " " + dragProbeCoordinate(y))
+}
+
+fn dragCoordinatesProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const result = runDragCoordinatesProbe()
+    display.Close()
+    result
+}
+
+fn runDragCoordinatesProbe() i32 {
+    const window = NewWindow()
+    window.SetDecorated(false)
+    window.SetDefaultSize(200, 120)
+    const area = NewDrawingArea()
+    area.SetMarginStart(17)
+    area.SetMarginTop(9)
+    window.SetChild(area)
+    const drag = NewGestureDrag()
+    area.AddController(drag)
+    if drag.GetStartPoint().IsSome() || drag.GetOffset().IsSome() return 3
+
+    discard drag.OnDragBegin(fn(x f64, y f64) void capture(drag) { dragProbePrint(drag, "Drag begin", x, y) })
+    discard drag.OnDragUpdate(fn(x f64, y f64) void capture(drag) { dragProbePrint(drag, "Drag update", x, y) })
+    discard drag.OnDragEnd(fn(x f64, y f64) void capture(drag) { dragProbePrint(drag, "Drag end", x, y) })
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 4
+    print("Drag input ready")
+    const deadline = monotonicNanoseconds() + 1800000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const pause = spawn sleepNanoseconds(2000000)
+        $pause.wait()
+    }
+    if drag.GetStartPoint().IsSome() || drag.GetOffset().IsSome() return 5
+    print("Drag has no coordinates after release")
+    0
+}
