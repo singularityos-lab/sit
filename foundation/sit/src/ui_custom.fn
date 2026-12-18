@@ -82,6 +82,12 @@ struct gradientOp {
     stops [32]GradientStop
 }
 
+struct cairoSnapOp {
+    surface u32
+    generation u32
+    rect [4]f64
+}
+
 /// One recorded GtkSnapshot call of a custom widget's draw callback.
 enum snapOp {
     Save
@@ -100,12 +106,22 @@ enum snapOp {
     InsetShadow(shadowOp)
     OutsetShadow(shadowOp)
     Paintable(paintableOp)
+    Cairo(cairoSnapOp)
     ScaledTexture(scaledTextureOp)
     Glass(glassOp)
     MaskPush(u8)
     Gradient(gradientOp)
     Child(WidgetId)
     Children
+}
+
+struct snapBuffer {
+    ops own arena<snapOp>
+    surfaces own arena<own ImageSurface>
+}
+
+fn newSnapBuffer() snapBuffer {
+    snapBuffer { ops = newArena<snapOp>() surfaces = newArena<own ImageSurface>() }
 }
 
 /// The engine side of a custom widget: which callbacks exist, the measure results they gave, the work queued for
@@ -121,7 +137,7 @@ struct customState {
     misses own arena<customMeasureEntry>
     allocatePending bool
     allocation [3]i32
-    ops own arena<snapOp>
+    snapshot snapBuffer
     drawStale bool
     drawnSize [2]i32
 }
@@ -138,7 +154,7 @@ fn newCustomState() customState {
         misses = newArena<customMeasureEntry>()
         allocatePending = false
         allocation = [0, 0, -1]
-        ops = newArena<snapOp>()
+        snapshot = newSnapBuffer()
         drawStale = true
         drawnSize = [-1, -1]
     }
@@ -158,15 +174,15 @@ struct customTable {
 }
 
 struct snapRecorder {
-    ops own arena<snapOp>
-    standalone own arena<own arena<snapOp>>
+    current snapBuffer
+    standalone own arena<snapBuffer>
 }
 
 @threadlocal
 var customs customTable = customTable { entries = newArena<customHandlers>() }
 
 @threadlocal
-var snapRecording snapRecorder = snapRecorder { ops = newArena<snapOp>() standalone = newArena<own arena<snapOp>>() }
+var snapRecording snapRecorder = snapRecorder { current = newSnapBuffer() standalone = newArena<snapBuffer>() }
 
 fn isCustomSlot(&state UiState, slot u32) bool {
     if slot == noWidget() return false
@@ -544,7 +560,7 @@ fn recordCustomDraws(root u32) void {
         const height = target.height
         const found = takeCustomHandlers(id) else { continue }
         var handlers = found
-        discard takeSnapOps()
+        discard takeSnapBuffer()
         match replace handlers.draw with .None {
             None: {}
             Some(callback): {
@@ -553,38 +569,52 @@ fn recordCustomDraws(root u32) void {
             }
         }
         restoreCustomHandlers($handlers)
-        var pendingOps Option<own arena<snapOp>> = .Some(takeSnapOps())
+        var pendingOps Option<snapBuffer> = .Some(takeSnapBuffer())
         ui.Edit(fn(&state UiState) void capture(id, &pendingOps) {
             const movedOps = replace pendingOps with .None
             const ops = movedOps else { return }
             const slot = liveSlot(&state, id) else { return }
             const found = takeCustom(&state, slot) else { return }
             var record = found
-            record.ops = ops
+            record.snapshot = ops
             storeCustom(&state, slot, $record)
         })
     }
 }
 
 fn recordSnapOp(recording u64, op snapOp) void {
-    var pending Option<snapOp> = .Some(op)
-    snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording, &pending) {
-        const moved = replace pending with .None
-        const value = moved else { return }
+    snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording, op) {
         if recording == 0 {
-            discard recorder.ops.add(value)
+            discard recorder.current.ops.add(op)
             return
         }
         const found = recorder.standalone.take(recording - 1) else { return }
-        var ops = found
-        discard ops.add(value)
-        recorder.standalone.restore(recording - 1, $ops)
+        var snapshot = found
+        discard snapshot.ops.add(op)
+        recorder.standalone.restore(recording - 1, $snapshot)
     })
 }
 
-fn takeSnapOps() own arena<snapOp> {
-    snapRecording.Edit(fn(&recorder snapRecorder) own arena<snapOp> {
-        replace recorder.ops with newArena<snapOp>()
+fn recordCairoSurface(recording u64, op cairoSnapOp, $surface own ImageSurface) void {
+    var pending Option<own ImageSurface> = .Some(surface)
+    snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording, op, &pending) {
+        const image = replace pending with .None else { return }
+        if recording == 0 {
+            discard recorder.current.ops.add(.Cairo(op))
+            discard recorder.current.surfaces.add($image)
+            return
+        }
+        const found = recorder.standalone.take(recording - 1) else { return }
+        var snapshot = found
+        discard snapshot.ops.add(.Cairo(op))
+        discard snapshot.surfaces.add($image)
+        recorder.standalone.restore(recording - 1, $snapshot)
+    })
+}
+
+fn takeSnapBuffer() snapBuffer {
+    snapRecording.Edit(fn(&recorder snapRecorder) snapBuffer {
+        replace recorder.current with newSnapBuffer()
     })
 }
 
@@ -744,6 +774,34 @@ struct Snapshot {
     /// sit_snapshot_append_glass inside the custom widget snapshot.
     fn AppendGlass(self, x f64, y f64, width f64, height f64, radius f64, glass Glass) void {
         self.appendGlassBox(uniformSnapshotBox(x, y, width, height, radius), glass)
+    }
+
+    /// gtk_snapshot_append_cairo: draws in snapshot coordinates with the requested bounds as its initial clip.
+    fn AppendCairo(self, x f64, y f64, width f64, height f64) own Canvas {
+        var scale = 1.0
+        if self.recording == 0 {
+            scale = realOf(largerInt(1, ui.With(fn(state UiState) i32 { state.scale })))
+        }
+        const left = smallerWide(x, x + width)
+        const top = smallerWide(y, y + height)
+        const w = reals.Abs(width)
+        const h = reals.Abs(height)
+        const pixelWidth = ceilInt(w * scale)
+        const pixelHeight = ceilInt(h * scale)
+        const pixelBytes = wideOfInt(pixelWidth) * wideOfInt(pixelHeight) * 4
+        if pixelWidth <= 0 || pixelHeight <= 0 || pixelBytes > 2147483647 {
+            var empty = NewImageSurface(0, 0)
+            return NewCanvas(empty)
+        }
+        var surface = NewImageSurface(pixelWidth, pixelHeight)
+        var canvas = NewCanvas(surface)
+        canvas.Scale(realOf(pixelWidth) / w, realOf(pixelHeight) / h)
+        canvas.Translate(-left, -top)
+        canvas.Rectangle(left, top, w, h)
+        canvas.Clip()
+        const op = cairoSnapOp { surface = surface.id generation = surface.generation rect = [left, top, w, h] }
+        recordCairoSurface(self.recording, op, $surface)
+        canvas
     }
 
     /// gdk_paintable_snapshot at the origin.
@@ -1176,6 +1234,20 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
                 }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
+            Cairo(cairo): {
+                const surface = cairo.surface
+                const generation = cairo.generation
+                const pixels = canvases.Edit(fn(&store canvasStore) own texturePixels capture(surface, generation) {
+                    surfaceTexturePixels(&store, surface, generation)
+                })
+                const id = createTexture(&state, $pixels, false)
+                var piece = newArena<GpuNode>()
+                const texture = paintableRecordOf(&state, id) else { continue }
+                const rect = [realOf(origin[0]) + cairo.rect[0], realOf(origin[1]) + cairo.rect[1], cairo.rect[2], cairo.rect[3]]
+                snapshotTexture(&state, texture, id, &piece, &scene, .Unclipped, rect)
+                releasePaintable(&state, id)
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
             Paintable(paint): {
                 var piece = newArena<GpuNode>()
                 if !paintableIsNone(paint.paintable) && paintableLive(&state, paint.paintable) {
@@ -1221,12 +1293,12 @@ fn customSnapshotsChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &sce
         storeCustom(&state, slot, $record)
         return false
     }
-    var ops = replace record.ops with newArena<snapOp>()
+    var snapshot = replace record.snapshot with newSnapBuffer()
     storeCustom(&state, slot, $record)
-    replayCustomOps(&state, slot, &ops, &nodes, &scene, clip, color)
+    replayCustomOps(&state, slot, &snapshot.ops, &nodes, &scene, clip, color)
     const again = takeCustom(&state, slot) else { return true }
     var back = again
-    back.ops = ops
+    back.snapshot = snapshot
     storeCustom(&state, slot, $back)
     true
 }

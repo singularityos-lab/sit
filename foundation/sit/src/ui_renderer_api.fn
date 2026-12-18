@@ -27,14 +27,14 @@ struct RenderNode {
 /// gtk_snapshot_new, a recorder independent of widget draw callbacks.
 fn NewSnapshot() own Snapshot {
     const id = snapRecording.Edit(fn(&recorder snapRecorder) u64 {
-        recorder.standalone.add($newArena<snapOp>()) + 1
+        recorder.standalone.add(newSnapBuffer()) + 1
     })
     own Snapshot { widget = noWidgetId() recording = id }
 }
 
 fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
     if recording == 0 return .None
-    var pending = snapRecording.Edit(fn(&recorder snapRecorder) Option<own arena<snapOp>> capture(recording) {
+    var pending = snapRecording.Edit(fn(&recorder snapRecorder) Option<snapBuffer> capture(recording) {
         recorder.standalone.take(recording - 1)
     })
     ui.Edit(fn(&state UiState) Option<own RenderNode> capture(&pending) {
@@ -44,7 +44,7 @@ fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
         var scene = newSnapshotScene(maxAllowedSize(), maxAllowedSize(), 1.0)
         scene.bounds = [-1073741823.0, -1073741823.0, 1073741823.0, 1073741823.0]
         const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
-        replayCustomOps(&state, noWidget(), &commands, &nodes, &scene, .Unclipped, white)
+        replayCustomOps(&state, noWidget(), &commands.ops, &nodes, &scene, .Unclipped, white)
         if nodes.len() == 0 return .None
         const extent = nodeExtent(&nodes)
         const bounds = RenderViewport { X = extent[0] Y = extent[1] Width = extent[2] - extent[0] Height = extent[3] - extent[1] }
