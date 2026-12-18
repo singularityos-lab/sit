@@ -701,7 +701,7 @@ fn loopStopRaised(entries *void) bool {
 
 /// Reads the socket off the UI task: prepares, waits for input on the blocking pool, reads into the
 /// queue, then wakes the UI task and waits until it has dispatched before preparing again.
-task wlReadLoop(display u64, stopFd i32, $wake Sender<u64>, $resume Receiver<i32>) void {
+task wlReadLoop(display u64, handle u32, stopFd i32, $wake Sender<u32>, $resume Receiver<i32>) void {
     const entry = nativeZeroed(16)
     while true {
         var prepared = false
@@ -744,7 +744,7 @@ task wlReadLoop(display u64, stopFd i32, $wake Sender<u64>, $resume Receiver<i32
                 return
             }
         }
-        wake.send(display) else error {
+        wake.send(handle) else error {
             discard error
             nativeRelease(entry)
             return

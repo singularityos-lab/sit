@@ -1201,7 +1201,7 @@ struct loopSession {
     atspiEnds Option<atspiBusEnds>
     atspiTask Option<Task<void>>
     exitStatus i32
-    wakeReceiver Receiver<u64>
+    wakeReceiver Receiver<u32>
     displayEvents Receiver<displayEvent>
     frameReceiver Receiver<i32>
     watchWakeReceiver Receiver<i32>
@@ -1502,7 +1502,7 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         applicationStartup()
         exitStatus = applicationLocalCommandLine()
     }
-    const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u64>(4)
+    const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u32>(4)
     const Channel { sender as displayEventSender receiver as displayEvents } = channel<displayEvent>(24)
     const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender, $displayEventSender)
     var displays = newArena<loopDisplaySource>()
@@ -1539,11 +1539,11 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
 }
 
 /// Starts the reader and allocates the surface, input and rendering state of one peer.
-fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals platformGlobals, $wakeSender Sender<u64>, $displayEvents Sender<displayEvent>) loopDisplaySource {
+fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals platformGlobals, $wakeSender Sender<u32>, $displayEvents Sender<displayEvent>) loopDisplaySource {
     const Channel { sender as resumeSender receiver as resumeReceiver } = channel<i32>(1)
     const Channel { sender as readySender receiver as readyReceiver } = channel<i32>(8)
     const loopStop = openLoopStop()
-    const reader = spawn wlReadLoop(connection.display, loopStop.fd, $wakeSender, $resumeReceiver)
+    const reader = spawn wlReadLoop(connection.display, displayHandle, loopStop.fd, $wakeSender, $resumeReceiver)
     var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
     selectionsBindSeat(&selections, globals.seat)
     const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
@@ -2047,7 +2047,7 @@ struct displayResume {
     failed bool
 }
 
-task resumeDisplaySource($entered own arena<loopDisplaySource>, socket u64) displayResume {
+task resumeDisplaySource($entered own arena<loopDisplaySource>, handle u32) displayResume {
     var displays = entered
     var found = false
     var failed = false
@@ -2056,7 +2056,7 @@ task resumeDisplaySource($entered own arena<loopDisplaySource>, socket u64) disp
         const slot = index
         index += 1
         const source = displays.take(slot) else { continue }
-        if source.display.connection.display != socket {
+        if source.display.handle != handle {
             displays.restore(slot, $source)
             continue
         }

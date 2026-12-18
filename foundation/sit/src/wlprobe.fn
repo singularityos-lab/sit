@@ -147,20 +147,32 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
     const secondFound = wlConnectNamed(secondName) else { return 2 }
     var firstConnection = firstFound
     var secondConnection = secondFound
-    const firstGlobals = bindGlobals(&firstConnection, 1) else { return 3 }
-    const secondGlobals = bindGlobals(&secondConnection, 2) else { return 4 }
-    const Channel { sender as wakeSender receiver as wakes } = channel<u64>(4)
+    const firstHandle = beginDisplayLifetime()
+    const firstGlobals = bindGlobals(&firstConnection, firstHandle) else {
+        finishDisplayClose(firstHandle)
+        return 3
+    }
+    const secondHandle = beginDisplayLifetime()
+    const secondGlobals = bindGlobals(&secondConnection, secondHandle) else {
+        finishDisplayClose(secondHandle)
+        finishDisplayClose(firstHandle)
+        return 4
+    }
+    const firstDisplay = Display { handle = firstHandle }
+    const secondDisplay = Display { handle = secondHandle }
+    const Channel { sender as wakeSender receiver as wakes } = channel<u32>(4)
     const Channel { sender as completions receiver as finished } = channel<displayEvent>(24)
     const firstWake = wakeSender.clone()
     const firstCompletions = completions.clone()
-    const firstSource = startDisplayLoop(1, $firstConnection, $firstGlobals, $firstWake, $firstCompletions)
-    const secondSource = startDisplayLoop(2, $secondConnection, $secondGlobals, $wakeSender, $completions)
+    const firstSource = startDisplayLoop(firstHandle, $firstConnection, $firstGlobals, $firstWake, $firstCompletions)
+    const secondSource = startDisplayLoop(secondHandle, $secondConnection, $secondGlobals, $wakeSender, $completions)
     var displays = newArena<loopDisplaySource>()
     const firstSlot = displays.add($firstSource)
     const secondSlot = displays.add($secondSource)
-    const firstWindow = managedProbeWindow("First display", 1)
-    const secondWindow = managedProbeWindow("Second display", 2)
-    const beforeRealize = managedProbeWidgetDisplay(firstWindow, 1) && managedProbeWidgetDisplay(secondWindow, 2)
+    const firstWindow = managedProbeWindow("First display", firstHandle)
+    const secondWindow = managedProbeWindow("Second display", secondHandle)
+    const beforeRealize = currentDisplayHandle() == firstHandle && !firstDisplay.IsClosed() && !secondDisplay.IsClosed() &&
+        managedProbeWidgetDisplay(firstWindow, firstHandle) && managedProbeWidgetDisplay(secondWindow, secondHandle)
     firstWindow.Present()
     secondWindow.Present()
     const deadline = monotonicNanoseconds() + 12000000000
@@ -177,13 +189,14 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
         flushDisplaySources(&displays)
         const currentFrame = managedProbeFrame(&displays, secondSlot, secondWindow)
         if firstClosed && currentFrame > secondFrame {
-            isolated = managedProbeSurfaceDisplay(secondWindow) == 2
+            isolated = managedProbeSurfaceDisplay(secondWindow) == secondHandle &&
+                currentDisplayHandle() == secondHandle && firstDisplay.IsClosed() && !secondDisplay.IsClosed()
             break
         }
         if !firstClosed && currentFrame > 0 && managedProbeFrame(&displays, firstSlot, firstWindow) > 0 {
             const displayed = beforeRealize &&
-                managedProbeWidgetDisplay(firstWindow, 1) && managedProbeWidgetDisplay(secondWindow, 2) &&
-                managedProbeSurfaceDisplay(firstWindow) == 1 && managedProbeSurfaceDisplay(secondWindow) == 2
+                managedProbeWidgetDisplay(firstWindow, firstHandle) && managedProbeWidgetDisplay(secondWindow, secondHandle) &&
+                managedProbeSurfaceDisplay(firstWindow) == firstHandle && managedProbeSurfaceDisplay(secondWindow) == secondHandle
             if !displayed break
             print("both managed windows are on their assigned display")
             firstWindow.Close()
@@ -191,6 +204,11 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
             if source.IsNone() break
             const closing = spawn closeProbeDisplay($source)
             $closing.wait()
+            const staleWake = spawn resumeDisplaySource($displays, firstHandle)
+            const rejectedWake = $staleWake.wait()
+            const displayResume { displays as resumed found failed } = rejectedWake
+            displays = resumed
+            if found || failed break
             firstClosed = true
             secondFrame = currentFrame
             dirtyDisplaySources(&displays, false)
@@ -220,7 +238,7 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
     const second = displays.take(secondSlot)
     const closeSecond = spawn closeProbeDisplay($second)
     $closeSecond.wait()
-    if !isolated return 5
+    if !isolated || defaultDisplayIsAvailable() || !secondDisplay.IsClosed() return 5
     print("the second managed window survives the first display closing")
     0
 }
@@ -229,12 +247,15 @@ task closeProbeDisplay($taken Option<loopDisplaySource>) void {
     const source = taken else { return }
     const loopDisplaySource { display as endingDisplay resumeSender completionStop completionTask } = source
     var display = endingDisplay
+    const handle = display.handle
+    discard beginDisplayClose(handle, false)
     closeDisplayInputs(&display, false)
     const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
     $forwarder.wait()
     closeDisplayWindows(&display)
     discard resumeSender
     stopDisplayLoop($display)
+    finishDisplayClose(handle)
 }
 
 fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
@@ -297,12 +318,12 @@ task wlReaderProbe($firstName String, $secondName String) i32 {
     const second = wlConnectNamed(secondName) else { return 2 }
     const firstStop = openLoopStop()
     const secondStop = openLoopStop()
-    const Channel { sender as wakeSender receiver as wakes } = channel<u64>(4)
+    const Channel { sender as wakeSender receiver as wakes } = channel<u32>(4)
     const Channel { sender as firstResume receiver as firstResumes } = channel<i32>(1)
     const Channel { sender as secondResume receiver as secondResumes } = channel<i32>(1)
     const firstWake = wakeSender.clone()
-    const firstReader = spawn wlReadLoop(first.display, firstStop.fd, $firstWake, $firstResumes)
-    const secondReader = spawn wlReadLoop(second.display, secondStop.fd, $wakeSender, $secondResumes)
+    const firstReader = spawn wlReadLoop(first.display, 1, firstStop.fd, $firstWake, $firstResumes)
+    const secondReader = spawn wlReadLoop(second.display, 2, secondStop.fd, $wakeSender, $secondResumes)
     var seenFirst = false
     var seenSecond = false
     var pendingRegistry u64 = 0
@@ -320,16 +341,16 @@ task wlReaderProbe($firstName String, $secondName String) i32 {
         select {
             const origin = wakes.receive(): {
                 if pendingRegistry != 0 {
-                    resumed = origin == first.display && first.DispatchPending() >= 0 && wlProbeRegistryEvents(origin, 0, pendingRegistry)
+                    resumed = origin == 1 && first.DispatchPending() >= 0 && wlProbeRegistryEvents(first.display, 0, pendingRegistry)
                     break
                 }
-                if origin == first.display && !seenFirst {
-                    if first.DispatchPending() < 0 || !wlProbeRegistryEvents(origin, 0, first.registry.raw) break
+                if origin == 1 && !seenFirst {
+                    if first.DispatchPending() < 0 || !wlProbeRegistryEvents(first.display, 0, first.registry.raw) break
                     seenFirst = true
                     continue
                 }
-                if origin == second.display && !seenSecond {
-                    if second.DispatchPending() < 0 || !wlProbeRegistryEvents(origin, 0, second.registry.raw) break
+                if origin == 2 && !seenSecond {
+                    if second.DispatchPending() < 0 || !wlProbeRegistryEvents(second.display, 0, second.registry.raw) break
                     seenSecond = true
                     continue
                 }
