@@ -248,6 +248,11 @@ struct ToggleButton implements Widget, IsActionable {
         self.asButton().SetCanShrink(canShrink)
     }
 
+    /// GtkButton::activate runs after the class begins the keyboard press animation.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        self.asButton().OnActivate($handler)
+    }
+
     fn OnClicked(self, $handler fn() void) Subscription {
         subscribe(self.id, eventClicked(), $handler)
     }

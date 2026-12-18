@@ -428,9 +428,11 @@ fn unrealizeSubtree(&state UiState, slot u32) void {
     }
     var node = takeWidget(&state, slot)
     const realized = node.realized
+    const activating = node.activateTimeout != 0
     node.realized = false
     restoreWidget(&state, slot, $node)
     if !realized return
+    if activating { discard clearButtonActivation(&state, slot) }
     if isPopoverSlot(&state, slot) { popoverUnmapIn(&state, slot) }
     const unrealized = widgetIdOf(&state, slot)
     a11yUnrealize(&state, unrealized)

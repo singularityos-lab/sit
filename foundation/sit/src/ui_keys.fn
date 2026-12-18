@@ -401,9 +401,9 @@ fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
 /// gtk_real_button_activate.
 fn activateWidget(&state UiState, widget u32) void {
     match widgetKindOf(&state, widget) {
-        Button: { buttonActivate(&state, widget) }
-        LinkButton: { buttonActivate(&state, widget) }
-        ToggleButton: { buttonActivate(&state, widget) }
+        Button: { activateButtonIn(&state, widget) }
+        LinkButton: { activateButtonIn(&state, widget) }
+        ToggleButton: { activateButtonIn(&state, widget) }
         CheckButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
         Switch: { discard state.activations.add(widgetIdOf(&state, widget)) }
         Gizmo: {}
@@ -423,4 +423,9 @@ fn activateWidget(&state UiState, widget u32) void {
         Separator: {}
         _: {}
     }
+}
+
+fn activateButtonIn(&state UiState, widget u32) void {
+    buttonActivate(&state, widget)
+    discard state.activations.add(widgetIdOf(&state, widget))
 }

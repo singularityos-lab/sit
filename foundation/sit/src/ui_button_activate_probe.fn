@@ -1,0 +1,63 @@
+package sit
+
+fn buttonActivationProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const result = runButtonActivationProbe()
+    display.Close()
+    result
+}
+
+fn waitForButtonActivation(milliseconds u64) void {
+    const until = monotonicNanoseconds() + milliseconds * 1000000
+    while monotonicNanoseconds() < until {
+        discard Iterate(false)
+        const wait = spawn sleepNanoseconds(2000000)
+        $wait.wait()
+    }
+}
+
+fn runButtonActivationProbe() i32 {
+    const button = NewButtonWithLabel("Activate")
+    discard button.OnActivate(fn() void capture(button) {
+        if button.HasCssClass("keyboard-activating") {
+            print("Button activate with animation")
+        } else {
+            print("Button activate without animation")
+        }
+    })
+    discard button.OnClicked(fn() void { print("Button clicked") })
+    if !button.Activate() return 3
+    if button.HasCssClass("keyboard-activating") return 4
+
+    const toggle = NewToggleButton()
+    toggle.SetLabel("Toggle")
+    discard toggle.OnActivate(fn() void { print("Toggle activate") })
+    discard toggle.OnToggled(fn() void { print("Toggle toggled") })
+    discard toggle.OnClicked(fn() void { print("Toggle clicked") })
+    const window = NewWindow()
+    window.SetDefaultSize(200, 120)
+    const panel = NewBox(.Vertical, 0)
+    panel.Append(button)
+    panel.Append(toggle)
+    window.SetChild(panel)
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 5
+
+    if !button.Activate() || !button.Activate() || !button.HasCssClass("keyboard-activating") return 6
+    waitForButtonActivation(370)
+    if button.HasCssClass("keyboard-activating") return 7
+    if !toggle.Activate() || toggle.GetActive() return 8
+    waitForButtonActivation(370)
+    if !toggle.GetActive() return 9
+
+    if !button.GrabFocus() return 10
+    print("Button input ready")
+    waitForButtonActivation(1400)
+    if !button.Activate() || !button.HasCssClass("keyboard-activating") return 11
+    button.Unrealize()
+    if button.HasCssClass("keyboard-activating") return 12
+    waitForButtonActivation(370)
+    print("Button unrealization cancels activation")
+    0
+}

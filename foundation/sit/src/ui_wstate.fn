@@ -522,6 +522,9 @@ fn flushActivations() void {
         match kind {
             Some(found): {
                 match found {
+                    Button: { emitEvent(id, eventButtonActivate()) }
+                    LinkButton: { emitEvent(id, eventButtonActivate()) }
+                    ToggleButton: { emitEvent(id, eventButtonActivate()) }
                     Switch: { switchActivate(id) }
                     CheckButton: { checkButtonActivate(id) }
                     _: { extraActivate(id, found) }

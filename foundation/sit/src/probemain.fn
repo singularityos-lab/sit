@@ -32,6 +32,7 @@ fn ProbeMain(args [String]) i32 {
     if len(args) > 0 && args[0] == "--inspector-css-tree" return finishInspectorProbe(inspectorCssTreeProbe())
     if len(args) > 0 && args[0] == "--box-baseline" return boxBaselineProbe()
     if len(args) > 1 && args[0] == "--button-content" return buttonContentProbe(args[1])
+    if len(args) > 0 && args[0] == "--button-activate" return buttonActivationProbe()
     if len(args) > 0 && args[0] == "--atspi-announcement" return atspiAnnouncementProbe()
     if len(args) > 0 && args[0] == "--column-menu" return columnMenuProbe()
     if len(args) > 0 && args[0] == "--explicit-map" return explicitMapProbe()

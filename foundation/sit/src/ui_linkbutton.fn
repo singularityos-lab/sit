@@ -349,6 +349,11 @@ struct LinkButton implements Widget, IsActionable {
         self.asButton().GetHasFrame()
     }
 
+    /// GtkButton::activate runs after the class begins the keyboard press animation.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        self.asButton().OnActivate($handler)
+    }
+
     fn OnClicked(self, $handler fn() void) Subscription {
         self.asButton().OnClicked($handler)
     }

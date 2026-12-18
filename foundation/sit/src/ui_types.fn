@@ -680,6 +680,11 @@ struct Button implements Widget, IsActionable {
         })
     }
 
+    /// GtkButton::activate runs after the class begins the keyboard press animation.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventButtonActivate(), $handler)
+    }
+
     fn OnClicked(self, $handler fn() void) Subscription {
         subscribe(self.id, eventClicked(), $handler)
     }
