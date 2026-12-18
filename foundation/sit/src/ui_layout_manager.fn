@@ -1,9 +1,19 @@
 package sit
 
+struct boxBaselineSettings {
+    child i32
+    position BaselinePosition
+}
+
+fn defaultBoxBaseline() boxBaselineSettings {
+    boxBaselineSettings { child = -1 position = .Center }
+}
+
 struct boxLayoutSettings {
     orientation Orientation
     spacing i32
     homogeneous bool
+    baseline boxBaselineSettings
 }
 
 struct layoutManagerRecord {
@@ -25,7 +35,7 @@ fn widgetLayoutManagerIn(&state UiState, slot u32) u64 {
     var id = node.layoutManager
     if id == 0 && !node.layoutManagerUnset && usesLayoutManager(node.kind) {
         const owner = WidgetId { Slot = slot Generation = node.generation }
-        const box = boxLayoutSettings { orientation = node.orientation spacing = node.spacing homogeneous = node.homogeneous }
+        const box = boxLayoutSettings { orientation = node.orientation spacing = node.spacing homogeneous = node.homogeneous baseline = defaultBoxBaseline() }
         id = state.layoutManagers.add(layoutManagerRecord { owner = owner kind = node.kind custom = false box = box }) + 1
         node.layoutManager = id
     }
@@ -230,6 +240,49 @@ fn updateBoxLayout(id u64, change fn(&boxLayoutSettings) void) void {
     })
 }
 
+fn readBoxBaseline(&state UiState, id u64) boxBaselineSettings {
+    const manager = readLayoutManager(&state, id) else { return defaultBoxBaseline() }
+    manager.box.baseline
+}
+
+fn setBoxBaselineIn(&state UiState, id u64, child Option<i32>, position Option<BaselinePosition>) bool {
+    if id == 0 return false
+    const saved = state.layoutManagers.take(id - 1) else { return false }
+    var manager = saved
+    var changed = false
+    match child {
+        Some(next): {
+            if manager.box.baseline.child != next {
+                manager.box.baseline.child = next
+                changed = true
+            }
+        }
+        None: {}
+    }
+    match position {
+        Some(next): {
+            if manager.box.baseline.position != next {
+                manager.box.baseline.position = next
+                changed = true
+            }
+        }
+        None: {}
+    }
+    const owner = manager.owner
+    const settings = manager.box
+    const custom = manager.custom
+    state.layoutManagers.restore(id - 1, manager)
+    if !changed return false
+    const slot = liveSlot(&state, owner) else { return true }
+    if custom {
+        var node = takeWidget(&state, slot)
+        node.boxLayoutOverride = .Some(settings)
+        restoreWidget(&state, slot, $node)
+    }
+    queueResize(&state, slot)
+    true
+}
+
 /// GtkBoxLayout: lays out children along its orientation.
 struct BoxLayout implements IsLayoutManager {
     id u64
@@ -246,6 +299,31 @@ struct BoxLayout implements IsLayoutManager {
         updateBoxLayout(self.id, fn(&box boxLayoutSettings) void capture(spacing) { box.spacing = spacing })
     }
 
+    fn SetBaselineChild(self, child i32) void {
+        if child < -1 return
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, child) {
+            discard setBoxBaselineIn(&state, id, .Some(child), .None)
+        })
+    }
+
+    fn GetBaselineChild(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) { readBoxBaseline(&state, id).child })
+    }
+
+    fn SetBaselinePosition(self, position BaselinePosition) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, position) {
+            discard setBoxBaselineIn(&state, id, .None, .Some(position))
+        })
+    }
+
+    fn GetBaselinePosition(self) BaselinePosition {
+        const id = self.id
+        ui.Edit(fn(&state UiState) BaselinePosition capture(id) { readBoxBaseline(&state, id).position })
+    }
+
     fn SetHomogeneous(self, homogeneous bool) void {
         updateBoxLayout(self.id, fn(&box boxLayoutSettings) void capture(homogeneous) { box.homogeneous = homogeneous })
     }
@@ -253,7 +331,7 @@ struct BoxLayout implements IsLayoutManager {
 
 fn NewBoxLayout(orientation Orientation) BoxLayout {
     const id = ui.Edit(fn(&state UiState) u64 capture(orientation) {
-        const box = boxLayoutSettings { orientation = orientation spacing = 0 homogeneous = false }
+        const box = boxLayoutSettings { orientation = orientation spacing = 0 homogeneous = false baseline = defaultBoxBaseline() }
         state.layoutManagers.add(layoutManagerRecord { owner = noWidgetId() kind = .Box custom = true box = box }) + 1
     })
     BoxLayout { id = id thread = currentUiThread() }

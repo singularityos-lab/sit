@@ -1,0 +1,76 @@
+package sit
+
+import std.format
+
+fn baselineProbeChild(height i32, baseline i32) CustomWidget {
+    const child = NewCustomWidget("baseline-child")
+    child.SetRequestMode(.HeightForWidth)
+    child.OnMeasure(fn(orientation Orientation, _ i32) CustomMeasure capture(height, baseline) {
+        if isVertical(orientation) {
+            return CustomMeasure { Minimum = height Natural = height MinimumBaseline = baseline NaturalBaseline = baseline }
+        }
+        CustomMeasure { Minimum = 20 Natural = 20 MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    child
+}
+
+fn printBoxBaseline(name String, box Box, width i32) void {
+    const request = box.Measure(.Vertical, width)
+    print(name + " " + format.I32(request.Minimum) + " " + format.I32(request.Natural) +
+        " " + format.I32(request.MinimumBaseline) + " " + format.I32(request.NaturalBaseline))
+}
+
+fn boxBaselineProbe() i32 {
+    if !InitCheck() return 1
+    const vertical = NewBox(.Vertical, 4)
+    const hidden = baselineProbeChild(20, 9)
+    const aligned = baselineProbeChild(12, 7)
+    const tall = baselineProbeChild(30, -1)
+    vertical.Append(hidden)
+    vertical.Append(aligned)
+    vertical.Append(tall)
+    hidden.SetVisible(false)
+    if vertical.GetBaselineChild() != -1 || vertical.GetBaselinePosition() != .Center return 2
+    printBoxBaseline("vertical default", vertical, -1)
+    vertical.SetBaselineChild(0)
+    printBoxBaseline("vertical hidden", vertical, -1)
+    vertical.SetBaselineChild(1)
+    printBoxBaseline("vertical visible", vertical, -1)
+    vertical.SetHomogeneous(true)
+    printBoxBaseline("vertical homogeneous", vertical, -1)
+
+    const horizontal = NewBox(.Horizontal, 0)
+    const baseline = baselineProbeChild(12, 7)
+    baseline.SetValign(.BaselineFill)
+    horizontal.Append(baseline)
+    horizontal.Append(baselineProbeChild(30, -1))
+    horizontal.SetBaselinePosition(.Top)
+    printBoxBaseline("horizontal top", horizontal, 80)
+    horizontal.Allocate(80, 50, -1, NewTransform())
+    print("horizontal allocated top " + format.I32(baseline.GetBaseline()))
+    horizontal.SetBaselinePosition(.Center)
+    printBoxBaseline("horizontal center", horizontal, 80)
+    horizontal.Allocate(80, 50, -1, NewTransform())
+    print("horizontal allocated center " + format.I32(baseline.GetBaseline()))
+    horizontal.SetBaselinePosition(.Bottom)
+    printBoxBaseline("horizontal bottom", horizontal, 80)
+    horizontal.Allocate(80, 50, -1, NewTransform())
+    print("horizontal allocated bottom " + format.I32(baseline.GetBaseline()))
+    horizontal.SetValign(.BaselineFill)
+    horizontal.Allocate(80, 50, 20, NewTransform())
+    print("horizontal allocated parent " + format.I32(baseline.GetBaseline()))
+
+    const container = NewBox(.Horizontal, 0)
+    const manager = NewBoxLayout(.Vertical)
+    container.SetLayoutManager(manager)
+    container.Append(baselineProbeChild(12, 7))
+    manager.SetBaselineChild(0)
+    if container.GetBaselineChild() != 0 return 3
+    printBoxBaseline("assigned vertical", container, -1)
+    container.SetBaselineChild(-1)
+    if manager.GetBaselineChild() != -1 return 4
+    printBoxBaseline("assigned reset", container, -1)
+    const display = DisplayGetDefault() else { return 5 }
+    display.Close()
+    0
+}

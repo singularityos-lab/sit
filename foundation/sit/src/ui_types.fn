@@ -134,6 +134,43 @@ struct Box implements Widget, Orientable {
         widgetI32(self.id, fn(node widgetNode) i32 { node.spacing })
     }
 
+    fn SetBaselineChild(self, child i32) void {
+        if child < -1 return
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(child) {
+            const id = widgetLayoutManagerIn(&state, slot)
+            if setBoxBaselineIn(&state, id, .Some(child), .None) {
+                queueNotifyIn(&state, slot, "baseline-child")
+            }
+        })
+    }
+
+    fn GetBaselineChild(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return -1 }
+            const manager = widgetLayoutManagerIn(&state, slot)
+            readBoxBaseline(&state, manager).child
+        })
+    }
+
+    fn SetBaselinePosition(self, position BaselinePosition) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            const id = widgetLayoutManagerIn(&state, slot)
+            if setBoxBaselineIn(&state, id, .None, .Some(position)) {
+                queueNotifyIn(&state, slot, "baseline-position")
+            }
+        })
+    }
+
+    fn GetBaselinePosition(self) BaselinePosition {
+        const id = self.id
+        ui.Edit(fn(&state UiState) BaselinePosition capture(id) {
+            const slot = liveSlot(&state, id) else { return .Center }
+            const manager = widgetLayoutManagerIn(&state, slot)
+            readBoxBaseline(&state, manager).position
+        })
+    }
+
     fn SetHomogeneous(self, homogeneous bool) void {
         widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.homogeneous = homogeneous })
     }

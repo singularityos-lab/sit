@@ -749,9 +749,17 @@ fn boxMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) si
     boxMeasureAs(&state, slot, layoutOrientation, orientation, forSize)
 }
 
+fn intrinsicBoxSettings(&state UiState, slot u32, orientation Orientation) boxLayoutSettings {
+    const node = takeWidget(&state, slot)
+    const id = node.layoutManager
+    const spacing = node.spacing
+    const homogeneous = node.homogeneous
+    restoreWidget(&state, slot, $node)
+    boxLayoutSettings { orientation = orientation spacing = spacing homogeneous = homogeneous baseline = readBoxBaseline(&state, id) }
+}
+
 fn boxMeasureAs(&state UiState, slot u32, layoutOrientation Orientation, orientation Orientation, forSize i32) sizeRequest {
-    const node = nodeOf(&state, slot)
-    const settings = boxLayoutSettings { orientation = layoutOrientation spacing = node.spacing homogeneous = node.homogeneous }
+    const settings = intrinsicBoxSettings(&state, slot, layoutOrientation)
     measureBoxLayout(&state, slot, settings, orientation, forSize)
 }
 
@@ -760,10 +768,10 @@ fn measureBoxLayout(&state UiState, slot u32, layout boxLayoutSettings, orientat
     if !sameOrientation(layout.orientation, orientation) {
         if forSize < 0 return boxOppositeSize(&state, slot, layout.orientation)
         const spacing = boxSpacingWith(&state, slot, layout.orientation, layout.spacing)
-        return boxOppositeSizeForSize(&state, slot, layout.orientation, layout.homogeneous, spacing, forSize)
+        return boxOppositeSizeForSize(&state, slot, layout, spacing, forSize)
     }
     const spacing = boxSpacingWith(&state, slot, layout.orientation, layout.spacing)
-    boxSize(&state, slot, layout.orientation, layout.homogeneous, spacing, forSize)
+    boxSize(&state, slot, layout, spacing, forSize)
 }
 
 fn sameOrientation(left Orientation, right Orientation) bool {
@@ -790,8 +798,17 @@ fn isVertical(orientation Orientation) bool {
     }
 }
 
-/// sit_box_layout_compute_size with no baseline child.
-fn boxSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, spacing i32, forSize i32) sizeRequest {
+/// gtk_box_layout_compute_size.
+fn boxSize(&state UiState, slot u32, layout boxLayoutSettings, spacing i32, forSize i32) sizeRequest {
+    const orientation = layout.orientation
+    const baselineChild = layout.baseline.child
+    const vertical = isVertical(orientation)
+    var position = 0
+    var minimumAbove = 0
+    var naturalAbove = 0
+    var childMinimumBaseline = -1
+    var childNaturalBaseline = -1
+    var haveBaseline = false
     var visible = 0
     var requiredMinimum = 0
     var requiredNatural = 0
@@ -805,17 +822,41 @@ fn boxSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, 
             largestNatural = largerInt(largestNatural, measured.natural)
             requiredMinimum += measured.minimum
             requiredNatural += measured.natural
+            if vertical && position < baselineChild {
+                minimumAbove += measured.minimum
+                naturalAbove += measured.natural
+            }
+            if vertical && position == baselineChild {
+                haveBaseline = true
+                childMinimumBaseline = measured.minimum
+                childNaturalBaseline = measured.natural
+                if measured.minimumBaseline >= 0 {
+                    childMinimumBaseline = measured.minimumBaseline
+                    childNaturalBaseline = measured.naturalBaseline
+                }
+            }
             visible += 1
         }
+        position += 1
         child = widgetLink(&state, child, 2)
     }
     if visible > 0 {
-        if homogeneous {
+        if layout.homogeneous {
             requiredMinimum = largestMinimum * visible
             requiredNatural = largestNatural * visible
+            minimumAbove = largestMinimum * largerInt(baselineChild, 0)
+            naturalAbove = largestNatural * largerInt(baselineChild, 0)
         }
         requiredMinimum += (visible - 1) * spacing
         requiredNatural += (visible - 1) * spacing
+    }
+    if haveBaseline {
+        const precedingSpacing = baselineChild * spacing
+        return sizeRequest {
+            minimum = requiredMinimum natural = requiredNatural
+            minimumBaseline = minimumAbove + precedingSpacing + childMinimumBaseline
+            naturalBaseline = naturalAbove + precedingSpacing + childNaturalBaseline
+        }
     }
     sizeRequest { minimum = requiredMinimum natural = requiredNatural minimumBaseline = -1 naturalBaseline = -1 }
 }
@@ -993,7 +1034,8 @@ fn countExpand(&state UiState, slot u32, orientation Orientation) [2]i32 {
 }
 
 /// sit_box_layout_compute_opposite_size_for_size with the default centred baseline.
-fn boxOppositeSizeForSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, spacing i32, forSize i32) sizeRequest {
+fn boxOppositeSizeForSize(&state UiState, slot u32, layout boxLayoutSettings, spacing i32, forSize i32) sizeRequest {
+    const orientation = layout.orientation
     const counts = countExpand(&state, slot, orientation)
     const visible = counts[0]
     const expanding = counts[1]
@@ -1008,7 +1050,7 @@ fn boxOppositeSizeForSize(&state UiState, slot u32, orientation Orientation, hom
     var naturalBelow = 0
     var haveBaseline = false
     var alignBaseline = false
-    if homogeneous {
+    if layout.homogeneous {
         const given = available / visible
         var extraWidgets = available % visible
         var child = widgetLink(&state, slot, 3)
@@ -1135,10 +1177,22 @@ fn boxOppositeSizeForSize(&state UiState, slot u32, orientation Orientation, hom
             computedMinimum = largerInt(computedMinimum, minimumBelow + minimumAbove)
             computedNatural = largerInt(computedNatural, naturalBelow + naturalAbove)
         }
-        minimumBaseline = minimumAbove + largerInt((computedMinimum - (minimumAbove + minimumBelow)) / 2, 0)
-        naturalBaseline = naturalAbove + largerInt((computedNatural - (naturalAbove + naturalBelow)) / 2, 0)
+        minimumBaseline = boxHorizontalBaseline(layout.baseline.position, computedMinimum, minimumAbove, minimumBelow, true)
+        naturalBaseline = boxHorizontalBaseline(layout.baseline.position, computedNatural, naturalAbove, naturalBelow, true)
     }
     sizeRequest { minimum = computedMinimum natural = computedNatural minimumBaseline = minimumBaseline naturalBaseline = naturalBaseline }
+}
+
+fn boxHorizontalBaseline(position BaselinePosition, height i32, above i32, below i32, clampCenter bool) i32 {
+    match position {
+        Top: above
+        Center: {
+            var extra = (height - above - below) / 2
+            if clampCenter { extra = largerInt(extra, 0) }
+            above + extra
+        }
+        Bottom: height - below
+    }
 }
 
 fn imageMeasure(&state UiState, slot u32, orientation Orientation) sizeRequest {
@@ -1889,8 +1943,7 @@ fn boxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, he
 
 /// sit_box_layout_allocate with the layout's own orientation.
 fn boxAllocateAs(&state UiState, slot u32, layoutOrientation Orientation, originX i32, originY i32, width i32, height i32, givenBaseline i32) void {
-    const node = nodeOf(&state, slot)
-    const settings = boxLayoutSettings { orientation = layoutOrientation spacing = node.spacing homogeneous = node.homogeneous }
+    const settings = intrinsicBoxSettings(&state, slot, layoutOrientation)
     allocateBoxLayout(&state, slot, settings, originX, originY, width, height, givenBaseline)
 }
 
@@ -2005,7 +2058,7 @@ fn allocateBoxLayout(&state UiState, slot u32, layout boxLayoutSettings, originX
         baseline = -1
     }
     if baseline == -1 && haveBaseline {
-        baseline = minimumAbove + (height - (minimumAbove + minimumBelow)) / 2
+        baseline = boxHorizontalBaseline(layout.baseline.position, height, minimumAbove, minimumBelow, false)
     }
     var offsets = newArena<i32>()
     if vertical {
