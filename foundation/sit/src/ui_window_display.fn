@@ -67,6 +67,7 @@ fn windowSetDisplay(id WidgetId, display Display) void {
     flushWidgetNotifies()
     if !windowDisplayChangeIsCurrent(id, change.serial) return
     notifyProperty(id, "display")
+    inspectorToplevelsChanged()
     if !windowDisplayChangeIsCurrent(id, change.serial) return
     const window = WidgetRef { id = id thread = currentUiThread() }
     if change.remap && window.GetVisible() { requestWindowSurface(id) }

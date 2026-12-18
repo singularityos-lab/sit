@@ -1,0 +1,31 @@
+package sit
+
+fn inspectorWindowProbe() i32 {
+    if !InitCheck() return 1
+    const inspected = DisplayGetDefault() else { return 2 }
+    const specimen = NewWindow()
+    specimen.SetTitle("Inspector specimen")
+    specimen.SetChild(NewLabel("Observed label"))
+    specimen.SetDefaultSize(320, 180)
+    specimen.Present()
+    WindowSetInteractiveDebugging(true)
+    const first = findInspectorWindow(inspected) else { return 3 }
+    if first.screen.handle == inspected.handle || first.window.GetDisplay().handle != first.screen.handle return 4
+    if hostedDisplayFrame(1, first.window, 0) == 0 return 5
+    if !first.roots.Find(.Widget(specimen.Id())).IsSome() ||
+        first.roots.Find(.Widget(first.window.Id())).IsSome() return 6
+    const added = NewWindow()
+    if !first.roots.Find(.Widget(added.Id())).IsSome() return 7
+    windowDestroy(added.Id())
+    if first.roots.Find(.Widget(added.Id())).IsSome() return 8
+    WindowSetInteractiveDebugging(false)
+    if first.window.GetVisible() return 9
+    WindowSetInteractiveDebugging(true)
+    const again = findInspectorWindow(inspected) else { return 10 }
+    if !sameWidget(first.window.Id(), again.window.Id()) || !again.window.GetVisible() return 11
+    print("Inspector selected the named second display and reused its window after hiding")
+    print("Inspector listed live windows on the inspected display")
+    inspected.Close()
+    if findInspectorWindow(inspected).IsSome() || !again.screen.IsClosed() return 12
+    0
+}

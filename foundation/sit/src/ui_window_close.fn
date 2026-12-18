@@ -53,6 +53,7 @@ fn windowDestroy(id WidgetId) void {
     widgetDo(id, fn(&state UiState, slot u32) void {
         destroyWidget(&state, slot)
     })
+    inspectorToplevelsChanged()
 }
 
 /// gtk_window_close: only a realized window, never from inside its own close-request.

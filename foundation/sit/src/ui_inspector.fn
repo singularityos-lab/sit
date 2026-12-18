@@ -1,0 +1,360 @@
+package sit
+
+import std.env
+import std.format
+import std.text
+
+struct inspectorWindow {
+    inspected Display
+    screen Display
+    window Window
+    roots ListStore
+    inspectedClosed Subscription
+}
+
+struct inspectorStore {
+    windows own arena<inspectorWindow>
+}
+
+@threadlocal
+var inspectorWindows inspectorStore = inspectorStore { windows = newArena<inspectorWindow>() }
+
+fn inspectorApplicationItem() u64 { 1 }
+fn inspectorSettingsItem() u64 { 2 }
+
+fn findInspectorWindow(inspected Display) Option<inspectorWindow> {
+    inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected) {
+        var index u64 = 0
+        while index < state.windows.len() {
+            const slot = index
+            index += 1
+            const entry = state.windows.take(slot) else { continue }
+            const result = inspectorWindow {
+                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots inspectedClosed = entry.inspectedClosed
+            }
+            const matches = entry.inspected.handle == inspected.handle
+            state.windows.restore(slot, $entry)
+            if matches return .Some(result)
+        }
+        .None
+    })
+}
+
+fn removeInspectorWindow(inspected Display) void {
+    const removed = inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected) {
+        var index u64 = 0
+        while index < state.windows.len() {
+            const slot = index
+            index += 1
+            const entry = state.windows.take(slot) else { continue }
+            if entry.inspected.handle == inspected.handle return .Some(entry)
+            state.windows.restore(slot, $entry)
+        }
+        .None
+    }) else { return }
+    removed.inspectedClosed.Cancel()
+    if removed.screen.handle != inspected.handle { removed.screen.Close() }
+}
+
+fn openInspectorScreen(inspected Display) Display {
+    const setting = env.Get("GTK_INSPECTOR_DISPLAY")
+    match setting {
+        Ok(value): {
+            match value {
+                Some(name): {
+                    match openLoopDisplay(.Some(text.Copy(name))) {
+                        Some(screen): { return screen }
+                        None: {}
+                    }
+                }
+                None: {}
+            }
+        }
+        Err(error): { discard error }
+    }
+    const fallback = openLoopDisplay(.None) else { return inspected }
+    fallback
+}
+
+fn refreshInspectorRoots(entry inspectorWindow) void {
+    var wanted = newArena<ModelItem>()
+    if ApplicationGetDefault().IsSome() { discard wanted.add(.Key(inspectorApplicationItem())) }
+    discard wanted.add(.Key(inspectorSettingsItem()))
+    const window = entry.window.Id()
+    const inspected = entry.inspected.handle
+    const toplevels = ui.Edit(fn(&state UiState) own arena<WidgetId> { atspiToplevels(&state) })
+    var pending = toplevels
+    var index u64 = 0
+    while index < pending.len() {
+        const id = visitArena<WidgetId, WidgetId>(&pending, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if sameWidget(window, id) || windowDisplayOf(id).handle != inspected continue
+        discard wanted.add(.Widget(id))
+    }
+    const old = entry.roots.GetNItems()
+    var prefix u32 = 0
+    while prefix < old && u64.From(prefix) < wanted.len() {
+        const current = entry.roots.GetItem(prefix) else { break }
+        const same = visitArena<ModelItem, bool>(&wanted, u64.From(prefix), fn(item ModelItem) bool capture(current) {
+            sameModelItem(item, current)
+        })
+        if !same break
+        prefix += 1
+    }
+    if prefix == old && u64.From(prefix) == wanted.len() return
+    var additions = newArena<ModelItem>()
+    index = u64.From(prefix)
+    while index < wanted.len() {
+        const item = wanted.take(index) else { break }
+        discard additions.add($item)
+        index += 1
+    }
+    storeSplice(entry.roots.ModelHandle(), prefix, old - prefix, $additions)
+}
+
+fn inspectorToplevelsChanged() void {
+    var entries = inspectorWindows.Edit(fn(&state inspectorStore) own arena<inspectorWindow> {
+        var visible = newArena<inspectorWindow>()
+        var index u64 = 0
+        while index < state.windows.len() {
+            const slot = index
+            index += 1
+            const entry = state.windows.take(slot) else { continue }
+            discard visible.add(inspectorWindow {
+                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots inspectedClosed = entry.inspectedClosed
+            })
+            state.windows.restore(slot, $entry)
+        }
+        visible
+    })
+    var index u64 = 0
+    while index < entries.len() {
+        const slot = index
+        index += 1
+        const entry = entries.take(slot) else { continue }
+        if entry.window.GetVisible() { refreshInspectorRoots(entry) }
+    }
+}
+
+fn inspectorWidgetLabel(widget WidgetRef) String {
+    match widget.AsLabel() {
+        Some(label): { return label.GetText() }
+        None: {}
+    }
+    match widget.AsButton() {
+        Some(button): { return button.GetLabel() }
+        None: {}
+    }
+    const window = windowHandleOf(widget.Id()) else { return "" }
+    window.GetTitle()
+}
+
+fn inspectorObjectText(item ModelItem, column u8) String {
+    match item {
+        Widget(id): {
+            const widget = widgetRefOfId(id)
+            if column == 0 return widget.GetTypeName()
+            if column == 1 return widget.GetName()
+            inspectorWidgetLabel(widget)
+        }
+        Key(key): {
+            if key == inspectorSettingsItem() {
+                if column == 0 return "GtkSettings"
+                return ""
+            }
+            const app = ApplicationGetDefault() else { return "" }
+            if column == 0 return "GtkApplication"
+            if column == 1 return app.GetApplicationId()
+            GetApplicationName()
+        }
+        _: ""
+    }
+}
+
+fn newInspectorObjectColumn(title String, number u8) ColumnViewColumn {
+    const factory = NewSignalListItemFactory()
+    discard factory.OnSetup(fn(item ListItem) void capture(number) {
+        const label = NewLabel("")
+        label.SetXalign(0.0)
+        label.SetEllipsize(.End)
+        if number == 0 {
+            const expander = NewTreeExpander()
+            expander.SetChild(label)
+            item.SetChild(expander)
+            return
+        }
+        item.SetChild(label)
+    })
+    discard factory.OnBind(fn(item ListItem) void capture(number) {
+        const value = item.GetItem() else { return }
+        const row = TreeListRowOf(value) else { return }
+        const child = item.GetChild() else { return }
+        if number == 0 {
+            const expander = TreeExpander { id = child.Id() }
+            expander.SetListRow(.Some(row))
+            const target = expander.GetChild() else { return }
+            const label = target.AsLabel() else { return }
+            label.SetText(inspectorObjectText(row.GetItem(), number))
+            return
+        }
+        const label = child.AsLabel() else { return }
+        label.SetText(inspectorObjectText(row.GetItem(), number))
+    })
+    discard factory.OnUnbind(fn(item ListItem) void capture(number) {
+        if number != 0 return
+        const child = item.GetChild() else { return }
+        const expander = TreeExpander { id = child.Id() }
+        expander.SetListRow(.None)
+    })
+    const column = NewColumnViewColumn(.Some(text.Copy(title)), .Some(factory.AsListItemFactory()))
+    column.SetExpand(true)
+    column.SetResizable(true)
+    column
+}
+
+fn inspectorBool(value bool) String {
+    if value return "Yes"
+    "No"
+}
+
+fn inspectorMiscellaneous(item ModelItem, inspected Display) String {
+    match item {
+        Widget(id): {
+            const widget = widgetRefOfId(id)
+            if !widget.IsAlive() return ""
+            "Type\t" + widget.GetTypeName() +
+                "\nName\t" + widget.GetName() +
+                "\nCSS name\t" + widget.GetCssName() +
+                "\nAccessible role\t" + accessibleRoleToName(widget.GetAccessibleRole()) +
+                "\nWidth\t" + format.I32(widget.GetWidth()) +
+                "\nHeight\t" + format.I32(widget.GetHeight()) +
+                "\nScale factor\t" + format.I32(widget.GetScaleFactor()) +
+                "\nRealized\t" + inspectorBool(widget.GetRealized()) +
+                "\nMapped\t" + inspectorBool(widget.GetMapped()) +
+                "\nVisible\t" + inspectorBool(widget.GetVisible()) +
+                "\nSensitive\t" + inspectorBool(widget.GetSensitive()) +
+                "\nFocusable\t" + inspectorBool(widget.GetFocusable()) +
+                "\nHas focus\t" + inspectorBool(widget.HasFocus())
+        }
+        Key(key): {
+            if key == inspectorSettingsItem() {
+                const settings = SettingsGetForDisplay(inspected)
+                return "Theme\t" + settings.GetString("gtk-theme-name") +
+                    "\nIcon theme\t" + settings.GetString("gtk-icon-theme-name") +
+                    "\nFont\t" + settings.GetString("gtk-font-name")
+            }
+            const app = ApplicationGetDefault() else { return "" }
+            "Application ID\t" + app.GetApplicationId() + "\nName\t" + GetApplicationName()
+        }
+        _: ""
+    }
+}
+
+fn newInspectorWindow(inspected Display) inspectorWindow {
+    const screen = openInspectorScreen(inspected)
+    const window = NewWindow()
+    window.SetDisplay(screen)
+    window.SetTitle("GTK Inspector")
+    window.SetDefaultSize(800, 500)
+    window.SetHideOnClose(true)
+    const header = NewHeaderBar()
+    const title = NewLabel("Objects")
+    header.SetTitleWidget(.Some(widgetRefOfId(title.Id())))
+    window.SetTitlebar(header)
+
+    const roots = NewListStore()
+    const tree = NewTreeListModel(roots, false, false, fn($item ModelItem) Option<ListModel> {
+        match item {
+            Widget(id): {
+                const widget = widgetRefOfId(id)
+                if widget.IsAlive() return .Some(widget.ObserveChildren())
+                .None
+            }
+            _: .None
+        }
+    })
+    const selection = NewSingleSelection(tree)
+    const objects = NewColumnView(.Some(selection.AsSelectionModel()))
+    objects.AddCssClass("data-table")
+    objects.AppendColumn(newInspectorObjectColumn("Type", 0))
+    objects.AppendColumn(newInspectorObjectColumn("Name", 1))
+    objects.AppendColumn(newInspectorObjectColumn("Label", 2))
+    const browser = NewScrolledWindow()
+    browser.SetChild(objects)
+    const pages = NewStack()
+    discard pages.AddNamed(browser, "object-tree")
+
+    const details = NewLabel("")
+    details.SetSelectable(true)
+    details.SetXalign(0.0)
+    details.SetValign(.Start)
+    details.SetMarginTop(12)
+    details.SetMarginStart(12)
+    const scrolled = NewScrolledWindow()
+    scrolled.SetChild(details)
+    const properties = NewScrolledWindow()
+    const detailViews = NewStack()
+    detailViews.SetVexpand(true)
+    discard detailViews.AddTitled(scrolled, "misc", "Miscellaneous")
+    discard detailViews.AddTitled(properties, "properties", "Properties")
+    const switcher = NewStackSwitcher()
+    switcher.SetStack(.Some(detailViews))
+    const detailPage = NewBox(.Vertical, 0)
+    detailPage.Append(switcher)
+    detailPage.Append(detailViews)
+    discard pages.AddNamed(detailPage, "object-details")
+    const back = NewButtonWithLabel("Back")
+    header.PackStart(back)
+    back.SetVisible(false)
+    discard back.OnClicked(fn() void capture(pages, back, title) {
+        pages.SetVisibleChildName("object-tree")
+        title.SetText("Objects")
+        back.SetVisible(false)
+    })
+    discard objects.OnActivate(fn(position u32) void capture(tree, pages, back, title, details, properties, inspected) {
+        const item = tree.GetItem(position) else { return }
+        const row = TreeListRowOf(item) else { return }
+        const selected = row.GetItem()
+        title.SetText(inspectorObjectText(selected, 0))
+        details.SetText(inspectorMiscellaneous(selected, inspected))
+        inspectorShowProperties(properties, selected, inspected)
+        pages.SetVisibleChildName("object-details")
+        back.SetVisible(true)
+    })
+    window.SetChild(pages)
+    const inspectedClosed = inspected.OnClosed(fn(failed bool) void capture(inspected, window) {
+        discard failed
+        removeInspectorWindow(inspected)
+        windowDestroy(window.Id())
+    })
+    discard window.OnDestroy(fn() void capture(inspected) { removeInspectorWindow(inspected) })
+    inspectorWindow { inspected = inspected screen = screen window = window roots = roots inspectedClosed = inspectedClosed }
+}
+
+/// gtk_window_set_interactive_debugging.
+fn WindowSetInteractiveDebugging(enabled bool) void {
+    const inspected = DisplayGetDefault() else { return }
+    const existing = findInspectorWindow(inspected)
+    match existing {
+        Some(entry): {
+            if enabled {
+                refreshInspectorRoots(entry)
+                entry.window.Present()
+                return
+            }
+            entry.window.SetVisible(false)
+            return
+        }
+        None: {}
+    }
+    if !enabled || inspected.IsClosed() return
+    const entry = newInspectorWindow(inspected)
+    const window = entry.window
+    var pending Option<inspectorWindow> = .Some(entry)
+    inspectorWindows.Edit(fn(&state inspectorStore) void capture(&pending) {
+        const completed = replace pending with .None else { return }
+        discard state.windows.add($completed)
+    })
+    window.Present()
+    inspectorToplevelsChanged()
+}
