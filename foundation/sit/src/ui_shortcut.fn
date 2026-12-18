@@ -1010,13 +1010,16 @@ fn shortcutHandleEvent(id u32, event InputEvent) bool {
     const isRelease = eventIs(event, .KeyRelease)
     const key = event.key
     var candidates = newArena<shortcutCandidate>()
-    const outcome = ui.Edit(fn(&state UiState) u8 capture(id, key, isPress, isRelease, &candidates) {
+    var inspectorWindow = noWidgetId()
+    const outcome = ui.Edit(fn(&state UiState) u8 capture(id, key, isPress, isRelease, &candidates, &inspectorWindow) {
         const widget = controllerWidget(&state, id)
         const record = shortcutRecordOf(&state, id) else {
             if !isPress || widget == noWidget() return 0
             var delivered = key
             if classShortcuts(&state, widget, &delivered) return 1
-            return 0
+            const inspector = inspectorClassShortcut(&state, widget, &delivered)
+            if inspector != 0 { inspectorWindow = widgetIdOf(&state, widget) }
+            return inspector
         }
         if shortcutScopeCode(shortcutControllerScope(&state, record)) != 0 return 0
         if !isPress && !isRelease return 0
@@ -1031,6 +1034,7 @@ fn shortcutHandleEvent(id u32, event InputEvent) bool {
     })
     if outcome == 1 return true
     if outcome == 0 return false
+    if outcome != 2 return activateInspectorShortcut(inspectorWindow, outcome == inspectorToggleShortcut())
     runShortcutCandidates(id, &candidates)
 }
 

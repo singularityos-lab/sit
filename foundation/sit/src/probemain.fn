@@ -29,6 +29,7 @@ fn ProbeMain(args [String]) i32 {
     if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
     if len(args) > 0 && args[0] == "--inspector" return inspectorWindowProbe()
     if len(args) > 0 && args[0] == "--inspector-picker" return inspectorPickerProbe()
+    if len(args) > 0 && args[0] == "--inspector-keys" return inspectorShortcutProbe()
     if len(args) > 0 && args[0] == "--inspector-recorder" return inspectorRecorderProbe()
     if len(args) > 0 && args[0] == "--loop" return loopProbe()
     if len(args) > 1 && args[0] == "--ime" return imeProbe(args[1])

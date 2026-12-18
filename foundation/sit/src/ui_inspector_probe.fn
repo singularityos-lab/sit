@@ -31,6 +31,12 @@ fn inspectorDetailsProbe() bool {
 fn inspectorWindowProbe() i32 {
     if !InitCheck() return 1
     const inspected = DisplayGetDefault() else { return 2 }
+    const empty = NewScrolledWindow()
+    if !empty.GetHscrollbar().IsAlive() || !empty.GetVscrollbar().IsAlive() return 14
+    const width = empty.Measure(.Horizontal, -1)
+    const height = empty.Measure(.Vertical, -1)
+    if width.Minimum < 0 || width.Natural < width.Minimum || height.Minimum < 0 || height.Natural < height.Minimum return 15
+    widgetDo(empty.Id(), fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
     const specimen = NewWindow()
     specimen.SetTitle("Inspector specimen")
     specimen.SetChild(NewLabel("Observed label"))

@@ -2654,6 +2654,8 @@ fn scrolledSetPropagate(id WidgetId, vertical bool, propagate bool) void {
 fn NewScrolledWindow() ScrolledWindow {
     const created = ScrolledWindow { id = createHandleId(.ScrolledWindow) thread = currentUiThread() }
     scrolledInit(created.id)
+    scrolledSetAdjustment(created.id, false, .None)
+    scrolledSetAdjustment(created.id, true, .None)
     created
 }
 

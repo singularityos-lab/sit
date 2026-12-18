@@ -12,6 +12,9 @@ struct inspectorWindow {
     tree TreeListModel
     selection SingleSelection
     objects ColumnView
+    sections Stack
+    enabled bool
+    warning Option<Window>
     inspectedClosed Subscription
 }
 
@@ -25,22 +28,23 @@ var inspectorWindows inspectorStore = inspectorStore { windows = newArena<inspec
 fn inspectorApplicationItem() u64 { 1 }
 fn inspectorSettingsItem() u64 { 2 }
 
+fn inspectorWindowIndex(&state inspectorStore, inspected Display) Option<u64> {
+    var index u64 = 0
+    while index < state.windows.len() {
+        const slot = index
+        index += 1
+        const entry = state.windows.take(slot) else { continue }
+        const matches = entry.inspected.handle == inspected.handle
+        state.windows.restore(slot, $entry)
+        if matches return .Some(slot)
+    }
+    .None
+}
+
 fn findInspectorWindow(inspected Display) Option<inspectorWindow> {
     inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected) {
-        var index u64 = 0
-        while index < state.windows.len() {
-            const slot = index
-            index += 1
-            const entry = state.windows.take(slot) else { continue }
-            const result = inspectorWindow {
-                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots
-                tree = entry.tree selection = entry.selection objects = entry.objects inspectedClosed = entry.inspectedClosed
-            }
-            const matches = entry.inspected.handle == inspected.handle
-            state.windows.restore(slot, $entry)
-            if matches return .Some(result)
-        }
-        .None
+        const slot = inspectorWindowIndex(&state, inspected) else { return .None }
+        .Some(visitArena<inspectorWindow, inspectorWindow>(&state.windows, slot, fn(entry inspectorWindow) inspectorWindow { entry }))
     })
 }
 
@@ -48,15 +52,8 @@ fn removeInspectorWindow(inspected Display) void {
     cancelInspectorPick(inspected.handle)
     removeInspectorRecorder(inspected.handle)
     const removed = inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected) {
-        var index u64 = 0
-        while index < state.windows.len() {
-            const slot = index
-            index += 1
-            const entry = state.windows.take(slot) else { continue }
-            if entry.inspected.handle == inspected.handle return .Some(entry)
-            state.windows.restore(slot, $entry)
-        }
-        .None
+        const slot = inspectorWindowIndex(&state, inspected) else { return .None }
+        state.windows.take(slot)
     }) else { return }
     removed.inspectedClosed.Cancel()
     if removed.screen.handle != inspected.handle { removed.screen.Close() }
@@ -88,13 +85,17 @@ fn refreshInspectorRoots(entry inspectorWindow) void {
     discard wanted.add(.Key(inspectorSettingsItem()))
     const window = entry.window.Id()
     const inspected = entry.inspected.handle
+    const warning = match entry.warning {
+        Some(dialog): dialog.Id()
+        None: noWidgetId()
+    }
     const toplevels = ui.Edit(fn(&state UiState) own arena<WidgetId> { atspiToplevels(&state) })
     var pending = toplevels
     var index u64 = 0
     while index < pending.len() {
         const id = visitArena<WidgetId, WidgetId>(&pending, index, fn(value WidgetId) WidgetId { value })
         index += 1
-        if sameWidget(window, id) || windowDisplayOf(id).handle != inspected continue
+        if sameWidget(window, id) || sameWidget(warning, id) || windowDisplayOf(id).handle != inspected continue
         discard wanted.add(.Widget(id))
     }
     const old = entry.roots.GetNItems()
@@ -128,7 +129,8 @@ fn inspectorToplevelsChanged() void {
             const entry = state.windows.take(slot) else { continue }
             discard visible.add(inspectorWindow {
                 inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots
-                tree = entry.tree selection = entry.selection objects = entry.objects inspectedClosed = entry.inspectedClosed
+                tree = entry.tree selection = entry.selection objects = entry.objects sections = entry.sections
+                enabled = entry.enabled warning = entry.warning inspectedClosed = entry.inspectedClosed
             })
             state.windows.restore(slot, $entry)
         }
@@ -376,35 +378,52 @@ fn newInspectorWindow(inspected Display) inspectorWindow {
     discard window.OnDestroy(fn() void capture(inspected) { removeInspectorWindow(inspected) })
     inspectorWindow {
         inspected = inspected screen = screen window = window roots = roots
-        tree = tree selection = selection objects = objects inspectedClosed = inspectedClosed
+        tree = tree selection = selection objects = objects sections = sections
+        enabled = true warning = .None inspectedClosed = inspectedClosed
     }
 }
 
-/// gtk_window_set_interactive_debugging.
-fn WindowSetInteractiveDebugging(enabled bool) void {
-    const inspected = DisplayGetDefault() else { return }
-    const existing = findInspectorWindow(inspected)
+fn setInspectorWindowEnabled(inspected Display, enabled bool) Option<inspectorWindow> {
+    const existing = inspectorWindows.Edit(fn(&state inspectorStore) Option<inspectorWindow> capture(inspected, enabled) {
+        const slot = inspectorWindowIndex(&state, inspected) else { return .None }
+        .Some(editArena<inspectorWindow, inspectorWindow>(&state.windows, slot, fn(&entry inspectorWindow) inspectorWindow capture(enabled) {
+            entry.enabled = enabled
+            inspectorWindow {
+                inspected = entry.inspected screen = entry.screen window = entry.window roots = entry.roots
+                tree = entry.tree selection = entry.selection objects = entry.objects sections = entry.sections
+                enabled = entry.enabled warning = entry.warning inspectedClosed = entry.inspectedClosed
+            }
+        }))
+    })
     match existing {
         Some(entry): {
             if enabled {
                 refreshInspectorRoots(entry)
                 entry.window.Present()
-                return
+                return .Some(entry)
             }
             cancelInspectorPick(inspected.handle)
+            match entry.warning {
+                Some(warning): { warning.Destroy() }
+                None: {}
+            }
             entry.window.SetVisible(false)
-            return
+            return .None
         }
         None: {}
     }
-    if !enabled || inspected.IsClosed() return
+    if !enabled || inspected.IsClosed() return .None
     const entry = newInspectorWindow(inspected)
-    const window = entry.window
-    var pending Option<inspectorWindow> = .Some(entry)
-    inspectorWindows.Edit(fn(&state inspectorStore) void capture(&pending) {
-        const completed = replace pending with .None else { return }
-        discard state.windows.add($completed)
+    inspectorWindows.Edit(fn(&state inspectorStore) void capture(entry) {
+        discard state.windows.add(entry)
     })
-    window.Present()
+    entry.window.Present()
     inspectorToplevelsChanged()
+    .Some(entry)
+}
+
+/// gtk_window_set_interactive_debugging.
+fn WindowSetInteractiveDebugging(enabled bool) void {
+    const inspected = DisplayGetDefault() else { return }
+    discard setInspectorWindowEnabled(inspected, enabled)
 }
