@@ -228,9 +228,8 @@ struct Display {
 
     /// gdk_display_get_monitors: the monitors in the order the compositor announced them.
     fn GetMonitors(self) own collections.List<Monitor> {
-        discard self
         var list = collections.NewList<Monitor>()
-        var index = displayMonitorCount()
+        var index = self.GetMonitorCount()
         while index > 0 {
             index -= 1
             match displayMonitorAt(index) {
@@ -243,13 +242,13 @@ struct Display {
 
     /// g_list_model_get_n_items on gdk_display_get_monitors.
     fn GetMonitorCount(self) u32 {
-        discard self
+        if !displayOwnsCurrentState(self.handle) return 0
         displayMonitorCount()
     }
 
     /// g_list_model_get_item on gdk_display_get_monitors.
     fn GetMonitor(self, position u32) Option<Monitor> {
-        discard self
+        if !displayOwnsCurrentState(self.handle) return .None
         displayMonitorAt(position)
     }
 
@@ -268,7 +267,7 @@ struct Display {
 
     /// gdk_display_get_monitor_at_surface.
     fn GetMonitorAtSurface(self, surface Surface) Option<Monitor> {
-        discard self
+        if !displayOwnsCurrentState(self.handle) return .None
         monitorOfWindow(surface.native)
     }
 

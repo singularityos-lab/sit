@@ -860,7 +860,8 @@ fn narrowMonitorCount(value i64) u32 {
 
 /// gdk_display_dispose for the monitors: every output is released and the list empties with the connection.
 fn forgetMonitors() void {
-    monitorState.Edit(fn(&table monitorTable) void {
+    const removed = monitorState.Edit(fn(&table monitorTable) u64 {
+        const count = table.monitors.len()
         var index u64 = 0
         while index < table.monitors.len() {
             const taken = table.monitors.take(index) else {
@@ -882,5 +883,9 @@ fn forgetMonitors() void {
         table.pendingManager = [0, 0]
         table.entered = newArena<surfaceOutput>()
         table.watchers = newArena<WidgetId>()
+        count
     })
+    if removed == 0 return
+    const count = i64.From(removed) else { return }
+    emitValues(displayHandleId(), eventMonitorsChanged(), 0, count, 0)
 }
