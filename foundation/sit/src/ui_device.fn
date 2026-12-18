@@ -17,6 +17,14 @@ fn devicePointerId() u32 { 1 }
 
 fn deviceKeyboardId() u32 { 2 }
 
+fn firstTabletDeviceId() u32 { 6 }
+
+fn logicalDevice(eventId u32) Option<Device> {
+    if eventId == 0 || eventId == 2 return .None
+    if eventId == 3 return .Some(Device { id = deviceKeyboardId() })
+    .Some(Device { id = eventId })
+}
+
 fn deviceHandleId(device u32) WidgetId {
     WidgetId { Slot = deviceHandleBase() + device Generation = 0 }
 }
@@ -154,7 +162,10 @@ fn mirrorEventTime(source InputSource, time u32) void {
     seatState.Edit(fn(&seat seatMirror) void capture(source, time) {
         match source {
             Keyboard: { seat.keyboardTime = time }
-            _: { seat.pointerTime = time }
+            Mouse: { seat.pointerTime = time }
+            Touchpad: { seat.pointerTime = time }
+            Trackpoint: { seat.pointerTime = time }
+            _: {}
         }
     })
 }
@@ -256,7 +267,7 @@ fn SeatCapabilityKeyboard() u32 { 8 }
 
 fn SeatCapabilityTabletPad() u32 { 16 }
 
-/// GdkDevice: the logical pointer or keyboard of the seat.
+/// GdkDevice: a logical input device of the seat.
 struct Device {
     id u32
 
@@ -266,19 +277,25 @@ struct Device {
 
     /// gdk_device_get_name.
     fn GetName(self) String {
-        if self.keyboard() return "Wayland Keyboard"
-        "Wayland Pointer"
+        if self.keyboard() return "Core Keyboard"
+        if self.id == 4 return "Wayland Touch Logical Pointer"
+        if self.id >= firstTabletDeviceId() {
+            return tabletDeviceName(self.id)
+        }
+        "Core Pointer"
     }
 
     /// gdk_device_get_source.
     fn GetSource(self) InputSource {
         if self.keyboard() return .Keyboard
+        if self.id == 4 return .Touchscreen
+        if self.id == 5 return .TabletPad
         .Mouse
     }
 
     /// gdk_device_get_has_cursor.
     fn GetHasCursor(self) bool {
-        !self.keyboard()
+        !self.keyboard() && self.id != 5
     }
 
     /// gdk_device_get_display.
@@ -294,6 +311,9 @@ struct Device {
 
     /// gdk_device_get_timestamp: the time of the last event of the device.
     fn GetTimestamp(self) u32 {
+        if self.id >= firstTabletDeviceId() {
+            return tabletDeviceTime(self.id)
+        }
         const keyboard = self.keyboard()
         seatState.Edit(fn(&seat seatMirror) u32 capture(keyboard) {
             if keyboard return seat.keyboardTime
@@ -350,6 +370,10 @@ struct Device {
     /// gdk_device_get_surface_at_position: the surface under the pointer and the position on it.
     fn GetSurfaceAtPosition(self) Option<DeviceSurfacePosition> {
         if self.keyboard() return .None
+        if self.id >= firstTabletDeviceId() {
+            return tabletDeviceSurfacePosition(self.id)
+        }
+        if self.id != devicePointerId() return .None
         const found = seatState.Edit(fn(&seat seatMirror) Option<[3]f64> {
             if seat.pointerWindow == noWidget() return .None
             .Some([f64.From(seat.pointerWindow), seat.pointerX, seat.pointerY])

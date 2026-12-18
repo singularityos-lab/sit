@@ -110,6 +110,12 @@ contract EventController {
         })
     }
 
+    /// gtk_event_controller_get_current_event_device.
+    fn GetCurrentEventDevice(self) Option<Device> {
+        const event = self.GetCurrentEvent() else { return .None }
+        event.GetDevice()
+    }
+
     fn GetCurrentEventTime(self) u32 {
         const event = self.GetCurrentEvent() else { return 0 }
         event.time
@@ -123,6 +129,13 @@ contract EventController {
 
 /// GtkGesture.
 contract Gesture extends EventController {
+    /// gtk_gesture_get_device.
+    fn GetDevice(self) Option<Device> {
+        controllerRead<Option<Device>>(self.ControllerId(), fn() Option<Device> { .None }, fn(record controllerRecord) Option<Device> {
+            logicalDevice(record.device)
+        })
+    }
+
     fn IsActive(self) bool {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) bool capture(id) {

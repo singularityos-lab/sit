@@ -202,6 +202,12 @@ struct InputEvent {
     tabletDevice u32
     tabletAxes Option<[12]f64>
 
+    /// gdk_event_get_device.
+    fn GetDevice(self) Option<Device> {
+        if eventTypeCode(self.kind) == eventTypeCode(.Delete) return .None
+        logicalDevice(eventDeviceId(self.source, self.tabletDevice))
+    }
+
     /// gdk_event_get_seat.
     fn GetSeat(self) Option<Seat> {
         if eventTypeCode(self.kind) == 0 return .None
@@ -321,8 +327,12 @@ fn isTouchpadGesture(event InputEvent) bool {
 
 /// The device identity GDK tracks per event. Each tablet has its own logical pointing device.
 fn eventDevice(event InputEvent) u32 {
-    if event.tabletDevice != 0 return event.tabletDevice
-    match event.source {
+    eventDeviceId(event.source, event.tabletDevice)
+}
+
+fn eventDeviceId(source InputSource, tabletDevice u32) u32 {
+    if tabletDevice != 0 return tabletDevice
+    match source {
         Mouse: 1
         Pen: 2
         Keyboard: 3

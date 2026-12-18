@@ -1,5 +1,22 @@
 package sit
 
+import std.text
+
+struct waylandTabletDevice {
+    proxy u64
+    name String
+    time u32
+    window Option<WidgetId>
+    position [2]f64
+}
+
+struct tabletDeviceTable {
+    devices own arena<waylandTabletDevice>
+}
+
+@threadlocal
+var tabletDevices tabletDeviceTable = tabletDeviceTable { devices = newArena<waylandTabletDevice>() }
+
 struct tabletFrameEvent {
     kind EventType
     button u32
@@ -95,28 +112,91 @@ fn queueTabletEvent(&tool waylandTabletTool, kind EventType, button u32, serial 
     discard tool.pending.add(tabletFrameEvent { kind = kind button = button serial = serial })
 }
 
-fn tabletDeviceId(&globals platformGlobals, proxy u64) u32 {
-    var index u64 = 0
-    while index < globals.tabletDevices.len() {
-        const found = globals.tabletDevices.take(index) else {
+fn tabletDeviceId(proxy u64) u32 {
+    tabletDevices.Edit(fn(&table tabletDeviceTable) u32 capture(proxy) {
+        var index u64 = 0
+        while index < table.devices.len() {
+            const found = table.devices.take(index) else {
+                index += 1
+                continue
+            }
+            const matches = found.proxy == proxy
+            table.devices.restore(index, $found)
+            if matches {
+                const device = u32.From(index) else { return 0 }
+                return device + firstTabletDeviceId()
+            }
             index += 1
-            continue
         }
-        globals.tabletDevices.restore(index, found)
-        if found == proxy {
-            const device = u32.From(index) else { return 0 }
-            return device + 6
-        }
-        index += 1
-    }
-    0
+        0
+    })
 }
 
-fn removeTabletDevice(&globals platformGlobals, proxy u64) void {
-    const id = tabletDeviceId(&globals, proxy)
-    if id != 0 {
-        discard globals.tabletDevices.take(u64.From(id - 6))
-    }
+fn readTabletDevice<T>(id u32, fallback fn() T, read fn(waylandTabletDevice) T) T {
+    const index = u64.From(id - firstTabletDeviceId())
+    tabletDevices.Edit(fn(&table tabletDeviceTable) T capture(index, fallback, read) {
+        const device = table.devices.take(index) else { return fallback() }
+        const value = read(device)
+        table.devices.restore(index, $device)
+        value
+    })
+}
+
+fn editTabletDevice(id u32, update fn(&waylandTabletDevice) void) void {
+    if id < firstTabletDeviceId() return
+    const index = u64.From(id - firstTabletDeviceId())
+    tabletDevices.Edit(fn(&table tabletDeviceTable) void capture(index, update) {
+        const device = table.devices.take(index) else { return }
+        var changed = device
+        update(&changed)
+        table.devices.restore(index, $changed)
+    })
+}
+
+fn tabletDeviceName(id u32) String {
+    readTabletDevice<String>(id, fn() String { "" }, fn(device waylandTabletDevice) String {
+        "Logical pointer for " + device.name
+    })
+}
+
+fn tabletDeviceTime(id u32) u32 {
+    readTabletDevice<u32>(id, fn() u32 { 0 }, fn(device waylandTabletDevice) u32 { device.time })
+}
+
+fn tabletDeviceSurfacePosition(id u32) Option<DeviceSurfacePosition> {
+    const thread = currentUiThread()
+    readTabletDevice<Option<DeviceSurfacePosition>>(id, fn() Option<DeviceSurfacePosition> { .None }, fn(device waylandTabletDevice) Option<DeviceSurfacePosition> capture(thread) {
+        const window = device.window else { return .None }
+        .Some(DeviceSurfacePosition {
+            Surface = Surface { native = window thread = thread }
+            X = device.position[0]
+            Y = device.position[1]
+        })
+    })
+}
+
+fn forgetTabletDevices() void {
+    tabletDevices.Edit(fn(&table tabletDeviceTable) void {
+        var index u64 = 0
+        while index < table.devices.len() {
+            const device = table.devices.take(index) else {
+                index += 1
+                continue
+            }
+            var closed = device
+            closed.proxy = 0
+            closed.window = .None
+            table.devices.restore(index, $closed)
+            index += 1
+        }
+    })
+}
+
+fn removeTabletDevice(proxy u64) void {
+    editTabletDevice(tabletDeviceId(proxy), fn(&device waylandTabletDevice) void {
+        device.proxy = 0
+        device.window = .None
+    })
     const device = zwpTabletV2 { raw = proxy }
     device.Destroy()
 }
@@ -163,12 +243,21 @@ fn deliverTabletFrameEvent(&globals platformGlobals, &records arena<windowRecord
     event.deviceTool = .Some(tool.tool)
     event.button = pending.button
     event.serial = pending.serial
+    const window = ui.Edit(fn(&state UiState) WidgetId capture(slot) { widgetIdOf(&state, slot) })
+    const time = tool.time
+    const position = tool.position
+    editTabletDevice(tool.device, fn(&device waylandTabletDevice) void capture(window, time, position) {
+        device.window = .Some(window)
+        device.time = time
+        device.position = position
+    })
     if eventIs(event, .ProximityIn) || eventIs(event, .ProximityOut) {
         event.hasPosition = false
         if eventIs(event, .ProximityOut) {
             var left = tabletPositionEvent(tool, .LeaveNotify, slot, state)
             left.crossingMode = .Grab
             deliverPointing(&records, &globals, left)
+            editTabletDevice(tool.device, fn(&device waylandTabletDevice) void { device.window = .None })
             deliverPointing(&records, &globals, event)
             return
         }
@@ -238,9 +327,17 @@ fn deliverTabletWheel(&globals platformGlobals, &records arena<windowRecord>, pr
 fn handleTabletWaylandEvent(&globals platformGlobals, &records arena<windowRecord>, modifiers u32, event wlEvent) void {
     match event {
         ZwpTabletSeatV2TabletAdded(added): {
-            discard globals.tabletDevices.add(added.id)
+            const proxy = added.id
+            tabletDevices.Edit(fn(&table tabletDeviceTable) void capture(proxy) {
+                discard table.devices.add(waylandTabletDevice { proxy = proxy name = "" time = 0 window = .None position = [0.0, 0.0] })
+            })
         }
-        ZwpTabletV2Removed(removed): removeTabletDevice(&globals, removed.proxy)
+        ZwpTabletV2Name(announced): {
+            editTabletDevice(tabletDeviceId(announced.proxy), fn(&device waylandTabletDevice) void capture(announced) {
+                device.name = text.Copy(announced.name)
+            })
+        }
+        ZwpTabletV2Removed(removed): removeTabletDevice(removed.proxy)
         ZwpTabletSeatV2ToolAdded(added): {
             const cursor Option<wpCursorShapeDeviceV1> = match globals.cursorShapes {
                 Some(shapes): .Some(shapes.GetTabletToolV2(zwpTabletToolV2 { raw = added.id }))
@@ -271,7 +368,7 @@ fn handleTabletWaylandEvent(&globals platformGlobals, &records arena<windowRecor
             tool.tool.axes = tool.tool.axes | tabletWireCapability(changed.capability)
         })
         ZwpTabletToolV2ProximityIn(entered): {
-            const device = tabletDeviceId(&globals, entered.tablet)
+            const device = tabletDeviceId(entered.tablet)
             if device == 0 return
             editTabletTool(&globals, entered.proxy, fn(&tool waylandTabletTool) void capture(entered, device) {
                 tool.device = device

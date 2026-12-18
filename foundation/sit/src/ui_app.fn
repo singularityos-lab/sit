@@ -42,7 +42,6 @@ struct platformGlobals {
     exporter Option<zxdgExporterV2>
     tabletSeat Option<zwpTabletSeatV2>
     tabletTools own arena<waylandTabletTool>
-    tabletDevices own arena<u64>
     pointerGestures Option<zwpPointerGesturesV1>
     gestureSwipe Option<zwpPointerGestureSwipeV1>
     gesturePinch Option<zwpPointerGesturePinchV1>
@@ -369,7 +368,6 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         exporter = exporter
         tabletSeat = tabletSeat
         tabletTools = newArena<waylandTabletTool>()
-        tabletDevices = newArena<u64>()
         pointerGestures = pointerGestures
         gestureSwipe = .None
         gesturePinch = .None
@@ -2532,6 +2530,7 @@ task closeLoopSession($session loopSession) i32 {
         Some(seat): seat.Destroy()
         None: {}
     }
+    forgetTabletDevices()
     forgetMonitors()
     forgetMenuExports()
     stopAllFdWatches()
