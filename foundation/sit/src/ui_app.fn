@@ -401,6 +401,11 @@ fn bindTextInput(&globals platformGlobals) void {
     ui.Edit(fn(&state UiState) void capture(textInput) { imBindTextInput(&state, textInput) })
 }
 
+fn windowDisplayHandle(node widgetNode, fallback u32) u32 {
+    if node.requestedDisplay == 0 return fallback
+    node.requestedDisplay
+}
+
 /// The live toplevels marked presented on one display, as slot and generation pairs.
 fn presentedWindows(display u32, &resetting bool) own arena<WidgetId> {
     const defaultDisplay = currentDisplayHandle()
@@ -411,9 +416,7 @@ fn presentedWindows(display u32, &resetting bool) own arena<WidgetId> {
             const slot = visitArena<u32, u32>(&state.windows, index, fn(value u32) u32 { value })
             index += 1
             var node = takeWidget(&state, slot)
-            var owner = node.requestedDisplay
-            if owner == 0 { owner = defaultDisplay }
-            if owner != display {
+            if windowDisplayHandle(node, defaultDisplay) != display {
                 restoreWidget(&state, slot, $node)
                 continue
             }

@@ -124,8 +124,12 @@ fn managedProbeWindow(title String, display u32) Window {
     window.SetTitle(title)
     window.SetDefaultSize(320, 180)
     window.SetChild(NewLabel(title))
-    window.Present()
     window
+}
+
+fn managedProbeWidgetDisplay(window Window, display u32) bool {
+    const child = window.GetChild() else { return false }
+    window.GetDisplay().handle == display && child.GetDisplay().handle == display
 }
 
 task wlManagedWindowProbe($firstName String, $secondName String) i32 {
@@ -145,6 +149,9 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
     var second = secondDisplay
     const firstWindow = managedProbeWindow("First display", 1)
     const secondWindow = managedProbeWindow("Second display", 2)
+    const beforeRealize = managedProbeWidgetDisplay(firstWindow, 1) && managedProbeWidgetDisplay(secondWindow, 2)
+    firstWindow.Present()
+    secondWindow.Present()
     const deadline = monotonicNanoseconds() + 12000000000
     var displayed = false
     while monotonicNanoseconds() < deadline {
@@ -163,7 +170,9 @@ task wlManagedWindowProbe($firstName String, $secondName String) i32 {
         discard first.connection.Flush()
         discard second.connection.Flush()
         if managedProbeFrameReady(&first, firstWindow) && managedProbeFrameReady(&second, secondWindow) {
-            displayed = managedProbeSurfaceDisplay(firstWindow) == 1 && managedProbeSurfaceDisplay(secondWindow) == 2
+            displayed = beforeRealize &&
+                managedProbeWidgetDisplay(firstWindow, 1) && managedProbeWidgetDisplay(secondWindow, 2) &&
+                managedProbeSurfaceDisplay(firstWindow) == 1 && managedProbeSurfaceDisplay(secondWindow) == 2
             break
         }
         select {

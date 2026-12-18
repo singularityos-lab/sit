@@ -267,8 +267,18 @@ contract Widget {
 
     /// gtk_widget_get_display.
     fn GetDisplay(self) Display {
-        const native = self.GetNative() else { return Display { handle = currentDisplayHandle() } }
-        Display { handle = nativeDisplayHandle(native.id) }
+        const root = self.GetRoot() else { return Display { handle = currentDisplayHandle() } }
+        const id = root.id
+        const windowDisplay = ui.Edit(fn(&state UiState) Option<u32> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            if !kindIsWindow(widgetKindOf(&state, slot)) return .None
+            const node = takeWidget(&state, slot)
+            const handle = windowDisplayHandle(node, currentDisplayHandle())
+            restoreWidget(&state, slot, $node)
+            .Some(handle)
+        })
+        const handle = windowDisplay else { return Display { handle = nativeDisplayHandle(id) } }
+        Display { handle = handle }
     }
 
     /// gtk_widget_activate_default.
