@@ -2,6 +2,7 @@ package sit
 import sit.gio as gio
 
 import std.collections
+import std.env
 import std.fs
 import std.text
 
@@ -179,6 +180,20 @@ fn followInterfacePreferences(&state UiState) bool {
 /// The display of the UI thread: the Wayland connection the application runs on.
 struct Display {
     handle u32
+
+    /// gdk_wayland_display_get_name.
+    fn GetName(self) String {
+        discard self
+        match env.Get("WAYLAND_DISPLAY") {
+            Ok(setting): {
+                match setting {
+                    Some(name): name
+                    None: "wayland-0"
+                }
+            }
+            Err(_): "wayland-0"
+        }
+    }
 
     /// gdk_display_get_clipboard.
     fn GetClipboard(self) Clipboard {
