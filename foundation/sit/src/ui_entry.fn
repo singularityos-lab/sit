@@ -1395,10 +1395,12 @@ fn NewPasswordEntry() PasswordEntry {
 fn createSearchEntry() WidgetId {
     const id = createHandleId(.SearchEntry)
     const search = NewImageFromIconName("system-search-symbolic")
+    search.SetAccessibleRole(.Presentation)
     appendChild(id, search.id)
     const textId = createOwnedText(id)
     WidgetRef { id = textId thread = currentUiThread() }.SetHexpand(true)
     const clear = NewImageFromIconName("edit-clear-symbolic")
+    clear.SetAccessibleRole(.Presentation)
     clear.SetTooltipText("Clear Entry")
     appendChild(id, clear.id)
     const searchId = search.id
