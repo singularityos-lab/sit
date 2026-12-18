@@ -1,0 +1,98 @@
+package sit
+
+fn columnMenuProbePopup(column ColumnViewColumn) Option<PopoverMenu> {
+    const handle = column.ColumnHandle()
+    const popup = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+        columnFacts(&state, handle).headerPopup
+    })
+    if popup.Slot == noWidget() return .None
+    const widget = PopoverMenu { id = popup thread = currentUiThread() }
+    if !widget.GetVisible() return .None
+    .Some(widget)
+}
+
+fn columnMenuProbeWait(column ColumnViewColumn) Option<PopoverMenu> {
+    const deadline = monotonicNanoseconds() + 5000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const found = columnMenuProbePopup(column)
+        if found.IsSome() return found
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    .None
+}
+
+fn columnMenuProbeMatches(popup PopoverMenu, menu Menu) bool {
+    const model = popup.GetMenuModel() else { return false }
+    if !sameWidget(model.MenuModelHandle(), menu.MenuModelHandle()) || popup.GetHasArrow() return false
+    match popup.GetPosition() {
+        Bottom: {}
+        _: { return false }
+    }
+    const rectangle = popup.GetPointingTo() else { return false }
+    rectangle.Width == 1 && rectangle.Height == 1
+}
+
+fn columnMenuProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const window = NewWindow()
+    window.SetDecorated(false)
+    window.SetDefaultSize(320, 180)
+    const selection = NewNoSelection(NewStringList(["One"]))
+    const table = NewColumnView(.Some(selection.AsSelectionModel()))
+    const column = NewColumnViewColumn(.Some("Column title"), .None)
+    column.SetExpand(true)
+    column.SetSorter(NewCustomSorter(fn(left ModelItem, right ModelItem) Ordering {
+        discard left
+        discard right
+        .Equal
+    }))
+    table.AppendColumn(column)
+    window.SetChild(table)
+    const first = NewMenu()
+    const second = NewMenu()
+    first.Append(.Some("First header action"), .Some("win.first"))
+    second.Append(.Some("Second header action"), .Some("win.second"))
+    const count = NewAdjustment(0.0, 0.0, 10.0, 1.0, 1.0, 0.0)
+    discard column.OnHeaderMenu(fn() void capture(count) { count.SetValue(count.GetValue() + 1.0) })
+    column.SetHeaderMenu(first)
+    column.SetHeaderMenu(first)
+    const chosen = column.GetHeaderMenu() else { return 3 }
+    if !sameWidget(chosen.MenuModelHandle(), first.MenuModelHandle()) || count.GetValue() != 1.0 return 4
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 5
+    print("Column header ready")
+    const viewSorter = table.GetSorter() else { return 6 }
+    const sorter = ColumnViewSorterOf(viewSorter) else { return 7 }
+    const deadline = monotonicNanoseconds() + 5000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        if sorter.GetPrimarySortColumn().IsSome() break
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    const primary = sorter.GetPrimarySortColumn() else { return 8 }
+    if !sameWidget(primary.ColumnHandle(), column.ColumnHandle()) || columnMenuProbePopup(column).IsSome() return 9
+    print("Primary click sorted the column without showing the menu")
+    const popup = columnMenuProbeWait(column) else { return 10 }
+    if !columnMenuProbeMatches(popup, first) return 11
+    print("Secondary click opened the pointed header menu")
+    const captureDeadline = monotonicNanoseconds() + 700000000
+    while monotonicNanoseconds() < captureDeadline {
+        discard Iterate(false)
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    column.SetHeaderMenu(second)
+    if popup.IsAlive() || count.GetValue() != 2.0 return 12
+    print("Header menu model changed")
+    const next = columnMenuProbeWait(column) else { return 13 }
+    if sameWidget(next.Id(), popup.Id()) || !columnMenuProbeMatches(next, second) return 14
+    column.UnsetHeaderMenu()
+    if next.IsAlive() || column.GetHeaderMenu().IsSome() || count.GetValue() != 3.0 return 15
+    print("Changing and clearing the model replaced and dismissed the visible menu")
+    display.Close()
+    0
+}
