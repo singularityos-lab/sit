@@ -989,13 +989,16 @@ fn textViewMarkSet(viewer WidgetId, mark u32) void {
             needReset = true
         }
         storeTextView(&state, slot, updated)
+        tvInvalidateCursors(&state, slot)
         if mark == insert {
+            if state.texts.im.module == imModuleWayland() && widgetMapped(&state, slot) {
+                tvUpdateImSpotLocation(&state, slot)
+            }
             atspiTextCaretChanged(&state, viewer)
         }
         if mark == bound {
             atspiTextSelectionBoundChanged(&state, viewer)
         }
-        tvInvalidateCursors(&state, slot)
         if needReset {
             tvResetImContext(&state, slot)
             setCssVisible(&state.css, updated.selectionCss, selection[2] != 0)
