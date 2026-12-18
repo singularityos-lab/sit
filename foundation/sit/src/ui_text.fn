@@ -370,6 +370,18 @@ fn textRunOf(&state UiState, slot u32) textRun {
     var attributes = textNode.textAttrs.Copy()
     restoreWidget(&state, slot, $textNode)
     if hasAttributes {
+        if preeditEnd > preeditStart {
+            const start = u32.From(preeditStart) else { 0 }
+            const length = u32.From(preeditEnd - preeditStart) else { 0 }
+            var preeditAttrs = NewAttrList()
+            preeditAttrs.Insert(TextAttribute { Start = 0 End = length Value = .Underline("single") })
+            if boldEnd > boldStart {
+                const first = u32.From(boldStart - preeditStart) else { 0 }
+                const last = u32.From(boldEnd - preeditStart) else { 0 }
+                preeditAttrs.Insert(TextAttribute { Start = first End = last Value = .Weight(700) })
+            }
+            attributes.Splice(&preeditAttrs, start, length)
+        }
         var content = ParsedMarkup {
             links = newArena<labelLink>()
             Text = text.Copy(display)
@@ -377,16 +389,6 @@ fn textRunOf(&state UiState, slot u32) textRun {
             Accelerator = 0
             Error = 0
             Message = ""
-        }
-        if preeditEnd > preeditStart {
-            const start = u32.From(preeditStart) else { 0 }
-            const end = u32.From(preeditEnd) else { 0 }
-            content.Attributes.Change(TextAttribute { Start = start End = end Value = .Underline("single") })
-        }
-        if boldEnd > boldStart {
-            const start = u32.From(boldStart) else { 0 }
-            const end = u32.From(boldEnd) else { 0 }
-            content.Attributes.Change(TextAttribute { Start = start End = end Value = .Weight(700) })
         }
         var layout = layoutAttributedText(&state, slot, &content, -1, false, 0, 0, 0, 1, true, false)
         var ascent = layout.baseline

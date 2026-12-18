@@ -1857,6 +1857,44 @@ fn textPlaceholderText(&state UiState, slot u32) String {
     labelTextOf(&state, value.placeholder)
 }
 
+fn replaceTextAttributes(id WidgetId, &attributes AttrList, present bool) void {
+    var copy = attributes.Copy()
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(&copy, present) {
+        const value = textOf(&state, slot)
+        var node = takeWidget(&state, slot)
+        const hadAttributes = node.textAttrsId != 0
+        node.textAttrs = copy.Copy()
+        node.textAttrsId = 0
+        if present {
+            state.texts.attributeSequence += 1
+            node.textAttrsId = state.texts.attributeSequence
+        }
+        restoreWidget(&state, slot, $node)
+        if value.placeholder != noWidget() && (present || hadAttributes) {
+            var label = takeWidget(&state, value.placeholder)
+            label.labelAttrs = copy.Copy()
+            restoreWidget(&state, value.placeholder, $label)
+            queueResize(&state, value.placeholder)
+            queueNotifyIn(&state, value.placeholder, "attributes")
+        }
+        match liveSlot(&state, value.owner) {
+            Some(owner): {
+                match widgetKindOf(&state, owner) {
+                    Entry: { queueNotifyIn(&state, owner, "attributes") }
+                    _: {}
+                }
+            }
+            None: {}
+        }
+        queueNotifyIn(&state, slot, "attributes")
+    })
+    flushWidgetNotifies()
+    textApi(id, fn(&state UiState, slot u32) void {
+        textRecompute(&state, slot)
+        queueResize(&state, slot)
+    })
+}
+
 /// GtkText: a single line of editable text, the delegate of GtkEntry, GtkSearchEntry, GtkPasswordEntry and GtkSpinButton.
 struct Text implements Widget, Editable {
     id WidgetId
@@ -2033,28 +2071,28 @@ struct Text implements Widget, Editable {
         })
     }
 
-    fn SetAttributes(self, &attributes AttrList) void {
-        const id = self.id
-        var copy = attributes.Copy()
-        ui.Edit(fn(&state UiState) void capture(id, &copy) {
-            const slot = liveSlot(&state, id) else { return }
-            const value = textOf(&state, slot)
-            state.texts.attributeSequence += 1
-            const identity = state.texts.attributeSequence
+    /// gtk_text_get_attributes.
+    fn GetAttributes(self) Option<AttrList> {
+        textWith<Option<AttrList>>(self.id, .None, fn(&state UiState, slot u32) Option<AttrList> {
             var node = takeWidget(&state, slot)
-            node.textAttrs = copy.Copy()
-            node.textAttrsId = identity
-            restoreWidget(&state, slot, $node)
-            if value.placeholder != noWidget() {
-                var label = takeWidget(&state, value.placeholder)
-                label.labelAttrs = copy.Copy()
-                restoreWidget(&state, value.placeholder, $label)
-                queueResize(&state, value.placeholder)
+            var attributes Option<AttrList> = .None
+            if node.textAttrsId != 0 {
+                attributes = .Some(node.textAttrs.Copy())
             }
-            textRecompute(&state, slot)
-            queueResize(&state, slot)
+            restoreWidget(&state, slot, $node)
+            attributes
         })
-        flushStateChanges()
+    }
+
+    /// gtk_text_set_attributes.
+    fn SetAttributes(self, &attributes AttrList) void {
+        replaceTextAttributes(self.id, &attributes, true)
+    }
+
+    /// gtk_text_set_attributes with a null list.
+    fn UnsetAttributes(self) void {
+        var empty = NewAttrList()
+        replaceTextAttributes(self.id, &empty, false)
     }
 
     fn SaveHistory(self) Option<gvariant.Variant> {
