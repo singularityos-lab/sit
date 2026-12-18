@@ -458,6 +458,26 @@ contract IsMenuModel {
         .Some(MenuModel { handle = menuHandleOf(found - 1) })
     }
 
+    /// g_menu_model_iterate_item_attributes.
+    fn IterateItemAttributes(self, itemIndex i32) MenuAttributeIter {
+        const model = self.MenuModelHandle()
+        const entries = ui.Edit(fn(&state UiState) own arena<menuAttribute> capture(model, itemIndex) {
+            const index = liveMenu(&state, model) else { return newArena<menuAttribute>() }
+            menuItemAttributes(&state, index, itemIndex)
+        })
+        MenuAttributeIter { entries = $entries index = 0 positioned = false }
+    }
+
+    /// g_menu_model_iterate_item_links.
+    fn IterateItemLinks(self, itemIndex i32) MenuLinkIter {
+        const model = self.MenuModelHandle()
+        const entries = ui.Edit(fn(&state UiState) own arena<menuLinkEntry> capture(model, itemIndex) {
+            const index = liveMenu(&state, model) else { return newArena<menuLinkEntry>() }
+            menuItemLinks(&state, index, itemIndex)
+        })
+        MenuLinkIter { entries = $entries index = 0 positioned = false }
+    }
+
     /// g_menu_model_items_changed.
     fn ItemsChanged(self, position i32, removed i32, added i32) void {
         const model = self.MenuModelHandle()

@@ -1,0 +1,87 @@
+package sit
+
+import gvariant
+import std.text
+
+struct MenuAttribute {
+    Name String
+    Value gvariant.Variant
+}
+
+struct MenuLink {
+    Name String
+    Value MenuModel
+}
+
+/// GMenuAttributeIter over the attributes of one menu item.
+struct MenuAttributeIter {
+    entries own arena<menuAttribute>
+    index u64
+    positioned bool
+
+    fn Next(&self) bool {
+        self.positioned = self.index < self.entries.len()
+        if self.positioned {
+            self.index += 1
+        }
+        self.positioned
+    }
+
+    fn GetName(&self) Option<String> {
+        if !self.positioned return .None
+        const index = self.index - 1
+        .Some(visitArena<menuAttribute, String>(&self.entries, index, fn(entry menuAttribute) String { text.Copy(entry.name) }))
+    }
+
+    fn GetValue(&self) Option<gvariant.Variant> {
+        if !self.positioned return .None
+        const index = self.index - 1
+        .Some(visitArena<menuAttribute, gvariant.Variant>(&self.entries, index, fn(entry menuAttribute) gvariant.Variant { variantCopy(entry.value) }))
+    }
+
+    fn GetNext(&self) Option<MenuAttribute> {
+        if !self.Next() return .None
+        const index = self.index - 1
+        const entry = visitArena<menuAttribute, MenuAttribute>(&self.entries, index, fn(item menuAttribute) MenuAttribute {
+            MenuAttribute { Name = text.Copy(item.name) Value = variantCopy(item.value) }
+        })
+        .Some(entry)
+    }
+}
+
+/// GMenuLinkIter over the links of one menu item.
+struct MenuLinkIter {
+    entries own arena<menuLinkEntry>
+    index u64
+    positioned bool
+
+    fn Next(&self) bool {
+        self.positioned = self.index < self.entries.len()
+        if self.positioned {
+            self.index += 1
+        }
+        self.positioned
+    }
+
+    fn GetName(&self) Option<String> {
+        if !self.positioned return .None
+        const index = self.index - 1
+        .Some(visitArena<menuLinkEntry, String>(&self.entries, index, fn(entry menuLinkEntry) String { text.Copy(entry.name) }))
+    }
+
+    fn GetValue(&self) Option<MenuModel> {
+        if !self.positioned return .None
+        const index = self.index - 1
+        const menu = visitArena<menuLinkEntry, u32>(&self.entries, index, fn(entry menuLinkEntry) u32 { entry.menu })
+        .Some(MenuModel { handle = menuHandleOf(menu) })
+    }
+
+    fn GetNext(&self) Option<MenuLink> {
+        if !self.Next() return .None
+        const index = self.index - 1
+        const entry = visitArena<menuLinkEntry, MenuLink>(&self.entries, index, fn(item menuLinkEntry) MenuLink {
+            MenuLink { Name = text.Copy(item.name) Value = MenuModel { handle = menuHandleOf(item.menu) } }
+        })
+        .Some(entry)
+    }
+}
