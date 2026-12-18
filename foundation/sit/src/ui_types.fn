@@ -1269,9 +1269,11 @@ contract IsWindow extends Widget {
 }
 
 fn NewWindow() Window {
-    const id = ui.Edit(fn(&state UiState) WidgetId {
+    const display = registeredDefaultDisplayHandle()
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(display) {
         const created = createWidget(&state, .Window)
         var node = takeWidget(&state, created.Slot)
+        node.requestedDisplay = display
         node.visible = false
         restoreWidget(&state, created.Slot, $node)
         const css = widgetCss(&state, created.Slot)

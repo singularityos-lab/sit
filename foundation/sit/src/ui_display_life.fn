@@ -32,6 +32,10 @@ fn currentDisplayHandle() u32 {
     })
 }
 
+fn registeredDefaultDisplayHandle() u32 {
+    displayLife.Edit(fn(&state displayLifetime) u32 { state.defaultHandle })
+}
+
 fn defaultDisplayIsAvailable() bool {
     displayLife.Edit(fn(&state displayLifetime) bool { state.defaultHandle != 0 || state.nextHandle == 0 })
 }
@@ -136,11 +140,49 @@ fn displayExitStatus() i32 {
     displayLife.Edit(fn(&state displayLifetime) i32 { state.exitStatus })
 }
 
+fn displayClosePending() bool {
+    displayLife.Edit(fn(&state displayLifetime) bool {
+        if state.notifying != 0 return false
+        var index u64 = 0
+        while index < state.opened.len() {
+            const slot = index
+            index += 1
+            const entry = state.opened.take(slot) else { continue }
+            const closing = entry.closing
+            state.opened.restore(slot, $entry)
+            if closing return true
+        }
+        false
+    })
+}
+
+fn hasLiveLoopDisplay() bool {
+    displayLife.Edit(fn(&state displayLifetime) bool {
+        var index u64 = 0
+        while index < state.opened.len() {
+            const slot = index
+            index += 1
+            const entry = state.opened.take(slot) else { continue }
+            const live = !entry.closing
+            state.opened.restore(slot, $entry)
+            if live return true
+        }
+        false
+    })
+}
+
 /// Closes immediately between iterations, or when the current dispatch has returned its session.
 fn finishRequestedDisplayClose() void {
-    const notifying = displayLife.Edit(fn(&state displayLifetime) bool { state.notifying > 0 })
-    if notifying || !displayIsClosing() return
-    const session = releaseLoopSession() else { return }
-    const closing = spawn closeLoopSession($session)
-    discard $closing.wait()
+    while displayClosePending() {
+        if !hasLiveLoopDisplay() {
+            const session = releaseLoopSession() else { return }
+            const closing = spawn closeLoopSession($session)
+            discard $closing.wait()
+            return
+        }
+        const session = takeLoopSession() else { return }
+        const retiring = spawn retireLoopDisplays($session)
+        const updated = $retiring.wait()
+        hostLoopSession($updated)
+    }
 }

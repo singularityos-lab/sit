@@ -62,8 +62,7 @@ fn newLaunchRecord() launchRecord {
 }
 
 /// Records the Wayland objects the UI loop bound for the launch code.
-fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
-    const display = connection.display
+fn launchStateBindRaw(display u64, &globals platformGlobals) void {
     const compositor = globals.compositor.raw
     var activationRaw u64 = 0
     match globals.activation {
@@ -87,6 +86,9 @@ fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
         state.launch.activation = activationRaw
         state.launch.exporter = exporterRaw
         state.launch.seat = seatRaw
+        state.launch.focused = 0
+        state.launch.keyboardSerial = 0
+        state.launch.pointerSerial = 0
         state.launch.startupId = launchCopyOptionText(startupId)
     })
 }

@@ -17,6 +17,7 @@ fn ProbeMain(args [String]) i32 {
         const probe = spawn wlManagedWindowProbe($firstName, $secondName)
         return $probe.wait()
     }
+    if len(args) == 2 && args[0] == "--wayland-hosted" return wlHostedDisplayProbe(args[1])
     if len(args) == 3 && args[0] == "--wayland-readers" {
         const firstName = text.Copy(args[1])
         const secondName = text.Copy(args[2])

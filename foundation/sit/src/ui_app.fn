@@ -1211,11 +1211,18 @@ struct loopSession {
     postReceiver Receiver<uiPost>
 }
 
-/// The session lives here between iterations; present and ended stay valid while an iteration holds it.
+struct loopDisplayLinks {
+    wake Sender<u32>
+    events Sender<displayEvent>
+}
+
+/// Holds display sources submitted while callbacks or an iteration own the session.
 struct loopHostState {
     session Option<loopSession>
     present bool
     ended bool
+    displayLinks Option<loopDisplayLinks>
+    pendingDisplays own arena<loopDisplaySource>
 }
 
 @threadlocal
@@ -1236,7 +1243,10 @@ fn InInputDispatch() bool {
 }
 
 @threadlocal
-var loopHost loopHostState = loopHostState { session = .None present = false ended = false }
+var loopHost loopHostState = loopHostState {
+    session = .None present = false ended = false displayLinks = .None
+    pendingDisplays = newArena<loopDisplaySource>()
+}
 
 /// The result of one iteration: the session handed back and whether anything was dispatched.
 struct loopStep {
@@ -1361,8 +1371,10 @@ fn takeLoopSession() Option<loopSession> {
 }
 
 fn hostLoopSession($session loopSession) void {
-    const ended = session.stopped || session.broken
-    var pending Option<loopSession> = .Some(session)
+    var hosted = session
+    attachPendingDisplaySources(&hosted.displays)
+    const ended = hosted.stopped || hosted.broken
+    var pending Option<loopSession> = .Some(hosted)
     loopHost.Edit(fn(&host loopHostState) void capture(&pending, ended) {
         const moved = replace pending with .None
         const previous = replace host.session with moved
@@ -1382,6 +1394,50 @@ fn releaseLoopSession() Option<loopSession> {
         }
         session
     })
+}
+
+fn attachPendingDisplaySources(&displays arena<loopDisplaySource>) void {
+    loopHost.Edit(fn(&host loopHostState) void capture(&displays) {
+        var index u64 = 0
+        while index < host.pendingDisplays.len() {
+            const slot = index
+            index += 1
+            const source = host.pendingDisplays.take(slot) else { continue }
+            discard displays.add($source)
+        }
+        host.pendingDisplays.truncate(0)
+    })
+}
+
+fn openLoopDisplay(name Option<String>) Option<Display> {
+    const links = loopHost.Edit(fn(&host loopHostState) Option<loopDisplayLinks> {
+        const saved = replace host.displayLinks with .None
+        const current = saved else { return .None }
+        const cloned = loopDisplayLinks { wake = current.wake.clone() events = current.events.clone() }
+        host.displayLinks = .Some(current)
+        .Some(cloned)
+    }) else { return .None }
+    const loopDisplayLinks { wake events } = links
+    const connected = match name {
+        Some(socket): wlConnectNamed(socket)
+        None: wlConnect()
+    }
+    const opened = connected else { return .None }
+    var connection = opened
+    const handle = beginDisplayLifetime()
+    const globals = bindGlobals(&connection, handle) else {
+        forgetMonitors(connection.registry.raw)
+        finishDisplayClose(handle)
+        return .None
+    }
+    const source = startDisplayLoop(handle, $connection, $globals, $wake, $events)
+    var pending Option<loopDisplaySource> = .Some(source)
+    loopHost.Edit(fn(&host loopHostState) void capture(&pending) {
+        const arrived = replace pending with .None else { return }
+        discard host.pendingDisplays.add($arrived)
+    })
+    ui.Edit(fn(&state UiState) void { wakeParkedLoop(&state) })
+    .Some(Display { handle = handle })
 }
 
 fn loopSessionPresent() bool {
@@ -1478,35 +1534,29 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         }
         Some(found): found
     }
-    const prefersServer = prefersServerDecorations(&globals)
-    ui.Edit(fn(&state UiState) void capture(prefersServer) { state.decorations.prefersServer = prefersServer })
-    launchStateBind(&connection, &globals)
+    const rawDisplay = connection.display
     const connecting = spawn connectSessionBus($sessionBus)
     const parts = $connecting.wait()
     const sessionBusParts { busRequests busSender settingsReceiver applicationControl busTask } = parts
+    bindDefaultLoopDisplay(rawDisplay, &globals)
     const Channel { sender as atspiEventSender receiver as atspiEvents } = channel<busEvent>(16)
     const Channel { sender as atspiOutSender receiver as atspiOutReceiver } = channel<busOutgoing>(16)
     const atspiEnds Option<atspiBusEnds> = .Some(atspiBusEnds { events = atspiEventSender outgoing = atspiOutReceiver })
     const atspiTask Option<Task<void>> = .None
-    const idleAvailable = match globals.idleInhibitManager {
-        None: false
-        Some(manager): {
-            discard manager
-            true
-        }
-    }
-    ui.Edit(fn(&state UiState) void capture(idleAvailable) { state.objects.application.idleInhibitAvailable = idleAvailable })
-    bindTextInput(&globals)
+    const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u32>(4)
+    const Channel { sender as displayEventSender receiver as displayEvents } = channel<displayEvent>(24)
+    var links Option<loopDisplayLinks> = .Some(loopDisplayLinks { wake = wakeSender.clone() events = displayEventSender.clone() })
+    loopHost.Edit(fn(&host loopHostState) void capture(&links) {
+        host.displayLinks = replace links with .None
+    })
+    const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender, $displayEventSender)
+    var displays = newArena<loopDisplaySource>()
+    discard displays.add($activeDisplay)
     var exitStatus i32 = 0
     if application {
         applicationStartup()
         exitStatus = applicationLocalCommandLine()
     }
-    const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u32>(4)
-    const Channel { sender as displayEventSender receiver as displayEvents } = channel<displayEvent>(24)
-    const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender, $displayEventSender)
-    var displays = newArena<loopDisplaySource>()
-    discard displays.add($activeDisplay)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
     const settingsStop = openLoopStop()
     const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), settingsStop.fd, $watchWakeSender, $watchStepReceiver)
@@ -1536,6 +1586,17 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         settingsWatcher = settingsWatcher
         postReceiver = takeUiPostReceiver()
     })
+}
+
+fn bindDefaultLoopDisplay(rawDisplay u64, &globals platformGlobals) void {
+    const prefersServer = prefersServerDecorations(&globals)
+    const idleAvailable = globals.idleInhibitManager.IsSome()
+    ui.Edit(fn(&state UiState) void capture(prefersServer, idleAvailable) {
+        state.decorations.prefersServer = prefersServer
+        state.objects.application.idleInhibitAvailable = idleAvailable
+    })
+    launchStateBindRaw(rawDisplay, &globals)
+    bindTextInput(&globals)
 }
 
 /// Starts the reader and allocates the surface, input and rendering state of one peer.
@@ -1878,8 +1939,10 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
     }
     flushPopdowns(&records)
     syncIdleInhibitors(&records, &globals, &idleInhibitors)
-    syncSelectionClaims(&selections)
-    startClipboardReads(&selections, &transfers, loopStop.fd, transferDoneSender)
+    if applicationReads {
+        syncSelectionClaims(&selections)
+        startClipboardReads(&selections, &transfers, loopStop.fd, transferDoneSender)
+    }
     startDropReads(&selections, &transfers, loopStop.fd, transferDoneSender)
     displayPass {
         display = loopDisplay {
@@ -1964,6 +2027,10 @@ task serviceDisplaySources($entered own arena<loopDisplaySource>, $identifier St
         const slot = index
         index += 1
         const source = displays.take(slot) else { continue }
+        if displayHandleIsClosed(source.display.handle) {
+            displays.restore(slot, $source)
+            continue
+        }
         const loopDisplaySource { display resumeSender completionStop completionTask } = source
         const isDefault = display.handle == currentDisplayHandle()
         const servicing = spawn serviceLoopDisplay($display, text.Copy(identifier), isDefault)
@@ -2119,7 +2186,8 @@ task loopIterate($taken loopSession, block bool) loopStep {
     var postReceiver = enteringPostReceiver
     var dispatched = false
     while true {
-        if displayIsClosing() break
+        if displayClosePending() break
+        attachPendingDisplaySources(&displays)
         setLoopParked(false)
         const servicing = spawn serviceDisplaySources($displays, text.Copy(identifier))
         const pass = $servicing.wait()
@@ -2153,7 +2221,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             $lent.wait()
         }
         flushDisplaySources(&displays)
-        if displayIsClosing() break
+        if displayClosePending() break
         if application && !applicationKeepsRunning() {
             stopped = true
             break
@@ -2765,7 +2833,9 @@ fn closeDisplayWindows(&display loopDisplay) void {
             remaining += 1
             continue
         }
-        dropIdleInhibitor(&display.idleInhibitors, WidgetId { Slot = record.slot Generation = record.generation })
+        const window = WidgetId { Slot = record.slot Generation = record.generation }
+        dropIdleInhibitor(&display.idleInhibitors, window)
+        widgetUnrealize(window)
         closeWindowRecord($record)
         remaining += 1
     }
@@ -2815,6 +2885,51 @@ fn stopDisplayLoop($endingDisplay loopDisplay) void {
     discard connection
 }
 
+task retireLoopDisplays($taken loopSession) loopSession {
+    var session = taken
+    attachPendingDisplaySources(&session.displays)
+    const before = currentDisplayHandle()
+    var index u64 = 0
+    while index < session.displays.len() && hasLiveLoopDisplay() {
+        const slot = index
+        index += 1
+        const held = session.displays.take(slot) else { continue }
+        if !displayHandleIsClosed(held.display.handle) {
+            session.displays.restore(slot, $held)
+            continue
+        }
+        const loopDisplaySource { display as retiring resumeSender completionStop completionTask } = held
+        var display = retiring
+        const handle = display.handle
+        closeDisplayInputs(&display, false)
+        const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+        $forwarder.wait()
+        closeDisplayWindows(&display)
+        discard resumeSender
+        stopDisplayLoop($display)
+        finishDisplayClose(handle)
+    }
+    attachPendingDisplaySources(&session.displays)
+    const current = currentDisplayHandle()
+    if current != before {
+        index = 0
+        while index < session.displays.len() {
+            const slot = index
+            index += 1
+            const held = session.displays.take(slot) else { continue }
+            var source = held
+            const found = source.display.handle == current
+            if found {
+                const rawDisplay = source.display.connection.display
+                bindDefaultLoopDisplay(rawDisplay, &source.display.globals)
+            }
+            session.displays.restore(slot, $source)
+            if found break
+        }
+    }
+    session
+}
+
 /// gdk_display_close: closes the windows, the bus and the loop's helper tasks.
 task closeLoopSession($session loopSession) i32 {
     const loopSession {
@@ -2827,10 +2942,11 @@ task closeLoopSession($session loopSession) i32 {
         postReceiver frameReceiver
     } = session
     var closingDisplays = remainingDisplays
+    loopHost.Edit(fn(&host loopHostState) void { host.displayLinks = .None })
+    attachPendingDisplaySources(&closingDisplays)
     discard identifier
     discard adopted
     discard stopped
-    discard beginDisplayClose(currentDisplayHandle(), broken)
     discard frameReceiver
     discard postReceiver
     forgetUiPostChannel()
@@ -2843,6 +2959,7 @@ task closeLoopSession($session loopSession) i32 {
         index += 1
         const held = closingDisplays.take(slot) else { continue }
         var source = held
+        discard beginDisplayClose(source.display.handle, broken)
         closeDisplayInputs(&source.display, false)
         closeDisplayWindows(&source.display)
         closingDisplays.restore(slot, $source)

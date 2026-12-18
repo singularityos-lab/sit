@@ -2,6 +2,7 @@ package sit
 
 import std.bytes
 import std.format
+import std.text
 
 struct wlProbeGlobals {
     compositor u32
@@ -256,6 +257,54 @@ task closeProbeDisplay($taken Option<loopDisplaySource>) void {
     discard resumeSender
     stopDisplayLoop($display)
     finishDisplayClose(handle)
+}
+
+fn hostedDisplayFrame(slot u64, window Window, previous u64) u64 {
+    const deadline = monotonicNanoseconds() + 4000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const held = takeLoopSession() else { return 0 }
+        var session = held
+        const frame = managedProbeFrame(&session.displays, slot, window)
+        hostLoopSession($session)
+        if frame > previous return frame
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    0
+}
+
+fn wlHostedDisplayProbe(name String) i32 {
+    if !InitCheck() return 1
+    const first = DisplayGetDefault() else { return 2 }
+    if openLoopDisplay(.Some("sit-missing-display-probe")).IsSome() return 3
+    const second = openLoopDisplay(.Some(text.Copy(name))) else { return 4 }
+    if currentDisplayHandle() != first.handle return 5
+    const firstWindow = NewWindow()
+    firstWindow.SetDefaultSize(320, 180)
+    firstWindow.SetChild(NewLabel("Default display"))
+    const secondWindow = managedProbeWindow("Additional display", second.handle)
+    firstWindow.Present()
+    secondWindow.Present()
+    if hostedDisplayFrame(0, firstWindow, 0) == 0 return 6
+    const secondFrame = hostedDisplayFrame(1, secondWindow, 0)
+    if secondFrame == 0 || managedProbeSurfaceDisplay(secondWindow) != second.handle return 7
+    print("both managed windows are on their assigned display")
+    first.Close()
+    if !first.IsClosed() || second.IsClosed() || currentDisplayHandle() != second.handle return 8
+    if firstWindow.GetDisplay().handle != first.handle || firstWindow.GetRealized() return 9
+    const inherited = NewWindow()
+    if inherited.GetDisplay().handle != second.handle return 10
+    inherited.Close()
+    secondWindow.SetTitle("Still on the second display")
+    secondWindow.QueueDraw()
+    if hostedDisplayFrame(1, secondWindow, secondFrame) == 0 return 11
+    print("the second managed window survives the first display closing")
+    firstWindow.Close()
+    secondWindow.Close()
+    second.Close()
+    if DisplayGetDefault().IsSome() || !second.IsClosed() return 12
+    0
 }
 
 fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
