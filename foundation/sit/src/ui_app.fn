@@ -1217,6 +1217,7 @@ struct sessionBusParts {
 }
 
 task uiLoop($identifier String) i32 {
+    if displayIsClosing() return 1
     const flags = ui.Edit(fn(&state UiState) u32 { state.objects.application.flags })
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus(identifier, flags)
     discard primary
@@ -1242,7 +1243,7 @@ task uiLoop($identifier String) i32 {
     while loopSessionRunning() {
         discard Iterate(true)
     }
-    const ending = releaseLoopSession() else { return 0 }
+    const ending = releaseLoopSession() else { return displayExitStatus() }
     if ending.adopted && !ending.broken {
         var kept = ending
         kept.application = false
@@ -1266,6 +1267,7 @@ fn Init() void {
 
 /// gtk_init_check reports whether the display could be opened.
 fn InitCheck() bool {
+    if displayIsClosing() return false
     if loopSessionPresent() return true
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus("", 0)
     discard primary
@@ -1276,7 +1278,8 @@ fn InitCheck() bool {
     var opened = $opening.wait()
     const session = replace opened with .None else { return false }
     hostLoopSession($session)
-    true
+    finishRequestedDisplayClose()
+    loopSessionPresent()
 }
 
 /// g_main_context_iteration on the UI thread's context: dispatches what is ready (input, the frame, the
@@ -1289,6 +1292,7 @@ fn Iterate(block bool) bool {
     const step = $running.wait()
     const loopStep { session as stepped dispatched } = step
     hostLoopSession($stepped)
+    finishRequestedDisplayClose()
     dispatched
 }
 
@@ -1334,9 +1338,12 @@ fn hostLoopSession($session loopSession) void {
 /// Takes the session for good: the display is no longer the loop's.
 fn releaseLoopSession() Option<loopSession> {
     loopHost.Edit(fn(&host loopHostState) Option<loopSession> {
-        host.present = false
-        host.ended = false
-        replace host.session with .None
+        const session = replace host.session with .None
+        if session.IsSome() {
+            host.present = false
+            host.ended = false
+        }
+        session
     })
 }
 
@@ -1424,9 +1431,11 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         }
         Some(found): found
     }
+    beginDisplayLifetime()
     var globals = match bindGlobals(&connection) {
         None: {
             print("sit: the compositor lacks wl_compositor or xdg_wm_base")
+            finishDisplayLifetime(1)
             return .None
         }
         Some(found): found
@@ -1568,6 +1577,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
     var postReceiver = enteringPostReceiver
     var dispatched = false
     while true {
+        if displayIsClosing() break
         setLoopParked(false)
         discard connection.DispatchPending()
         deliverClipboardReads()
@@ -1847,6 +1857,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             $lent.wait()
         }
         discard connection.Flush()
+        if displayIsClosing() break
         if application && !applicationKeepsRunning() {
             stopped = true
             break
@@ -2507,7 +2518,7 @@ task closeLoopSession($session loopSession) i32 {
     discard identifier
     discard adopted
     discard stopped
-    discard broken
+    discard beginDisplayClose(currentDisplayHandle(), broken)
     discard readySender
     discard readyReceiver
     discard nextKey
@@ -2584,6 +2595,7 @@ task closeLoopSession($session loopSession) i32 {
     discard busTask
     loopStop.Close()
     launchStateUnbind()
+    finishDisplayLifetime(exitStatus)
     exitStatus
 }
 

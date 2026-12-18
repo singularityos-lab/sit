@@ -108,7 +108,7 @@ struct Surface {
     /// gdk_surface_get_display.
     fn GetDisplay(self) Display {
         discard self
-        Display { handle = 1 }
+        Display { handle = currentDisplayHandle() }
     }
 
     /// gdk_surface_get_width: the surface, shadow included, in application pixels.

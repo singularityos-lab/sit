@@ -93,7 +93,7 @@ struct monitorNote {
 }
 
 fn displayHandleId() WidgetId {
-    WidgetId { Slot = monitorHandleBase() Generation = 0 }
+    displaySignalId(currentDisplayHandle())
 }
 
 fn monitorHandleId(id u32) WidgetId {
@@ -112,7 +112,7 @@ struct Monitor {
     /// gdk_monitor_get_display.
     fn GetDisplay(self) Display {
         discard self
-        Display { handle = 1 }
+        Display { handle = currentDisplayHandle() }
     }
 
     /// gdk_monitor_get_geometry: the area in the logical coordinates of the compositor's layout.

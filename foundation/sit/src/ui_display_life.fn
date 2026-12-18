@@ -1,0 +1,87 @@
+package sit
+
+struct displayLifetime {
+    handle u32
+    active bool
+    closing bool
+    notifying bool
+    exitStatus i32
+}
+
+@threadlocal
+var displayLife displayLifetime = displayLifetime { handle = 0 active = false closing = false notifying = false exitStatus = 0 }
+
+fn eventDisplayClosed() u8 { 251 }
+
+fn displaySignalId(handle u32) WidgetId {
+    WidgetId { Slot = monitorHandleBase() Generation = handle }
+}
+
+fn currentDisplayHandle() u32 {
+    displayLife.Edit(fn(&display displayLifetime) u32 {
+        if display.handle == 0 return 1
+        display.handle
+    })
+}
+
+fn defaultDisplayIsAvailable() bool {
+    displayLife.Edit(fn(&display displayLifetime) bool { display.active || display.handle == 0 })
+}
+
+fn beginDisplayLifetime() void {
+    displayLife.Edit(fn(&display displayLifetime) void {
+        display.handle += 1
+        display.active = true
+        display.closing = false
+        display.notifying = false
+        display.exitStatus = 0
+    })
+}
+
+fn displayIsClosing() bool {
+    displayLife.Edit(fn(&display displayLifetime) bool { display.closing })
+}
+
+fn displayHandleIsClosed(handle u32) bool {
+    displayLife.Edit(fn(&display displayLifetime) bool capture(handle) {
+        if display.handle == 0 return false
+        display.handle != handle || !display.active || display.closing
+    })
+}
+
+fn beginDisplayClose(handle u32, failed bool) bool {
+    const changed = displayLife.Edit(fn(&display displayLifetime) bool capture(handle) {
+        if display.handle != handle || !display.active || display.closing return false
+        display.closing = true
+        display.notifying = true
+        true
+    })
+    if changed {
+        var errorFlag i64 = 0
+        if failed { errorFlag = 1 }
+        emitValues(displaySignalId(handle), eventDisplayClosed(), errorFlag, 0, 0)
+        displayLife.Edit(fn(&display displayLifetime) void { display.notifying = false })
+    }
+    changed
+}
+
+fn finishDisplayLifetime(status i32) void {
+    displayLife.Edit(fn(&display displayLifetime) void capture(status) {
+        display.active = false
+        display.closing = false
+        display.exitStatus = status
+    })
+}
+
+fn displayExitStatus() i32 {
+    displayLife.Edit(fn(&display displayLifetime) i32 { display.exitStatus })
+}
+
+/// Closes immediately between iterations, or when the current dispatch has returned its session.
+fn finishRequestedDisplayClose() void {
+    const requested = displayLife.Edit(fn(&display displayLifetime) bool { display.closing && !display.notifying })
+    if !requested return
+    const session = releaseLoopSession() else { return }
+    const closing = spawn closeLoopSession($session)
+    discard $closing.wait()
+}

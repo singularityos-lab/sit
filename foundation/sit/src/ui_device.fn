@@ -249,7 +249,7 @@ struct Seat {
     /// gdk_seat_get_display.
     fn GetDisplay(self) Display {
         discard self
-        Display { handle = 1 }
+        Display { handle = currentDisplayHandle() }
     }
 
     /// gdk_seat_get_capabilities: GdkSeatCapabilities of the logical devices.
@@ -331,7 +331,7 @@ struct Device {
     /// gdk_device_get_display.
     fn GetDisplay(self) Display {
         discard self
-        Display { handle = 1 }
+        Display { handle = currentDisplayHandle() }
     }
 
     /// gdk_device_get_seat.
