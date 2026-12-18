@@ -29,6 +29,7 @@ enum SubpixelLayout {
 /// GdkWaylandMonitor: one wl_output, its xdg_output, and the GdkMonitor properties applied at wl_output.done.
 struct monitorRecord {
     id u32
+    display u32
     name u32
     output u64
     xdgOutput u64
@@ -62,6 +63,7 @@ struct surfaceOutput {
 
 struct monitorTable {
     monitors own arena<monitorRecord>
+    retired own arena<monitorRecord>
     nextId u32
     registry u64
     outputManager u64
@@ -74,6 +76,7 @@ struct monitorTable {
 @threadlocal
 var monitorState monitorTable = monitorTable {
     monitors = newArena<monitorRecord>()
+    retired = newArena<monitorRecord>()
     nextId = 1
     registry = 0
     outputManager = 0
@@ -111,8 +114,8 @@ struct Monitor {
 
     /// gdk_monitor_get_display.
     fn GetDisplay(self) Display {
-        discard self
-        Display { handle = currentDisplayHandle() }
+        const handle = monitorRead<u32>(self.id, fn(&record monitorRecord) u32 { record.display }) else { currentDisplayHandle() }
+        Display { handle = handle }
     }
 
     /// gdk_monitor_get_geometry: the area in the logical coordinates of the compositor's layout.
@@ -223,25 +226,26 @@ fn subpixelLayoutOf(code i32) SubpixelLayout {
 
 fn monitorRead<T>(id u32, read fn(&monitorRecord) T) Option<T> {
     monitorState.Edit(fn(&table monitorTable) Option<T> capture(id, read) {
-        const index = monitorIndexOfId(&table, id) else { return .None }
-        const taken = table.monitors.take(index) else { return .None }
-        var record = taken
-        const value = read(&record)
-        table.monitors.restore(index, $record)
-        .Some(value)
+        const active = readMonitorRecord<T>(&table.monitors, id, read)
+        if active.IsSome() return active
+        readMonitorRecord<T>(&table.retired, id, read)
     })
 }
 
-fn monitorIndexOfId(&table monitorTable, id u32) Option<u64> {
+fn readMonitorRecord<T>(&records arena<monitorRecord>, id u32, read fn(&monitorRecord) T) Option<T> {
     var index u64 = 0
-    while index < table.monitors.len() {
-        const taken = table.monitors.take(index) else {
+    while index < records.len() {
+        const taken = records.take(index) else {
             index += 1
             continue
         }
-        const matches = taken.id == id
-        table.monitors.restore(index, $taken)
-        if matches return .Some(index)
+        var record = taken
+        if record.id == id {
+            const value = read(&record)
+            records.restore(index, $record)
+            return .Some(value)
+        }
+        records.restore(index, $record)
         index += 1
     }
     .None
@@ -498,6 +502,7 @@ fn monitorRegistryRemove(name u32) void {
                 record.valid = false
                 id = record.id
                 releaseOutput(&record)
+                discard table.retired.add($record)
             } else {
                 discard kept.add($taken)
             }
@@ -533,9 +538,13 @@ fn releaseOutput(&record monitorRecord) void {
         zxdgOutputV1 { raw = record.xdgOutput }.Destroy()
         record.xdgOutput = 0
     }
-    if record.output != 0 && wlProxyVersionOf(record.output) >= 3 {
+    if record.output == 0 return
+    if wlProxyVersionOf(record.output) >= 3 {
         wlOutput { raw = record.output }.Release()
+    } else {
+        wlProxyDestroyRaw(record.output)
     }
+    record.output = 0
 }
 
 fn bindOutputManager(&table monitorTable, name u32, version u32) void {
@@ -567,7 +576,7 @@ fn addOutput(&table monitorTable, &notes arena<monitorNote>, name u32, version u
     table.nextId += 1
     const position = i64.From(table.monitors.len()) else { 0 }
     discard table.monitors.add(monitorRecord {
-        id = id name = name output = bound.raw xdgOutput = xdgOutput valid = true
+        id = id display = currentDisplayHandle() name = name output = bound.raw xdgOutput = xdgOutput valid = true
         outputX = 0 outputY = 0 outputWidth = 0 outputHeight = 0
         logicalX = 0 logicalY = 0 logicalWidth = 0 logicalHeight = 0
         geometry = [0, 0, 0, 0] widthMm = 0 heightMm = 0
@@ -615,7 +624,7 @@ fn noteMonitorProperty(&notes arena<monitorNote>, id u32, property String) void 
 
 fn copyMonitorRecord(&record monitorRecord) monitorRecord {
     monitorRecord {
-        id = record.id name = record.name output = record.output xdgOutput = record.xdgOutput valid = record.valid
+        id = record.id display = record.display name = record.name output = record.output xdgOutput = record.xdgOutput valid = record.valid
         outputX = record.outputX outputY = record.outputY outputWidth = record.outputWidth outputHeight = record.outputHeight
         logicalX = record.logicalX logicalY = record.logicalY logicalWidth = record.logicalWidth logicalHeight = record.logicalHeight
         geometry = record.geometry widthMm = record.widthMm heightMm = record.heightMm
@@ -869,8 +878,8 @@ fn forgetMonitors() void {
                 continue
             }
             var record = taken
-            record.valid = false
             releaseOutput(&record)
+            discard table.retired.add($record)
             index += 1
         }
         if table.outputManager != 0 {
