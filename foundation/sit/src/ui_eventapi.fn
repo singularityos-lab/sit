@@ -43,7 +43,7 @@ contract EventController {
     }
 
     fn GetPropagationPhase(self) PropagationPhase {
-        controllerRead<PropagationPhase>(self.ControllerId(), fn() PropagationPhase { .None }, fn(record controllerRecord) PropagationPhase { record.phase })
+        controllerRead<PropagationPhase>(self.ControllerId(), fn() PropagationPhase {.None }, fn(record controllerRecord) PropagationPhase { record.phase })
     }
 
     fn SetPropagationLimit(self, limit PropagationLimit) void {
@@ -56,7 +56,7 @@ contract EventController {
     }
 
     fn GetPropagationLimit(self) PropagationLimit {
-        controllerRead<PropagationLimit>(self.ControllerId(), fn() PropagationLimit { .SameNative }, fn(record controllerRecord) PropagationLimit { record.limit })
+        controllerRead<PropagationLimit>(self.ControllerId(), fn() PropagationLimit {.SameNative }, fn(record controllerRecord) PropagationLimit { record.limit })
     }
 
     fn SetName(self, name String) void {
@@ -157,18 +157,18 @@ contract Gesture {
         gestureSetSequenceState(self.ControllerId().Slot, sequence.Id, value)
     }
 
-    fn GetPoint(self, sequence EventSequence) Option<[2]f64> {
+    fn GetPoint(self, sequence EventSequence) Option< [2]f64> {
         const id = self.ControllerId()
-        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id, sequence) {
+        ui.Edit(fn(&state UiState) Option< [2]f64> capture(id, sequence) {
             if !controllerLive(&state, id) return .None
             gesturePoint(&state, id.Slot, sequence.Id)
         })
     }
 
     /// gtk_gesture_get_bounding_box: x, y, width and height around the points still down.
-    fn GetBoundingBox(self) Option<[4]f64> {
+    fn GetBoundingBox(self) Option< [4]f64> {
         const id = self.ControllerId()
-        ui.Edit(fn(&state UiState) Option<[4]f64> capture(id) {
+        ui.Edit(fn(&state UiState) Option< [4]f64> capture(id) {
             if !controllerLive(&state, id) return .None
             gestureBoundingBox(&state, id.Slot)
         })
@@ -376,17 +376,17 @@ struct GestureDrag implements EventController, Gesture, GestureSingle {
         connectPoint(self.id.Slot, signalDragEnd(), $handler)
     }
 
-    fn GetStartPoint(self) Option<[2]f64> {
+    fn GetStartPoint(self) Option< [2]f64> {
         const id = self.id
-        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+        ui.Edit(fn(&state UiState) Option< [2]f64> capture(id) {
             if !controllerLive(&state, id) return .None
             dragStartPoint(&state, id.Slot)
         })
     }
 
-    fn GetOffset(self) Option<[2]f64> {
+    fn GetOffset(self) Option< [2]f64> {
         const id = self.id
-        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+        ui.Edit(fn(&state UiState) Option< [2]f64> capture(id) {
             if !controllerLive(&state, id) return .None
             dragOffset(&state, id.Slot)
         })
@@ -416,7 +416,7 @@ struct GesturePan implements EventController, Gesture, GestureSingle {
     }
 
     fn GetOrientation(self) Orientation {
-        controllerRead<Orientation>(self.id, fn() Orientation { .Horizontal }, fn(record controllerRecord) Orientation { record.orientation })
+        controllerRead<Orientation>(self.id, fn() Orientation {.Horizontal }, fn(record controllerRecord) Orientation { record.orientation })
     }
 
     fn OnPan(self, $handler fn(PanDirection, f64) void) SignalHandler {
@@ -527,7 +527,10 @@ fn removeWidgetController(widget WidgetId, controller ControllerId) void {
         updated.widget = noWidget()
         updated.widgetGeneration = 0
         restoreController(&state, controller.Slot, $updated)
-        if slot != noWidget() { updateWidgetObservedList(&state, slot, true) }
+        if slot != noWidget() {
+            forgetWidgetController(&state, slot, controller.Slot)
+            updateWidgetObservedList(&state, slot, true)
+        }
     })
     flushWidgetObservedModels()
 }
@@ -610,9 +613,9 @@ struct GestureSwipe implements EventController, Gesture, GestureSingle {
         connectPoint(self.id.Slot, signalSwipe(), $handler)
     }
 
-    fn GetVelocity(self) Option<[2]f64> {
+    fn GetVelocity(self) Option< [2]f64> {
         const id = self.id
-        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+        ui.Edit(fn(&state UiState) Option< [2]f64> capture(id) {
             if !controllerLive(&state, id) return .None
             swipeVelocity(&state, id.Slot)
         })
@@ -646,7 +649,7 @@ struct EventControllerScroll implements EventController {
     }
 
     fn GetUnit(self) ScrollUnit {
-        controllerRead<ScrollUnit>(self.id, fn() ScrollUnit { .Wheel }, fn(record controllerRecord) ScrollUnit { record.curUnit })
+        controllerRead<ScrollUnit>(self.id, fn() ScrollUnit {.Wheel }, fn(record controllerRecord) ScrollUnit { record.curUnit })
     }
 
     fn OnScrollBegin(self, $handler fn() void) SignalHandler {

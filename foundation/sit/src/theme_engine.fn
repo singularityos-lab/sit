@@ -76,17 +76,25 @@ fn singularitySheet(name String) String {
     found
 }
 
-fn structureCss() String {
+/// style.css with the button sheets spliced in at their markers, or dropped when the application
+/// lowers them into their own provider.
+fn structureCss(lowered bool) String {
     const sheet = singularitySheet("style.css")
-    stripMarker(stripMarker(sheet, "/* @button-defaults */"), "/* @singularity-button */")
+    var defaults = ""
+    var singularity = ""
+    if !lowered {
+        defaults = singularitySheet("button-defaults.css")
+        singularity = singularitySheet("singularity-button.css")
+    }
+    replaceMarker(replaceMarker(sheet, "/* @button-defaults */", defaults), "/* @singularity-button */", singularity)
 }
 
-fn stripMarker(source String, marker String) String {
+fn replaceMarker(source String, marker String, replacement String) String {
     var rest = text.Copy(source)
     var out = ""
     while true {
         const found = text.Find(rest, marker) else { return out + rest }
-        out = out + lookSlice(rest, 0, found)
+        out = out + lookSlice(rest, 0, found) + replacement
         rest = lookSlice(rest, found + text.ByteLen(marker), text.ByteLen(rest))
     }
     out
@@ -113,6 +121,72 @@ fn sitThemeDirectory(name String) Option<String> {
         if present return .Some(candidate)
     }
     .None
+}
+
+/// The built-in theme, compiled into sit the way GTK compiles its Default theme into a resource.
+fn defaultSitThemeName() String {
+    "Singularity"
+}
+
+/// _sit_css_find_theme_dir: the theme file below one data directory, sit-4.0 first, then the
+/// gtk-4.0 folder the themes installed on the system carry.
+fn namedThemeFileIn(root String, name String, variant String) String {
+    var sitFile = "sit.css"
+    var gtkFile = "gtk.css"
+    if variant != "" {
+        sitFile = "sit-" + variant + ".css"
+        gtkFile = "gtk-" + variant + ".css"
+    }
+    const theme = joinPath(root, name)
+    const sitPath = joinPath(joinPath(theme, "sit-4.0"), sitFile)
+    const sitPresent = fs.Exists(sitPath) else { false }
+    if sitPresent return sitPath
+    const gtkPath = joinPath(joinPath(theme, "gtk-4.0"), gtkFile)
+    const gtkPresent = fs.Exists(gtkPath) else { false }
+    if gtkPresent return gtkPath
+    ""
+}
+
+/// _sit_css_find_theme: the user data directory, ~/.themes, then the system data directories.
+fn namedThemeFile(name String, variant String) String {
+    if name == "" || text.Contains(name, "/") return ""
+    var roots = newArena<String>()
+    discard roots.add(joinPath(userDataDirectory(), "themes"))
+    discard roots.add(joinPath(homeDirectory(), ".themes"))
+    var systems = systemDataDirectories()
+    var system u64 = 0
+    while system < systems.len() {
+        discard roots.add(joinPath(lookAt(&systems, system), "themes"))
+        system += 1
+    }
+    var index u64 = 0
+    while index < roots.len() {
+        const found = namedThemeFileIn(lookAt(&roots, index), name, variant)
+        if found != "" return found
+        index += 1
+    }
+    ""
+}
+
+/// sit_css_provider_load_named: the built-in theme comes from the compiled resources, any other
+/// name from the theme directories with its dark variant when the look is dark; a name no
+/// directory has falls back to the built-in theme.
+fn namedThemeSheet(name String, dark bool) lookSheet {
+    if name != defaultSitThemeName() {
+        var path = ""
+        if dark {
+            path = namedThemeFile(name, "dark")
+        }
+        if path == "" {
+            path = namedThemeFile(name, "")
+        }
+        if path != "" return readLookSheet(path)
+    }
+    var baseFile = "base.light.css"
+    if dark {
+        baseFile = "base.dark.css"
+    }
+    lookSheet { source = singularitySheet(baseFile) base = "resource://" + singularityResourceDirectory() }
 }
 
 struct lookSheet {
@@ -245,15 +319,19 @@ fn refreshLook(&state UiState) void {
     const look = currentLook(&state)
     const readable = readableAccent(look.accent, look.dark)
     var colors = singularitySheet("style.light.css")
-    var baseFile = "base.light.css"
     if look.dark {
         colors = singularitySheet("style.dark.css")
-        baseFile = "base.dark.css"
     }
-    var changed = setLookLayer(&state, lookThemeSlot(), singularitySheet(baseFile), "resource://" + singularityResourceDirectory())
+    const themed = namedThemeSheet(propertyText(&state, "sit-theme-name"), look.dark)
+    var changed = setLookLayer(&state, lookThemeSlot(), themed.source, themed.base)
     const accented = accentCss(readable, look.dark)
-    const structure = structureCss()
-    changed = setLookLayer(&state, lookBaseSlot(), colors + "\n" + accented + "\n" + singularitySheet("button-defaults.css") + "\n" + singularitySheet("singularity-button.css"), "") || changed
+    const lowered = state.themeLoweredButtons
+    const structure = structureCss(lowered)
+    var lowerSheet = ""
+    if lowered {
+        lowerSheet = colors + "\n" + accented + "\n" + singularitySheet("button-defaults.css") + "\n" + singularitySheet("singularity-button.css")
+    }
+    changed = setLookLayer(&state, lookBaseSlot(), lowerSheet, "") || changed
     changed = setLookLayer(&state, lookAccentSlot(), colors + "\n" + structure + "\n" + accented, "") || changed
     changed = setLookLayer(&state, lookTogglesSlot(), switchCss(readable) + avatarCss(), "") || changed
     var contrastCss = ""
@@ -410,6 +488,16 @@ fn ThemeFollowShellTone() void {
     editLook(fn(&state UiState) bool {
         if state.themeScheme == 3 return false
         state.themeScheme = 3
+        true
+    })
+}
+
+/// Marks the application as a Singularity.Application, whose button sheets the look lowers below
+/// the application's own styles.
+fn ThemeLowerButtons(lowered bool) void {
+    editLook(fn(&state UiState) bool capture(lowered) {
+        if state.themeLoweredButtons == lowered return false
+        state.themeLoweredButtons = lowered
         true
     })
 }

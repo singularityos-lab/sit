@@ -13,9 +13,7 @@ struct transientLink {
 
 /// The transient parent of a window inside a UI borrow; no widget when it has none.
 fn transientParentIn(&state UiState, slot u32) WidgetId {
-    const node = takeWidget(&state, slot)
-    const parent = node.transientFor
-    restoreWidget(&state, slot, $node)
+    const parent = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.transientFor })
     if parent == noWidget() return noWidgetId()
     widgetIdOf(&state, parent)
 }
@@ -23,9 +21,7 @@ fn transientParentIn(&state UiState, slot u32) WidgetId {
 fn windowRealizedOf(id WidgetId) bool {
     ui.Edit(fn(&state UiState) bool capture(id) {
         const slot = liveSlot(&state, id) else { return false }
-        const node = takeWidget(&state, slot)
-        const realized = node.presented
-        restoreWidget(&state, slot, $node)
+        const realized = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.presented })
         realized
     })
 }

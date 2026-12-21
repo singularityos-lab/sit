@@ -310,9 +310,7 @@ fn scaleButtonSetOrientation(id WidgetId, orientation Orientation) void {
 fn scaleButtonOrientation(id WidgetId) Orientation {
     ui.Edit(fn(&state UiState) Orientation capture(id) {
         const slot = liveSlot(&state, id) else { return .Vertical }
-        const node = takeWidget(&state, slot)
-        const orientation = node.orientation
-        restoreWidget(&state, slot, $node)
+        const orientation = readWidget<Orientation>(&state, slot, fn(node widgetNode) Orientation { node.orientation })
         orientation
     })
 }

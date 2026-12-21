@@ -56,16 +56,12 @@ fn NewWindowGroup() WindowGroup {
 }
 
 fn slotWindowGroup(&state UiState, slot u32) u64 {
-    const node = takeWidget(&state, slot)
-    const group = node.windowGroup
-    restoreWidget(&state, slot, $node)
+    const group = readWidget<u64>(&state, slot, fn(node widgetNode) u64 { node.windowGroup })
     group
 }
 
 fn widgetHasWindowGroupIn(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const explicit = node.windowGroupSet
-    restoreWidget(&state, slot, $node)
+    const explicit = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.windowGroupSet })
     explicit
 }
 

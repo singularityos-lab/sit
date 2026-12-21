@@ -21,9 +21,7 @@ fn WindowSetDefaultIconName(name String) void {
         while index < state.nodes.len() {
             const slot = slotOfIndex(index)
             index += 1
-            const node = takeWidget(&state, slot)
-            const live = node.live
-            restoreWidget(&state, slot, $node)
+            const live = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
             if live && kindIsWindow(widgetKindOf(&state, slot)) {
                 decorationsWindowChanged(&state, slot)
             }
@@ -341,9 +339,7 @@ fn decorationsLayoutChanged(&state UiState) void {
     while index < state.nodes.len() {
         const slot = slotOfIndex(index)
         index += 1
-        const node = takeWidget(&state, slot)
-        const live = node.live
-        restoreWidget(&state, slot, $node)
+        const live = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
         if live && isWindowControlsSlot(&state, slot) && rootWindowOf(&state, slot) != noWidget() {
             queueWindowControlsUpdate(&state, slot)
         }
@@ -423,9 +419,7 @@ struct controlsPlan {
 /// gtk_window_get_icon_for_size: the themed icon of the window's icon name, else of the default
 /// icon name, at size; none without a name.
 fn windowIconForSize(&state UiState, window u32, size i32) PaintableId {
-    const node = takeWidget(&state, window)
-    var name = text.Copy(node.windowIconName)
-    restoreWidget(&state, window, $node)
+    var name = readWidget<String>(&state, window, fn(node widgetNode) String { text.Copy(node.windowIconName) })
     if name == "" {
         name = text.Copy(state.decorations.defaultIconName)
     }

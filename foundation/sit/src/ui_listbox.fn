@@ -379,16 +379,12 @@ struct listBoxRowState {
 }
 
 fn listBoxOf(&state UiState, slot u32) listBoxState {
-    const data = takeExtra(&state, slot)
-    match data {
-        ListBox(value): {
-            const copy = value
-            var back extraData = .ListBox(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<listBoxState>(&state, slot, fn(data extraData) listBoxState {
+        match data {
+            ListBox(value): value
+            _: panic("widget is not a list box")
         }
-        _: panic("widget is not a list box")
-    }
+    })
 }
 
 fn storeListBox(&state UiState, slot u32, value listBoxState) void {
@@ -398,16 +394,12 @@ fn storeListBox(&state UiState, slot u32, value listBoxState) void {
 }
 
 fn listBoxRowOf(&state UiState, slot u32) listBoxRowState {
-    const data = takeExtra(&state, slot)
-    match data {
-        ListBoxRow(value): {
-            const copy = value
-            var back extraData = .ListBoxRow(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<listBoxRowState>(&state, slot, fn(data extraData) listBoxRowState {
+        match data {
+            ListBoxRow(value): value
+            _: panic("widget is not a list box row")
         }
-        _: panic("widget is not a list box row")
-    }
+    })
 }
 
 fn storeListBoxRow(&state UiState, slot u32, value listBoxRowState) void {
@@ -740,9 +732,7 @@ fn listBoxUpdateMultipleSelection(&state UiState, box u32, row u32, modify bool,
 /// gtk_list_box_activate: the row's action, else ::row-activated.
 fn listBoxActivate(&state UiState, box u32, row u32) void {
     if !listBoxRowOf(&state, row).activatable return
-    const node = takeWidget(&state, row)
-    const helper = node.actionHelper
-    restoreWidget(&state, row, $node)
+    const helper = readWidget<u32>(&state, row, fn(node widgetNode) u32 { node.actionHelper })
     if helper != 0 {
         listBoxQueueSignal(&state, box, listSignalActionHelper(), row)
         return
@@ -2153,9 +2143,7 @@ fn listBoxClickReleased(id WidgetId, click u32, presses i32, y f64) void {
         const box = liveSlot(&state, id) else { return }
         var value = listBoxOf(&state, box)
         if value.activeRow != noWidget() && value.activeRow == listBoxRowAtY(&state, box, wholeInt(y)) {
-            const node = takeWidget(&state, value.activeRow)
-            const focusOnClick = node.focusOnClick
-            restoreWidget(&state, value.activeRow, $node)
+            const focusOnClick = readWidget<bool>(&state, value.activeRow, fn(node widgetNode) bool { node.focusOnClick })
             if presses == 1 && value.activateSingleClick {
                 listBoxSelectAndActivate(&state, box, value.activeRow, focusOnClick)
             } else {

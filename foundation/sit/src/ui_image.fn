@@ -77,8 +77,8 @@ fn imageNoteForStorage(code u8, &notes arena<u8>) void {
 }
 
 /// gtk_icon_helper_invalidate: the paintable is looked up again and the widget redrawn.
-fn imageHelperInvalidate(&state UiState) void {
-    markDrawPending(&state)
+fn imageHelperInvalidate(&state UiState, slot u32) void {
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_image_clear_internal: the notifications of the definition being dropped, the file and
@@ -114,7 +114,7 @@ fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
         releasePaintable(&state, paintable)
     }
     if code != 0 {
-        imageHelperInvalidate(&state)
+        imageHelperInvalidate(&state, slot)
     }
 }
 
@@ -127,7 +127,7 @@ fn imageSetIconNameIn(&state UiState, slot u32, iconName String, &notes arena<u8
         node.iconName = text.Copy(iconName)
         node.image.storage = 1
         restoreWidget(&state, slot, $node)
-        imageHelperInvalidate(&state)
+        imageHelperInvalidate(&state, slot)
     }
     discard notes.add(eventImageNotifyIconName())
     discard notes.add(eventImageNotifyStorageType())
@@ -140,7 +140,7 @@ fn imageSetGiconIn(&state UiState, slot u32, icon String, &notes arena<u8>) void
     node.image.storage = 2
     node.image.gicon = text.Copy(icon)
     restoreWidget(&state, slot, $node)
-    imageHelperInvalidate(&state)
+    imageHelperInvalidate(&state, slot)
     discard notes.add(eventImageNotifyGicon())
     discard notes.add(eventImageNotifyStorageType())
 }
@@ -158,7 +158,7 @@ fn imageSetPaintableIn(&state UiState, slot u32, paintable PaintableId, &notes a
         node.image.storage = 3
         node.image.paintable = paintable
         restoreWidget(&state, slot, $node)
-        imageHelperInvalidate(&state)
+        imageHelperInvalidate(&state, slot)
     }
     discard notes.add(eventImageNotifyPaintable())
     discard notes.add(eventImageNotifyStorageType())
@@ -402,7 +402,7 @@ fn imageSetBytesIcon(id WidgetId, $data own bytes.Bytes) void {
         node.imageIconBytes = replace pending with .None
         if paintableIsNone(paintable) { node.iconName = "image-missing" }
         restoreWidget(&state, slot, $node)
-        imageHelperInvalidate(&state)
+        imageHelperInvalidate(&state, slot)
         discard notes.add(eventImageNotifyGicon())
         discard notes.add(eventImageNotifyStorageType())
     })

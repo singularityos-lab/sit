@@ -62,9 +62,7 @@ fn buttonActivating(button WidgetId) bool {
 /// then is clicked.
 fn buttonActivate(&state UiState, slot u32) void {
     if !focusMapped(&state, slot) return
-    const node = takeWidget(&state, slot)
-    const pending = node.activateTimeout
-    restoreWidget(&state, slot, $node)
+    const pending = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.activateTimeout })
     if pending != 0 return
     const button = widgetIdOf(&state, slot)
     const timer = addTimeout(buttonActivateMilliseconds(), fn() bool capture(button) {

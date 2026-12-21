@@ -42,12 +42,25 @@ enum extraData {
     Custom(customState)
 }
 
+/// The heap cell of one record: the table moves its pointer, not the whole record.
+struct extraBox {
+    data extraData
+}
+
 /// The index of the private data of slot in the extras table, or noWidget when it has none.
 fn extraIndexOf(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const index = node.extra
-    restoreWidget(&state, slot, $node)
-    index
+    readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.extra })
+}
+
+/// Reads the private data of slot in place, without lending it out of the table; a widget without
+/// private data reads as None.
+fn readExtra<R>(&state UiState, slot u32, visitor fn(extraData) R) R {
+    const index = extraIndexOf(&state, slot)
+    if index == noWidget() {
+        const none extraData = .None
+        return visitor(none)
+    }
+    readTable<extraBox, R>(state.extras, u64.From(index), fn(box extraBox) R capture(visitor) { visitor(box.data) })
 }
 
 /// Stores data as the private data of slot, reusing a released record when one is free.
@@ -61,10 +74,10 @@ fn attachExtra(&state UiState, slot u32, $data extraData) void {
         }
         state.extraFree.truncate(count - 1)
         discard state.extras.take(u64.From(reused))
-        state.extras.restore(u64.From(reused), $data)
+        state.extras.restore(u64.From(reused), own extraBox { data = data })
         index = reused
     } else {
-        const added = state.extras.add($data)
+        const added = state.extras.add(own extraBox { data = data })
         const narrowed = u32.From(added) else { panic("extra table is full") }
         index = narrowed
     }
@@ -79,14 +92,17 @@ fn takeExtra(&state UiState, slot u32) extraData {
     if index == noWidget() return .None
     match state.extras.take(u64.From(index)) {
         None: .None
-        Some(found): found
+        Some(found): {
+            const extraBox { data as data } = found
+            data
+        }
     }
 }
 
 fn restoreExtra(&state UiState, slot u32, $data extraData) void {
     const index = extraIndexOf(&state, slot)
     if index == noWidget() return
-    state.extras.restore(u64.From(index), $data)
+    state.extras.restore(u64.From(index), own extraBox { data = data })
 }
 
 /// Frees the private data of a destroyed widget.
@@ -94,8 +110,9 @@ fn releaseExtra(&state UiState, slot u32) void {
     const index = extraIndexOf(&state, slot)
     if index == noWidget() return
     releaseCustomCairo(&state, slot)
-    const data = state.extras.take(u64.From(index)) else { panic("extra record is lent") }
-    state.extras.restore(u64.From(index), $extraData.None)
+    const taken = state.extras.take(u64.From(index)) else { panic("extra record is lent") }
+    const extraBox { data as data } = taken
+    state.extras.restore(u64.From(index), own extraBox { data = .None })
     disposeExtra(&state, data)
     discard state.extraFree.add(index)
     var node = takeWidget(&state, slot)
@@ -139,9 +156,7 @@ fn unparentIn(&state UiState, child u32) void {
 
 fn widgetVisibleIn(&state UiState, slot u32) bool {
     if slot == noWidget() return false
-    const node = takeWidget(&state, slot)
-    const visible = node.visible
-    restoreWidget(&state, slot, $node)
+    const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible })
     visible
 }
 
@@ -161,16 +176,12 @@ fn setChildVisibleIn(&state UiState, slot u32, visible bool) void {
 }
 
 fn widgetWidthIn(&state UiState, slot u32) i32 {
-    const node = takeWidget(&state, slot)
-    const width = node.width
-    restoreWidget(&state, slot, $node)
+    const width = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.width })
     width
 }
 
 fn widgetHeightIn(&state UiState, slot u32) i32 {
-    const node = takeWidget(&state, slot)
-    const height = node.height
-    restoreWidget(&state, slot, $node)
+    const height = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.height })
     height
 }
 
@@ -275,9 +286,7 @@ fn cssNodeStyleIn(&state UiState, owner u32, css u32) cssStyle {
 }
 
 fn widgetFlagsIn(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    restoreWidget(&state, slot, $node)
+    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     flags
 }
 

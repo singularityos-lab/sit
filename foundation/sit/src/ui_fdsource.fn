@@ -92,7 +92,9 @@ task fdPollLoop(id u32, fd i32, events u32, rearmFd i32, stopFd i32, $posts Send
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            discard gio.PollFds(pointerCast<*u8>(entry), 2, -1)
+            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 2, -1)
+            const waited = $polling.wait()
+            discard waited
             stopped = (*polls).StopRevents != 0
             seen = (*polls).WatchedRevents
         }
@@ -127,7 +129,9 @@ task waitRearm(rearmFd i32, stopFd i32) bool {
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            discard gio.PollFds(pointerCast<*u8>(entry), 2, -1)
+            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 2, -1)
+            const waited = $polling.wait()
+            discard waited
             stopped = (*polls).StopRevents != 0
             rearmed = (*polls).WatchedRevents != 0
         }

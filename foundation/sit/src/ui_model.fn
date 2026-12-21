@@ -222,6 +222,14 @@ struct sizeRequest {
 struct widgetNode {
     generation u32
     live bool
+    /// The map inputs of this widget as the last map sweep saw them.
+    sweptMap mapInputs = staleMapInputs()
+    /// widget->priv->event_controllers: attached controller ids, oldest first.
+    controllers own arena<u32>
+    /// gtk_css_node_style_cache: the styles computed for children of this widget, by declaration.
+    styleCacheKeys own arena<String>
+    styleCacheStyles own arena<own cssStyle>
+    styleCacheChanges own arena<u64>
     kind widgetKind
     parent u32
     firstChild u32
@@ -230,6 +238,13 @@ struct widgetNode {
     next u32
     css u32
     styleValid bool
+    // A descendant's style is stale (GTK_CSS_NODE invalid children): validation walks this branch.
+    styleChildInvalid bool = true
+    // Bumped whenever this widget's computed style is replaced; keys the cached label layout.
+    styleGeneration u64 = 0
+    // sit_label_ensure_layout: the layout at labelLayoutKey, until text, attributes, style or width change.
+    labelLayoutKey String = ""
+    labelLayoutCache Option<own textLayout> = .None
     flags u32
     visible bool
     sensitive bool
@@ -311,6 +326,8 @@ struct widgetNode {
     layoutManagerUnset bool
     boxLayoutOverride Option<boxLayoutSettings>
     defaultSizeRequested bool
+    /// next_layout.surface_geometry_dirty: the native surface computes its size again before the next frame.
+    surfaceLayoutRequested bool
     defaultWidth i32
     defaultHeight i32
     childType u8
@@ -433,6 +450,10 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
     widgetNode {
         generation = generation
         live = true
+        controllers = newArena<u32>()
+        styleCacheKeys = newArena<String>()
+        styleCacheStyles = newArena<own cssStyle>()
+        styleCacheChanges = newArena<u64>()
         kind = kind
         parent = noWidget()
         firstChild = noWidget()
@@ -521,6 +542,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         layoutManagerUnset = false
         boxLayoutOverride = .None
         defaultSizeRequested = false
+        surfaceLayoutRequested = false
         defaultWidth = 0
         defaultHeight = 0
         childType = 0

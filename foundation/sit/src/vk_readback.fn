@@ -137,9 +137,17 @@ fn readbackSenderFor(window WidgetId) Option<Sender<ReadbackRequest>> {
 }
 
 task RenderLoopWithReadback(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
+    const finished = ready.clone()
     const running = spawn vulkanLoop(display, surface, key, $frames, $ready, $readback)
     $running.wait()
+    finished.send(renderFinishedCode(key)) else error {
+        discard error
+        return
+    }
 }
+
+/// The ready code a render task sends once it has left: its pool joins at once and its surface can go.
+fn renderFinishedCode(key i32) i32 { key + 536870912 }
 
 fn readbackFailure() ReadbackResult {
     ReadbackResult { Pixels = bytes.FromText("") Width = 0 Height = 0 Format = 0 Ok = false }
@@ -364,81 +372,81 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
     if ok {
         // SAFETY: every Vulkan object belongs to this renderer or this readback and the tables hold the counted records.
         unsafe {
-        recordAtlasUpload(&renderer)
-        prepareFrameTextures(&renderer, request.Textures, request.TexturePixels)
-        const groupCount = usize.From(groupLength / u64.From(sizeOf<GpuGroup>()))
-        const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
-        const groupTable = tableMemory(request.Groups)
-        const drawTable = tableMemory(request.Draws)
-        const groups = pointerCast<*GpuGroup>(groupTable)
-        const draws = pointerCast<*GpuDraw>(drawTable)
-        var cursor usize = 0
-        var group usize = 0
-        while group < groupCount {
-            const area = *(groups + group)
-            const target = u64.From(group)
-            const pass = i32.From(group) else { break }
-            if area.Late != 0 {
-                group += 1
-                continue
-            }
-            const deferred = area.Effect == groupEffectColorMatrix() || area.Effect == groupEffectDisplacement()
-            if deferred {
-                if ensureTarget(&renderer, target, area.Width, area.Height) != 0 {
-                    if area.Effect == groupEffectColorMatrix() {
-                        recordColorMatrixEffect(&renderer, target, area)
+            recordAtlasUpload(&renderer)
+            prepareFrameTextures(&renderer, request.Textures, request.TexturePixels)
+            const groupCount = usize.From(groupLength / u64.From(sizeOf<GpuGroup>()))
+            const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
+            const groupTable = tableMemory(request.Groups)
+            const drawTable = tableMemory(request.Draws)
+            const groups = pointerCast<*GpuGroup>(groupTable)
+            const draws = pointerCast<*GpuDraw>(drawTable)
+            var cursor usize = 0
+            var group usize = 0
+            while group < groupCount {
+                const area = *(groups + group)
+                const target = u64.From(group)
+                const pass = i32.From(group) else { break }
+                if area.Late != 0 {
+                    group += 1
+                    continue
+                }
+                const deferred = area.Effect == groupEffectColorMatrix() || area.Effect == groupEffectDisplacement()
+                if deferred {
+                    if ensureTarget(&renderer, target, area.Width, area.Height) != 0 {
+                        if area.Effect == groupEffectColorMatrix() {
+                            recordColorMatrixEffect(&renderer, target, area)
+                        }
+                        if area.Effect == groupEffectDisplacement() {
+                            recordDisplacementEffect(&renderer, target, area)
+                        }
                     }
-                    if area.Effect == groupEffectDisplacement() {
-                        recordDisplacementEffect(&renderer, target, area)
+                    group += 1
+                    continue
+                }
+                if ensureTarget(&renderer, target, area.Width, area.Height) == 0 {
+                    while cursor < drawCount && (*(draws + cursor)).Pass == pass {
+                        cursor += 1
                     }
+                    group += 1
+                    continue
+                }
+                const offscreen = targetImage(&renderer, target)
+                imageBarrier(renderer.command, offscreen, 0, 2, 0, 256, 1, 1024)
+                const areaWidth = u32.From(area.Width) else { 1 }
+                const areaHeight = u32.From(area.Height) else { 1 }
+                const originX = area.X
+                const originY = area.Y
+                const offscreenView = targetView(&renderer, target)
+                cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, request.Scale, draws, drawCount, cursor, pass, groups, groupCount)
+                imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
+                if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
+                    recordShadowBlur(&renderer, target, area)
+                }
+                if area.Effect == groupEffectMask() && area.Size >= 0 {
+                    const maskSlot = u64.From(area.Size) else { target }
+                    recordMaskEffect(&renderer, target, maskSlot, area.Alpha)
                 }
                 group += 1
-                continue
             }
-            if ensureTarget(&renderer, target, area.Width, area.Height) == 0 {
-                while cursor < drawCount && (*(draws + cursor)).Pass == pass {
-                    cursor += 1
-                }
-                group += 1
-                continue
-            }
-            const offscreen = targetImage(&renderer, target)
-            imageBarrier(renderer.command, offscreen, 0, 2, 0, 256, 1, 1024)
-            const areaWidth = u32.From(area.Width) else { 1 }
-            const areaHeight = u32.From(area.Height) else { 1 }
-            const originX = area.X
-            const originY = area.Y
-            const offscreenView = targetView(&renderer, target)
-            cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, request.Scale, draws, drawCount, cursor, pass, groups, groupCount)
-            imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
-            if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
-                recordShadowBlur(&renderer, target, area)
-            }
-            if area.Effect == groupEffectMask() && area.Size >= 0 {
-                const maskSlot = u64.From(area.Size) else { target }
-                recordMaskEffect(&renderer, target, maskSlot, area.Alpha)
-            }
-            group += 1
-        }
-        imageBarrier(renderer.command, out.image, 0, 2, 0, 256, 1024, 1024)
-        discard recordPass(&renderer, out.imageView, out.image, width, height, request.OriginX, request.OriginY, request.RootScale, draws, drawCount, cursor, -1, groups, groupCount)
-        nativeRelease(groupTable)
-        nativeRelease(drawTable)
-        imageBarrier(renderer.command, out.image, 2, 6, 256, 2048, 1024, 4096)
-        const region = VkBufferImageCopy {
+            imageBarrier(renderer.command, out.image, 0, 2, 0, 256, 1024, 1024)
+            discard recordPass(&renderer, out.imageView, out.image, width, height, request.OriginX, request.OriginY, request.RootScale, draws, drawCount, cursor, -1, groups, groupCount)
+            nativeRelease(groupTable)
+            nativeRelease(drawTable)
+            imageBarrier(renderer.command, out.image, 2, 6, 256, 2048, 1024, 4096)
+            const region = VkBufferImageCopy {
                 BufferOffset = 0
                 BufferRowLength = 0
                 BufferImageHeight = 0
                 ImageSubresource = VkImageSubresourceLayers { AspectMask = 1 MipLevel = 0 BaseArrayLayer = 0 LayerCount = 1 }
                 ImageOffset = VkOffset3D { X = 0 Y = 0 Z = 0 }
-            ImageExtent = VkExtent3D { Width = width Height = height Depth = 1 }
-        }
-        vkReadbackCopyImageToBuffer(renderer.command, out.image, 6, output.Handle, 1, addressOf(region))
-        const host = VkMemoryBarrier { SType = 46 PNext = null<*const void>() SrcAccessMask = 4096 DstAccessMask = 8192 }
-        vkCmdPipelineBarrier(renderer.command, 4096, 16384, 0, 1, addressOf(host), 0, null<*const VkBufferMemoryBarrier>(), 0, null<*const VkImageMemoryBarrier>())
-        if !vkOk(vkEndCommandBuffer(renderer.command), "readback end") {
-            ok = false
-        }
+                ImageExtent = VkExtent3D { Width = width Height = height Depth = 1 }
+            }
+            vkReadbackCopyImageToBuffer(renderer.command, out.image, 6, output.Handle, 1, addressOf(region))
+            const host = VkMemoryBarrier { SType = 46 PNext = null<*const void>() SrcAccessMask = 4096 DstAccessMask = 8192 }
+            vkCmdPipelineBarrier(renderer.command, 4096, 16384, 0, 1, addressOf(host), 0, null<*const VkBufferMemoryBarrier>(), 0, null<*const VkImageMemoryBarrier>())
+            if !vkOk(vkEndCommandBuffer(renderer.command), "readback end") {
+                ok = false
+            }
         }
     }
     var submitted = false

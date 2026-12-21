@@ -220,9 +220,7 @@ struct Toplevel {
         const native = self.native
         ui.Edit(fn(&state UiState) u32 capture(native) {
             const slot = liveSlot(&state, native) else { return 0 }
-            const node = takeWidget(&state, slot)
-            const bits = node.toplevelState
-            restoreWidget(&state, slot, $node)
+            const bits = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.toplevelState })
             bits
         })
     }

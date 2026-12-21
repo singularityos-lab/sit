@@ -1,6 +1,7 @@
 package sit
 
 import std.format
+import std.shared
 import std.text
 
 struct cssBoxSides {
@@ -179,7 +180,60 @@ struct cssStyle {
     animationDirections own arena<u8>
     animationFills own arena<u8>
     animationPlayStates own arena<u8>
-    customs own arena<cssCustomProperty>
+    customs cssCustomSet
+}
+
+/// The custom properties of a style. GtkCssVariableSet: a child shares its parent's set by
+/// reference until one of its own declarations sets a custom property; the id names one set so
+/// two styles sharing it compare equal without walking the tokens.
+struct cssCustomList {
+    items own arena<cssCustomProperty>
+}
+
+struct cssCustomSet {
+    id u64
+    entries shared.Shared<cssCustomList>
+}
+
+@threadlocal
+var cssCustomSetIds u64 = 0
+
+fn newCssCustomSet($list cssCustomList) cssCustomSet {
+    const id = cssCustomSetIds.Edit(fn(&next u64) u64 {
+        const made = next + 1
+        next = made
+        made
+    })
+    cssCustomSet { id = id entries = shared.New<cssCustomList>($list) }
+}
+
+fn emptyCssCustomSet() cssCustomSet {
+    newCssCustomSet(cssCustomList { items = newArena<cssCustomProperty>() })
+}
+
+fn shareCssCustoms(set cssCustomSet) cssCustomSet {
+    cssCustomSet { id = set.id entries = set.entries.Clone() }
+}
+
+/// A copy of the value of the custom property name, when the set has one with a value.
+fn cssCustomTokens(set cssCustomSet, name String) Option<own arena<cssToken>> {
+    var found Option<own arena<cssToken>> = .None
+    set.entries.With(fn(list cssCustomList) void capture(name, &found) {
+        var slot u64 = 0
+        while slot < list.items.len() {
+            const hit = readArena<cssCustomProperty, bool>(list.items, slot, fn(item cssCustomProperty) bool capture(name) {
+                text.Equal(item.name, name) && item.value.len() > 0
+            })
+            if hit {
+                found = .Some(readArena<cssCustomProperty, own arena<cssToken>>(list.items, slot, fn(item cssCustomProperty) own arena<cssToken> {
+                    copyCssTokensIn(item.value)
+                }))
+                return
+            }
+            slot += 1
+        }
+    })
+    found
 }
 
 fn transparentRgba() Rgba {
@@ -280,21 +334,17 @@ fn initialCssStyle(fontFamily String, fontSize f64) cssStyle {
         animationDirections = singleCssList<u8>(0)
         animationFills = singleCssList<u8>(0)
         animationPlayStates = singleCssList<u8>(0)
-        customs = newArena<cssCustomProperty>()
+        customs = emptyCssCustomSet()
     }
 }
 
 
-fn copyCssCustoms(&customs arena<cssCustomProperty>) own arena<cssCustomProperty> {
-    var copy = newArena<cssCustomProperty>()
+/// A copy of a token list read in place.
+fn copyCssTokensIn(tokens arena<cssToken>) own arena<cssToken> {
+    var copy = newArena<cssToken>()
     var slot u64 = 0
-    while slot < customs.len() {
-        var custom = match customs.take(slot) {
-            None: panic("css custom property slot is empty")
-            Some(item): item
-        }
-        discard copy.add(cssCustomProperty { name = text.Copy(custom.name) value = copyCssTokens(&custom.value) })
-        customs.restore(slot, $custom)
+    while slot < tokens.len() {
+        discard copy.add(readArena<cssToken, cssToken>(tokens, slot, fn(item cssToken) cssToken { copyCssToken(item) }))
         slot += 1
     }
     copy
@@ -518,6 +568,20 @@ fn cssAllProperties() own arena<cssProperty> {
     list
 }
 
+/// A full copy of a computed style.
+fn copyCssStyle(&source cssStyle) cssStyle {
+    var style = initialCssStyle(source.fontFamily, source.fontSize)
+    var all = cssAllProperties()
+    var slot u64 = 0
+    while slot < all.len() {
+        const property = visitArena<cssProperty, cssProperty>(&all, slot, fn(item cssProperty) cssProperty { item })
+        copyCssProperty(&style, &source, property)
+        slot += 1
+    }
+    style.customs = shareCssCustoms(source.customs)
+    style
+}
+
 /// Starts a child style: inherited properties come from parent, the rest take initial values.
 fn inheritCssStyle(&parent cssStyle) cssStyle {
     var style = initialCssStyle(parent.fontFamily, parent.fontSize)
@@ -528,7 +592,7 @@ fn inheritCssStyle(&parent cssStyle) cssStyle {
         copyCssProperty(&style, &parent, property)
         slot += 1
     }
-    style.customs = copyCssCustoms(&parent.customs)
+    style.customs = shareCssCustoms(parent.customs)
     style
 }
 
@@ -1067,7 +1131,7 @@ fn parseCssShadows(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, c
         }
         if count < 2 return .None
         if count == 4 && !allowSpread return .None
-        discard shadows.add(cssShadow { x = lengths[0] y = lengths[1] blur = lengths[2] spread = lengths[3] color = color inset = inset })
+        discard shadows.add(cssShadow { x = lengths[0]y = lengths[1]blur = lengths[2]spread = lengths[3]color = color inset = inset })
         if !skipCssComma(&tokens, &index) break
     }
     if !cssAtEnd(&tokens, &index) return .None
@@ -2384,7 +2448,7 @@ fn applyCssDeclaration(
 }
 
 /// Replaces var() references with custom property values; None means invalid at computed-value time.
-fn substituteCssVars(&tokens arena<cssToken>, &customs arena<cssCustomProperty>, depth u32) Option<own arena<cssToken>> {
+fn substituteCssVars(&tokens arena<cssToken>, customs cssCustomSet, depth u32) Option<own arena<cssToken>> {
     if depth > 16 return .None
     var result = newArena<cssToken>()
     var index u64 = 0
@@ -2421,44 +2485,26 @@ fn substituteCssVars(&tokens arena<cssToken>, &customs arena<cssCustomProperty>,
         }
         if cssCodeAt(&tokens, index) != 16 return .None
         index += 1
-        const slot = findCssCustom(&customs, name)
-        if slot < customs.len() {
-            var custom = match customs.take(slot) {
-                None: panic("css custom property slot is empty")
-                Some(item): item
+        match cssCustomTokens(customs, name) {
+            Some(found): {
+                var custom = found
+                var value = match substituteCssVars(&custom, customs, depth + 1) {
+                    None: { return .None }
+                    Some(item): item
+                }
+                appendCssTokens(&result, &value)
+                continue
             }
-            const expanded = substituteCssVars(&custom.value, &customs, depth + 1)
-            customs.restore(slot, $custom)
-            var value = match expanded {
-                None: { return .None }
-                Some(item): item
-            }
-            appendCssTokens(&result, &value)
-            continue
+            None: {}
         }
         if !hasFallback return .None
-        var value = match substituteCssVars(&fallback, &customs, depth + 1) {
+        var value = match substituteCssVars(&fallback, customs, depth + 1) {
             None: { return .None }
             Some(item): item
         }
         appendCssTokens(&result, &value)
     }
     .Some(result)
-}
-
-fn findCssCustom(&customs arena<cssCustomProperty>, name String) u64 {
-    var slot u64 = 0
-    while slot < customs.len() {
-        var custom = match customs.take(slot) {
-            None: panic("css custom property slot is empty")
-            Some(item): item
-        }
-        const matches = text.Equal(custom.name, name) && custom.value.len() > 0
-        customs.restore(slot, $custom)
-        if matches return slot
-        slot += 1
-    }
-    customs.len()
 }
 
 fn appendCssTokens(&target arena<cssToken>, &source arena<cssToken>) void {
@@ -2478,22 +2524,37 @@ fn cssHasVar(&tokens arena<cssToken>) bool {
     false
 }
 
+/// Sets a custom property on style: the set shared with the parent is copied first, the way a
+/// GtkCssVariableSet with declarations of its own gets a fresh set whose parent is the old one.
 fn setCssCustom(&style cssStyle, name String, $value own arena<cssToken>) void {
-    var slot u64 = 0
-    while slot < style.customs.len() {
-        var custom = match style.customs.take(slot) {
+    var items = newArena<cssCustomProperty>()
+    var position u64 = 0
+    var present = false
+    style.customs.entries.With(fn(old cssCustomList) void capture(name, &items, &position, &present) {
+        var slot u64 = 0
+        while slot < old.items.len() {
+            const copy = readArena<cssCustomProperty, cssCustomProperty>(old.items, slot, fn(item cssCustomProperty) cssCustomProperty {
+                cssCustomProperty { name = text.Copy(item.name) value = copyCssTokensIn(item.value) }
+            })
+            if text.Equal(copy.name, name) {
+                position = slot
+                present = true
+            }
+            discard items.add($copy)
+            slot += 1
+        }
+    })
+    if present {
+        var entry = match items.take(position) {
             None: panic("css custom property slot is empty")
             Some(item): item
         }
-        if text.Equal(custom.name, name) {
-            custom.value = value
-            style.customs.restore(slot, $custom)
-            return
-        }
-        style.customs.restore(slot, $custom)
-        slot += 1
+        entry.value = value
+        items.restore(position, $entry)
+    } else {
+        discard items.add(cssCustomProperty { name = text.Copy(name) value = value })
     }
-    discard style.customs.add(cssCustomProperty { name = text.Copy(name) value = value })
+    style.customs = newCssCustomSet(cssCustomList { items = items })
 }
 
 /// Checks a declaration at parse time, the way GTK drops invalid declarations before the cascade.
@@ -2547,7 +2608,7 @@ fn computeCssStyle(
             const slot = visitArena<u64, u64>(&order, position, fn(item u64) u64 { item })
             position += 1
             const winner = visitArena<cssWinner, cssWinner>(&winners, slot, fn(item cssWinner) cssWinner { item })
-            if winner.important != important continue
+            if winner.important != important || winner.stage != stage continue
             applyCssWinner(&sheet, &style, &parent, &initial, winner, stage)
         }
         pass += 1
@@ -2557,20 +2618,14 @@ fn computeCssStyle(
 }
 
 fn applyCssWinner(&sheet cssSheet, &style cssStyle, &parent cssStyle, &initial cssStyle, winner cssWinner, stage u8) void {
-    var rule = match sheet.rules.take(u64.From(winner.rule)) {
-        None: panic("css rule slot is empty")
-        Some(item): item
-    }
-    var declaration = match rule.declarations.take(u64.From(winner.declaration)) {
-        None: panic("css declaration slot is empty")
-        Some(item): item
-    }
+    discard stage
+    var declaration = readArena<cssRule, cssDeclaration>(sheet.rules, u64.From(winner.rule), fn(rule cssRule) cssDeclaration capture(winner) {
+        readArena<cssDeclaration, cssDeclaration>(rule.declarations, u64.From(winner.declaration), fn(found cssDeclaration) cssDeclaration {
+                cssDeclaration { propertyId = found.propertyId code = found.code property = text.Copy(found.property) value = copyCssTokensIn(found.value) important = found.important }
+            })
+    })
     const property = declaration.code
-    if cssPass(property) == stage {
-        applyCssValue(&sheet.colors, &style, &parent, &initial, property, &declaration)
-    }
-    rule.declarations.restore(u64.From(winner.declaration), $declaration)
-    sheet.rules.restore(u64.From(winner.rule), $rule)
+    applyCssValue(&sheet.colors, &style, &parent, &initial, property, &declaration)
 }
 
 fn applyCssValue(
@@ -2584,7 +2639,7 @@ fn applyCssValue(
     const hasVar = cssHasVar(&declaration.value)
     var substituted Option<own arena<cssToken>> = .None
     if hasVar {
-        substituted = substituteCssVars(&declaration.value, &style.customs, 0)
+        substituted = substituteCssVars(&declaration.value, style.customs, 0)
     }
     match property {
         Custom: {

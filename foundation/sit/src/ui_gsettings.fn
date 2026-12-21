@@ -63,7 +63,9 @@ task settingsWatchLoop(first settingsWatchStep, stopFd i32, $wake Sender<i32>, $
             (*second).StopFd = stopFd
             (*second).StopEvents = 1
             (*second).StopRevents = 0
-            discard gio.PollFds(pointerCast<*u8>(entry), 4, step.Wait)
+            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 4, step.Wait)
+            const waited = $polling.wait()
+            discard waited
             stopped = (*second).StopRevents != 0
         }
         if stopped {

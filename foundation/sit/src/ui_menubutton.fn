@@ -36,16 +36,12 @@ struct menuButtonState {
 }
 
 fn menuButtonOf(&state UiState, slot u32) menuButtonState {
-    const data = takeExtra(&state, slot)
-    match data {
-        MenuButton(value): {
-            const copy = value
-            var back extraData = .MenuButton(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<menuButtonState>(&state, slot, fn(data extraData) menuButtonState {
+        match data {
+            MenuButton(value): value
+            _: panic("widget is not a menu button")
         }
-        _: panic("widget is not a menu button")
-    }
+    })
 }
 
 fn storeMenuButton(&state UiState, slot u32, value menuButtonState) void {
@@ -409,9 +405,7 @@ fn menuButtonActivateSignal(id WidgetId) void {
 fn menuButtonFocusOnClickChanged(id WidgetId) void {
     widgetDo(id, fn(&state UiState, slot u32) void {
         if !isMenuButtonSlot(&state, slot) return
-        const node = takeWidget(&state, slot)
-        const focusOnClick = node.focusOnClick
-        restoreWidget(&state, slot, $node)
+        const focusOnClick = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusOnClick })
         const button = menuButtonOf(&state, slot).button
         if button == noWidget() return
         var inner = takeWidget(&state, button)

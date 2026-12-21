@@ -8,9 +8,7 @@ fn noWidgetId() WidgetId {
 
 /// The main child of an overlay while it is still a child of it, else noWidget.
 fn overlayMain(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const main = node.overlayChild
-    restoreWidget(&state, slot, $node)
+    const main = readWidget<WidgetId>(&state, slot, fn(node widgetNode) WidgetId { node.overlayChild })
     const found = liveSlot(&state, main) else { return noWidget() }
     if widgetLink(&state, found, 0) != slot return noWidget()
     found

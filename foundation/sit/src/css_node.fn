@@ -18,31 +18,41 @@ struct cssNode {
     direction u8
     live bool
     owner u32
+    selfChange u32
+    parentChange u32
+    ancestorChange u32
+    siblingChange u32
+    /// The last cascade found no selector that reads the node's siblings or its place among them, so
+    /// a sibling with the same declaration under the same parent gets the same style.
+    cacheable bool
 }
 
 struct cssTree {
-    nodes own arena<cssNode>
+    nodes own table<cssNode>
     free own arena<u32>
 }
 
 fn newCssTree() cssTree {
-    cssTree { nodes = newArena<cssNode>() free = newArena<u32>() }
+    cssTree { nodes = newTable<cssNode>() free = newArena<u32>() }
 }
 
-fn takeCssNode(&tree cssTree, node u32) cssNode {
+fn takeCssNode(&tree cssTree, node u32) own cssNode {
     match tree.nodes.take(u64.From(node)) {
         None: panic("css node slot is empty")
         Some(value): value
     }
 }
 
-fn restoreCssNode(&tree cssTree, node u32, $value cssNode) void {
+fn restoreCssNode(&tree cssTree, node u32, $value own cssNode) void {
     tree.nodes.restore(u64.From(node), $value)
 }
 
 fn cssNodeLink(&tree cssTree, node u32, field u8) u32 {
     if node == noCssNode() return noCssNode()
-    const value = takeCssNode(&tree, node)
+    readTable<cssNode, u32>(tree.nodes, u64.From(node), fn(value cssNode) u32 capture(field) { cssNodeLinkOf(value, field) })
+}
+
+fn cssNodeLinkOf(value cssNode, field u8) u32 {
     var result = noCssNode()
     if field == 0 {
         result = value.parent
@@ -59,15 +69,11 @@ fn cssNodeLink(&tree cssTree, node u32, field u8) u32 {
     if field == 4 {
         result = value.lastChild
     }
-    restoreCssNode(&tree, node, $value)
     result
 }
 
 fn cssNodeVisible(&tree cssTree, node u32) bool {
-    const value = takeCssNode(&tree, node)
-    const visible = value.visible
-    restoreCssNode(&tree, node, $value)
-    visible
+    readTable<cssNode, bool>(tree.nodes, u64.From(node), fn(value cssNode) bool { value.visible })
 }
 
 fn visibleCssSibling(&tree cssTree, node u32, field u8) u32 {
@@ -95,12 +101,17 @@ fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
         direction = 1
         live = true
         owner = noWidget()
+        selfChange = 0
+        parentChange = 0
+        ancestorChange = 0
+        siblingChange = 0
+        cacheable = false
     }
     const previous = node.previous
     var index u32 = 0
     const freeCount = tree.free.len()
     if freeCount == 0 {
-        const added = tree.nodes.add($node)
+        const added = tree.nodes.add(own node)
         const narrow = u32.From(added) else { panic("css tree is full") }
         index = narrow
     } else {
@@ -110,7 +121,7 @@ fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
         }
         tree.free.truncate(freeCount - 1)
         discard tree.nodes.take(u64.From(slot))
-        tree.nodes.restore(u64.From(slot), $node)
+        tree.nodes.restore(u64.From(slot), own node)
         index = slot
     }
     if parent != noCssNode() {
@@ -146,6 +157,72 @@ fn addCssClass(&tree cssTree, node u32, name u32) void {
     restoreCssNode(&tree, node, $value)
 }
 
+/// The change flags of node: the states its candidate selectors read on itself, its parent, an ancestor and a sibling.
+fn cssNodeChange(&tree cssTree, node u32) [4]u32 {
+    if node == noCssNode() return [u32.From(0), 0, 0, 0]
+    readTable<cssNode, [4]u32>(tree.nodes, u64.From(node), fn(value cssNode) [4]u32 {
+        [value.selfChange, value.parentChange, value.ancestorChange, value.siblingChange]
+    })
+}
+
+fn setCssNodeCacheable(&tree cssTree, node u32, cacheable bool) void {
+    var value = takeCssNode(&tree, node)
+    value.cacheable = cacheable
+    restoreCssNode(&tree, node, $value)
+}
+
+fn cssNodeCacheable(&tree cssTree, node u32) bool {
+    readTable<cssNode, bool>(tree.nodes, u64.From(node), fn(value cssNode) bool { value.cacheable })
+}
+
+/// The declaration a cached sibling style is keyed on, as GtkCssNodeDeclaration: element, id,
+/// classes, states and direction.
+fn cssDeclarationKey(&tree cssTree, node u32) String {
+    var value = takeCssNode(&tree, node)
+    var key = cssKeyNumber(value.element) + "/" + cssKeyNumber(value.id) + "/" + cssKeyNumber(value.states) + "/" + cssKeyNumber(u32.From(value.direction)) + "/"
+    var index u64 = 0
+    while index < value.classes.len() {
+        key = key + cssKeyNumber(readArena<u32, u32>(value.classes, index, fn(item u32) u32 { item })) + ","
+        index += 1
+    }
+    restoreCssNode(&tree, node, $value)
+    key
+}
+
+fn cssKeyNumber(value u32) String {
+    if value == 0 return "0"
+    var digits = ""
+    var rest = value
+    while rest > 0 {
+        const digit = rest % 10
+        digits = cssDigit(digit) + digits
+        rest = rest / 10
+    }
+    digits
+}
+
+fn cssDigit(digit u32) String {
+    if digit == 0 return "0"
+    if digit == 1 return "1"
+    if digit == 2 return "2"
+    if digit == 3 return "3"
+    if digit == 4 return "4"
+    if digit == 5 return "5"
+    if digit == 6 return "6"
+    if digit == 7 return "7"
+    if digit == 8 return "8"
+    "9"
+}
+
+fn setCssNodeChange(&tree cssTree, node u32, change [4]u32) void {
+    var value = takeCssNode(&tree, node)
+    value.selfChange = change[0]
+    value.parentChange = change[1]
+    value.ancestorChange = change[2]
+    value.siblingChange = change[3]
+    restoreCssNode(&tree, node, $value)
+}
+
 fn setCssStates(&tree cssTree, node u32, states u32) void {
     var value = takeCssNode(&tree, node)
     value.states = states
@@ -156,6 +233,15 @@ fn setCssVisible(&tree cssTree, node u32, visible bool) void {
     var value = takeCssNode(&tree, node)
     value.visible = visible
     restoreCssNode(&tree, node, $value)
+}
+
+fn cssNodeHasClassIn(value cssNode, name u32) bool {
+    var index u64 = 0
+    while index < value.classes.len() {
+        if readArena<u32, u32>(value.classes, index, fn(item u32) u32 { item }) == name return true
+        index += 1
+    }
+    false
 }
 
 fn cssNodeHasClass(&value cssNode, name u32) bool {
@@ -185,8 +271,16 @@ fn cssNthMatches(nth cssNth, position i32) bool {
     delta / nth.step >= 0
 }
 
-fn matchCssCompound(&tree cssTree, &compound cssCompound, node u32) bool {
-    var value = takeCssNode(&tree, node)
+fn matchCssCompound(&tree cssTree, compound cssCompound, node u32, ignoreStates bool) bool {
+    const matches = readTable<cssNode, bool>(tree.nodes, u64.From(node), fn(value cssNode) bool capture(compound, ignoreStates) {
+        matchCssCompoundOwn(value, compound, ignoreStates)
+    })
+    if !matches return false
+    matchCssCompoundPosition(&tree, compound, node, ignoreStates)
+}
+
+/// The parts of a compound that read the node itself: element, id, states, direction and classes.
+fn matchCssCompoundOwn(value cssNode, compound cssCompound, ignoreStates bool) bool {
     var matches = true
     if compound.element != 0 && compound.element != value.element {
         matches = false
@@ -194,7 +288,7 @@ fn matchCssCompound(&tree cssTree, &compound cssCompound, node u32) bool {
     if matches && compound.id != 0 && compound.id != value.id {
         matches = false
     }
-    if matches && (value.states & compound.states) != compound.states {
+    if matches && !ignoreStates && (value.states & compound.states) != compound.states {
         matches = false
     }
     if matches && compound.direction != 0 && compound.direction != value.direction {
@@ -202,14 +296,18 @@ fn matchCssCompound(&tree cssTree, &compound cssCompound, node u32) bool {
     }
     var index u64 = 0
     while matches && index < compound.classes.len() {
-        const name = visitArena<u32, u32>(&compound.classes, index, fn(item u32) u32 { item })
-        if !cssNodeHasClass(&value, name) {
+        const name = readArena<u32, u32>(compound.classes, index, fn(item u32) u32 { item })
+        if !cssNodeHasClassIn(value, name) {
             matches = false
         }
         index += 1
     }
-    restoreCssNode(&tree, node, $value)
-    if !matches return false
+    matches
+}
+
+/// The parts of a compound that read the node's place among its siblings, then its :not() arguments.
+fn matchCssCompoundPosition(&tree cssTree, compound cssCompound, node u32, ignoreStates bool) bool {
+    if ignoreStates return true
     if compound.firstChild && visibleCssSibling(&tree, node, 1) != noCssNode() return false
     if compound.lastChild && visibleCssSibling(&tree, node, 2) != noCssNode() return false
     match compound.nth {
@@ -218,61 +316,67 @@ fn matchCssCompound(&tree cssTree, &compound cssCompound, node u32) bool {
             if !cssNthMatches(nth, cssSiblingPosition(&tree, node)) return false
         }
     }
-    index = 0
+    if ignoreStates return true
+    var index u64 = 0
     while index < compound.negations.len() {
-        var negated = match compound.negations.take(index) {
-            None: panic("css negation slot is empty")
-            Some(item): item
-        }
-        const hit = matchCssCompound(&tree, &negated, node)
-        compound.negations.restore(index, $negated)
+        const hit = readArena<cssCompound, bool>(compound.negations, index, fn(negated cssCompound) bool capture(&tree, node) {
+            matchCssCompound(&tree, negated, node, false)
+        })
         if hit return false
         index += 1
     }
     true
 }
 
-fn matchCssFrom(&tree cssTree, &selector cssSelector, position u64, node u32) bool {
-    var compound = match selector.compounds.take(position) {
-        None: panic("css compound slot is empty")
-        Some(item): item
-    }
-    const hit = matchCssCompound(&tree, &compound, node)
-    const combinator = compound.combinator
-    selector.compounds.restore(position, $compound)
+fn matchCssFrom(&tree cssTree, selector cssSelector, position u64, node u32, ignoreStates bool) bool {
+    const outcome = readArena<cssCompound, [2]u32>(selector.compounds, position, fn(compound cssCompound) [2]u32 capture(&tree, node, ignoreStates) {
+        const matched = matchCssCompound(&tree, compound, node, ignoreStates)
+        [if matched { 1 } else { 0 }, u32.From(compound.combinator)]
+    })
+    const hit = outcome[0] == 1
+    const combinator = outcome[1]
     if !hit return false
     if position == 0 return true
     if combinator == 2 {
         const parent = cssNodeLink(&tree, node, 0)
         if parent == noCssNode() return false
-        return matchCssFrom(&tree, &selector, position - 1, parent)
+        return matchCssFrom(&tree, selector, position - 1, parent, ignoreStates)
     }
+    if ignoreStates && (combinator == 3 || combinator == 4) return true
     if combinator == 3 {
         const previous = visibleCssSibling(&tree, node, 1)
         if previous == noCssNode() return false
-        return matchCssFrom(&tree, &selector, position - 1, previous)
+        return matchCssFrom(&tree, selector, position - 1, previous, ignoreStates)
     }
     if combinator == 4 {
         var sibling = visibleCssSibling(&tree, node, 1)
         while sibling != noCssNode() {
-            if matchCssFrom(&tree, &selector, position - 1, sibling) return true
+            if matchCssFrom(&tree, selector, position - 1, sibling, ignoreStates) return true
             sibling = visibleCssSibling(&tree, sibling, 1)
         }
         return false
     }
     var ancestor = cssNodeLink(&tree, node, 0)
     while ancestor != noCssNode() {
-        if matchCssFrom(&tree, &selector, position - 1, ancestor) return true
+        if matchCssFrom(&tree, selector, position - 1, ancestor, ignoreStates) return true
         ancestor = cssNodeLink(&tree, ancestor, 0)
     }
     false
 }
 
 /// Tells whether selector matches node.
-fn matchCssSelector(&tree cssTree, &selector cssSelector, node u32) bool {
+fn matchCssSelector(&tree cssTree, selector cssSelector, node u32) bool {
     const count = selector.compounds.len()
     if count == 0 return false
-    matchCssFrom(&tree, &selector, count - 1, node)
+    matchCssFrom(&tree, selector, count - 1, node, false)
+}
+
+/// Tells whether selector could match node after some state change: every part but the state
+/// pseudo-classes and :not() matches. Only such selectors make node depend on a state.
+fn matchCssSelectorIgnoringStates(&tree cssTree, selector cssSelector, node u32) bool {
+    const count = selector.compounds.len()
+    if count == 0 return false
+    matchCssFrom(&tree, selector, count - 1, node, true)
 }
 
 fn removeCssClass(&tree cssTree, node u32, name u32) void {

@@ -192,10 +192,8 @@ fn colorSwatchMeasure(&state UiState, slot u32, orientation Orientation) sizeReq
             natural = measured.natural
         }
     }
-    const node = takeWidget(&state, slot)
-    const width = node.widthRequest
-    const height = node.heightRequest
-    restoreWidget(&state, slot, $node)
+    const width = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.widthRequest })
+    const height = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.heightRequest })
     var least i32 = 0
     if orientation == .Horizontal {
         least = 48

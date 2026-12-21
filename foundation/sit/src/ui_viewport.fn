@@ -21,16 +21,12 @@ fn viewportAxis(orientation Orientation) u64 {
 }
 
 fn viewportOf(&state UiState, slot u32) viewportState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Viewport(value): {
-            const copy = value
-            var back extraData = .Viewport(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<viewportState>(&state, slot, fn(data extraData) viewportState {
+        match data {
+            Viewport(value): value
+            _: panic("widget is not a viewport")
         }
-        _: panic("widget is not a viewport")
-    }
+    })
 }
 
 fn storeViewport(&state UiState, slot u32, value viewportState) void {
@@ -87,7 +83,7 @@ fn scrollablePolicyIn(&state UiState, slot u32, orientation Orientation) Scrolla
 }
 
 /// gtk_scrollable_get_border: top, right, bottom, left when the scrollable has one.
-fn scrollableBorderIn(&state UiState, slot u32) Option<[4]i32> {
+fn scrollableBorderIn(&state UiState, slot u32) Option< [4]i32> {
     match widgetKindOf(&state, slot) {
         ColumnView: {
             const header = columnViewOf(&state, slot).header
@@ -422,6 +418,12 @@ fn viewportSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePoli
 }
 
 /// gtk_viewport_new: gtk_viewport_init then the construct adjustments.
+/// Returns the viewport handle of a widget that is a viewport, or nothing.
+fn ViewportOf(widget Widget) Option<Viewport> {
+    if !widget.IsA(ViewportType()) { return .None }
+    .Some(Viewport { id = widget.Id() thread = currentUiThread() })
+}
+
 fn NewViewport(hadjustment Option<Adjustment>, vadjustment Option<Adjustment>) Viewport {
     const created = Viewport { id = createHandleId(.Viewport) thread = currentUiThread() }
     const horizontal = hadjustment else { noAdjustment() }
@@ -461,16 +463,12 @@ struct scrollbarState {
 }
 
 fn scrollbarOf(&state UiState, slot u32) scrollbarState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Scrollbar(value): {
-            const copy = value
-            var back extraData = .Scrollbar(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<scrollbarState>(&state, slot, fn(data extraData) scrollbarState {
+        match data {
+            Scrollbar(value): value
+            _: panic("widget is not a scrollbar")
         }
-        _: panic("widget is not a scrollbar")
-    }
+    })
 }
 
 fn scrollbarRangeId(id WidgetId) WidgetId {

@@ -126,7 +126,7 @@ fn atspiTableMethod(&state UiState, widget WidgetId, &actions arena<atspiAction>
     }
     if member == "DoAction" {
         const slot = liveSlot(&state, widget) else { return atspiReplySingle(gvariant.Bool(false)) }
-        const visible = visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.visible })
+        const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible })
         if !widgetIsSensitive(&state, slot) || !visible return atspiReplySingle(gvariant.Bool(false))
     }
     const index = atspiArgumentI32(arguments, 0)

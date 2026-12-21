@@ -84,16 +84,12 @@ struct listBaseState {
 }
 
 fn listBaseOf(&state UiState, slot u32) listBaseState {
-    const data = takeExtra(&state, slot)
-    match data {
-        ListBase(value): {
-            const copy = value
-            var back extraData = .ListBase(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<listBaseState>(&state, slot, fn(data extraData) listBaseState {
+        match data {
+            ListBase(value): value
+            _: panic("widget is not a list view")
         }
-        _: panic("widget is not a list view")
-    }
+    })
 }
 
 fn storeListBase(&state UiState, slot u32, value listBaseState) void {

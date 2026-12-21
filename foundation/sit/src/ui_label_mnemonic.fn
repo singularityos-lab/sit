@@ -63,9 +63,7 @@ fn labelMnemonicActivate(id WidgetId, cycling bool) bool {
 
 fn labelMnemonicsVisible(&state UiState, slot u32) bool {
     if !focusSensitive(&state, slot) return false
-    const node = takeWidget(&state, slot)
-    const id = node.mnemonicWidget
-    restoreWidget(&state, slot, $node)
+    const id = readWidget<WidgetId>(&state, slot, fn(node widgetNode) WidgetId { node.mnemonicWidget })
     const target = slotOrNone(&state, id)
     if target != noWidget() && !focusSensitive(&state, target) return false
     var parent = focusParent(&state, slot)
@@ -73,9 +71,7 @@ fn labelMnemonicsVisible(&state UiState, slot u32) bool {
         const kind = widgetKindOf(&state, parent)
         if kindIsPopover(kind) return popoverOf(&state, parent).mnemonicsVisible
         if kind == .Window {
-            const window = takeWidget(&state, parent)
-            const visible = window.mnemonicsVisible
-            restoreWidget(&state, parent, $window)
+            const visible = readWidget<bool>(&state, parent, fn(node widgetNode) bool { node.mnemonicsVisible })
             return visible
         }
         parent = focusParent(&state, parent)

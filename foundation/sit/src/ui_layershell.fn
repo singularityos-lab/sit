@@ -140,7 +140,7 @@ fn layerConfigOfNode(node widgetNode) layerWindowConfig {
 }
 
 fn layerDefaultConfig() layerWindowConfig {
-    layerWindowConfig { enabled = false layer = 0 anchor = [false, false, false, false] margin = [0, 0, 0, 0] exclusiveZone = 0 autoExclusiveZone = false keyboardMode = 0 namespace = "" namespaceSet = false monitorRaw = 0 respectClose = false }
+    layerWindowConfig { enabled = false layer = 0 anchor = [false, false, false, false]margin = [0, 0, 0, 0]exclusiveZone = 0 autoExclusiveZone = false keyboardMode = 0 namespace = "" namespaceSet = false monitorRaw = 0 respectClose = false }
 }
 
 fn layerConfigForWindow(id WidgetId) layerWindowConfig {
@@ -156,9 +156,7 @@ fn layerConfigForWindow(id WidgetId) layerWindowConfig {
 fn layerRequestPush() u8 { 12 }
 
 fn layerQueuePush(&state UiState, slot u32) void {
-    const node = takeWidget(&state, slot)
-    const presented = node.presented
-    restoreWidget(&state, slot, $node)
+    const presented = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.presented })
     if !presented return
     discard state.windowRequests.add(windowRequest { window = slot kind = layerRequestPush() serial = 0 x = 0.0 y = 0.0 edge = 0 parent = noWidget() monitor = .None })
 }
@@ -210,9 +208,7 @@ fn LayerIsLayerWindow(window IsWindow) bool {
     const id = window.Id()
     return ui.Edit(fn(&state UiState) bool capture(id) {
         const slot = liveSlot(&state, id) else { return false }
-        const node = takeWidget(&state, slot)
-        const enabled = node.layerWindow
-        restoreWidget(&state, slot, $node)
+        const enabled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerWindow })
         enabled
     })
 }
@@ -244,11 +240,9 @@ fn LayerGetNamespace(window IsWindow) String {
     const id = window.Id()
     return ui.Edit(fn(&state UiState) String capture(id) {
         const slot = liveSlot(&state, id) else { return "sit" }
-        const node = takeWidget(&state, slot)
-        const enabled = node.layerWindow
-        const set = node.layerNamespaceSet
-        const value = text.Copy(node.layerNamespace)
-        restoreWidget(&state, slot, $node)
+        const enabled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerWindow })
+        const set = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerNamespaceSet })
+        const value = readWidget<String>(&state, slot, fn(node widgetNode) String { text.Copy(node.layerNamespace) })
         if !enabled || !set return "sit"
         value
     })
@@ -277,10 +271,8 @@ fn LayerGetLayer(window IsWindow) LayerShellLayer {
     const id = window.Id()
     const value = ui.Edit(fn(&state UiState) i32 capture(id) {
         const slot = liveSlot(&state, id) else { return 2 }
-        const node = takeWidget(&state, slot)
-        const enabled = node.layerWindow
-        const layer = node.layerLayer
-        restoreWidget(&state, slot, $node)
+        const enabled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerWindow })
+        const layer = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.layerLayer })
         if !enabled return 2
         layer
     })
@@ -316,9 +308,7 @@ fn LayerGetMonitor(window IsWindow) Option<Monitor> {
     const id = window.Id()
     const monitorId = ui.Edit(fn(&state UiState) u32 capture(id) {
         const slot = liveSlot(&state, id) else { return 0 }
-        const node = takeWidget(&state, slot)
-        const monitor = node.layerMonitorId
-        restoreWidget(&state, slot, $node)
+        const monitor = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.layerMonitorId })
         monitor
     })
     if monitorId == 0 return .None
@@ -426,13 +416,11 @@ fn LayerGetExclusiveZone(window IsWindow) i32 {
     const id = window.Id()
     return ui.Edit(fn(&state UiState) i32 capture(id) {
         const slot = liveSlot(&state, id) else { return 0 }
-        const node = takeWidget(&state, slot)
-        const enabled = node.layerWindow
-        const auto = node.layerAutoExclusiveZone
-        const realized = node.realized
-        const sent = node.layerSentExclusiveZone
-        const zone = node.layerExclusiveZone
-        restoreWidget(&state, slot, $node)
+        const enabled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerWindow })
+        const auto = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerAutoExclusiveZone })
+        const realized = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.realized })
+        const sent = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.layerSentExclusiveZone })
+        const zone = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.layerExclusiveZone })
         if !enabled return 0
         if auto && realized {
             if sent > 0 return sent
@@ -493,10 +481,8 @@ fn LayerGetKeyboardMode(window IsWindow) LayerShellKeyboardMode {
     const id = window.Id()
     const value = ui.Edit(fn(&state UiState) i32 capture(id) {
         const slot = liveSlot(&state, id) else { return 0 }
-        const node = takeWidget(&state, slot)
-        const enabled = node.layerWindow
-        const mode = node.layerKeyboardMode
-        restoreWidget(&state, slot, $node)
+        const enabled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerWindow })
+        const mode = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.layerKeyboardMode })
         if !enabled return 0
         mode
     })
@@ -617,10 +603,8 @@ fn layerCreateSurface(surface wlSurface, &globals platformGlobals, config layerW
 fn layerComputeSize(slot u32, &record windowRecord, configuredWidth i32, configuredHeight i32) void {
     const shadow = surfaceShadowOf(slot)
     const computed = ui.Edit(fn(&state UiState) [4]i32 capture(slot, configuredWidth, configuredHeight) {
-        const node = takeWidget(&state, slot)
-        const wantedWidth = node.defaultWidth
-        const wantedHeight = node.defaultHeight
-        restoreWidget(&state, slot, $node)
+        const wantedWidth = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.defaultWidth })
+        const wantedHeight = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.defaultHeight })
         var boundWidth i32 = 1073741823
         var boundHeight i32 = 1073741823
         if configuredWidth > 0 {
@@ -649,11 +633,34 @@ fn layerComputeSize(slot u32, &record windowRecord, configuredWidth i32, configu
     record.height = height - shadow.top - shadow.bottom
 }
 
+/// gdk_surface_request_layout on a layer surface: when its content asked for a new size, compute it
+/// again within the configured bounds and send it, as sit_wayland_toplevel_compute_layer_size does.
+fn layerRelayoutIfRequested(id WidgetId, &record windowRecord) void {
+    const slot = record.slot
+    const requested = ui.Edit(fn(&state UiState) bool capture(slot) {
+        var node = takeWidget(&state, slot)
+        const wanted = node.surfaceLayoutRequested
+        node.surfaceLayoutRequested = false
+        restoreWidget(&state, slot, $node)
+        wanted
+    })
+    if !requested return
+    const config = layerConfigForWindow(id)
+    var configuredWidth = 0
+    var configuredHeight = 0
+    if config.anchor[0] && config.anchor[1] {
+        configuredWidth = record.layerConfiguredWidth
+    }
+    if config.anchor[2] && config.anchor[3] {
+        configuredHeight = record.layerConfiguredHeight
+    }
+    layerComputeSize(slot, &record, configuredWidth, configuredHeight)
+    layerSyncSize(id, &record, config)
+}
+
 fn layerWindowActive(slot u32) bool {
     ui.Edit(fn(&state UiState) bool capture(slot) {
-        const node = takeWidget(&state, slot)
-        const active = node.isActive
-        restoreWidget(&state, slot, $node)
+        const active = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.isActive })
         active
     })
 }
@@ -744,11 +751,9 @@ fn layerHandleConfigure(&records arena<windowRecord>, index u64, width u32, heig
 
 /// sit_wayland_surface_set_layer_focus: a focused layer surface synthesizes the focused state.
 fn layerSetFocus(&state UiState, slot u32, focused bool) void {
-    const node = takeWidget(&state, slot)
-    const enabled = node.layerWindow
-    const presented = node.presented
-    const current = node.toplevelState
-    restoreWidget(&state, slot, $node)
+    const enabled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.layerWindow })
+    const presented = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.presented })
+    const current = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.toplevelState })
     if !enabled || !presented return
     var wanted = current & ~toplevelStateFocused()
     if focused {

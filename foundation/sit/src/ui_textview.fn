@@ -257,16 +257,12 @@ fn newTextViewState() textViewState {
 }
 
 fn tvOf(&state UiState, slot u32) textViewState {
-    const data = takeExtra(&state, slot)
-    match data {
-        TextView(value): {
-            const copy = value
-            var back extraData = .TextView(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<textViewState>(&state, slot, fn(data extraData) textViewState {
+        match data {
+            TextView(value): value
+            _: panic("widget is not a text view")
         }
-        _: panic("widget is not a text view")
-    }
+    })
 }
 
 fn storeTextView(&state UiState, slot u32, value textViewState) void {
@@ -1031,9 +1027,7 @@ fn tvCursorBlinks(&state UiState, slot u32) bool {
     const root = rootWindowOf(&state, slot)
     if root == noWidget() return false
     if !widgetMapped(&state, slot) return false
-    const window = takeWidget(&state, root)
-    const active = window.isActive
-    restoreWidget(&state, root, $window)
+    const active = readWidget<bool>(&state, root, fn(node widgetNode) bool { node.isActive })
     if !active || !focusHasFocus(&state, slot) return false
     if propertyNumber(&state, "sit-cursor-blink") == 0 return false
     const tv = tvOf(&state, slot)

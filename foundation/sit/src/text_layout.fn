@@ -70,6 +70,52 @@ struct textLayout {
     lineHeight i64
 }
 
+/// A copy of a laid out paragraph, read in place.
+fn copyTextLayout(source textLayout) textLayout {
+    var cells = newArena<labelCell>()
+    var index u64 = 0
+    while index < source.cells.len() {
+        discard cells.add(readArena<labelCell, labelCell>(source.cells, index, fn(item labelCell) labelCell { item }))
+        index += 1
+    }
+    var lines = newArena<textLine>()
+    index = 0
+    while index < source.lines.len() {
+        discard lines.add(readArena<textLine, textLine>(source.lines, index, fn(item textLine) textLine { item }))
+        index += 1
+    }
+    var runs = newArena<layoutRun>()
+    index = 0
+    while index < source.runs.len() {
+        discard runs.add(readArena<layoutRun, layoutRun>(source.runs, index, fn(item layoutRun) layoutRun { item }))
+        index += 1
+    }
+    var fragments = newArena<layoutRun>()
+    index = 0
+    while index < source.fragments.len() {
+        discard fragments.add(readArena<layoutRun, layoutRun>(source.fragments, index, fn(item layoutRun) layoutRun { item }))
+        index += 1
+    }
+    var fonts = newArena<layoutFont>()
+    index = 0
+    while index < source.fonts.len() {
+        discard fonts.add(readArena<layoutFont, layoutFont>(source.fonts, index, fn(font layoutFont) layoutFont {
+            layoutFont {
+                primary = font.primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+                fontPath = text.Copy(font.fontPath) fontGlyph = font.fontGlyph
+                stretch = font.stretch language = text.Copy(font.language)
+                weight = font.weight fontStyle = font.fontStyle size = font.size
+            }
+        }))
+        index += 1
+    }
+    textLayout {
+        cells = cells interactive = source.interactive unknownGlyphs = source.unknownGlyphs
+        lines = lines runs = runs fragments = fragments fonts = fonts
+        width = source.width height = source.height baseline = source.baseline lineHeight = source.lineHeight
+    }
+}
+
 fn wrapWord() u8 {
     0
 }

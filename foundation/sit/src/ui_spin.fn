@@ -94,9 +94,7 @@ fn newSpinState() spinState {
 }
 
 fn spinOf(&state UiState, slot u32) spinState {
-    const node = takeWidget(&state, slot)
-    const value = node.spin
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<spinState>(&state, slot, fn(node widgetNode) spinState { node.spin })
     value
 }
 
@@ -538,9 +536,7 @@ fn spinUnsetAdjustment(id WidgetId) void {
 /// gtk_spin_button_set_orientation.
 fn spinSetOrientation(id WidgetId, orientation Orientation) void {
     const current = spinWith<Orientation>(id, .Horizontal, fn(&state UiState, slot u32) Orientation {
-        const node = takeWidget(&state, slot)
-        const found = node.orientation
-        restoreWidget(&state, slot, $node)
+        const found = readWidget<Orientation>(&state, slot, fn(node widgetNode) Orientation { node.orientation })
         found
     })
     if sameOrientation(current, orientation) return

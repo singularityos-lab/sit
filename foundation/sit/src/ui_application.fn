@@ -704,9 +704,7 @@ fn applicationInhibitIn(&state UiState, window WidgetId, flags u32, reason Strin
         match liveSlot(&state, window) {
             None: {}
             Some(slot): {
-                const node = takeWidget(&state, slot)
-                const presented = node.presented
-                restoreWidget(&state, slot, $node)
+                const presented = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.presented })
                 if presented {
                     inhibitor.idleWindow = window
                     rest = rest & ~ApplicationInhibitFlagsIdle()
@@ -1732,6 +1730,223 @@ task sendOutgoing($writer Option<own dbus.Outbound>, $entry busOutgoing) Option<
     Outbound
 }
 
+/// One incoming message of the application's session bus, for libraries sharing the connection.
+struct ApplicationBusEvent {
+    Kind u8
+    Serial u32
+    ReplySerial u32
+    Path String
+    Interface String
+    Member String
+    ErrorName String
+    Sender String
+    Signature String
+    NoReply bool
+    Arguments gvariant.Variant
+}
+
+/// The event kind of a method call.
+fn ApplicationBusEventCall() u8 { busEventCall() }
+
+/// The event kind of a successful reply.
+fn ApplicationBusEventReturn() u8 { busEventReturn() }
+
+/// The event kind of an error reply.
+fn ApplicationBusEventError() u8 { busEventError() }
+
+/// The event kind of a signal.
+fn ApplicationBusEventSignal() u8 { busEventSignal() }
+
+/// One message a library sends on the application's session bus, with the serial it was given.
+struct rawBusOutgoing {
+    message own dbus.Message
+    reply Sender<rawBusReply>
+}
+
+struct rawBusReply {
+    sent bool
+    serial u32
+    problem String
+}
+
+struct applicationBusRawLinks {
+    sender Option<Sender<rawBusOutgoing>>
+    available bool
+}
+
+@threadlocal
+var applicationBusRaw applicationBusRawLinks = applicationBusRawLinks { sender = .None available = false }
+
+/// The library sharing the application's session connection: where its messages go, and the
+/// object paths it exports, whose method calls it answers instead of the application.
+struct applicationBusLibraryLinks {
+    inbox Option<Sender<ApplicationBusEvent>>
+    paths own arena<String>
+}
+
+@threadlocal
+var applicationBusLibrary applicationBusLibraryLinks = applicationBusLibraryLinks { inbox = .None paths = newArena<String>() }
+
+/// Whether the UI's application session bus can be shared by libraries.
+fn ApplicationBusAvailable() bool {
+    applicationBusRaw.With(fn(links applicationBusRawLinks) bool {
+        links.available && links.sender.IsSome()
+    })
+}
+
+/// The unique name of the application's session connection.
+fn ApplicationBusUniqueName() String {
+    ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.busUnique) })
+}
+
+/// Hands the library sharing the connection every reply and signal, and the calls on its paths.
+fn ApplicationBusSetInbox($inbox Sender<ApplicationBusEvent>) void {
+    var pending Option<Sender<ApplicationBusEvent>> = .Some($inbox)
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(&pending) {
+        links.inbox = replace pending with .None
+    })
+}
+
+/// Routes method calls on path to the library inbox; claims nest, one release per claim.
+fn ApplicationBusClaimPath(path String) void {
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(path) {
+        discard links.paths.add(text.Copy(path))
+    })
+}
+
+/// Gives back one claim of path.
+fn ApplicationBusReleasePath(path String) void {
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(path) {
+        var index u64 = 0
+        while index < links.paths.len() {
+            const taken = links.paths.take(index) else {
+                index += 1
+                continue
+            }
+            if text.Copy(taken) == text.Copy(path) return
+            links.paths.restore(index, $taken)
+            index += 1
+        }
+    })
+}
+
+fn applicationBusLibraryOwnsPath(path String) bool {
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) bool capture(path) {
+        var owned = false
+        var index u64 = 0
+        while index < links.paths.len() {
+            const taken = links.paths.take(index) else {
+                index += 1
+                continue
+            }
+            if text.Copy(taken) == text.Copy(path) { owned = true }
+            links.paths.restore(index, $taken)
+            index += 1
+        }
+        owned
+    })
+}
+
+fn applicationBusLibraryInbox() Option<Sender<ApplicationBusEvent>> {
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) Option<Sender<ApplicationBusEvent>> {
+        const live = replace links.inbox with .None else { return .None }
+        const copy = live.clone()
+        links.inbox = .Some(live)
+        .Some(copy)
+    })
+}
+
+fn libraryBusEvent(event busEvent) ApplicationBusEvent {
+    ApplicationBusEvent {
+        Kind = event.kind
+        Serial = event.serial
+        ReplySerial = event.replySerial
+        Path = text.Copy(event.path)
+        Interface = text.Copy(event.interface)
+        Member = text.Copy(event.member)
+        ErrorName = text.Copy(event.errorName)
+        Sender = text.Copy(event.sender)
+        Signature = text.Copy(event.signature)
+        NoReply = event.noReply
+        Arguments = variantCopy(event.arguments)
+    }
+}
+
+fn clearApplicationBusLinks() void {
+    applicationBusRaw.Edit(fn(&links applicationBusRawLinks) void {
+        links.sender = .None
+        links.available = false
+    })
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void {
+        links.inbox = .None
+        links.paths.clear()
+    })
+}
+
+fn dbusErrorDescription(error dbus.Error) String {
+    match error {
+        Io: "D-Bus I/O failed"
+        Closed: "D-Bus connection closed"
+        Rejected: "D-Bus authentication rejected"
+        Protocol: "Invalid D-Bus message"
+        Invalid: "Cannot encode D-Bus message"
+    }
+}
+
+struct rawSendOutcome {
+    writer Option<own dbus.Outbound>
+    sent bool
+    serial u32
+    problem String
+}
+
+task sendRawTracked($writer Option<own dbus.Outbound>, $message own dbus.Message) rawSendOutcome {
+    const live = writer else {
+        discard message
+        return rawSendOutcome { writer = .None sent = false serial = 0 problem = "D-Bus connection closed" }
+    }
+    const sending = spawn dbus.SendOn($live, $message)
+    const sent = $sending.wait()
+    const dbus.OutboundOutcome { Outbound Value } = sent
+    const serial = Value else error {
+        return rawSendOutcome { writer = Outbound sent = false serial = 0 problem = dbusErrorDescription(error) }
+    }
+    rawSendOutcome { writer = Outbound sent = true serial = serial problem = "" }
+}
+
+task sendRawBusRequest($sender Sender<rawBusOutgoing>, $message own dbus.Message, $replySender Sender<rawBusReply>, $replyReceiver Receiver<rawBusReply>) rawBusReply {
+    const request = rawBusOutgoing { message = $message reply = $replySender }
+    sender.send(request) else error {
+        discard error
+        return rawBusReply { sent = false serial = 0 problem = "D-Bus connection closed" }
+    }
+    const reply = replyReceiver.receive() else error {
+        discard error
+        return rawBusReply { sent = false serial = 0 problem = "D-Bus connection closed" }
+    }
+    reply
+}
+
+/// Sends one message a library built on the application's session connection.
+fn ApplicationBusSend($message own dbus.Message) Result<u32, String> {
+    var senderOption Option<Sender<rawBusOutgoing>> = .None
+    applicationBusRaw.Edit(fn(&links applicationBusRawLinks) void capture(&senderOption) {
+        const live = replace links.sender with .None else { return }
+        senderOption = .Some(live.clone())
+        links.sender = .Some(live)
+    })
+    const sender = senderOption else {
+        discard message
+        return .Err("D-Bus connection closed")
+    }
+    const Channel { sender as replySender receiver as replyReceiver } = channel<rawBusReply>(1)
+    const sending = spawn sendRawBusRequest($sender, $message, $replySender, $replyReceiver)
+    const reply = $sending.wait()
+    const rawBusReply { sent as didSend serial as sentSerial problem as failure } = reply
+    if didSend return .Ok(sentSerial)
+    .Err(failure)
+}
+
 /// The primary instance's session bus connection, split so the UI loop keeps its control.
 struct applicationBusLinks {
     control Option<own dbus.Control>
@@ -1873,18 +2088,66 @@ task sendPortalUpdates($portal Sender<portalUpdate>, $updates own arena<portalUp
     }
 }
 
-/// The application's session bus connection, shared as GDBus shares one per process: it subscribes
-/// to the Settings portal and asks ReadAll as gdk_wayland_display_init_settings does, then sends
-/// what the UI queues, hands the portal its replies and changes, and the application everything else.
-task applicationBusLoop($inbound Option<own dbus.Inbound>, $outbound Option<own dbus.Outbound>, $requests Sender<busEvent>, $outgoing Receiver<busOutgoing>, $portal Sender<portalUpdate>) void {
-    const source = inbound else {
-        discard portal.send(portalUnavailable())
-        while true {
-            const queued = outgoing.receive() else error {
+/// Whether an incoming application message still needs the UI loop for sit's own objects.
+fn applicationBusNeedsUi(event busEvent) bool {
+    if event.kind == busEventCall() return true
+    if event.kind != busEventSignal() return false
+    if event.interface != "org.freedesktop.DBus" return false
+    event.member == "NameOwnerChanged" || event.member == "NameLost"
+}
+
+/// Sends what sit and libraries sharing the connection queue, independently of the inbound relay.
+task applicationBusWriter($initial Option<own dbus.Outbound>, $outgoing Receiver<busOutgoing>, $rawOutgoing Receiver<rawBusOutgoing>) void {
+    var writer = initial
+    while true {
+        select {
+            const queued = outgoing.receive(): {
+                const open = replace writer with .None
+                const sending = spawn sendOutgoing($open, $queued)
+                const kept = $sending.wait()
+                writer = kept
+            }
+            const raw = rawOutgoing.receive(): {
+                const rawBusOutgoing { message as rawMessage reply as rawReply } = raw
+                const open = replace writer with .None
+                const sending = spawn sendRawTracked($open, $rawMessage)
+                const sent = $sending.wait()
+                const rawSendOutcome { writer as afterRaw sent as rawSent serial as rawSerial problem as rawProblem } = sent
+                writer = afterRaw
+                const reply = rawBusReply { sent = rawSent serial = rawSerial problem = $rawProblem }
+                discard rawReply.send(reply)
+            }
+            else error: {
                 discard error
                 break
             }
-            discard queued
+        }
+    }
+    discard writer
+}
+
+/// The application's session bus connection, shared as GDBus shares one per process: it subscribes
+/// to the Settings portal and asks ReadAll as gdk_wayland_display_init_settings does, then sends
+/// what the UI queues, hands the portal its replies and changes, and the application everything else.
+task applicationBusLoop($inbound Option<own dbus.Inbound>, $outbound Option<own dbus.Outbound>, $requests Sender<busEvent>, $outgoing Receiver<busOutgoing>, $portal Sender<portalUpdate>, $rawOutgoing Receiver<rawBusOutgoing>) void {
+    const source = inbound else {
+        discard portal.send(portalUnavailable())
+        while true {
+            select {
+                const queued = outgoing.receive(): {
+                    discard queued
+                }
+                const raw = rawOutgoing.receive(): {
+                    const rawBusOutgoing { message as rawMessage reply as rawReply } = raw
+                    discard rawMessage
+                    const failed = rawBusReply { sent = false serial = 0 problem = "D-Bus connection closed" }
+                    discard rawReply.send(failed)
+                }
+                else error: {
+                    discard error
+                    break
+                }
+            }
         }
         discard requests
         discard outbound
@@ -1910,58 +2173,56 @@ task applicationBusLoop($inbound Option<own dbus.Inbound>, $outbound Option<own 
         route.answered = true
         discard portal.send(portalUnavailable())
     }
-    const Channel { sender as relaySender receiver as incoming } = channel<busEvent>(16)
+    const outboundTask = spawn applicationBusWriter($writer, $outgoing, $rawOutgoing)
+    const Channel { sender as relaySender receiver as incoming } = channel<busEvent>(64)
     const reader = spawn busRelay($source, $relaySender)
-    var readerOpen = true
-    while readerOpen {
-        select {
-            const queued = outgoing.receive(): {
-                const open = replace writer with .None
-                const sending = spawn sendOutgoing($open, $queued)
-                const kept = $sending.wait()
-                writer = kept
+    while true {
+        const event = incoming.receive() else error {
+            discard error
+            if !route.answered {
+                route.answered = true
+                discard portal.send(portalUnavailable())
             }
-            const event = incoming.receive(): {
-                if event.kind == 0 {
-                    readerOpen = false
-                    if !route.answered {
-                        route.answered = true
-                        discard portal.send(portalUnavailable())
-                    }
-                    continue
-                }
-                match portalUpdatesFor(&route, event) {
-                    None: {}
-                    Some(updates): {
-                        const delivering = spawn sendPortalUpdates(portal.clone(), $updates)
-                        $delivering.wait()
-                        continue
-                    }
-                }
-                requests.send(event) else error {
-                    discard error
-                    continue
-                }
+            break
+        }
+        if event.kind == 0 {
+            if !route.answered {
+                route.answered = true
+                discard portal.send(portalUnavailable())
             }
-            else error: {
-                discard error
-                break
+            break
+        }
+        match portalUpdatesFor(&route, event) {
+            None: {}
+            Some(updates): {
+                const delivering = spawn sendPortalUpdates(portal.clone(), $updates)
+                $delivering.wait()
+                continue
             }
         }
-    }
-    while !readerOpen {
-        const queued = outgoing.receive() else error {
+        var forLibrary = event.kind == busEventReturn() || event.kind == busEventError() || event.kind == busEventSignal()
+        var forUi = applicationBusNeedsUi(event)
+        if event.kind == busEventCall() && applicationBusLibraryOwnsPath(event.path) {
+            forLibrary = true
+            forUi = false
+        }
+        if forLibrary {
+            match applicationBusLibraryInbox() {
+                Some(inbox): {
+                    discard inbox.send(libraryBusEvent(event))
+                }
+                None: {}
+            }
+        }
+        if !forUi continue
+        requests.send(event) else error {
             discard error
             break
         }
-        const open = replace writer with .None
-        const sending = spawn sendOutgoing($open, $queued)
-        const kept = $sending.wait()
-        writer = kept
     }
     discard incoming
-    discard writer
     discard reader
+    $outboundTask.wait()
     discard requests
     discard portal
 }

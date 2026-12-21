@@ -262,16 +262,12 @@ fn releaseCellIn(&state UiState, cell u32) void {
 }
 
 fn listItemOf(&state UiState, slot u32) listItemState {
-    const data = takeExtra(&state, slot)
-    match data {
-        ListItem(value): {
-            const copy = value
-            var back extraData = .ListItem(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<listItemState>(&state, slot, fn(data extraData) listItemState {
+        match data {
+            ListItem(value): value
+            _: panic("widget is not a list item")
         }
-        _: panic("widget is not a list item")
-    }
+    })
 }
 
 fn storeListItem(&state UiState, slot u32, value listItemState) void {
@@ -375,9 +371,7 @@ fn listItemClickPressed(id WidgetId, click u32, presses i32) void {
         const slot = liveSlot(&state, id) else { return [false, false, false] }
         const value = listItemOf(&state, slot)
         if !value.selectable && !value.activatable return [false, false, false]
-        const node = takeWidget(&state, slot)
-        const focusOnClick = node.focusOnClick
-        restoreWidget(&state, slot, $node)
+        const focusOnClick = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusOnClick })
         [true, value.activatable && presses == 2 && !value.singleClickActivate, focusOnClick]
     })
     if !decision[0] {

@@ -236,9 +236,7 @@ fn effectiveStackTransition(&state UiState, slot u32, transition StackTransition
 }
 
 fn stackOf(&state UiState, slot u32) stackState {
-    const node = takeWidget(&state, slot)
-    const value = node.stack
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<stackState>(&state, slot, fn(node widgetNode) stackState { node.stack })
     value
 }
 
@@ -328,12 +326,10 @@ fn stackHomogeneous(stack stackState, orientation Orientation) bool {
 fn widgetVisibleChain(&state UiState, slot u32) bool {
     var current = slot
     while current != noWidget() {
-        const node = takeWidget(&state, current)
-        const visible = node.visible
-        const kind = node.kind
-        const presented = node.presented
-        const parent = node.parent
-        restoreWidget(&state, current, $node)
+        const visible = readWidget<bool>(&state, current, fn(node widgetNode) bool { node.visible })
+        const kind = readWidget<widgetKind>(&state, current, fn(node widgetNode) widgetKind { node.kind })
+        const presented = readWidget<bool>(&state, current, fn(node widgetNode) bool { node.presented })
+        const parent = readWidget<u32>(&state, current, fn(node widgetNode) u32 { node.parent })
         if !visible return false
         if parent == noWidget() && kindIsWindow(kind) return presented
         current = parent

@@ -32,16 +32,12 @@ struct menuSyncData {
 }
 
 fn menuSectionOf(&state UiState, slot u32) menuSectionState {
-    const data = takeExtra(&state, slot)
-    match data {
-        MenuSection(value): {
-            const copy = value
-            var back extraData = .MenuSection(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<menuSectionState>(&state, slot, fn(data extraData) menuSectionState {
+        match data {
+            MenuSection(value): value
+            _: panic("widget is not a menu section box")
         }
-        _: panic("widget is not a menu section box")
-    }
+    })
 }
 
 fn storeMenuSection(&state UiState, slot u32, value menuSectionState) void {
@@ -622,9 +618,7 @@ fn menuSectionDispose(&state UiState, value menuSectionState) void {
 }
 
 fn widgetIsLive(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const live = node.live
-    restoreWidget(&state, slot, $node)
+    const live = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
     live
 }
 

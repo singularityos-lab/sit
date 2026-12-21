@@ -38,9 +38,7 @@ fn gizmoRoleIsBin(role u8) bool {
 }
 
 fn gizmoRoleOf(&state UiState, slot u32) u8 {
-    const node = takeWidget(&state, slot)
-    const role = node.gizmoRole
-    restoreWidget(&state, slot, $node)
+    const role = readWidget<u8>(&state, slot, fn(node widgetNode) u8 { node.gizmoRole })
     role
 }
 

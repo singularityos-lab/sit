@@ -31,6 +31,13 @@ struct settingsHub {
     running texts.List
     dropped texts.List
     nextId u64
+    /// Answers of SchemaHasKey and SchemaKeyType by "id\nkey": installed schemas do not change while
+    /// the source is open, as GSettingsSchemaSource keeps them.
+    keyAnswers collections.Map<String>
+    /// The schemas looked up so far, by id, as GSettingsSchemaSource keeps them in its table.
+    schemas collections.Map<SettingsSchema>
+    /// Ids looked up and not installed.
+    missing texts.List
 }
 
 @threadlocal
@@ -43,6 +50,9 @@ var hub settingsHub = settingsHub {
     running = texts.NewList()
     dropped = texts.NewList()
     nextId = 1
+    keyAnswers = collections.NewMap<String>()
+    schemas = collections.NewMap<SettingsSchema>()
+    missing = texts.NewList()
 }
 
 fn idText(id u64) String {
@@ -54,7 +64,23 @@ fn lookupIn(&state settingsHub, id String) Option<SettingsSchema> {
         state.sourceOpened = true
         state.source = openSchemaSource()
     }
-    state.source.Lookup(id)
+    var cached Option<SettingsSchema> = .None
+    discard state.schemas.Visit(id, fn(found SettingsSchema) void capture(&cached) { cached = .Some(found.Copy()) })
+    match cached {
+        Some(found): { return .Some(found) }
+        None: {}
+    }
+    if state.missing.Contains(id) return .None
+    match state.source.Lookup(id) {
+        Some(found): {
+            state.schemas.Set(text.Copy(id), found.Copy())
+            .Some(found)
+        }
+        None: {
+            state.missing.Append(text.Copy(id))
+            .None
+        }
+    }
 }
 
 /// g_settings_schema_source_lookup on the default source: the schema called id, if it is installed.
@@ -62,17 +88,54 @@ fn SettingsSchemaLookup(id String) Option<SettingsSchema> {
     hub.Edit(fn(&state settingsHub) Option<SettingsSchema> capture(id) { lookupIn(&state, id) })
 }
 
+/// Whether a schema called id is installed, remembered per id like the lookups of a
+/// GSettingsSchemaSource that stays open.
+fn SchemaInstalled(id String) bool {
+    schemaKeyAnswer(id, "") != "\n"
+}
+
 /// Whether a schema called id is installed and has a key called key.
 fn SchemaHasKey(id String, key String) bool {
-    const schema = SettingsSchemaLookup(id) else { return false }
-    schema.HasKey(key)
+    schemaKeyAnswer(id, key) != "\n"
 }
 
 /// The GVariant type string of a key of an installed schema, or an empty string when the schema or the key is missing.
 fn SchemaKeyType(id String, key String) String {
-    const schema = SettingsSchemaLookup(id) else { return "" }
-    const entry = schema.GetKey(key) else { return "" }
-    entry.GetValueType()
+    const answer = schemaKeyAnswer(id, key)
+    if answer == "\n" return ""
+    answer
+}
+
+/// The value type of key in schema id, or a newline when the schema or the key is missing; looked up
+/// in the compiled schema once and remembered.
+fn schemaKeyAnswer(id String, key String) String {
+    const cacheKey = id + "\n" + key
+    var cached Option<String> = .None
+    hub.Edit(fn(&state settingsHub) void capture(cacheKey, &cached) {
+        discard state.keyAnswers.Visit(cacheKey, fn(found String) void capture(&cached) { cached = .Some(text.Copy(found)) })
+    })
+    match cached {
+        Some(found): { return found }
+        None: {}
+    }
+    var answer = "\n"
+    match SettingsSchemaLookup(id) {
+        Some(schema): {
+            if key == "" {
+                answer = ""
+            }
+            if key != "" && schema.HasKey(key) {
+                match schema.GetKey(key) {
+                    Some(entry): { answer = entry.GetValueType() }
+                    None: {}
+                }
+            }
+        }
+        None: {}
+    }
+    const stored = text.Copy(answer)
+    hub.Edit(fn(&state settingsHub) void capture(cacheKey, stored) { state.keyAnswers.Set(cacheKey, text.Copy(stored)) })
+    answer
 }
 
 /// The key name and path of one object's key, with the schema key when the schema has it.
@@ -88,16 +151,16 @@ fn lookupKey(handle u64, name String) keyLookup {
     hub.Edit(fn(&state settingsHub) keyLookup capture(handle, name) {
         var result = keyLookup { found = false path = "" key = emptyKey() pending = "-" delayed = false }
         discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(name, &result) {
-            const schemaKey = record.schema.GetKey(name) else { return }
-            result.found = true
-            result.path = text.Copy(record.path) + text.Copy(name)
-            result.key = schemaKey
-            result.delayed = record.delayed
-            const at = record.pendingKeys.Find(name)
-            if at >= 0 {
-                result.pending = record.pendingValues.At(at)
-            }
-        })
+                const schemaKey = record.schema.GetKey(name) else { return }
+                result.found = true
+                result.path = text.Copy(record.path) + text.Copy(name)
+                result.key = schemaKey
+                result.delayed = record.delayed
+                const at = record.pendingKeys.Find(name)
+                if at >= 0 {
+                    result.pending = record.pendingValues.At(at)
+                }
+            })
         result
     })
 }
@@ -123,6 +186,10 @@ fn writableAt(path String) bool {
 /// GSettings: a view of one schema at one path of the settings backend.
 struct Settings {
     handle u64
+
+    fn Share(self) Settings {
+        Settings { handle = self.handle }
+    }
 
     /// g_settings_get_value.
     fn GetValue(self, key String) gvariant.Variant {
@@ -153,6 +220,11 @@ struct Settings {
         if looked.pending != "-" return parsedIn(looked.key, looked.pending)
         const written = userTextOf(looked.path) else { return .None }
         parsedIn(looked.key, written)
+    }
+
+    /// Reports whether the user set a value for the key.
+    fn HasUserValue(self, key String) bool {
+        self.GetUserValue(key).IsSome()
     }
 
     /// g_settings_get_default_value.
@@ -207,12 +279,12 @@ struct Settings {
             var values = texts.NewList()
             var base = ""
             discard state.records.Edit(idText(handle), fn(&record settingsRecord) void capture(&keys, &values, &base) {
-                keys = record.pendingKeys.Copy()
-                values = record.pendingValues.Copy()
-                base = text.Copy(record.path)
-                record.pendingKeys = texts.NewList()
-                record.pendingValues = texts.NewList()
-            })
+                    keys = record.pendingKeys.Copy()
+                    values = record.pendingValues.Copy()
+                    base = text.Copy(record.path)
+                    record.pendingKeys = texts.NewList()
+                    record.pendingValues = texts.NewList()
+                })
             var written = texts.NewList()
             const ordered = keys.Sorted()
             var index = 0
@@ -240,10 +312,10 @@ struct Settings {
         const keys = hub.Edit(fn(&state settingsHub) texts.List capture(handle) {
             var taken = texts.NewList()
             discard state.records.Edit(idText(handle), fn(&record settingsRecord) void capture(&taken) {
-                taken = record.pendingKeys.Copy()
-                record.pendingKeys = texts.NewList()
-                record.pendingValues = texts.NewList()
-            })
+                    taken = record.pendingKeys.Copy()
+                    record.pendingKeys = texts.NewList()
+                    record.pendingValues = texts.NewList()
+                })
             taken
         })
         var index = 0
@@ -431,9 +503,9 @@ struct Settings {
         const target = hub.Edit(fn(&state settingsHub) texts.List capture(handle, name) {
             var found = texts.NewList()
             discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(name, &found) {
-                found.Append(record.schema.childSchema(name))
-                found.Append(text.Copy(record.path) + text.Copy(name) + "/")
-            })
+                    found.Append(record.schema.childSchema(name))
+                    found.Append(text.Copy(record.path) + text.Copy(name) + "/")
+                })
             found
         })
         if target.Len() < 2 return NewSettingsWithPath("", "/")
@@ -486,10 +558,10 @@ struct Settings {
             discard state.records.Remove(idText(owner))
             var owned = texts.NewList()
             state.handlers.Each(fn(id String, handler changedHandler) void capture(owner, &owned) {
-                if handler.owner == owner {
-                    owned.Append(text.Copy(id))
-                }
-            })
+                    if handler.owner == owner {
+                        owned.Append(text.Copy(id))
+                    }
+                })
             var index = 0
             while index < owned.Len() {
                 const key = owned.At(index)
@@ -582,16 +654,16 @@ fn writeKey(handle u64, key String, path String, printed String) bool {
         if !state.backend.writable(path) return 0
         var held = false
         discard state.records.Edit(idText(handle), fn(&record settingsRecord) void capture(key, printed, &held) {
-            if !record.delayed return
-            held = true
-            const at = record.pendingKeys.Find(key)
-            if at >= 0 {
-                record.pendingValues.Set(at, text.Copy(printed))
-                return
-            }
-            record.pendingKeys.Append(text.Copy(key))
-            record.pendingValues.Append(text.Copy(printed))
-        })
+                if !record.delayed return
+                held = true
+                const at = record.pendingKeys.Find(key)
+                if at >= 0 {
+                    record.pendingValues.Set(at, text.Copy(printed))
+                    return
+                }
+                record.pendingKeys.Append(text.Copy(key))
+                record.pendingValues.Append(text.Copy(printed))
+            })
         if held return 1
         if !state.backend.storeText(path, printed) return 0
         discard state.backend.flush()
@@ -612,10 +684,10 @@ fn emitChanged(owner u64, key String) void {
     const calls = hub.Edit(fn(&state settingsHub) texts.List capture(owner, key) {
         var found = texts.NewList()
         state.handlers.Each(fn(id String, record changedHandler) void capture(owner, key, &found) {
-            if record.owner == owner && (record.detail == "" || text.Equal(record.detail, key)) {
-                found.Append(text.Copy(id))
-            }
-        })
+                if record.owner == owner && (record.detail == "" || text.Equal(record.detail, key)) {
+                    found.Append(text.Copy(id))
+                }
+            })
         found
     })
     var index = 0
@@ -664,12 +736,12 @@ fn notifyPathExcept(path String, skipped u64) void {
     const targets = hub.Edit(fn(&state settingsHub) texts.List capture(path, skippedId) {
         var found = texts.NewList()
         state.records.Each(fn(id String, record settingsRecord) void capture(path, skippedId, &found) {
-            if text.Equal(id, skippedId) || !text.StartsWith(path, record.path) return
-            const key = texts.Slice(path, text.ByteLen(record.path), text.ByteLen(path))
-            if !record.schema.HasKey(key) || record.pendingKeys.Contains(key) return
-            found.Append(text.Copy(id))
-            found.Append(text.Copy(key))
-        })
+                if text.Equal(id, skippedId) || !text.StartsWith(path, record.path) return
+                const key = texts.Slice(path, text.ByteLen(record.path), text.ByteLen(path))
+                if !record.schema.HasKey(key) || record.pendingKeys.Contains(key) return
+                found.Append(text.Copy(id))
+                found.Append(text.Copy(key))
+            })
         found
     })
     var index = 0

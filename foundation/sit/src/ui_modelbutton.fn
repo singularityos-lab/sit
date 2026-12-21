@@ -205,9 +205,7 @@ fn widgetSetTooltipIn(&state UiState, slot u32, value Option<String>) void {
 
 /// gtk_widget_set_state_flags inside a UI borrow.
 fn widgetSetStateFlagsIn(&state UiState, slot u32, flags u32, clear bool) void {
-    const node = takeWidget(&state, slot)
-    const current = node.flags
-    restoreWidget(&state, slot, $node)
+    const current = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     if (!clear && (current & flags) == flags) || (clear && current == flags) return
     const allowed = ~(StateFlagsDirLtr() | StateFlagsDirRtl())
     if clear {
@@ -219,18 +217,14 @@ fn widgetSetStateFlagsIn(&state UiState, slot u32, flags u32, clear bool) void {
 
 /// gtk_widget_unset_state_flags inside a UI borrow.
 fn widgetUnsetStateFlagsIn(&state UiState, slot u32, flags u32) void {
-    const node = takeWidget(&state, slot)
-    const current = node.flags
-    restoreWidget(&state, slot, $node)
+    const current = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     if (current & flags) == 0 return
     const allowed = ~(StateFlagsDirLtr() | StateFlagsDirRtl())
     widgetUpdateStateFlags(&state, slot, 0, flags & allowed)
 }
 
 fn widgetStateFlagsIn(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    restoreWidget(&state, slot, $node)
+    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     flags
 }
 
@@ -305,9 +299,7 @@ fn labelPlainText(&state UiState, slot u32) String {
 }
 
 fn labelUsesMarkup(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const markup = node.useMarkup
-    restoreWidget(&state, slot, $node)
+    const markup = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.useMarkup })
     markup
 }
 
@@ -1289,9 +1281,7 @@ fn modelButtonFocusIn(id WidgetId) void {
 /// gesture_pressed.
 fn modelButtonGesturePressed(id WidgetId, click u32) void {
     widgetDo(id, fn(&state UiState, slot u32) void {
-        const node = takeWidget(&state, slot)
-        const focusOnClick = node.focusOnClick
-        restoreWidget(&state, slot, $node)
+        const focusOnClick = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusOnClick })
         if focusOnClick && !widgetHasFocusIn(&state, slot) {
             discard grabFocus(&state, slot)
         }
@@ -1312,9 +1302,7 @@ fn modelButtonGestureReleased(id WidgetId, x f64, y f64) void {
 
 /// gtk_widget_has_focus: the focus of a window that is active.
 fn widgetHasFocusIn(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const has = node.hasFocus
-    restoreWidget(&state, slot, $node)
+    const has = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.hasFocus })
     has
 }
 

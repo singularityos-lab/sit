@@ -374,9 +374,7 @@ struct atspiTextFacts {
 }
 
 fn atspiLabelFacts(&state UiState, slot u32) atspiTextFacts {
-    const node = takeWidget(&state, slot)
-    const caret = node.labelCaret
-    restoreWidget(&state, slot, $node)
+    const caret = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.labelCaret })
     const bounds = labelSelectionBounds(&state, slot)
     atspiTextFacts { contents = labelTextOf(&state, slot) caret = caret hasSelection = bounds[0] != bounds[1] selection = bounds }
 }
@@ -1295,9 +1293,7 @@ fn atspiHasBounds(bounds Option<[2]i32>) bool {
 
 /// gtk_label_get_selectable.
 fn atspiLabelSelectable(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const selectable = node.selectable
-    restoreWidget(&state, slot, $node)
+    const selectable = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.selectable })
     selectable
 }
 

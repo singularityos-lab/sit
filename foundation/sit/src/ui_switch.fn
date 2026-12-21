@@ -52,9 +52,7 @@ fn newSwitchState() switchState {
 }
 
 fn switchOf(&state UiState, slot u32) switchState {
-    const node = takeWidget(&state, slot)
-    const value = node.toggle
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<switchState>(&state, slot, fn(node widgetNode) switchState { node.toggle })
     value
 }
 

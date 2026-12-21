@@ -125,7 +125,8 @@ fn FileSetContents(path String, data bytes.Bytes) Result<void, GioError> {
 }
 
 /// g_file_set_contents_full: with CONSISTENT the bytes go to a temporary file beside the target,
-/// synced when DURABLE or when replacing an existing file, then renamed over it.
+/// synced when DURABLE or when replacing an existing file, then renamed over it. With ONLY_EXISTING
+/// a file that is not there yet is written directly, without those guarantees.
 fn FileSetContentsFull(path String, data bytes.Bytes, flags u32, mode i32) Result<void, GioError> {
     const permissions = u32.From(mode) else { return .Err(fileError(24, "Invalid file mode")) }
     if (flags & (FileSetContentsFlagsConsistent() | FileSetContentsFlagsDurable())) == 0 {
@@ -139,7 +140,7 @@ fn FileSetContentsFull(path String, data bytes.Bytes, flags u32, mode i32) Resul
     }
     const existed = FileTest(path, FileTestExists())
     if (flags & FileSetContentsFlagsOnlyExisting()) != 0 && !existed {
-        return .Err(fileError(4, "Failed to write file “" + path + "”: it does not exist"))
+        return FileSetContentsFull(path, data, 0, mode)
     }
     const suffix = UuidStringRandom()
     const tag = text.Slice(suffix, 0, 6) else { "tmp" }

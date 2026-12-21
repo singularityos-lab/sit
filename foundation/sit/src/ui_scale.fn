@@ -1118,3 +1118,14 @@ struct Scale implements Widget, Orientable, IsRange, IsScale {
 fn ScaleType() usize {
     141
 }
+
+/// The scale behind a widget handle, when it is one.
+fn ScaleOf(widget Widget) Option<Scale> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Scale
+    })
+    if !matches return .None
+    .Some(Scale { id = id thread = currentUiThread() })
+}

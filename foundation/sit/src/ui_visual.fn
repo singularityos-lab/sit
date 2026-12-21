@@ -58,7 +58,7 @@ fn widgetSetVisualTransform(id WidgetId, transform Option<Transform>) bool {
         queueAllocate(&state, slot)
         a11yBoundsChanged(&state, slot)
         if parent != noWidget() {
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         true
     })
@@ -191,12 +191,10 @@ fn widgetSetVisualClip(id WidgetId, clip Option<RoundedBox>) bool {
 
 /// The visual clip of slot in window coordinates, if it has one.
 fn visualClipBox(&state UiState, slot u32) Option<RoundedBox> {
-    const node = takeWidget(&state, slot)
-    const present = node.visualClipSet
-    var box = node.visualClip
-    const x = node.x
-    const y = node.y
-    restoreWidget(&state, slot, $node)
+    const present = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visualClipSet })
+    var box = readWidget<RoundedBox>(&state, slot, fn(node widgetNode) RoundedBox { node.visualClip })
+    const x = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.x })
+    const y = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.y })
     if !present return .None
     box.X = box.X + narrowReal(realOf(x))
     box.Y = box.Y + narrowReal(realOf(y))

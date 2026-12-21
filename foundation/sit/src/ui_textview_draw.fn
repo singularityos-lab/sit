@@ -20,16 +20,12 @@ struct tvChildState {
 }
 
 fn tvChildOf(&state UiState, slot u32) tvChildState {
-    const data = takeExtra(&state, slot)
-    match data {
-        TextViewChild(value): {
-            const copy = value
-            var back extraData = .TextViewChild(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<tvChildState>(&state, slot, fn(data extraData) tvChildState {
+        match data {
+            TextViewChild(value): value
+            _: panic("widget is not a text view child")
         }
-        _: panic("widget is not a text view child")
-    }
+    })
 }
 
 fn storeTvChild(&state UiState, slot u32, value tvChildState) void {

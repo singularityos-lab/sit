@@ -149,9 +149,7 @@ fn gridHomogeneous(&state UiState, slot u32, orientation i32) bool {
 }
 
 fn gridBaselineRow(&state UiState, slot u32) i32 {
-    const node = takeWidget(&state, slot)
-    const row = node.baselineRow
-    restoreWidget(&state, slot, $node)
+    const row = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.baselineRow })
     row
 }
 
@@ -206,9 +204,7 @@ fn dropRowBaselines(&state UiState, slot u32) void {
 
 /// sit_widget_get_baseline: the allocated baseline less the top margin, border and padding.
 fn gridWidgetBaseline(&state UiState, slot u32) i32 {
-    const node = takeWidget(&state, slot)
-    const baseline = node.baseline
-    restoreWidget(&state, slot, $node)
+    const baseline = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.baseline })
     if baseline == -1 return -1
     const extent = styleExtent(&state, slot)
     baseline - extent.margin[0] - extent.border[0] - extent.padding[0]

@@ -266,7 +266,7 @@ fn queueBackgroundEffect(window WidgetId, mode BackgroundEffect, hasRegion bool,
         })
     })
     if queued {
-        requestSurfaceUpdate()
+        requestWindowUpdate(window)
     }
     queued
 }
@@ -288,6 +288,14 @@ fn requestSurfaceUpdate() void {
     ui.Edit(fn(&state UiState) void { state.drawPending = true })
 }
 
+/// gdk_surface_queue_render for one surface: only that window draws a frame to carry its state.
+fn requestWindowUpdate(window WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(window) {
+        const slot = liveSlot(&state, window) else { return }
+        queueDrawOf(&state, slot)
+    })
+}
+
 /// sit_wayland_surface_set_background_effect_corner_radius.
 fn queueBackgroundCornerRadius(window WidgetId, radius u32) bool {
     const queued = surfaceExtras.Edit(fn(&table surfaceExtraTable) i32 capture(window, radius) {
@@ -301,7 +309,7 @@ fn queueBackgroundCornerRadius(window WidgetId, radius u32) bool {
         })
     })
     if queued == 2 {
-        requestSurfaceUpdate()
+        requestWindowUpdate(window)
     }
     queued > 0
 }

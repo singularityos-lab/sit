@@ -445,6 +445,7 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
                     None: {}
                     Some(loaded): {
                         entry.path = text.Copy(found.path)
+                        entry.symbolic = iconPathIsSymbolic(found.path)
                         entry.width = realOf(loaded.width)
                         entry.height = realOf(loaded.height)
                         entry.texture = .Some(loaded)

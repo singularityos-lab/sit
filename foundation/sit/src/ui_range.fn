@@ -154,9 +154,7 @@ fn newRangeState() rangeState {
 }
 
 fn rangeOf(&state UiState, slot u32) rangeState {
-    const node = takeWidget(&state, slot)
-    const value = node.range
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<rangeState>(&state, slot, fn(node widgetNode) rangeState { node.range })
     value
 }
 
@@ -204,9 +202,7 @@ fn truncInt(value f64) i32 {
 }
 
 fn orientationOf(&state UiState, slot u32) Orientation {
-    const node = takeWidget(&state, slot)
-    const orientation = node.orientation
-    restoreWidget(&state, slot, $node)
+    const orientation = readWidget<Orientation>(&state, slot, fn(node widgetNode) Orientation { node.orientation })
     orientation
 }
 
@@ -582,9 +578,7 @@ fn rangeTroughSliderLengths(&state UiState, slot u32, value rangeState) [2]i32 {
 }
 
 fn liveSlider(&state UiState, slider u32) bool {
-    const node = takeWidget(&state, slider)
-    const live = node.live
-    restoreWidget(&state, slider, $node)
+    const live = readWidget<bool>(&state, slider, fn(node widgetNode) bool { node.live })
     live
 }
 

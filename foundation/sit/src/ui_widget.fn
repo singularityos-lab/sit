@@ -385,10 +385,8 @@ contract Widget {
                 Some(slot): {
                     var current = slot
                     while current != noWidget() {
-                        const node = takeWidget(&state, current)
-                        const shown = node.visible
-                        const parent = node.parent
-                        restoreWidget(&state, current, $node)
+                        const shown = readWidget<bool>(&state, current, fn(node widgetNode) bool { node.visible })
+                        const parent = readWidget<u32>(&state, current, fn(node widgetNode) u32 { node.parent })
                         if !shown return false
                         current = parent
                     }
@@ -414,9 +412,7 @@ contract Widget {
 
     fn SetStateFlags(self, flags u32, clear bool) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags, clear) {
-            const node = takeWidget(&state, slot)
-            const current = node.flags
-            restoreWidget(&state, slot, $node)
+            const current = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
             if (!clear && (current & flags) == flags) || (clear && current == flags) return
             const allowed = ~(StateFlagsDirLtr() | StateFlagsDirRtl())
             if clear {
@@ -429,9 +425,7 @@ contract Widget {
 
     fn UnsetStateFlags(self, flags u32) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags) {
-            const node = takeWidget(&state, slot)
-            const current = node.flags
-            restoreWidget(&state, slot, $node)
+            const current = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
             if (current & flags) == 0 return
             widgetUpdateStateFlags(&state, slot, 0, flags)
         })
@@ -443,9 +437,7 @@ contract Widget {
             match liveSlot(&state, id) {
                 None: 0
                 Some(slot): {
-                    const node = takeWidget(&state, slot)
-                    const flags = node.flags
-                    restoreWidget(&state, slot, $node)
+                    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
                     flags
                 }
             }
@@ -637,9 +629,7 @@ contract Widget {
             match liveSlot(&state, id) {
                 None: .Visible
                 Some(slot): {
-                    const node = takeWidget(&state, slot)
-                    const overflow = node.overflow
-                    restoreWidget(&state, slot, $node)
+                    const overflow = readWidget<Overflow>(&state, slot, fn(node widgetNode) Overflow { node.overflow })
                     overflow
                 }
             }
@@ -1647,9 +1637,7 @@ fn widgetTypeName(kind widgetKind) String {
 fn parentInsensitive(&state UiState, slot u32) bool {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return false
-    const node = takeWidget(&state, parent)
-    const flags = node.flags
-    restoreWidget(&state, parent, $node)
+    const flags = readWidget<u32>(&state, parent, fn(node widgetNode) u32 { node.flags })
     (flags & StateFlagsInsensitive()) != 0
 }
 
@@ -1684,12 +1672,10 @@ fn invalidateExpand(&state UiState, slot u32) void {
 
 /// gtk_widget_compute_expand: an explicit setting wins, otherwise any visible child that expands.
 fn computeExpand(&state UiState, slot u32, orientation Orientation) bool {
-    const node = takeWidget(&state, slot)
-    const shown = node.visible
-    const valid = node.expandValid
-    const horizontal = node.computedHexpand
-    const vertical = node.computedVexpand
-    restoreWidget(&state, slot, $node)
+    const shown = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible })
+    const valid = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.expandValid })
+    const horizontal = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.computedHexpand })
+    const vertical = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.computedVexpand })
     if !shown return false
     if !valid {
         refreshExpand(&state, slot)
@@ -1725,9 +1711,7 @@ fn refreshExpand(&state UiState, slot u32) void {
         }
     }
     while child != noWidget() {
-        const childNode = takeWidget(&state, child)
-        const shown = childNode.visible
-        restoreWidget(&state, child, $childNode)
+        const shown = readWidget<bool>(&state, child, fn(node widgetNode) bool { node.visible })
         if shown {
             horizontal = horizontal || computeExpand(&state, child, .Horizontal)
             vertical = vertical || computeExpand(&state, child, .Vertical)

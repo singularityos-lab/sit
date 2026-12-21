@@ -20,16 +20,12 @@ fn eventExpanderActivate() u8 {
 }
 
 fn expanderOf(&state UiState, slot u32) expanderState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Expander(value): {
-            const copy = value
-            var back extraData = .Expander(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<expanderState>(&state, slot, fn(data extraData) expanderState {
+        match data {
+            Expander(value): value
+            _: panic("widget is not an expander")
         }
-        _: panic("widget is not an expander")
-    }
+    })
 }
 
 fn storeExpander(&state UiState, slot u32, value expanderState) void {
@@ -146,9 +142,7 @@ fn expanderFocusInSite(&state UiState, slot u32, expander expanderState, site u8
 }
 
 fn nodeChildVisible(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const shown = node.childVisible
-    restoreWidget(&state, slot, $node)
+    const shown = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.childVisible })
     shown
 }
 
@@ -340,9 +334,7 @@ struct Expander implements Widget {
             const slot = liveSlot(&state, self.id) else { return "" }
             const label = expanderOf(&state, slot).label
             if label == noWidget() || widgetKindOf(&state, label) != .Label return ""
-            const node = takeWidget(&state, label)
-            const value = text.Copy(node.text)
-            restoreWidget(&state, label, $node)
+            const value = readWidget<String>(&state, label, fn(node widgetNode) String { text.Copy(node.text) })
             value
         })
     }

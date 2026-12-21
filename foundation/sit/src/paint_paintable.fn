@@ -610,12 +610,10 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
     var index u64 = 1
     while index < state.nodes.len() {
         const widgetSlot = slotOfIndex(index)
-        const node = takeWidget(&state, widgetSlot)
-        const holds = node.live && widgetDrawsPaintable(node, id)
-        const imageHolds = node.live && imageDrawsPaintable(node, id)
-        restoreWidget(&state, widgetSlot, $node)
+        const holds = readWidget<bool>(&state, widgetSlot, fn(node widgetNode) bool capture(id) { node.live && widgetDrawsPaintable(node, id) })
+        const imageHolds = readWidget<bool>(&state, widgetSlot, fn(node widgetNode) bool capture(id) { node.live && imageDrawsPaintable(node, id) })
         if imageHolds {
-            imageHelperInvalidate(&state)
+            imageHelperInvalidate(&state, widgetSlot)
         }
         if holds {
             if size {

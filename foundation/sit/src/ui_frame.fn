@@ -11,16 +11,12 @@ struct frameState {
 }
 
 fn frameOf(&state UiState, slot u32) frameState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Frame(value): {
-            const copy = value
-            var back extraData = .Frame(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<frameState>(&state, slot, fn(data extraData) frameState {
+        match data {
+            Frame(value): value
+            _: panic("widget is not a frame")
         }
-        _: panic("widget is not a frame")
-    }
+    })
 }
 
 fn storeFrame(&state UiState, slot u32, value frameState) void {

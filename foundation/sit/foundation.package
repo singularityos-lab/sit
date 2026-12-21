@@ -3,6 +3,8 @@ name sit
 version 1.0.0
 language 1
 source src
+native_library c
+native_name sit_core
 dependency gvariant ^0.1.0 registry foundation
 dependency reals ^0.1.5 registry foundation
 dependency sinty.iride ^0.1.0 registry foundation
@@ -11,3 +13,12 @@ dependency sinty.collections ^0.1.2 registry foundation
 dependency sit.gio 1.0.0 path ../gio
 dependency sit.layout 0.1.0 path ../layout
 dependency texts ^0.1.14 registry foundation
+native_link vulkan target linux
+native_link turbojpeg target linux
+native_link webp target linux
+native_link png16 target linux
+native_link harfbuzz target linux
+native_link freetype target linux
+native_link fontconfig target linux
+native_link xkbcommon target linux
+native_link wayland-client target linux

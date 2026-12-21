@@ -1,41 +1,115 @@
 package sit
 
 import std.format
+import std.text
 
 /// What a style change touches, as gtk_css_style_change_affects reads it for css_changed.
-struct cssChangeKeys {
-    size String
-    textSize String
-    transform String
+struct cssChangeAffects {
+    size bool
+    textSize bool
+    transform bool
+    inherited bool
 }
 
-fn cssSidesKey(sides cssBoxSides) String {
-    format.F64(sides.top) + "," + format.F64(sides.right) + "," + format.F64(sides.bottom) + "," + format.F64(sides.left)
+fn cssSidesEqual(left cssBoxSides, right cssBoxSides) bool {
+    left.top == right.top && left.right == right.right && left.bottom == right.bottom && left.left == right.left
 }
 
-fn cssLengthKey(length cssLength) String {
-    format.F64(length.px) + "/" + format.F64(length.em) + "/" + format.F64(length.percent)
+fn cssLengthEqual(left cssLength, right cssLength) bool {
+    left.px == right.px && left.em == right.em && left.percent == right.percent
 }
 
-/// The values of the properties flagged GTK_CSS_AFFECTS_SIZE, GTK_CSS_AFFECTS_TEXT_SIZE and
-/// GTK_CSS_AFFECTS_TRANSFORM, so two computed styles compare by what each change affects.
-fn cssChangeKeysOf(&style cssStyle) cssChangeKeys {
-    const styles = style.borderStyles
-    const size = cssSidesKey(style.margin) + ";" + cssSidesKey(style.padding) + ";" + cssSidesKey(style.borderWidth) + ";" +
-        format.U32(u32.From(styles.top)) + format.U32(u32.From(styles.right)) + format.U32(u32.From(styles.bottom)) + format.U32(u32.From(styles.left)) + ";" +
-        format.F64(style.minWidth) + "x" + format.F64(style.minHeight) + ";" + format.F64(style.borderSpacingX) + "," + format.F64(style.borderSpacingY) + ";" +
-        format.F64(style.iconSize) + ";" + format.F64(style.fontSize)
-    const textSize = style.fontFamily + ";" + format.F64(style.fontSize) + ";" + format.U32(u32.From(style.fontStyle)) + ";" + format.U32(style.fontWeight) + ";" +
-        format.F64(style.letterSpacing) + ";" + format.U32(u32.From(style.textTransform)) + ";" + style.fontFeatures
-    var transform = ""
+fn cssRgbaEqual(left Rgba, right Rgba) bool {
+    left.Red == right.Red && left.Green == right.Green && left.Blue == right.Blue && left.Alpha == right.Alpha
+}
+
+fn cssBorderStylesEqual(left cssBorderStyles, right cssBorderStyles) bool {
+    left.top == right.top && left.right == right.right && left.bottom == right.bottom && left.left == right.left
+}
+
+fn cssTransformsEqual(left arena<cssTransformOp>, right arena<cssTransformOp>) bool {
+    if left.len() != right.len() return false
     var index u64 = 0
-    while index < style.transforms.len() {
-        const op = visitArena<cssTransformOp, cssTransformOp>(&style.transforms, index, fn(item cssTransformOp) cssTransformOp { item })
-        transform = transform + format.U32(u32.From(op.kind)) + ":" + cssLengthKey(op.x) + ":" + cssLengthKey(op.y) + ":" + format.F64(op.a) + "," +
-            format.F64(op.b) + "," + format.F64(op.c) + "," + format.F64(op.d) + "," + format.F64(op.e) + "," + format.F64(op.f) + ";"
+    while index < left.len() {
+        const one = readArena<cssTransformOp, cssTransformOp>(left, index, fn(item cssTransformOp) cssTransformOp { item })
+        const two = readArena<cssTransformOp, cssTransformOp>(right, index, fn(item cssTransformOp) cssTransformOp { item })
+        if one.kind != two.kind || !cssLengthEqual(one.x, two.x) || !cssLengthEqual(one.y, two.y) return false
+        if one.a != two.a || one.b != two.b || one.c != two.c || one.d != two.d || one.e != two.e || one.f != two.f return false
         index += 1
     }
-    cssChangeKeys { size = size textSize = textSize transform = transform }
+    true
+}
+
+fn cssShadowsEqual(left arena<cssShadow>, right arena<cssShadow>) bool {
+    if left.len() != right.len() return false
+    var index u64 = 0
+    while index < left.len() {
+        const one = readArena<cssShadow, cssShadow>(left, index, fn(item cssShadow) cssShadow { item })
+        const two = readArena<cssShadow, cssShadow>(right, index, fn(item cssShadow) cssShadow { item })
+        if one.x != two.x || one.y != two.y || one.blur != two.blur || one.spread != two.spread || one.inset != two.inset return false
+        if !cssRgbaEqual(one.color, two.color) return false
+        index += 1
+    }
+    true
+}
+
+fn cssTokensEqual(left arena<cssToken>, right arena<cssToken>) bool {
+    if left.len() != right.len() return false
+    var index u64 = 0
+    while index < left.len() {
+        const same = readArena<cssToken, bool>(left, index, fn(one cssToken) bool capture(right, index) {
+            readArena<cssToken, bool>(right, index, fn(two cssToken) bool capture(one) {
+                    one.number == two.number && text.Equal(one.value, two.value)
+                })
+        })
+        if !same return false
+        index += 1
+    }
+    true
+}
+
+/// Two sets are equal when they are the same shared set, or hold the same names and tokens.
+fn cssCustomSetsEqual(left cssCustomSet, right cssCustomSet) bool {
+    if left.id == right.id return true
+    var same = false
+    left.entries.With(fn(one cssCustomList) void capture(right, &same) {
+        right.entries.With(fn(two cssCustomList) void capture(one, &same) {
+            same = cssCustomsEqual(one.items, two.items)
+        })
+    })
+    same
+}
+
+fn cssCustomsEqual(left arena<cssCustomProperty>, right arena<cssCustomProperty>) bool {
+    if left.len() != right.len() return false
+    var index u64 = 0
+    while index < left.len() {
+        const same = readArena<cssCustomProperty, bool>(left, index, fn(one cssCustomProperty) bool capture(right, index) {
+            readArena<cssCustomProperty, bool>(right, index, fn(two cssCustomProperty) bool capture(one) {
+                    text.Equal(one.name, two.name) && cssTokensEqual(one.value, two.value)
+                })
+        })
+        if !same return false
+        index += 1
+    }
+    true
+}
+
+/// gtk_css_style_change_affects for the GTK_CSS_AFFECTS_SIZE, GTK_CSS_AFFECTS_TEXT_SIZE and
+/// GTK_CSS_AFFECTS_TRANSFORM properties, plus whether a value children inherit changed.
+fn cssChangeAffectsOf(&old cssStyle, &now cssStyle) cssChangeAffects {
+    const size = !cssSidesEqual(old.margin, now.margin) || !cssSidesEqual(old.padding, now.padding) ||
+        !cssSidesEqual(old.borderWidth, now.borderWidth) || !cssBorderStylesEqual(old.borderStyles, now.borderStyles) ||
+        old.minWidth != now.minWidth || old.minHeight != now.minHeight || old.borderSpacingX != now.borderSpacingX ||
+        old.borderSpacingY != now.borderSpacingY || old.iconSize != now.iconSize || old.fontSize != now.fontSize
+    const textSize = !text.Equal(old.fontFamily, now.fontFamily) || old.fontSize != now.fontSize || old.fontStyle != now.fontStyle ||
+        old.fontWeight != now.fontWeight || old.letterSpacing != now.letterSpacing || old.textTransform != now.textTransform ||
+        !text.Equal(old.fontFeatures, now.fontFeatures)
+    const transform = !cssTransformsEqual(old.transforms, now.transforms)
+    const inherited = !cssRgbaEqual(old.color, now.color) || textSize || !cssRgbaEqual(old.caretColor, now.caretColor) ||
+        old.caretCurrent != now.caretCurrent || old.iconSize != now.iconSize || !cssShadowsEqual(old.textShadows, now.textShadows) ||
+        !cssShadowsEqual(old.iconShadows, now.iconShadows) || !cssCustomSetsEqual(old.customs, now.customs)
+    cssChangeAffects { size = size textSize = textSize transform = transform inherited = inherited }
 }
 
 /// gtk_widget_peek_pango_context: the widget kinds that lay out text themselves.
@@ -63,13 +137,15 @@ fn widgetIsRooted(&state UiState, slot u32) bool {
 /// gtk_css_node_validate before a layout: every stale style below slot is computed again, so each
 /// widget reacts to its change before anything is measured.
 fn validateStyles(&state UiState, slot u32) void {
-    const node = takeWidget(&state, slot)
-    const valid = node.styleValid
-    const first = node.firstChild
-    restoreWidget(&state, slot, $node)
-    if !valid {
+    const flags = readWidget<[2]bool>(&state, slot, fn(node widgetNode) [2]bool { [node.styleValid, node.styleChildInvalid] })
+    if !flags[0] {
         ensureStyle(&state, slot)
     }
+    if !flags[1] && flags[0] return
+    var node = takeWidget(&state, slot)
+    node.styleChildInvalid = false
+    const first = node.firstChild
+    restoreWidget(&state, slot, $node)
     var child = first
     while child != noWidget() {
         const next = widgetLink(&state, child, 2)
@@ -80,20 +156,20 @@ fn validateStyles(&state UiState, slot u32) void {
 
 /// gtk_widget_real_css_changed: a first style or one changing the size resizes the widget, one moving
 /// only its transform reallocates the parent, any other only redraws.
-fn widgetCssChanged(&state UiState, slot u32, first bool, old cssChangeKeys, now cssChangeKeys) void {
+fn widgetCssChanged(&state UiState, slot u32, first bool, change cssChangeAffects) void {
     if !widgetIsRooted(&state, slot) return
     customQueueDraw(&state, slot)
     if first {
         queueResize(&state, slot)
         return
     }
-    if old.size != now.size || (widgetKindHasText(widgetKindOf(&state, slot)) && old.textSize != now.textSize) {
+    if change.size || (widgetKindHasText(widgetKindOf(&state, slot)) && change.textSize) {
         queueResize(&state, slot)
         return
     }
-    if old.transform != now.transform {
+    if change.transform {
         const parent = widgetLink(&state, slot, 0)
         queueAllocate(&state, parent)
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }

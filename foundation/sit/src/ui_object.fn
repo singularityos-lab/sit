@@ -153,9 +153,7 @@ fn newMeterState() meterState {
 }
 
 fn meterOf(&state UiState, slot u32) meterState {
-    const node = takeWidget(&state, slot)
-    const value = node.meter
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<meterState>(&state, slot, fn(node widgetNode) meterState { node.meter })
     value
 }
 

@@ -70,16 +70,12 @@ fn columnFromKey(key u64) WidgetId {
 }
 
 fn columnViewOf(&state UiState, slot u32) columnViewState {
-    const data = takeExtra(&state, slot)
-    match data {
-        ColumnView(value): {
-            const copy = value
-            var back extraData = .ColumnView(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<columnViewState>(&state, slot, fn(data extraData) columnViewState {
+        match data {
+            ColumnView(value): value
+            _: panic("widget is not a column view")
         }
-        _: panic("widget is not a column view")
-    }
+    })
 }
 
 fn storeColumnView(&state UiState, slot u32, value columnViewState) void {

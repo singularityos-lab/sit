@@ -258,7 +258,17 @@ fn maskCells(shape maskShape, hole Option<maskShape>, difference bool, box [4]i6
 }
 
 /// The atlas texel holding the packed corner coverage of shape, rasterized on first use.
-fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>, difference bool) Option<[2]f32> {
+fn shapeMaskSlot(&atlas GlyphAtlas, original maskShape, originalHole Option<maskShape>, difference bool) Option<[2]f32> {
+    // A shape sliding by a fraction of a pixel per frame (a sidebar or popover entering) would need a
+    // new coverage mask every frame. The origin's fraction is snapped to an eighth of a pixel, moving
+    // shape and hole together by at most a sixteenth, so the masks of a moving shape repeat.
+    const deltaX = snappedFraction(original.left) - fractionOf(original.left)
+    const deltaY = snappedFraction(original.top) - fractionOf(original.top)
+    const shape = shiftedMaskShape(original, deltaX, deltaY)
+    const hole = match originalHole {
+        None: Option<maskShape>.None
+        Some(inner): Option<maskShape>.Some(shiftedMaskShape(inner, deltaX, deltaY))
+    }
     var boxes = maskBoxes(shape)
     if difference {
         match hole {
@@ -284,6 +294,18 @@ fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>, dif
     const height = i32.From(layout[3]) else { return .None }
     const stored = atlas.StoreMask(key, &mask, width, height) else { return .None }
     .Some([gpuReal(realOf(stored.X)), gpuReal(realOf(stored.Y))])
+}
+
+fn fractionOf(value f64) f64 {
+    value - reals.Floor(value)
+}
+
+fn snappedFraction(value f64) f64 {
+    reals.Rounded(fractionOf(value) * 8.0) / 8.0
+}
+
+fn shiftedMaskShape(shape maskShape, deltaX f64, deltaY f64) maskShape {
+    maskShape { left = shape.left + deltaX top = shape.top + deltaY right = shape.right + deltaX bottom = shape.bottom + deltaY widths = shape.widths heights = shape.heights }
 }
 
 fn takesShapeMask(kind f32) bool {

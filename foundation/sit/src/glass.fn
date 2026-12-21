@@ -680,19 +680,13 @@ fn widgetOwnBackdrop(&state UiState, slot u32) bool {
     const backdrop = style.backdropFilters.len() > 0
     restoreStyle(&state, slot, $style)
     if backdrop return true
-    const node = takeWidget(&state, slot)
-    const glass = node.glassSet
-    restoreWidget(&state, slot, $node)
+    const glass = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.glassSet })
     glass
 }
 
 fn widgetGlassOf(&state UiState, slot u32) Option<Glass> {
-    const node = takeWidget(&state, slot)
-    const present = node.glassSet
-    const glass = node.glass
-    restoreWidget(&state, slot, $node)
-    if !present return .None
-    .Some(glass)
+    if !readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.glassSet }) return .None
+    .Some(readWidget<Glass>(&state, slot, fn(node widgetNode) Glass { node.glass }))
 }
 
 fn glassAddLateGroup(&scene snapshotScene, x i32, y i32, width i32, height i32, effect i32, size i32, source i32, aux i32, params [12]f32) Option<glassGroupRef> {

@@ -232,9 +232,7 @@ methods Label {
         const id = self.id
         const target = ui.Edit(fn(&state UiState) WidgetId capture(id) {
             const slot = liveSlot(&state, id) else { return noWidgetId() }
-            const node = takeWidget(&state, slot)
-            const given = node.mnemonicWidget
-            restoreWidget(&state, slot, $node)
+            const given = readWidget<WidgetId>(&state, slot, fn(node widgetNode) WidgetId { node.mnemonicWidget })
             if slotOrNone(&state, given) == noWidget() return noWidgetId()
             given
         })

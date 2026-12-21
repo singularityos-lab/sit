@@ -3,6 +3,7 @@ package sit
 import reals
 import std.bytes
 import std.format as fmt
+import std.text
 
 fn vkOk(result i32, step String) bool {
     if result == 0 return true
@@ -14,7 +15,7 @@ fn eightHandles() [8]u64 {
     [0, 0, 0, 0, 0, 0, 0, 0]
 }
 
-fn eightPointers() [8]*void {
+fn eightPointers() [8] *void {
     // SAFETY: null handles are placeholders that Vulkan fills before any use.
     unsafe {
         const none = null<*void>()
@@ -36,6 +37,7 @@ struct VulkanRenderer {
     surface u64
     swapchain u64
     format u32
+    presentMode u32
     compositeAlpha u32
     width u32
     height u32
@@ -120,7 +122,7 @@ struct groupTarget {
 fn createInstance() *void {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
-        var extensions [2]*const u8 = [cString("VK_KHR_surface"), cString("VK_KHR_wayland_surface")]
+        var extensions [2] *const u8 = [cString("VK_KHR_surface"), cString("VK_KHR_wayland_surface")]
         const application = VkApplicationInfo {
             SType = 0
             PNext = null<*const void>()
@@ -225,7 +227,7 @@ fn createDevice(&renderer VulkanRenderer) bool {
             PQueuePriorities = addressOf(priority)
         }
         var dynamic = VkPhysicalDeviceDynamicRenderingFeatures { SType = 1000044003 PNext = null<*void>() DynamicRendering = 1 }
-        var extensions [1]*const u8 = [cString("VK_KHR_swapchain")]
+        var extensions [1] *const u8 = [cString("VK_KHR_swapchain")]
         const info = VkDeviceCreateInfo {
             SType = 3
             PNext = pointerCast<*const void>(addressOf(dynamic))
@@ -324,7 +326,7 @@ fn createSwapchain(&renderer VulkanRenderer, width u32, height u32) bool {
             PQueueFamilyIndices = null<*const u32>()
             PreTransform = 1
             CompositeAlpha = renderer.compositeAlpha
-            PresentMode = 2
+            PresentMode = renderer.presentMode
             Clipped = 1
             OldSwapchain = old
         }
@@ -602,23 +604,23 @@ fn createPipeline(&renderer VulkanRenderer) bool {
         const fragment = shaderModule(renderer.device, nodeFragmentSpirv())
         var stages [2]VkPipelineShaderStageCreateInfo = [
             VkPipelineShaderStageCreateInfo {
-                SType = 18
-                PNext = null<*const void>()
-                Flags = 0
-                Stage = 1
-                Module = vertex
-                PName = cString("main")
-                PSpecializationInfo = null<*const VkSpecializationInfo>()
-            },
+            SType = 18
+            PNext = null<*const void>()
+            Flags = 0
+            Stage = 1
+            Module = vertex
+            PName = cString("main")
+            PSpecializationInfo = null<*const VkSpecializationInfo>()
+        },
             VkPipelineShaderStageCreateInfo {
-                SType = 18
-                PNext = null<*const void>()
-                Flags = 0
-                Stage = 16
-                Module = fragment
-                PName = cString("main")
-                PSpecializationInfo = null<*const VkSpecializationInfo>()
-            }
+            SType = 18
+            PNext = null<*const void>()
+            Flags = 0
+            Stage = 16
+            Module = fragment
+            PName = cString("main")
+            PSpecializationInfo = null<*const VkSpecializationInfo>()
+        }
         ]
         const instanceBinding = VkVertexInputBindingDescription { Binding = 0 Stride = wordFromInt(NodeStride()) InputRate = 1 }
         var attributes [12]VkVertexInputAttributeDescription = [instanceAttribute(0), instanceAttribute(1), instanceAttribute(2), instanceAttribute(3), instanceAttribute(4), instanceAttribute(5), instanceAttribute(6), instanceAttribute(7), instanceAttribute(8), instanceAttribute(9), instanceAttribute(10), instanceAttribute(11)]
@@ -1049,8 +1051,126 @@ fn createCommands(&renderer VulkanRenderer) bool {
     }
 }
 
+fn openStep(timed bool, &last u64, &line String, name String) void {
+    if !timed return
+    const now = monotonicNanoseconds()
+    const before = text.Copy(line)
+    line = before + " " + name + "=" + fmt.U64((now - last) / 1000)
+    last = now
+}
+
+extern c fn vkCloseDestroyPipeline(device *void, handle u64, allocator *const VkAllocationCallbacks) void as vkDestroyPipeline
+extern c fn vkCloseDestroyPipelineLayout(device *void, layout u64, allocator *const VkAllocationCallbacks) void as vkDestroyPipelineLayout
+extern c fn vkCloseDestroyDescriptorSetLayout(device *void, layout u64, allocator *const VkAllocationCallbacks) void as vkDestroyDescriptorSetLayout
+extern c fn vkCloseDestroyDescriptorPool(device *void, pool u64, allocator *const VkAllocationCallbacks) void as vkDestroyDescriptorPool
+extern c fn vkCloseDestroySampler(device *void, sampler u64, allocator *const VkAllocationCallbacks) void as vkDestroySampler
+extern c fn vkCloseDestroyBuffer(device *void, buffer u64, allocator *const VkAllocationCallbacks) void as vkDestroyBuffer
+extern c fn vkCloseUnmapMemory(device *void, memory u64) void as vkUnmapMemory
+extern c fn vkCloseDestroyCommandPool(device *void, pool u64, allocator *const VkAllocationCallbacks) void as vkDestroyCommandPool
+extern c fn vkCloseDestroySemaphore(device *void, semaphore u64, allocator *const VkAllocationCallbacks) void as vkDestroySemaphore
+extern c fn vkCloseDestroyFence(device *void, fence u64, allocator *const VkAllocationCallbacks) void as vkDestroyFence
+
+/// gdk_vulkan_context_dispose with the display's device: a closed surface gives back everything its
+/// renderer made, then the device and instance it opened.
+fn CloseVulkan(&renderer VulkanRenderer) void {
+    if isNull(renderer.device) return
+    // SAFETY: the device is idle after vkDeviceWaitIdle, so nothing submitted still uses these objects.
+    unsafe {
+        const device = renderer.device
+        const none = null<*const VkAllocationCallbacks>()
+        discard vkDeviceWaitIdle(device)
+        var targetIndex u64 = 0
+        while targetIndex < renderer.targets.len() {
+            match renderer.targets.take(targetIndex) {
+                Some(found): {
+                    var target = found
+                    releaseTarget(device, &target)
+                }
+                None: {}
+            }
+            targetIndex += 1
+        }
+        var textureIndex u64 = 0
+        while textureIndex < renderer.textures.images.len() {
+            match renderer.textures.images.take(textureIndex) {
+                Some(texture): {
+                    if texture.image != 0 {
+                        vkDestroyImageView(device, texture.imageView, none)
+                        vkDestroyImage(device, texture.image, none)
+                        vkFreeMemory(device, texture.memory, none)
+                    }
+                }
+                None: {}
+            }
+            textureIndex += 1
+        }
+        if renderer.textures.staging != 0 {
+            vkCloseUnmapMemory(device, renderer.textures.stagingMemory)
+            vkCloseDestroyBuffer(device, renderer.textures.staging, none)
+            vkFreeMemory(device, renderer.textures.stagingMemory, none)
+        }
+        if renderer.staging != 0 {
+            vkCloseUnmapMemory(device, renderer.stagingMemory)
+            vkCloseDestroyBuffer(device, renderer.staging, none)
+            vkFreeMemory(device, renderer.stagingMemory, none)
+        }
+        if renderer.instances != 0 {
+            vkCloseUnmapMemory(device, renderer.instanceMemory)
+            vkCloseDestroyBuffer(device, renderer.instances, none)
+            vkFreeMemory(device, renderer.instanceMemory, none)
+        }
+        if renderer.stops != 0 {
+            vkCloseUnmapMemory(device, renderer.stopMemory)
+            vkCloseDestroyBuffer(device, renderer.stops, none)
+            vkFreeMemory(device, renderer.stopMemory, none)
+        }
+        if renderer.atlasImage != 0 {
+            vkDestroyImageView(device, renderer.atlasView, none)
+            vkDestroyImage(device, renderer.atlasImage, none)
+            vkFreeMemory(device, renderer.atlasMemory, none)
+        }
+        if renderer.sampler != 0 { vkCloseDestroySampler(device, renderer.sampler, none) }
+        if renderer.groupSampler != 0 { vkCloseDestroySampler(device, renderer.groupSampler, none) }
+        if renderer.mapSampler != 0 { vkCloseDestroySampler(device, renderer.mapSampler, none) }
+        if renderer.graphics != 0 { vkCloseDestroyPipeline(device, renderer.graphics, none) }
+        if renderer.additive != 0 { vkCloseDestroyPipeline(device, renderer.additive, none) }
+        if renderer.post != 0 { vkCloseDestroyPipeline(device, renderer.post, none) }
+        if renderer.pipelineLayout != 0 { vkCloseDestroyPipelineLayout(device, renderer.pipelineLayout, none) }
+        if renderer.postLayout != 0 { vkCloseDestroyPipelineLayout(device, renderer.postLayout, none) }
+        var poolIndex u64 = 0
+        while poolIndex < renderer.setPools.len() {
+            match renderer.setPools.take(poolIndex) {
+                Some(pool): {
+                    if pool != 0 { vkCloseDestroyDescriptorPool(device, pool, none) }
+                }
+                None: {}
+            }
+            poolIndex += 1
+        }
+        if renderer.setLayout != 0 { vkCloseDestroyDescriptorSetLayout(device, renderer.setLayout, none) }
+        if renderer.commandPool != 0 { vkCloseDestroyCommandPool(device, renderer.commandPool, none) }
+        if renderer.acquired != 0 { vkCloseDestroySemaphore(device, renderer.acquired, none) }
+        var index usize = 0
+        while index < 8 {
+            if renderer.renderDone[index] != 0 { vkCloseDestroySemaphore(device, renderer.renderDone[index], none) }
+            if renderer.views[index] != 0 { vkDestroyImageView(device, renderer.views[index], none) }
+            index += 1
+        }
+        if renderer.fence != 0 { vkCloseDestroyFence(device, renderer.fence, none) }
+        if renderer.swapchain != 0 { vkDestroySwapchainKHR(device, renderer.swapchain, none) }
+        vkDestroyDevice(device, none)
+        if renderer.surface != 0 { vkDestroySurfaceKHR(renderer.instance, renderer.surface, none) }
+        vkDestroyInstance(renderer.instance, none)
+        renderer.device = null<*void>()
+    }
+}
+
 fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Option<VulkanRenderer> {
+    const timed = frameTimingsWanted()
+    var last = monotonicNanoseconds()
+    var steps = "sit-open-steps"
     const instance = createInstance()
+    openStep(timed, &last, &steps, "instance")
     if isNull(instance) return .None
     var renderer = VulkanRenderer {
         instance = instance
@@ -1061,6 +1181,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         surface = 0
         swapchain = 0
         format = 44
+        presentMode = 2
         compositeAlpha = 1
         width = 0
         height = 0
@@ -1114,14 +1235,21 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         }
         renderer.surface = handle
     }
+    openStep(timed, &last, &steps, "surface")
     if !pickDevice(&renderer) return .None
     if !createDevice(&renderer) return .None
+    openStep(timed, &last, &steps, "device")
     pickSurfaceFormat(&renderer)
     if !createSwapchain(&renderer, width, height) return .None
+    openStep(timed, &last, &steps, "swapchain")
     if !createAtlas(&renderer) return .None
+    openStep(timed, &last, &steps, "atlas")
     if !createPipeline(&renderer) return .None
     if !createPostPipeline(&renderer) return .None
+    openStep(timed, &last, &steps, "pipelines")
     if !createCommands(&renderer) return .None
+    openStep(timed, &last, &steps, "commands")
+    if timed { LogLine(steps) }
     LogLine("vulkan: ready, format " + fmt.U32(renderer.format) + ", " + fmt.U32(renderer.imageCount) + " images")
     .Some(renderer)
 }
@@ -1223,41 +1351,41 @@ fn writeSet(device *void, set u64, atlasSampler u64, atlasView u64, groupSampler
         const stopBuffer = VkDescriptorBufferInfo { Buffer = stops Offset = 0 Range = stopRange }
         var writes [3]VkWriteDescriptorSet = [
             VkWriteDescriptorSet {
-                SType = 35
-                PNext = null<*const void>()
-                DstSet = set
-                DstBinding = 0
-                DstArrayElement = 0
-                DescriptorCount = 1
-                DescriptorType = 1
-                PImageInfo = addressOf(atlas)
-                PBufferInfo = null<*const VkDescriptorBufferInfo>()
-                PTexelBufferView = null<*const u64>()
-            },
+            SType = 35
+            PNext = null<*const void>()
+            DstSet = set
+            DstBinding = 0
+            DstArrayElement = 0
+            DescriptorCount = 1
+            DescriptorType = 1
+            PImageInfo = addressOf(atlas)
+            PBufferInfo = null<*const VkDescriptorBufferInfo>()
+            PTexelBufferView = null<*const u64>()
+        },
             VkWriteDescriptorSet {
-                SType = 35
-                PNext = null<*const void>()
-                DstSet = set
-                DstBinding = 1
-                DstArrayElement = 0
-                DescriptorCount = 1
-                DescriptorType = 1
-                PImageInfo = addressOf(group)
-                PBufferInfo = null<*const VkDescriptorBufferInfo>()
-                PTexelBufferView = null<*const u64>()
-            },
+            SType = 35
+            PNext = null<*const void>()
+            DstSet = set
+            DstBinding = 1
+            DstArrayElement = 0
+            DescriptorCount = 1
+            DescriptorType = 1
+            PImageInfo = addressOf(group)
+            PBufferInfo = null<*const VkDescriptorBufferInfo>()
+            PTexelBufferView = null<*const u64>()
+        },
             VkWriteDescriptorSet {
-                SType = 35
-                PNext = null<*const void>()
-                DstSet = set
-                DstBinding = 2
-                DstArrayElement = 0
-                DescriptorCount = 1
-                DescriptorType = 7
-                PImageInfo = null<*const VkDescriptorImageInfo>()
-                PBufferInfo = addressOf(stopBuffer)
-                PTexelBufferView = null<*const u64>()
-            }
+            SType = 35
+            PNext = null<*const void>()
+            DstSet = set
+            DstBinding = 2
+            DstArrayElement = 0
+            DescriptorCount = 1
+            DescriptorType = 7
+            PImageInfo = null<*const VkDescriptorImageInfo>()
+            PBufferInfo = addressOf(stopBuffer)
+            PTexelBufferView = null<*const u64>()
+        }
         ]
         vkUpdateDescriptorSets(device, 3, addressOf(writes[0]), 0, null<*const VkCopyDescriptorSet>())
     }

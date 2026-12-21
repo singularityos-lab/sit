@@ -163,9 +163,7 @@ fn colorScaleSnapshotTrough(&state UiState, trough u32, &nodes arena<GpuNode>, &
 }
 
 fn rangeOrientationIn(&state UiState, slot u32) Orientation {
-    const node = takeWidget(&state, slot)
-    const orientation = node.orientation
-    restoreWidget(&state, slot, $node)
+    const orientation = readWidget<Orientation>(&state, slot, fn(node widgetNode) Orientation { node.orientation })
     orientation
 }
 
@@ -255,9 +253,7 @@ fn colorPlaneCreateTexture(&state UiState, slot u32) void {
     const geometry = widgetGeometry(&state, slot)
     const width = geometry[2]
     const height = geometry[3]
-    const node = takeWidget(&state, slot)
-    const mapped = node.mapped
-    restoreWidget(&state, slot, $node)
+    const mapped = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mapped })
     if !mapped return
     if width == 0 || height == 0 return
     if !paintableIsNone(plane.texture) {

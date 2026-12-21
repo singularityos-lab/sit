@@ -38,16 +38,12 @@ fn gizmoRolePanedHandle() u8 {
 }
 
 fn panedOf(&state UiState, slot u32) panedState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Paned(value): {
-            const copy = value
-            var back extraData = .Paned(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<panedState>(&state, slot, fn(data extraData) panedState {
+        match data {
+            Paned(value): value
+            _: panic("widget is not a paned")
         }
-        _: panic("widget is not a paned")
-    }
+    })
 }
 
 fn storePaned(&state UiState, slot u32, value panedState) void {

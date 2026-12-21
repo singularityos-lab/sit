@@ -1,0 +1,177 @@
+package sit
+
+import std.text
+
+/// Shows an accelerator as a row of key caps.
+struct ShortcutLabel {
+    Root Box
+
+    fn AsWidget(self) WidgetRef { self.Root.AsWidget() }
+
+    /// Replaces the accelerator; an empty one shows the disabled text.
+    fn SetAccelerator(self, accelerator String) void {
+        self.clear()
+        if accelerator == "" return
+        var first = true
+        var rest = text.Copy(accelerator)
+        while true {
+            const cut = shortcutCut(rest, " ")
+            if !first { self.Root.Append(shortcutSeparator("/")) }
+            first = false
+            if !self.addRange(cut.head) return
+            if !cut.found return
+            rest = text.Copy(cut.tail)
+        }
+    }
+
+    fn clear(self) void {
+        while true {
+            const child = self.Root.GetFirstChild() else { return }
+            self.Root.Remove(child)
+        }
+    }
+
+    fn addRange(self, range String) bool {
+        const cut = shortcutCut(range, "...")
+        if !self.addSequence(cut.head) return false
+        if !cut.found return true
+        self.Root.Append(shortcutSeparator(shortcutSymbol(8943)))
+        self.addSequence(cut.tail)
+    }
+
+    fn addSequence(self, sequence String) bool {
+        var rest = text.Copy(sequence)
+        while true {
+            const cut = shortcutCut(rest, "+")
+            if !self.addCombination(cut.head) return false
+            if !cut.found return true
+            rest = text.Copy(cut.tail)
+        }
+        true
+    }
+
+    fn addCombination(self, combination String) bool {
+        var rest = text.Copy(combination)
+        var first = true
+        while true {
+            const cut = shortcutCut(rest, "&")
+            const parsed = AcceleratorParse(cut.head) else { return false }
+            if !first { self.Root.Append(shortcutSeparator("+")) }
+            first = false
+            self.addKeys(parsed.AcceleratorKey, parsed.AcceleratorMods)
+            if !cut.found return true
+            rest = text.Copy(cut.tail)
+        }
+        true
+    }
+
+    fn addKeys(self, key u32, mods u32) void {
+        var shown = false
+        const masks = [ModifierTypeShiftMask(), ModifierTypeControlMask(), ModifierTypeAltMask(), ModifierTypeSuperMask(), ModifierTypeHyperMask(), ModifierTypeMetaMask()]
+        const names = ["Shift", "Ctrl", "Alt", "Super", "Hyper", "Meta"]
+        var index usize = 0
+        while index < 6 {
+            if (mods & masks[index]) != 0 {
+                if shown { self.Root.Append(shortcutSeparator("+")) }
+                shown = true
+                const cap = shortcutCap(names[index])
+                cap.SetSizeRequest(50, -1)
+                self.Root.Append(cap)
+            }
+            index += 1
+        }
+        const label = shortcutKeyLabel(key)
+        if label == "" return
+        if shown { self.Root.Append(shortcutSeparator("+")) }
+        self.Root.Append(shortcutCap(label))
+    }
+}
+
+/// gtk_shortcut_label_new.
+fn NewShortcutLabel(accelerator String) ShortcutLabel {
+    const root = NewBox(.Horizontal, 0)
+    ui.Edit(fn(&state UiState) void capture(root) { setWidgetCssName(&state, root.id.Slot, "shortcut") })
+    const label = ShortcutLabel { Root = root }
+    label.SetAccelerator(accelerator)
+    label
+}
+
+struct shortcutPart {
+    head String
+    tail String
+    found bool
+}
+
+fn shortcutCut(value String, separator String) shortcutPart {
+    const at = text.Find(value, separator) else { return shortcutPart { head = text.Copy(value) tail = "" found = false } }
+    shortcutPart {
+        head = byteSlice(value, 0, at)
+        tail = byteSlice(value, at + text.ByteLen(separator), text.ByteLen(value))
+        found = true
+    }
+}
+
+fn shortcutSeparator(value String) Label {
+    const label = NewLabel(value)
+    label.AddCssClass("dim-label")
+    label
+}
+
+fn shortcutCap(markup String) Label {
+    const label = NewLabel(markup)
+    label.AddCssClass("keycap")
+    label.SetUseMarkup(true)
+    label
+}
+
+fn shortcutSymbol(codePoint u64) String {
+    var out = text.NewBuilder()
+    discard out.WriteCodePoint(codePoint)
+    const symbol = out.Finish() else { return "" }
+    symbol
+}
+
+/// The side marked key cap of a modifier pressed alone, as in Super_L.
+fn shortcutModifierLabel(key u32) Option<String> {
+    const name = KeyvalName(key) else { return .None }
+    const plain = ["Shift", "Control", "Alt", "Meta", "Super", "Hyper"]
+    const shown = ["Shift", "Ctrl", "Alt", "Meta", "Super", "Hyper"]
+    var index usize = 0
+    while index < 6 {
+        if name == plain[index] + "_L" return .Some(shown[index] + " <small><b>L</b></small>")
+        if name == plain[index] + "_R" return .Some(shown[index] + " <small><b>R</b></small>")
+        index += 1
+    }
+    .None
+}
+
+fn shortcutGraphLabel(key u32, codePoint u32) String {
+    if codePoint == 60 return "&lt;"
+    if codePoint == 62 return "&gt;"
+    if codePoint == 38 return "&amp;"
+    if codePoint == 34 return "&quot;"
+    if codePoint == 39 return "&apos;"
+    if codePoint == 92 return "Backslash"
+    var upper = codePoint
+    if upper >= 97 && upper <= 122 { upper -= 32 }
+    const symbol = shortcutSymbol(u64.From(upper))
+    if key >= 65408 && key <= 65465 return "KP " + symbol
+    symbol
+}
+
+fn shortcutKeyLabel(key u32) String {
+    const codePoint = KeyvalToUnicode(key)
+    if codePoint > 32 && codePoint < 127 return shortcutGraphLabel(key, codePoint)
+    match shortcutModifierLabel(key) {
+        None: {}
+        Some(found): { return found }
+    }
+    const name = KeyvalName(keyvalToLower(key)) else { return "" }
+    if name == "Left" return shortcutSymbol(8592)
+    if name == "Up" return shortcutSymbol(8593)
+    if name == "Right" return shortcutSymbol(8594)
+    if name == "Down" return shortcutSymbol(8595)
+    if name == "space" return shortcutSymbol(9251)
+    if name == "Return" return shortcutSymbol(9166)
+    name
+}

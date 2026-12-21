@@ -91,7 +91,7 @@ fn setActiveState(&state UiState, slot u32, active bool) void {
             updateStateFlags(&state, slot, 0, StateFlagsActive())
         }
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// set_widget_active_state: the widget and its ancestors up to topmost.
@@ -210,9 +210,7 @@ fn widgetParent(slot u32) u32 {
 
 fn setFlagsOn(slot u32, toSet u32, toUnset u32) void {
     ui.Edit(fn(&state UiState) void capture(slot, toSet, toUnset) {
-        const node = takeWidget(&state, slot)
-        const live = node.live
-        restoreWidget(&state, slot, $node)
+        const live = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
         if !live return
         updateStateFlags(&state, slot, toSet, toUnset)
         markDrawPending(&state)
@@ -507,11 +505,10 @@ fn runControllers(slot u32, event InputEvent, target u32, x f64, y f64, phase Pr
         const id = visitArena<u32, u32>(&controllers, index, fn(value u32) u32 { value })
         index += 1
         const facts = ui.Edit(fn(&state UiState) [2]bool capture(id, phase, slot) {
-            const record = takeController(&state, id) else { return [false, false] }
-            const matches = record.live && record.widget == slot && phaseCode(record.phase) == phaseCode(phase)
-            const gesture = kindIsGesture(record.kind)
-            restoreController(&state, id, $record)
-            [matches, gesture]
+            if u64.From(id) >= state.controllers.len() return [false, false]
+            readArena<controllerRecord, [2]bool>(state.controllers, u64.From(id), fn(record controllerRecord) [2]bool capture(slot, phase) {
+                    [record.live && record.widget == slot && phaseCode(record.phase) == phaseCode(phase), kindIsGesture(record.kind)]
+                })
         })
         if !facts[0] continue
         const done = controllerHandleEvent(id, event, target, x, y)
@@ -547,9 +544,7 @@ fn widgetEvent(slot u32, event InputEvent, target u32) bool {
 fn widgetMapped(&state UiState, slot u32) bool {
     var current = slot
     while current != noWidget() {
-        const node = takeWidget(&state, current)
-        const visible = node.live && node.visible && node.childVisible
-        restoreWidget(&state, current, $node)
+        const visible = readWidget<bool>(&state, current, fn(node widgetNode) bool { node.live && node.visible && node.childVisible })
         if !visible return false
         current = widgetLink(&state, current, 0)
     }

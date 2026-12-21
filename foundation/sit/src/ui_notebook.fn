@@ -267,16 +267,12 @@ fn notebookDeliver(item notebookSignal) void {
 }
 
 fn notebookOf(&state UiState, slot u32) notebookState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Notebook(value): {
-            const copy = value
-            var back extraData = .Notebook(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<notebookState>(&state, slot, fn(data extraData) notebookState {
+        match data {
+            Notebook(value): value
+            _: panic("widget is not a notebook")
         }
-        _: panic("widget is not a notebook")
-    }
+    })
 }
 
 fn storeNotebook(&state UiState, slot u32, value notebookState) void {

@@ -265,7 +265,7 @@ fn atspiVisibleToplevels(&state UiState) own arena<WidgetId> {
     while position < toplevels.len() {
         const window = visitArena<WidgetId, WidgetId>(&toplevels, position, fn(item WidgetId) WidgetId { item })
         position += 1
-        const shown = visitArena<widgetNode, bool>(&state.nodes, u64.From(window.Slot), fn(node widgetNode) bool { node.visible })
+        const shown = readWidget<bool>(&state, window.Slot, fn(node widgetNode) bool { node.visible })
         if shown {
             discard visible.add($window)
         }

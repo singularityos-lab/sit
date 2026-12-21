@@ -60,9 +60,7 @@ fn imageSetIconSize(id WidgetId, iconSize IconSize) void {
 fn imageGetIconSize(id WidgetId) IconSize {
     ui.Edit(fn(&state UiState) IconSize capture(id) {
         const slot = liveSlot(&state, id) else { return .Inherit }
-        const node = takeWidget(&state, slot)
-        const size = node.imageIconSize
-        restoreWidget(&state, slot, $node)
+        const size = readWidget<IconSize>(&state, slot, fn(node widgetNode) IconSize { node.imageIconSize })
         size
     })
 }

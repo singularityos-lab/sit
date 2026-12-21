@@ -20,3 +20,13 @@ fn Open(filename String, flags i32, mode i32) i32 {
     }
     descriptor
 }
+
+extern c fn dup2Native(oldDescriptor i32, newDescriptor i32) i32 as dup2
+
+/// dup2: duplicates oldDescriptor onto newDescriptor.
+fn Dup2(oldDescriptor i32, newDescriptor i32) i32 {
+    var result i32 = -1
+    // SAFETY: descriptor numbers are integers passed straight to dup2(2).
+    unsafe { result = dup2Native(oldDescriptor, newDescriptor) }
+    result
+}

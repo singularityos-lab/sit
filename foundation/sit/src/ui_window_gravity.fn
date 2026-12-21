@@ -22,9 +22,7 @@ enum WindowGravity {
 fn windowGravity(id WidgetId) WindowGravity {
     ui.Edit(fn(&state UiState) WindowGravity capture(id) {
         const slot = liveSlot(&state, id) else { return .TopStart }
-        const node = takeWidget(&state, slot)
-        const gravity = node.gravity
-        restoreWidget(&state, slot, $node)
+        const gravity = readWidget<WindowGravity>(&state, slot, fn(node widgetNode) WindowGravity { node.gravity })
         gravity
     })
 }

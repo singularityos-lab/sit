@@ -283,7 +283,7 @@ fn a11yTextAccumulate(&state UiState, widget WidgetId, &nodes arena<WidgetId>, &
         }
     }
     const slot = liveSlot(&state, widget) else { return }
-    const tooltip = visitArena<widgetNode, String>(&state.nodes, u64.From(slot), fn(node widgetNode) String { text.Copy(node.tooltip) })
+    const tooltip = readWidget<String>(&state, slot, fn(node widgetNode) String { text.Copy(node.tooltip) })
     if !a11yNotJustSpace(tooltip) return
     var append = !checkDuplicates
     if !append {
@@ -329,7 +329,7 @@ fn a11yDescriptionOf(&state UiState, widget WidgetId) String {
 fn a11yShouldPresent(&state UiState, widget WidgetId) bool {
     if !a11yObjectAlive(&state, widget) return false
     if !a11yIsPage(widget) {
-        const visible = visitArena<widgetNode, bool>(&state.nodes, u64.From(widget.Slot), fn(node widgetNode) bool { node.visible })
+        const visible = readWidget<bool>(&state, widget.Slot, fn(node widgetNode) bool { node.visible })
         if !visible return false
     }
     const role = AccessibleRoleValue(a11yRoleOf(&state, widget))

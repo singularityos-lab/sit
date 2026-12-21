@@ -113,8 +113,8 @@ struct nodeInfo {
 }
 
 fn nodeOf(&state UiState, slot u32) nodeInfo {
-    const node = takeWidget(&state, slot)
-    const info = nodeInfo {
+    readWidget<nodeInfo>(&state, slot, fn(node widgetNode) nodeInfo {
+        const info = nodeInfo {
         kind = node.kind
         firstChild = node.firstChild
         visible = node.visible
@@ -142,18 +142,14 @@ fn nodeOf(&state UiState, slot u32) nodeInfo {
         useMarkup = node.useMarkup
         decorated = node.decorated
         fullscreen = node.fullscreen
-    }
-    restoreWidget(&state, slot, $node)
-    info
+        }
+        info
+    })
 }
 
 /// gtk_widget_should_layout: visible and not a GtkNative.
 fn shouldLayout(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const visible = node.visible
-    const kind = node.kind
-    restoreWidget(&state, slot, $node)
-    visible && !kindIsNative(kind)
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible && !kindIsNative(node.kind) })
 }
 
 /// allocate_native_children of gtk_layout_manager_allocate: popover children present themselves.
@@ -279,8 +275,29 @@ fn preferredSizeFromHeight(&state UiState, slot u32) [4]i32 {
 }
 
 /// gtk_widget_get_request_mode.
+/// sit_widget_get_request_mode: the mode is computed once and kept in the size request cache, which
+/// gtk_widget_queue_resize empties; the cache entry uses forSize -2, which no measure ever asks for.
 fn requestMode(&state UiState, slot u32) SizeRequestMode {
     clearResizeQueued(&state, slot)
+    match cachedMeasure(&state, slot, true, -2) {
+        Some(found): {
+            if found.minimum == 1 return .HeightForWidth
+            if found.minimum == 2 return .WidthForHeight
+            return .ConstantSize
+        }
+        None: {}
+    }
+    const mode = fetchRequestMode(&state, slot)
+    const code = match mode {
+        HeightForWidth: 1
+        WidthForHeight: 2
+        ConstantSize: 0
+    }
+    storeMeasure(&state, slot, true, -2, sizeRequest { minimum = code natural = code minimumBaseline = -1 naturalBaseline = -1 })
+    mode
+}
+
+fn fetchRequestMode(&state UiState, slot u32) SizeRequestMode {
     const node = nodeOf(&state, slot)
     if node.boxLayoutOverride.IsSome() return childrenRequestMode(&state, slot)
     if node.layoutManagerUnset && usesLayoutManager(node.kind) return .ConstantSize
@@ -400,7 +417,12 @@ fn cachedMeasure(&state UiState, slot u32, horizontal bool, forSize i32) Option<
     result
 }
 
+/// A resize queued while the widget was being measured (a lazily computed style queues one on the
+/// widget and its ancestors) emptied the cache and leaves resize_queued set, which makes later
+/// gtk_widget_queue_resize calls return early; keeping the result would let a stale size outlive them.
 fn storeMeasure(&state UiState, slot u32, horizontal bool, forSize i32, request sizeRequest) void {
+    const queued = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.resizeQueued })
+    if queued return
     var cache = match state.measures.take(u64.From(slot)) {
         None: newArena<measureEntry>()
         Some(found): found
@@ -1171,7 +1193,7 @@ fn labelTextOf(&state UiState, slot u32) String {
 }
 
 fn labelContent(&state UiState, slot u32) ParsedMarkup {
-    const underline = visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(item widgetNode) bool { item.useUnderline })
+    const underline = readWidget<bool>(&state, slot, fn(item widgetNode) bool { item.useUnderline })
     const visible = underline && labelMnemonicsVisible(&state, slot)
     var node = takeWidget(&state, slot)
     var content = labelVisibleMarkup(node, visible)
@@ -1199,10 +1221,128 @@ fn labelMeasuringLayout(&state UiState, slot u32, width i64, node nodeInfo) text
 }
 
 fn labelLayoutForNode(&state UiState, slot u32, width i64, node nodeInfo, cells bool) textLayout {
+    ensureStyle(&state, slot)
+    const key = labelLayoutSignature(&state, slot, width, node, cells)
+    match labelCachedLayout(&state, slot, key) {
+        Some(found): { return found }
+        None: {}
+    }
     var content = labelContent(&state, slot)
     const justify = widgetAlignment(&state, slot)
     const code = u8.From(reals.Whole(justify[2])) else { 0 }
-    layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code, node.lines, node.singleLineMode, cells)
+    const layout = layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code, node.lines, node.singleLineMode, cells)
+    var stored = takeWidget(&state, slot)
+    stored.labelLayoutKey = key
+    stored.labelLayoutCache = .Some(own copyTextLayout(layout))
+    restoreWidget(&state, slot, $stored)
+    layout
+}
+
+/// Everything a label layout depends on, so a layout cached under an equal signature is the one
+/// layoutAttributedText would build: the widget's text, markup flags, attributes, tabs, links and
+/// their states, mnemonic visibility, wrap and alignment settings, direction, the style generation
+/// of the widget and of the text settings, and the width.
+fn labelLayoutSignature(&state UiState, slot u32, width i64, node nodeInfo, cells bool) String {
+    const mnemonics = readWidget<bool>(&state, slot, fn(item widgetNode) bool { item.useUnderline }) && labelMnemonicsVisible(&state, slot)
+    const rtl = widgetIsRtl(&state, slot)
+    const generation = state.textGeneration
+    readWidget<String>(&state, slot, fn(item widgetNode) String capture(width, node, cells, mnemonics, rtl, generation) {
+        var key = format.I64(width) + "|" + format.U64(item.styleGeneration) + "|" + format.U64(generation) + "|"
+        key = key + (if item.useMarkup { "m" } else { "-" }) + (if item.useUnderline { "u" } else { "-" }) + (if mnemonics { "v" } else { "-" })
+        key = key + (if cells { "c" } else { "-" }) + (if item.selectable { "s" } else { "-" }) + (if rtl { "r" } else { "-" })
+        key = key + (if node.wrap { "w" } else { "-" }) + format.U64(u64.From(node.wrapMode)) + format.U64(u64.From(node.ellipsize)) + "|" + format.I64(i64.From(node.lines))
+        key = key + (if node.singleLineMode { "1" } else { "-" }) + format.U64(u64.From(item.justify)) + "|" + item.textFontPath + "|"
+        key = key + format.U64(item.labelTabs.len()) + "|" + format.U64(item.labelLinks.len()) + "|" + format.I64(i64.From(item.labelHover)) + "|" + format.I64(i64.From(item.labelPressed)) + "|"
+        var link u64 = 0
+        while link < item.labelLinks.len() {
+            const visited = readArena<labelLink, bool>(item.labelLinks, link, fn(entry labelLink) bool { entry.visited })
+            key = key + (if visited { "v" } else { "-" })
+            link += 1
+        }
+        var tab u64 = 0
+        while tab < item.labelTabs.len() {
+            const entry = readArena<labelTab, labelTab>(item.labelTabs, tab, fn(value labelTab) labelTab { value })
+            key = key + format.I64(entry.position) + "," + format.U64(u64.From(entry.alignment)) + "," + format.U64(u64.From(entry.decimal)) + ";"
+            tab += 1
+        }
+        key = key + "|" + format.U64(item.labelAttrs.Count()) + "|" + labelAttrsSignature(item.labelAttrs) + "|" + item.text
+        key
+    })
+}
+
+fn labelAttrsSignature(list AttrList) String {
+    var key = ""
+    var index u64 = 0
+    while index < list.entries.len() {
+        key = key + readArena<TextAttribute, String>(list.entries, index, fn(item TextAttribute) String {
+            format.U64(u64.From(item.Start)) + "-" + format.U64(u64.From(item.End)) + ":" + textAttrSignature(item.Value) + ";"
+        })
+        index += 1
+    }
+    key
+}
+
+fn textAttrSignature(value TextAttr) String {
+    match value {
+        FontDesc(v): "fd=" + v
+        Family(v): "fa=" + v
+        Style(v): "st=" + v
+        Variant(v): "va=" + v
+        Stretch(v): "sr=" + v
+        Underline(v): "un=" + v
+        Overline(v): "ov=" + v
+        Gravity(v): "gr=" + v
+        GravityHint(v): "gh=" + v
+        TextTransform(v): "tt=" + v
+        FontScale(v): "fs=" + v
+        Language(v): "la=" + v
+        FontFeatures(v): "ff=" + v
+        Weight(v): "we=" + format.U64(u64.From(v))
+        ForegroundAlpha(v): "fga=" + format.U64(u64.From(v))
+        BackgroundAlpha(v): "bga=" + format.U64(u64.From(v))
+        Show(v): "sh=" + format.U64(u64.From(v))
+        Size(v): "si=" + format.I64(v)
+        AbsoluteSize(v): "as=" + format.I64(v)
+        Rise(v): "ri=" + format.I64(v)
+        BaselineShift(v): "bs=" + format.I64(v)
+        LetterSpacing(v): "ls=" + format.I64(v)
+        AbsoluteLineHeight(v): "alh=" + format.I64(v)
+        Scale(v): "sc=" + reals.Shortest(v)
+        LineHeight(v): "lh=" + reals.Shortest(v)
+        Strikethrough(v): if v { "sk=1" } else { "sk=0" }
+        Fallback(v): if v { "fb=1" } else { "fb=0" }
+        AllowBreaks(v): if v { "ab=1" } else { "ab=0" }
+        InsertHyphens(v): if v { "ih=1" } else { "ih=0" }
+        Word(v): if v { "wo=1" } else { "wo=0" }
+        Sentence(v): if v { "se=1" } else { "se=0" }
+        Foreground(v): "fg=" + rgbSignature(v)
+        Background(v): "bg=" + rgbSignature(v)
+        UnderlineColor(v): "uc=" + rgbSignature(v)
+        OverlineColor(v): "oc=" + rgbSignature(v)
+        StrikethroughColor(v): "kc=" + rgbSignature(v)
+    }
+}
+
+fn rgbSignature(value [3]u32) String {
+    format.U64(u64.From(value[0])) + "," + format.U64(u64.From(value[1])) + "," + format.U64(u64.From(value[2]))
+}
+
+/// A copy of the layout cached under key, when there is one.
+fn labelCachedLayout(&state UiState, slot u32, key String) Option<textLayout> {
+    const same = readWidget<bool>(&state, slot, fn(item widgetNode) bool capture(key) { text.Equal(item.labelLayoutKey, key) })
+    if !same return .None
+    var node = takeWidget(&state, slot)
+    const cached = replace node.labelLayoutCache with .None
+    var result Option<textLayout> = .None
+    match cached {
+        Some(found): {
+            result = .Some(copyTextLayout(found))
+            node.labelLayoutCache = .Some(found)
+        }
+        None: {}
+    }
+    restoreWidget(&state, slot, $node)
+    result
 }
 
 /// get_char_pixels: the larger of the approximate char and digit widths.

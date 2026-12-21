@@ -846,9 +846,7 @@ fn textToggleDirection(id WidgetId) void {
 fn textClickPressed(id WidgetId, click u32, presses i32, widgetX f64, widgetY f64) void {
     const needsFocus = textWith<u8>(id, 0, fn(&state UiState, slot u32) u8 {
         if focusHasFocus(&state, slot) return 0
-        const node = takeWidget(&state, slot)
-        const onClick = node.focusOnClick
-        restoreWidget(&state, slot, $node)
+        const onClick = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusOnClick })
         if !onClick return 2
         1
     })
@@ -2026,9 +2024,7 @@ struct Text implements Widget, Editable {
         const id = self.id
         ui.Edit(fn(&state UiState) u64 capture(id) {
             const slot = liveSlot(&state, id) else { return 0 }
-            const node = takeWidget(&state, slot)
-            const identity = node.textAttrsId
-            restoreWidget(&state, slot, $node)
+            const identity = readWidget<u64>(&state, slot, fn(node widgetNode) u64 { node.textAttrsId })
             identity
         })
     }

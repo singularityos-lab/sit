@@ -48,11 +48,9 @@ fn readbackWidgetNative(id WidgetId) Option<WidgetId> {
 fn readbackWidgetTarget(id WidgetId) Option<readbackTarget> {
     ui.Edit(fn(&state UiState) Option<readbackTarget> capture(id) {
         const slot = liveSlot(&state, id) else { return .None }
-        const node = takeWidget(&state, slot)
-        const width = node.width
-        const height = node.height
-        const mapped = node.mapped
-        restoreWidget(&state, slot, $node)
+        const width = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.width })
+        const height = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.height })
+        const mapped = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mapped })
         if width <= 0 || height <= 0 || !mapped return .None
         const native = widgetNativeSlot(&state, slot)
         if native == noWidget() return .None
@@ -147,11 +145,9 @@ fn widgetSnapshotTexture(id WidgetId, includeRoot bool) Option<Texture> {
     const scale = nativeSurfaceScale(target.native)
     var built = ui.Edit(fn(&state UiState) Option<BuiltReadback> capture(id, includeRoot, target, scale) {
         const slot = liveSlot(&state, id) else { return .None }
-        const node = takeWidget(&state, slot)
-        const width = node.width
-        const height = node.height
-        const mapped = node.mapped
-        restoreWidget(&state, slot, $node)
+        const width = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.width })
+        const height = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.height })
+        const mapped = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mapped })
         if width <= 0 || height <= 0 || !mapped return .None
         const geometry = widgetGeometry(&state, slot)
         const bounds = widgetBorderBounds(&state, slot)
@@ -185,11 +181,9 @@ fn windowSnapshot(id WidgetId) Option<Texture> {
     const scale = nativeSurfaceScale(target.native)
     var built = ui.Edit(fn(&state UiState) Option<BuiltReadback> capture(id, target, scale) {
         const slot = liveSlot(&state, id) else { return .None }
-        const node = takeWidget(&state, slot)
-        const width = node.width
-        const height = node.height
-        const mapped = node.mapped
-        restoreWidget(&state, slot, $node)
+        const width = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.width })
+        const height = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.height })
+        const mapped = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mapped })
         if width <= 0 || height <= 0 || !mapped return .None
         const bounds = widgetBorderBounds(&state, slot)
         if bounds[2] <= 0.0 || bounds[3] <= 0.0 return .None

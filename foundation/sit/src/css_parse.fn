@@ -48,6 +48,12 @@ struct cssCompound {
 struct cssSelector {
     compounds own arena<cssCompound>
     specificity u32
+    /// The states it reads on the styled node, its parent, an ancestor and a previous sibling,
+    /// computed once at parse time like GtkCssSelector change flags.
+    change [4]u32
+    /// Whether it reads a node's place among its siblings: :first-child, :last-child, :nth-*() or a
+    /// sibling combinator, in any compound or :not() argument.
+    positional bool
 }
 
 struct cssDeclaration {
@@ -591,7 +597,10 @@ fn parseCssSelector(&parser cssParser, &names interner) Option<cssSelector> {
         }
     }
     if !valid return .None
-    .Some(cssSelector { compounds = compounds specificity = specificity })
+    var parsed = cssSelector { compounds = compounds specificity = specificity change = [u32.From(0), 0, 0, 0]positional = false }
+    parsed.change = cssSelectorChangeOf(&parsed)
+    parsed.positional = cssSelectorPositional(&parsed)
+    .Some(parsed)
 }
 
 fn parseCssValue(&parser cssParser, &important bool) own arena<cssToken> {

@@ -3,7 +3,7 @@ package sit
 import reals
 import std.text
 
-fn takeStyle(&state UiState, slot u32) cssStyle {
+fn takeStyle(&state UiState, slot u32) own cssStyle {
     ensureStyle(&state, slot)
     match state.styles.take(u64.From(slot)) {
         None: panic("widget style slot is empty")
@@ -11,7 +11,7 @@ fn takeStyle(&state UiState, slot u32) cssStyle {
     }
 }
 
-fn restoreStyle(&state UiState, slot u32, $style cssStyle) void {
+fn restoreStyle(&state UiState, slot u32, $style own cssStyle) void {
     state.styles.restore(u64.From(slot), $style)
 }
 
@@ -57,7 +57,7 @@ struct snapshotScene {
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
-    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() textures = newArena<u64>() bounds = [0.0, 0.0, realOf(width), realOf(height)] scale = scale raster = identityRaster() }
+    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() textures = newArena<u64>() bounds = [0.0, 0.0, realOf(width), realOf(height)]scale = scale raster = identityRaster() }
 }
 
 /// Snapshots a toplevel and everything under it into nodes, in window coordinates.
@@ -69,8 +69,7 @@ fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 
 /// gtk_widget_create_render_node: the CSS opacity times the widget opacity decides between drawing in place and a group.
 fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
-    const node = nodeOf(&state, slot)
-    if !node.visible || !childIsVisible(&state, slot) return
+    if !readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible && node.childVisible }) return
     const opacity = widgetOpacity(&state, slot)
     if opacity <= 0.0 return
     var backdrop = newArena<GpuNode>()
@@ -130,10 +129,7 @@ fn widgetOpacity(&state UiState, slot u32) f64 {
     var style = takeStyle(&state, slot)
     var opacity = clampUnit(style.opacity)
     restoreStyle(&state, slot, $style)
-    const node = takeWidget(&state, slot)
-    opacity = opacity * node.opacity
-    restoreWidget(&state, slot, $node)
-    opacity
+    opacity * readWidget<f64>(&state, slot, fn(node widgetNode) f64 { node.opacity })
 }
 
 /// A window with a border widget draws its own CSS boxes on the border box of that widget.
@@ -288,7 +284,7 @@ fn appendGroupNode(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena
     const y = i32.From(reals.Whole(top)) else { return }
     const width = i32.From(reals.Whole(right - left)) else { return }
     const height = i32.From(reals.Whole(bottom - top)) else { return }
-    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]late = 0 })
     const pixelWidth = right - left
     const pixelHeight = bottom - top
     discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index, additive))
@@ -340,21 +336,17 @@ fn smallerWide(first f64, second f64) f64 {
 }
 
 fn hidesOverflow(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const hidden = match node.overflow {
-        Hidden: true
-        Visible: false
-    }
-    restoreWidget(&state, slot, $node)
-    hidden
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool {
+        match node.overflow {
+            Hidden: true
+            Visible: false
+        }
+    })
 }
 
 /// Content x, y, width, height and baseline of slot as its last allocation left them.
 fn widgetGeometry(&state UiState, slot u32) [5]i32 {
-    const node = takeWidget(&state, slot)
-    const geometry = [node.x, node.y, node.width, node.height, node.baseline]
-    restoreWidget(&state, slot, $node)
-    geometry
+    readWidget<[5]i32>(&state, slot, fn(node widgetNode) [5]i32 { [node.x, node.y, node.width, node.height, node.baseline] })
 }
 
 fn widgetAlignment(&state UiState, slot u32) [3]f64 {
@@ -385,7 +377,7 @@ fn inclusivePixels(start i64, length i64) [2]i64 {
 
 fn floorPangoPixels(value i64) i64 {
     if value >= 0 return value / 1024
-    -((-value + 1023) / 1024)
+    - ((-value + 1023) / 1024)
 }
 
 /// A label layout placed the way sit_label_get_layout_location places it inside geometry.
@@ -597,14 +589,11 @@ fn pickWidgetFlags(&state UiState, slot u32, x f64, y f64, insensitive bool) u32
 
 fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
     if !visualClipContains(&state, slot, x, y) return noWidget()
-    const node = takeWidget(&state, slot)
-    const visible = node.visible && node.childVisible && node.canTarget && (insensitive || node.sensitive)
-    const firstChild = node.firstChild
-    const lastChild = node.lastChild
-    restoreWidget(&state, slot, $node)
+    const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool capture(insensitive) {
+        node.visible && node.childVisible && node.canTarget && (insensitive || node.sensitive)
+    })
     if !visible return noWidget()
-    discard firstChild
-    var child = lastChild
+    var child = widgetLink(&state, slot, 4)
     while child != noWidget() {
         if !kindIsNative(widgetKindOf(&state, child)) {
             const found = pickWidgetFlags(&state, child, x, y, insensitive)
@@ -630,7 +619,7 @@ fn widgetContains(&state UiState, slot u32, x f64, y f64) bool {
 }
 
 fn rectBox(x f32, y f32, width f32, height f32) RoundedBox {
-    RoundedBox { X = x Y = y Width = width Height = height Widths = [0.0, 0.0, 0.0, 0.0] Heights = [0.0, 0.0, 0.0, 0.0] }
+    RoundedBox { X = x Y = y Width = width Height = height Widths = [0.0, 0.0, 0.0, 0.0]Heights = [0.0, 0.0, 0.0, 0.0] }
 }
 
 fn smallerF32(first f32, second f32) f32 {

@@ -142,16 +142,12 @@ struct popoverState {
 }
 
 fn popoverOf(&state UiState, slot u32) popoverState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Popover(value): {
-            const copy = value
-            var back extraData = .Popover(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<popoverState>(&state, slot, fn(data extraData) popoverState {
+        match data {
+            Popover(value): value
+            _: panic("widget is not a popover")
         }
-        _: panic("widget is not a popover")
-    }
+    })
 }
 
 fn storePopover(&state UiState, slot u32, value popoverState) void {
@@ -360,10 +356,8 @@ fn createPopupLayout(&state UiState, slot u32) popupLayout {
     const ltr = !widgetIsRtl(&state, slot)
     const rect = popoverSurfacePointingTo(&state, slot, popover)
     const shadow = popoverShadowWidth(&state, slot)
-    const node = takeWidget(&state, slot)
-    const halign = node.halign
-    const valign = node.valign
-    restoreWidget(&state, slot, $node)
+    const halign = readWidget<Align>(&state, slot, fn(node widgetNode) Align { node.halign })
+    const valign = readWidget<Align>(&state, slot, fn(node widgetNode) Align { node.valign })
     var anchors [2]u8 = [gravitySouth(), gravityNorth()]
     var hints u32 = 0
     match popover.position {
@@ -463,9 +457,7 @@ fn popoverPresentPopup(&state UiState, slot u32) bool {
 /// is presented again.
 fn popoverPresentIn(&state UiState, slot u32) void {
     if !isPopoverSlot(&state, slot) return
-    const node = takeWidget(&state, slot)
-    const allocNeeded = node.allocNeeded
-    restoreWidget(&state, slot, $node)
+    const allocNeeded = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.allocNeeded })
     if !allocNeeded {
         ensureAllocate(&state, slot)
         return
@@ -669,10 +661,8 @@ fn popoverComputeExpand(&state UiState, slot u32) [2]bool {
 /// gtk_popover_get_gap_coords: initial, tip and final points of the tail in popover coordinates.
 fn popoverGapCoords(&state UiState, slot u32) [6]i32 {
     const popover = popoverOf(&state, slot)
-    const node = takeWidget(&state, slot)
-    const popoverWidth = node.width
-    const popoverHeight = node.height
-    restoreWidget(&state, slot, $node)
+    const popoverWidth = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.width })
+    const popoverHeight = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.height })
     var rect = popoverSurfacePointingTo(&state, slot, popover)
     rect[0] -= popover.finalRect[0]
     rect[1] -= popover.finalRect[1]
@@ -1041,9 +1031,7 @@ fn gizmoFocus(&state UiState, slot u32, direction DirectionType) bool {
 }
 
 fn widgetReceivesDefault(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const setting = node.receivesDefault
-    restoreWidget(&state, slot, $node)
+    const setting = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.receivesDefault })
     setting
 }
 
@@ -1366,15 +1354,6 @@ fn popoverUnmapIn(&state UiState, slot u32) void {
     node.presented = false
     restoreWidget(&state, slot, $node)
     markDrawPending(&state)
-}
-
-/// A popover maps with its parent only once its popup surface is presented.
-fn nativeChildPresented(&state UiState, slot u32) bool {
-    if !isPopoverSlot(&state, slot) return true
-    const node = takeWidget(&state, slot)
-    const presented = node.presented
-    restoreWidget(&state, slot, $node)
-    presented
 }
 
 /// Called after the visible flag of a widget changed: runs the show and hide vfuncs of a popover.

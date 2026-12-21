@@ -18,10 +18,8 @@ fn updateStateFlags(&state UiState, slot u32, toSet u32, toUnset u32) void {
 /// sit_widget_propagate_state: insensitivity cannot be overridden, the focus leaves an insensitive
 /// widget, and only the inheritable states reach the children.
 fn propagateState(&state UiState, slot u32, toSet u32, toUnset u32) void {
-    const node = takeWidget(&state, slot)
-    const old = node.flags
-    const sensitive = node.sensitive
-    restoreWidget(&state, slot, $node)
+    const old = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
+    const sensitive = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.sensitive })
     var flags = (old | toSet) & ~toUnset
     if !sensitive {
         flags = flags | StateFlagsInsensitive()
@@ -46,9 +44,7 @@ fn propagateState(&state UiState, slot u32, toSet u32, toUnset u32) void {
 fn inheritParentState(&state UiState, slot u32) void {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return
-    const node = takeWidget(&state, parent)
-    const flags = node.flags
-    restoreWidget(&state, parent, $node)
+    const flags = readWidget<u32>(&state, parent, fn(node widgetNode) u32 { node.flags })
     propagateState(&state, slot, flags & stateFlagsSetPropagate(), 0)
 }
 
@@ -189,9 +185,7 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
 
 /// update_window_style_classes.
 fn updateWindowStyleClasses(&state UiState, window u32) void {
-    const node = takeWidget(&state, window)
-    const toplevel = node.toplevelState
-    restoreWidget(&state, window, $node)
+    const toplevel = readWidget<u32>(&state, window, fn(node widgetNode) u32 { node.toplevelState })
     const constraints = toplevel & (toplevelTiledEdges() | toplevelResizableEdges())
     if constraints == 0 {
         removeWidgetClass(&state, window, "tiled-top")
@@ -217,9 +211,7 @@ fn updateWindowStyleClasses(&state UiState, window u32) void {
 fn windowStateHas(window WidgetId, flag u32) bool {
     ui.Edit(fn(&state UiState) bool capture(window, flag) {
         const slot = liveSlot(&state, window) else { return false }
-        const node = takeWidget(&state, slot)
-        const toplevel = node.toplevelState
-        restoreWidget(&state, slot, $node)
+        const toplevel = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.toplevelState })
         (toplevel & flag) != 0
     })
 }
@@ -231,10 +223,8 @@ fn windowFixedSizeStates() u32 {
 
 /// should_remember_size.
 fn windowShouldRememberSize(&state UiState, window u32) bool {
-    const node = takeWidget(&state, window)
-    const resizable = node.resizable
-    const toplevel = node.toplevelState
-    restoreWidget(&state, window, $node)
+    const resizable = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.resizable })
+    const toplevel = readWidget<u32>(&state, window, fn(node widgetNode) u32 { node.toplevelState })
     resizable && (toplevel & windowFixedSizeStates()) == 0
 }
 
@@ -252,9 +242,7 @@ fn setWindowDefaultSizeIn(&state UiState, window u32, width i32, height i32) voi
 /// surface_size_changed: a resizable window in a free state keeps its new size as its default size.
 fn windowSizeChanged(&state UiState, window u32, width i32, height i32) void {
     if !windowShouldRememberSize(&state, window) return
-    const node = takeWidget(&state, window)
-    const pending = node.defaultSizeRequested
-    restoreWidget(&state, window, $node)
+    const pending = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.defaultSizeRequested })
     if pending return
     setWindowDefaultSizeIn(&state, window, width, height)
 }

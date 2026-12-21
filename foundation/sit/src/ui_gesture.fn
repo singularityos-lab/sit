@@ -225,22 +225,30 @@ fn gestureGroupState(&state UiState, id u32, sequence u64) EventSequenceState {
     .None
 }
 
-/// The gestures sharing group, in the order they joined it.
+/// The gestures sharing group, in the order they joined it: gtk_gesture_get_group walks the
+/// widget's own controllers, never the whole controller table.
 fn groupMembers(&state UiState, group u32, widget u32) own arena<u32> {
     var members = newArena<u32>()
-    var index u64 = 0
-    while index < state.controllers.len() {
-        const record = state.controllers.take(index) else {
+    if widget == noWidget() return members
+    var attached = readWidget<own arena<u32>>(&state, widget, fn(node widgetNode) own arena<u32> {
+        var copied = newArena<u32>()
+        var index u64 = 0
+        while index < node.controllers.len() {
+            discard copied.add(readArena<u32, u32>(node.controllers, index, fn(value u32) u32 { value }))
             index += 1
-            continue
         }
-        const matches = record.live && record.group == group && kindIsGesture(record.kind) && record.widget == widget
-        state.controllers.restore(index, $record)
+        copied
+    })
+    var index u64 = 0
+    while index < attached.len() {
+        const id = visitArena<u32, u32>(&attached, index, fn(value u32) u32 { value })
+        index += 1
+        const matches = readArena<controllerRecord, bool>(state.controllers, u64.From(id), fn(record controllerRecord) bool capture(group, widget) {
+            record.live && record.group == group && kindIsGesture(record.kind) && record.widget == widget
+        })
         if matches {
-            const id = u32.From(index) else { 0 }
             discard members.add(id)
         }
-        index += 1
     }
     members
 }
@@ -262,7 +270,7 @@ fn gestureIsActive(&state UiState, id u32) bool {
 }
 
 /// gtk_gesture_get_point.
-fn gesturePoint(&state UiState, id u32, sequence u64) Option<[2]f64> {
+fn gesturePoint(&state UiState, id u32, sequence u64) Option< [2]f64> {
     const point = pointOf(&state, id, sequence) else { return .None }
     .Some([point.widgetX, point.widgetY])
 }
@@ -913,11 +921,11 @@ fn clickUpdateTimeout(id u32) void {
     const wait = u32.From(clickSetting("sit-double-click-time")) else { 400 }
     const timer = addTimeout(wait, fn() bool capture(id) {
         ui.Edit(fn(&state UiState) void capture(id) {
-            const record = takeController(&state, id) else { return }
-            var updated = record
-            updated.doubleClickTimeout = 0
-            restoreController(&state, id, $updated)
-        })
+                const record = takeController(&state, id) else { return }
+                var updated = record
+                updated.doubleClickTimeout = 0
+                restoreController(&state, id, $updated)
+            })
         clickStop(id)
         false
     })
@@ -987,7 +995,7 @@ fn clickBeginHold(id u32, device u32, current u64) void {
 
 /// _hold_timeout_cb.
 fn clickHoldTimeout(id u32) void {
-    const point = ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+    const point = ui.Edit(fn(&state UiState) Option< [2]f64> capture(id) {
         const record = takeController(&state, id) else { return .None }
         var updated = record
         updated.holdTimeout = 0
@@ -1329,7 +1337,7 @@ fn dragEnd(id u32, sequence u64) void {
 }
 
 /// gtk_gesture_drag_get_start_point.
-fn dragStartPoint(&state UiState, id u32) Option<[2]f64> {
+fn dragStartPoint(&state UiState, id u32) Option< [2]f64> {
     const current = singleCurrentSequence(&state, id)
     if !gestureHandlesSequence(&state, id, current) return .None
     const record = takeController(&state, id) else { return .None }
@@ -1339,7 +1347,7 @@ fn dragStartPoint(&state UiState, id u32) Option<[2]f64> {
 }
 
 /// gtk_gesture_drag_get_offset.
-fn dragOffset(&state UiState, id u32) Option<[2]f64> {
+fn dragOffset(&state UiState, id u32) Option< [2]f64> {
     const current = singleCurrentSequence(&state, id)
     if !gestureHandlesSequence(&state, id, current) return .None
     const record = takeController(&state, id) else { return .None }
@@ -1434,7 +1442,7 @@ fn kindIsLongPress(kind controllerKind) bool {
 
 /// gtk_gesture_long_press_begin: a press or touch starts the long-press-time countdown.
 fn longPressBegin(id u32) void {
-    const start = ui.Edit(fn(&state UiState) Option<[3]f64> capture(id) {
+    const start = ui.Edit(fn(&state UiState) Option< [3]f64> capture(id) {
         const sequence = singleCurrentSequence(&state, id)
         const point = pointOf(&state, id, sequence) else { return .None }
         if !(eventIs(point.event, .ButtonPress) || eventIs(point.event, .TouchBegin)) return .None
@@ -1591,7 +1599,7 @@ fn swipeCleanup(&state UiState, id u32) void {
 
 /// gtk_gesture_swipe_end: the velocity in pixels per second between the oldest and newest sample.
 fn swipeEnd(id u32, sequence u64) void {
-    const outcome = ui.Edit(fn(&state UiState) Option<[2]f64> capture(id, sequence) {
+    const outcome = ui.Edit(fn(&state UiState) Option< [2]f64> capture(id, sequence) {
         const current = singleCurrentSequence(&state, id)
         if !gestureHandlesSequence(&state, id, current) {
             swipeCleanup(&state, id)
@@ -1632,7 +1640,7 @@ fn swipeComputeVelocity(&state UiState, id u32) [2]f64 {
 }
 
 /// gtk_gesture_swipe_get_velocity.
-fn swipeVelocity(&state UiState, id u32) Option<[2]f64> {
+fn swipeVelocity(&state UiState, id u32) Option< [2]f64> {
     if !gestureRecognized(&state, id) return .None
     .Some(swipeComputeVelocity(&state, id))
 }

@@ -51,9 +51,7 @@ fn newRevealerState() revealerState {
 }
 
 fn revealerOf(&state UiState, slot u32) revealerState {
-    const node = takeWidget(&state, slot)
-    const value = node.revealer
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<revealerState>(&state, slot, fn(node widgetNode) revealerState { node.revealer })
     value
 }
 
@@ -155,9 +153,7 @@ fn revealerChild(&state UiState, slot u32) u32 {
 }
 
 fn childIsVisible(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const visible = node.childVisible
-    restoreWidget(&state, slot, $node)
+    const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.childVisible })
     visible
 }
 
@@ -717,12 +713,10 @@ struct projectionInfo {
 }
 
 fn projectionOf(&state UiState, slot u32) Option<projectionInfo> {
-    const node = takeWidget(&state, slot)
-    const projected = node.projected
-    const info = projectionInfo { matrix = node.projection origin = node.projectionOrigin }
-    restoreWidget(&state, slot, $node)
-    if !projected return .None
-    .Some(info)
+    if !readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.projected }) return .None
+    .Some(readWidget<projectionInfo>(&state, slot, fn(node widgetNode) projectionInfo {
+        projectionInfo { matrix = node.projection origin = node.projectionOrigin }
+    }))
 }
 
 /// Draws inner into an offscreen group and maps the group's corners through the projection.

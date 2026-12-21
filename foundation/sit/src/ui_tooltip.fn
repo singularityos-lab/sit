@@ -179,16 +179,12 @@ struct Tooltip {
 }
 
 fn tooltipWindowOf(&state UiState, slot u32) tooltipWindowState {
-    const data = takeExtra(&state, slot)
-    match data {
-        TooltipWindow(value): {
-            const copy = value
-            var back extraData = .TooltipWindow(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<tooltipWindowState>(&state, slot, fn(data extraData) tooltipWindowState {
+        match data {
+            TooltipWindow(value): value
+            _: panic("not a tooltip window")
         }
-        _: panic("not a tooltip window")
-    }
+    })
 }
 
 fn storeTooltipWindow(&state UiState, slot u32, value tooltipWindowState) void {
@@ -396,9 +392,7 @@ fn tooltipWindowRelayoutIn(&state UiState, slot u32) void {
 /// gtk_tooltip_window_present: a window that keeps its allocation only finishes it, one that needs
 /// one is laid out again.
 fn tooltipWindowPresentIn(&state UiState, slot u32) void {
-    const node = takeWidget(&state, slot)
-    const allocNeeded = node.allocNeeded
-    restoreWidget(&state, slot, $node)
+    const allocNeeded = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.allocNeeded })
     if !allocNeeded {
         ensureAllocate(&state, slot)
         return
@@ -843,9 +837,7 @@ fn tooltipRunRequery(start WidgetId, x i32, y i32) tooltipQuery {
         const current = widget
         const hasTooltip = ui.Edit(fn(&state UiState) bool capture(current) {
             const slot = liveSlot(&state, current) else { return false }
-            const node = takeWidget(&state, slot)
-            const found = node.hasTooltip
-            restoreWidget(&state, slot, $node)
+            const found = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.hasTooltip })
             found
         })
         if hasTooltip {

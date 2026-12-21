@@ -135,7 +135,7 @@ fn atspiComponentMethod(&state UiState, widget WidgetId, member String, argument
         if !a11yIsPage(widget) {
             const slot = liveSlot(&state, widget)
             match slot {
-                Some(found): { opacity = visitArena<widgetNode, f64>(&state.nodes, u64.From(found), fn(node widgetNode) f64 { node.opacity }) }
+                Some(found): { opacity = readWidget<f64>(&state, found, fn(node widgetNode) f64 { node.opacity }) }
                 None: {}
             }
         }

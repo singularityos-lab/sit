@@ -162,9 +162,7 @@ contract Orientable {
             match liveSlot(&state, id) {
                 None: .Horizontal
                 Some(slot): {
-                    const node = takeWidget(&state, slot)
-                    const orientation = node.orientation
-                    restoreWidget(&state, slot, $node)
+                    const orientation = readWidget<Orientation>(&state, slot, fn(node widgetNode) Orientation { node.orientation })
                     orientation
                 }
             }
@@ -1153,9 +1151,7 @@ contract IsWindow extends Widget {
     /// gtk_window_get_mnemonics_visible.
     fn GetMnemonicsVisible(self) bool {
         focusQuery(self.Id(), fn(&state UiState, slot u32) bool {
-            const node = takeWidget(&state, slot)
-            const visible = node.mnemonicsVisible
-            restoreWidget(&state, slot, $node)
+            const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mnemonicsVisible })
             visible
         })
     }

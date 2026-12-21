@@ -85,9 +85,7 @@ fn listBaseScrollTo(id WidgetId, position u32, flags u32, axes [2]bool) void {
             var value = listBaseOf(&state, slot)
             value.focus = position
             storeListBase(&state, slot, value)
-            const node = takeWidget(&state, slot)
-            const flagsNow = node.flags
-            restoreWidget(&state, slot, $node)
+            const flagsNow = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
             (flagsNow & StateFlagsFocusWithin()) != 0
         })
         listBaseSync(id)

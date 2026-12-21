@@ -17,16 +17,12 @@ struct searchBarState {
 var searchBarForwardSignals [2]u64 = [0, 0]
 
 fn searchBarOf(&state UiState, slot u32) searchBarState {
-    const data = takeExtra(&state, slot)
-    match data {
-        SearchBar(value): {
-            const copy = value
-            var back extraData = .SearchBar(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<searchBarState>(&state, slot, fn(data extraData) searchBarState {
+        match data {
+            SearchBar(value): value
+            _: panic("widget is not a search bar")
         }
-        _: panic("widget is not a search bar")
-    }
+    })
 }
 
 fn storeSearchBar(&state UiState, slot u32, value searchBarState) void {

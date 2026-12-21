@@ -291,16 +291,12 @@ fn newScrolledState() scrolledState {
 }
 
 fn scrolledOf(&state UiState, slot u32) scrolledState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Scrolled(value): {
-            const copy = value
-            var back extraData = .Scrolled(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<scrolledState>(&state, slot, fn(data extraData) scrolledState {
+        match data {
+            Scrolled(value): value
+            _: panic("widget is not a scrolled window")
         }
-        _: panic("widget is not a scrolled window")
-    }
+    })
 }
 
 fn storeScrolled(&state UiState, slot u32, value scrolledState) void {

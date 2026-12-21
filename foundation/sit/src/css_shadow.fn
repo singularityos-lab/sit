@@ -276,6 +276,47 @@ fn shadowKey(hash [2]u64) u64 {
     4611686018427387904 | ((hash[0] & 2147483647) << 31) | (hash[1] & 2147483647)
 }
 
+fn shadowRealWord(value f64) u64 {
+    const fixed = reals.Whole(reals.Rounded(value * 256.0))
+    const word = u64.From(fixed + 1073741824) else { 0 }
+    word
+}
+
+fn shadowHashShape(hash [2]u64, shape shadowShape, originX f64, originY f64) [2]u64 {
+    var mixed = shadowHashStep(hash, shadowRealWord(shape.x - originX))
+    mixed = shadowHashStep(mixed, shadowRealWord(shape.y - originY))
+    mixed = shadowHashStep(mixed, shadowRealWord(shape.width))
+    mixed = shadowHashStep(mixed, shadowRealWord(shape.height))
+    var corner usize = 0
+    while corner < 4 {
+        mixed = shadowHashStep(mixed, shadowRealWord(shape.widths[corner]))
+        mixed = shadowHashStep(mixed, shadowRealWord(shape.heights[corner]))
+        corner += 1
+    }
+    mixed
+}
+
+/// The atlas key of a shadow mask from what draws it: box and frame relative to the mask origin,
+/// inset, size, blur radius and axes.
+fn shadowInputsKey(job shadowJob, originX f64, originY f64, width i32, height i32, radius f64, blurring bool, blurX bool, blurY bool) u64 {
+    var hash [2]u64 = [2166136261, 5381]
+    hash = shadowHashStep(hash, 3)
+    hash = shadowHashStep(hash, shadowWord(width))
+    hash = shadowHashStep(hash, shadowWord(height))
+    hash = shadowHashStep(hash, shadowRealWord(radius))
+    var flags u64 = 0
+    if blurring { flags = flags | 1 }
+    if blurX { flags = flags | 2 }
+    if blurY { flags = flags | 4 }
+    if job.inset { flags = flags | 8 }
+    hash = shadowHashStep(hash, flags)
+    hash = shadowHashShape(hash, job.box, originX, originY)
+    if job.inset {
+        hash = shadowHashShape(hash, job.frame, originX, originY)
+    }
+    shadowKey(hash)
+}
+
 fn shadowCellsKey(&cells nativeGrid, width i32, height i32) u64 {
     var hash [2]u64 = [2166136261, 5381]
     hash = shadowHashStep(hash, 2)
@@ -366,12 +407,20 @@ fn shadowGenericMask(&atlas GlyphAtlas, job shadowJob, extents shadowRect, blurX
     if blurring && blurY {
         originY = top - realOf(clipRadius)
     }
+    // The mask depends only on the shapes relative to its origin and the blur, so an unchanged shadow
+    // finds its blurred mask before any coverage or blur runs, as GSK caches a shadow by its node.
+    const inputs = shadowInputsKey(job, originX, originY, width, height, radius, blurring, blurX, blurY)
+    match atlas.Cached(inputs) {
+        Some(found): {
+            return .Some(shadowPlacement { slot = found originX = originX originY = originY repeatX = repeatX repeatY = repeatY })
+        }
+        None: {}
+    }
     var cells = shadowCoverage(job.box, job.frame, job.inset, originX, originY, width, height)
     if blurring {
         shadowBlurSurface(&cells, shadowStride(width), height, reals.Rounded(1.0001 * radius), blurX, blurY)
     }
-    const key = shadowCellsKey(&cells, width, height)
-    const slot = atlas.StoreMask(key, &cells, width, height) else { return .None }
+    const slot = atlas.StoreMask(inputs, &cells, width, height) else { return .None }
     .Some(shadowPlacement { slot = slot originX = originX originY = originY repeatX = repeatX repeatY = repeatY })
 }
 

@@ -1,11 +1,43 @@
 package sit.gio
 
-extern c fn gioPollNative(entries *u8, count u64, milliseconds i32) i32 as poll
+extern c fn gioPollDirectNative(entries *u8, count u64, milliseconds i32) i32 as poll
 
-/// poll(2) over count struct pollfd entries; the one import of poll for every package built on gio.
+@blocking
+extern c fn gioPollBlockingNative(entries *u8, count u64, limit *u8, mask *u8) i32 as ppoll
+
+/// poll(2) over count struct pollfd entries for callers outside the task executor.
 fn PollFds(entries *u8, count u64, milliseconds i32) i32 {
     var ready i32 = -1
     // SAFETY: callers pass count pollfd entries that stay alive across the call.
-    unsafe { ready = gioPollNative(entries, count, milliseconds) }
+    unsafe {
+        const result = gioPollDirectNative(entries, count, milliseconds)
+        ready = result
+    }
+    ready
+}
+
+/// poll(2) over count struct pollfd entries on the blocking worker pool; a negative wait blocks
+/// until an entry is ready, as poll does.
+task PollFdsAsync(entries *u8, count u64, milliseconds i32) i32 {
+    var ready i32 = -1
+    // SAFETY: callers pass count pollfd entries that stay alive across the call; the timespec is
+    // allocated here, filled before the call and released after it, and the signal mask is null.
+    unsafe {
+        const none = pointerFromAddress<*u8>(0)
+        var limit = none
+        if milliseconds >= 0 {
+            const spec = pointerCast<*u8>(gioCallocNative(2, 8))
+            const seconds = pointerCast<*i64>(spec)
+            *seconds = i64.From(milliseconds / 1000)
+            const nanos = pointerFromAddress<*i64>(pointerAddress(spec) + 8)
+            *nanos = i64.From(milliseconds % 1000) * 1000000
+            limit = spec
+        }
+        const result = gioPollBlockingNative(entries, count, limit, none)
+        ready = result
+        if milliseconds >= 0 {
+            gioFreeNative(pointerCast<*void>(limit))
+        }
+    }
     ready
 }

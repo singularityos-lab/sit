@@ -712,7 +712,7 @@ fn a11yRoleOf(&state UiState, widget WidgetId) AccessibleRole {
         })
         if explicit >= 0 && explicit != AccessibleRoleValue(.Widget) return AccessibleRoleFrom(explicit)
     }
-    const kind = visitArena<widgetNode, widgetKind>(&state.nodes, u64.From(slot), fn(node widgetNode) widgetKind { node.kind })
+    const kind = readWidget<widgetKind>(&state, slot, fn(node widgetNode) widgetKind { node.kind })
     a11yClassRole(kind)
 }
 
@@ -726,7 +726,7 @@ fn a11ySetRole(&state UiState, widget WidgetId, role AccessibleRole) void {
     const index = a11yEnsureRecord(&state, widget)
     const realized = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool { item.realized })
     if realized {
-        const kind = visitArena<widgetNode, widgetKind>(&state.nodes, u64.From(slot), fn(node widgetNode) widgetKind { node.kind })
+        const kind = readWidget<widgetKind>(&state, slot, fn(node widgetNode) widgetKind { node.kind })
         const current = a11yRoleOf(&state, widget)
         sitCritical("Widget of type “" + widgetTypeName(kind) + "” already has an accessible role of type “" + accessibleRoleEnumName(current) + "”")
         return

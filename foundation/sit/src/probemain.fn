@@ -124,7 +124,7 @@ fn matchProbe() void {
         const nodes = [window, box, first, second, label, tail]
         var index usize = 0
         while index < len(nodes) {
-            if matchCssSelector(&tree, &selector, nodes[index]) {
+            if matchCssSelector(&tree, selector, nodes[index]) {
                 line = line + " " + format.Usize(index)
             }
             index += 1

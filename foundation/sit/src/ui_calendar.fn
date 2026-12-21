@@ -93,16 +93,12 @@ struct calendarState {
 }
 
 fn calendarOf(&state UiState, slot u32) calendarState {
-    const data = takeExtra(&state, slot)
-    match data {
-        Calendar(value): {
-            const copy = value
-            var back extraData = .Calendar(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<calendarState>(&state, slot, fn(data extraData) calendarState {
+        match data {
+            Calendar(value): value
+            _: panic("widget is not a calendar")
         }
-        _: panic("widget is not a calendar")
-    }
+    })
 }
 
 fn storeCalendar(&state UiState, slot u32, value calendarState) void {

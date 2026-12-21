@@ -136,7 +136,7 @@ fn appIdIndex(dir desktopDir, id String) i32 {
         if text.Equal(item, id) return index
         index += 1
     }
-    -1
+    - 1
 }
 
 fn appFileIndex(dir desktopDir, filename String) i32 {
@@ -146,7 +146,7 @@ fn appFileIndex(dir desktopDir, filename String) i32 {
         if text.Equal(item, filename) return index
         index += 1
     }
-    -1
+    - 1
 }
 
 /// get_apps_from_dir: collects desktop file ids and paths, subdirectories becoming dash prefixes.
@@ -184,7 +184,7 @@ fn tweaksIndex(dir desktopDir, mime String) i32 {
         if matches return index
         index += 1
     }
-    -1
+    - 1
 }
 
 fn ensureTweaks(&dir desktopDir, mime String) i32 {
@@ -563,31 +563,49 @@ fn AppInfoGetDefaultForUriScheme(uriScheme String) Option<AppInfo> {
 }
 
 /// g_app_info_get_all: every visible application in the data directories.
+/// g_app_info_get_all: each directory adds its apps in the order its app_names GHashTable iterates,
+/// into one GHashTable keyed by desktop id; that table is then walked with g_list_prepend, so the
+/// list is its iteration order reversed.
 fn AppInfoGetAll() collections.Vec<AppInfo> {
     const dirs = desktopDirsSnapshot()
-    var infos = collections.NewVec<AppInfo>()
+    var apps = NewStrHashTable<AppInfo>()
     var dirIndex = 0
     while dirIndex < dirs.Len() {
         const dir = desktopDirAt(dirs, dirIndex)
         const currentDir = dirIndex
         dirIndex += 1
         if dir.isConfig continue
+        var names = NewStrHashTable<String>()
         var appIndex = 0
         while appIndex < dir.appNames.Len() {
-            const id = vecTextAt(dir.appNames, appIndex)
-            const filename = vecTextAt(dir.appFiles, appIndex)
+            names.Insert(vecTextAt(dir.appNames, appIndex), vecTextAt(dir.appFiles, appIndex))
             appIndex += 1
+        }
+        const order = names.Keys()
+        var position = 0
+        while position < order.Len() {
+            const id = vecTextAt(order, position)
+            position += 1
             if appNameMasked(dirs, currentDir, id) continue
-            const loaded = desktopInfoLoadFile(filename, .Some(id))
-            match loaded {
+            var filename = ""
+            discard names.Visit(id, fn(found String) void capture(&filename) { filename = text.Copy(found) })
+            match desktopInfoLoadFile(filename, .Some(text.Copy(id))) {
                 Some(info): {
                     if !info.hidden {
-                        infos.Push($info)
+                        apps.Insert(id, $info)
                     }
                 }
                 None: {}
             }
         }
+    }
+    const keys = apps.Keys()
+    var infos = collections.NewVec<AppInfo>()
+    var index = keys.Len()
+    while index > 0 {
+        index -= 1
+        const key = vecTextAt(keys, index)
+        discard apps.Visit(key, fn(found AppInfo) void capture(&infos) { infos.Push(CloneAppInfo(found)) })
     }
     infos
 }

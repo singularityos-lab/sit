@@ -3,6 +3,157 @@ package sit
 struct cssIndex {
     byName own arena<own arena<u64>>
     universal own arena<u64>
+    childStates u32
+    descendantStates u32
+    siblingStates u32
+    /// The cascades already matched against this sheet; the copies that stand in for a lent index have none.
+    memo Option<own cssMemo>
+}
+
+/// What the cascade of a node came to.
+struct cssMemoEntry {
+    winners own arena<cssWinner>
+    change [4]u32
+}
+
+/// Cascades by the declarations of a node and its ancestors. Only a cascade that no selector could
+/// make depend on siblings or on a place among them is kept.
+struct cssMemo {
+    chains interner
+    entries own arena<Option<cssMemoEntry>>
+}
+
+fn newCssMemo() own cssMemo {
+    var entries = newArena<Option<cssMemoEntry>>()
+    discard entries.add(.None)
+    own cssMemo { chains = newInterner() entries = entries }
+}
+
+fn cssMemoLimit() u64 { 16384 }
+
+/// The id of the declarations from the root down to node.
+fn cssChainId(&memo cssMemo, &tree cssTree, node u32) u32 {
+    const parent = cssNodeLink(&tree, node, 0)
+    const above u32 = if parent == noCssNode() { 0 } else { cssChainId(&memo, &tree, parent) }
+    const id = internName(&memo.chains, cssKeyNumber(above) + ">" + cssDeclarationKey(&tree, node))
+    while memo.entries.len() <= u64.From(id) {
+        discard memo.entries.add(.None)
+    }
+    id
+}
+
+fn copyCssWinners(winners arena<cssWinner>) own arena<cssWinner> {
+    var copied = newArena<cssWinner>()
+    var index u64 = 0
+    while index < winners.len() {
+        discard copied.add(readArena<cssWinner, cssWinner>(winners, index, fn(item cssWinner) cssWinner { item }))
+        index += 1
+    }
+    copied
+}
+
+fn copyCssMemoEntry(entry cssMemoEntry) cssMemoEntry {
+    cssMemoEntry { winners = copyCssWinners(entry.winners) change = entry.change }
+}
+
+fn cssMemoLookup(&memo cssMemo, chain u32) Option<cssMemoEntry> {
+    readArena<Option<cssMemoEntry>, Option<cssMemoEntry>>(memo.entries, u64.From(chain), fn(held Option<cssMemoEntry>) Option<cssMemoEntry> {
+        match held {
+            Some(entry): .Some(copyCssMemoEntry(entry))
+            None: .None
+        }
+    })
+}
+
+/// cascadeCssNode through the memo of index.
+fn cascadeCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own arena<cssWinner> {
+    const lent = replace index.memo with .None
+    var memo = match lent {
+        None: { return matchCssNode(&sheet, &index, &tree, node) }
+        Some(found): found
+    }
+    if memo.entries.len() > cssMemoLimit() {
+        memo = newCssMemo()
+    }
+    const chain = cssChainId(&memo, &tree, node)
+    const known = cssMemoLookup(&memo, chain)
+    match known {
+        Some(entry): {
+            index.memo = .Some(memo)
+            setCssNodeChange(&tree, node, entry.change)
+            setCssNodeCacheable(&tree, node, true)
+            const cssMemoEntry { winners as winners change as change } = entry
+            discard change
+            return winners
+        }
+        None: {}
+    }
+    const winners = matchCssNode(&sheet, &index, &tree, node)
+    if cssNodeCacheable(&tree, node) {
+        const entry = cssMemoEntry { winners = copyCssWinners(winners) change = cssNodeChange(&tree, node) }
+        discard memo.entries.take(u64.From(chain))
+        memo.entries.restore(u64.From(chain), .Some(entry))
+    }
+    index.memo = .Some(memo)
+    winners
+}
+
+/// The states a compound reads, its :not() arguments included.
+fn cssCompoundStates(compound cssCompound) u32 {
+    var states = compound.states
+    var index u64 = 0
+    while index < compound.negations.len() {
+        states = states | readArena<cssCompound, u32>(compound.negations, index, fn(inner cssCompound) u32 { cssCompoundStates(inner) })
+        index += 1
+    }
+    states
+}
+
+/// The states a selector reads on a node other than the one it styles, as GTK_CSS_CHANGE_PARENT_STATE and
+/// GTK_CSS_CHANGE_SIBLING_STATE record them: on the parent only, on any ancestor, or on a previous sibling.
+fn cssSelectorStateMasks(&selector cssSelector) [3]u32 {
+    var child u32 = 0
+    var descendant u32 = 0
+    var sibling u32 = 0
+    const count = selector.compounds.len()
+    var position u64 = 0
+    while position + 1 < count {
+        const states = readArena<cssCompound, u32>(selector.compounds, position, fn(compound cssCompound) u32 { cssCompoundStates(compound) })
+        if states != 0 {
+            var deep = false
+            var direct = false
+            var siblings = false
+            var next = position + 1
+            while next < count {
+                const combinator = readArena<cssCompound, u8>(selector.compounds, next, fn(compound cssCompound) u8 { compound.combinator })
+                if combinator == 1 {
+                    deep = true
+                }
+                if combinator == 2 {
+                    if next == position + 1 && next == count - 1 {
+                        direct = true
+                    } else {
+                        deep = true
+                    }
+                }
+                if combinator == 3 || combinator == 4 {
+                    siblings = true
+                }
+                next += 1
+            }
+            if deep {
+                descendant = descendant | states
+            }
+            if direct {
+                child = child | states
+            }
+            if siblings {
+                sibling = sibling | states
+            }
+        }
+        position += 1
+    }
+    [child, descendant, sibling]
 }
 
 struct cssMatch {
@@ -18,6 +169,8 @@ struct cssWinner {
     declaration u32
     important bool
     sequence u32
+    /// The pass of computeCssStyle that applies the declaration, as cssPass of its property.
+    stage u8
 }
 
 fn cssSelectorKey(&selector cssSelector) u32 {
@@ -57,11 +210,11 @@ fn addCssIndexEntry(&index cssIndex, key u32, entry u64) void {
 
 /// Builds the lookup from the rightmost compound of each selector to its rule.
 fn emptyCssIndex() cssIndex {
-    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() }
+    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .None }
 }
 
 fn buildCssIndex(&sheet cssSheet) cssIndex {
-    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() }
+    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .Some(newCssMemo()) }
     var rule u64 = 0
     while rule < sheet.rules.len() {
         var current = match sheet.rules.take(rule) {
@@ -75,6 +228,10 @@ fn buildCssIndex(&sheet cssSheet) cssIndex {
                 Some(item): item
             }
             const key = cssSelectorKey(&value)
+            const masks = cssSelectorStateMasks(&value)
+            index.childStates = index.childStates | masks[0]
+            index.descendantStates = index.descendantStates | masks[1]
+            index.siblingStates = index.siblingStates | masks[2]
             current.selectors.restore(selector, $value)
             addCssIndexEntry(&index, key, rule << 16 | selector)
             selector += 1
@@ -88,7 +245,7 @@ fn buildCssIndex(&sheet cssSheet) cssIndex {
 fn insertCssMatch(&matches arena<cssMatch>, found cssMatch) void {
     var index u64 = 0
     while index < matches.len() {
-        const current = visitArena<cssMatch, cssMatch>(&matches, index, fn(item cssMatch) cssMatch { item })
+        const current = readArena<cssMatch, cssMatch>(matches, index, fn(item cssMatch) cssMatch { item })
         if current.rule == found.rule {
             if found.specificity > current.specificity {
                 discard matches.take(index)
@@ -101,33 +258,91 @@ fn insertCssMatch(&matches arena<cssMatch>, found cssMatch) void {
     discard matches.add(found)
 }
 
+/// The states the selectors tested on a node read on it and on its parent, ancestors and siblings.
+struct cssChangeFlags {
+    target u32
+    parent u32
+    ancestor u32
+    sibling u32
+    /// A selector that could match the node reads its place among its siblings.
+    positional bool
+}
+
+fn cssCompoundPositional(compound cssCompound) bool {
+    if compound.firstChild || compound.lastChild || compound.nth.IsSome() || compound.combinator == 3 || compound.combinator == 4 return true
+    var index u64 = 0
+    while index < compound.negations.len() {
+        if readArena<cssCompound, bool>(compound.negations, index, fn(inner cssCompound) bool { cssCompoundPositional(inner) }) return true
+        index += 1
+    }
+    false
+}
+
+fn cssSelectorPositional(&selector cssSelector) bool {
+    var index u64 = 0
+    while index < selector.compounds.len() {
+        if readArena<cssCompound, bool>(selector.compounds, index, fn(compound cssCompound) bool { cssCompoundPositional(compound) }) return true
+        index += 1
+    }
+    false
+}
+
+/// The states a selector reads on the node it styles and on its parent, ancestors and siblings.
+fn cssSelectorChangeOf(&selector cssSelector) [4]u32 {
+    const count = selector.compounds.len()
+    if count == 0 return [u32.From(0), 0, 0, 0]
+    const target = readArena<cssCompound, u32>(selector.compounds, count - 1, fn(compound cssCompound) u32 { cssCompoundStates(compound) })
+    const masks = cssSelectorStateMasks(&selector)
+    [target, masks[0], masks[1], masks[2]]
+}
+
+/// What one candidate selector gives the cascade of a node.
+struct cssBucketHit {
+    hit bool
+    relevant bool
+    positional bool
+    change [4]u32
+    specificity u32
+    order u32
+    priority u32
+}
+
 fn collectCssBucket(
     &sheet cssSheet,
     &tree cssTree,
     &bucket arena<u64>,
     node u32,
-    &matches arena<cssMatch>
+    &matches arena<cssMatch>,
+    &change cssChangeFlags
 ) void {
     var index u64 = 0
     while index < bucket.len() {
-        const entry = visitArena<u64, u64>(&bucket, index, fn(item u64) u64 { item })
+        const entry = readArena<u64, u64>(bucket, index, fn(item u64) u64 { item })
         index += 1
         const rule = entry >> 16
         const selector = entry & 65535
-        var current = match sheet.rules.take(rule) {
-            None: panic("css rule slot is empty")
-            Some(item): item
+        const outcome = readArena<cssRule, cssBucketHit>(sheet.rules, rule, fn(current cssRule) cssBucketHit capture(&tree, selector, node) {
+            readArena<cssSelector, cssBucketHit>(current.selectors, selector, fn(value cssSelector) cssBucketHit capture(&tree, node, current) {
+                    const hit = matchCssSelector(&tree, value, node)
+                    const selectorChange = value.change
+                    const reads = selectorChange[0] | selectorChange[1] | selectorChange[2] | selectorChange[3]
+                    const loose = hit || ((reads != 0 || value.positional) && matchCssSelectorIgnoringStates(&tree, value, node))
+                    cssBucketHit { hit = hit relevant = reads != 0 && loose positional = value.positional && loose change = selectorChange specificity = value.specificity order = current.order priority = current.priority }
+                })
+        })
+        const hit = outcome.hit
+        const specificity = outcome.specificity
+        const order = outcome.order
+        const priority = outcome.priority
+        if outcome.positional {
+            change.positional = true
         }
-        var value = match current.selectors.take(selector) {
-            None: panic("css selector slot is empty")
-            Some(item): item
+        if outcome.relevant {
+            change.target = change.target | outcome.change[0]
+            change.parent = change.parent | outcome.change[1]
+            change.ancestor = change.ancestor | outcome.change[2]
+            change.sibling = change.sibling | outcome.change[3]
         }
-        const hit = matchCssSelector(&tree, &value, node)
-        const specificity = value.specificity
-        current.selectors.restore(selector, $value)
-        const order = current.order
-        const priority = current.priority
-        sheet.rules.restore(rule, $current)
         if hit {
             const narrow = u32.From(rule) else { 0 }
             insertCssMatch(&matches, cssMatch { rule = narrow priority = priority specificity = specificity order = order })
@@ -141,7 +356,8 @@ fn collectCssName(
     &tree cssTree,
     name u32,
     node u32,
-    &matches arena<cssMatch>
+    &matches arena<cssMatch>,
+    &change cssChangeFlags
 ) void {
     const slot = u64.From(name)
     if name == 0 || slot >= index.byName.len() return
@@ -149,7 +365,7 @@ fn collectCssName(
         None: panic("css index bucket is empty")
         Some(item): item
     }
-    collectCssBucket(&sheet, &tree, &bucket, node, &matches)
+    collectCssBucket(&sheet, &tree, &bucket, node, &matches, &change)
     index.byName.restore(slot, $bucket)
 }
 
@@ -162,10 +378,10 @@ fn cssMatchBefore(first cssMatch, second cssMatch) bool {
 fn sortCssMatches(&matches arena<cssMatch>) void {
     var index u64 = 1
     while index < matches.len() {
-        const current = visitArena<cssMatch, cssMatch>(&matches, index, fn(item cssMatch) cssMatch { item })
+        const current = readArena<cssMatch, cssMatch>(matches, index, fn(item cssMatch) cssMatch { item })
         var position = index
         while position > 0 {
-            const previous = visitArena<cssMatch, cssMatch>(&matches, position - 1, fn(item cssMatch) cssMatch { item })
+            const previous = readArena<cssMatch, cssMatch>(matches, position - 1, fn(item cssMatch) cssMatch { item })
             if !cssMatchBefore(current, previous) break
             discard matches.take(position)
             matches.restore(position, previous)
@@ -180,7 +396,7 @@ fn sortCssMatches(&matches arena<cssMatch>) void {
 fn setCssWinner(&winners arena<cssWinner>, winner cssWinner) void {
     var index u64 = 0
     while index < winners.len() {
-        const current = visitArena<cssWinner, cssWinner>(&winners, index, fn(item cssWinner) cssWinner { item })
+        const current = readArena<cssWinner, cssWinner>(winners, index, fn(item cssWinner) cssWinner { item })
         if current.property == winner.property {
             if current.important && !winner.important return
             discard winners.take(index)
@@ -193,7 +409,7 @@ fn setCssWinner(&winners arena<cssWinner>, winner cssWinner) void {
 }
 
 /// Returns, for each property declared on node, the rule and declaration that wins the cascade.
-fn cascadeCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own arena<cssWinner> {
+fn matchCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own arena<cssWinner> {
     var matches = newArena<cssMatch>()
     var value = takeCssNode(&tree, node)
     const element = value.element
@@ -205,21 +421,24 @@ fn cascadeCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own
         slot += 1
     }
     restoreCssNode(&tree, node, $value)
-    collectCssBucket(&sheet, &tree, &index.universal, node, &matches)
-    collectCssName(&sheet, &index, &tree, element, node, &matches)
-    collectCssName(&sheet, &index, &tree, id, node, &matches)
+    var change = cssChangeFlags { target = 0 parent = 0 ancestor = 0 sibling = 0 positional = false }
+    collectCssBucket(&sheet, &tree, &index.universal, node, &matches, &change)
+    collectCssName(&sheet, &index, &tree, element, node, &matches, &change)
+    collectCssName(&sheet, &index, &tree, id, node, &matches, &change)
     slot = 0
     while slot < classes.len() {
-        const name = visitArena<u32, u32>(&classes, slot, fn(item u32) u32 { item })
-        collectCssName(&sheet, &index, &tree, name, node, &matches)
+        const name = readArena<u32, u32>(classes, slot, fn(item u32) u32 { item })
+        collectCssName(&sheet, &index, &tree, name, node, &matches, &change)
         slot += 1
     }
+    setCssNodeChange(&tree, node, [change.target, change.parent, change.ancestor, change.sibling])
+    setCssNodeCacheable(&tree, node, !change.positional && change.sibling == 0)
     sortCssMatches(&matches)
     var winners = newArena<cssWinner>()
     var sequenceCounter u32 = 0
     slot = 0
     while slot < matches.len() {
-        const found = visitArena<cssMatch, cssMatch>(&matches, slot, fn(item cssMatch) cssMatch { item })
+        const found = readArena<cssMatch, cssMatch>(matches, slot, fn(item cssMatch) cssMatch { item })
         var rule = match sheet.rules.take(u64.From(found.rule)) {
             None: panic("css rule slot is empty")
             Some(item): item
@@ -228,13 +447,14 @@ fn cascadeCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own
         while declaration < rule.declarations.len() {
             const position = u32.From(declaration) else { 0 }
             const sequence = sequenceCounter
-            const winner = visitArena<cssDeclaration, cssWinner>(&rule.declarations, declaration, fn(item cssDeclaration) cssWinner capture(found, position, sequence) {
+            const winner = readArena<cssDeclaration, cssWinner>(rule.declarations, declaration, fn(item cssDeclaration) cssWinner capture(found, position, sequence) {
                 cssWinner {
                     property = item.propertyId
                     rule = found.rule
                     declaration = position
                     important = item.important
                     sequence = sequence
+                    stage = cssPass(item.code)
                 }
             })
             setCssWinner(&winners, winner)
@@ -252,11 +472,11 @@ fn orderedCssWinners(&winners arena<cssWinner>) own arena<u64> {
     var order = newArena<u64>()
     var slot u64 = 0
     while slot < winners.len() {
-        const sequence = visitArena<cssWinner, u32>(&winners, slot, fn(item cssWinner) u32 { item.sequence })
+        const sequence = readArena<cssWinner, u32>(winners, slot, fn(item cssWinner) u32 { item.sequence })
         var position = order.len()
         while position > 0 {
-            const previous = visitArena<u64, u64>(&order, position - 1, fn(item u64) u64 { item })
-            const previousSequence = visitArena<cssWinner, u32>(&winners, previous, fn(item cssWinner) u32 { item.sequence })
+            const previous = readArena<u64, u64>(order, position - 1, fn(item u64) u64 { item })
+            const previousSequence = readArena<cssWinner, u32>(winners, previous, fn(item cssWinner) u32 { item.sequence })
             if previousSequence <= sequence break
             position -= 1
         }

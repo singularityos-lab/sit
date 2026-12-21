@@ -1,0 +1,171 @@
+package sit
+
+fn tableFailure(message String) never {
+    panic(message)
+}
+
+fn tableReach() u64 { 65536 }
+
+/// A block of a table: 256 boxed values.
+struct tablePage<T> {
+    cells [256]Option<own T>
+}
+
+/// A growing table of boxed values, for the records every frame reads many times: a value is two
+/// steps away however many there are, where an arena descends one level per digit of the id. Ids
+/// past the reach of the pages go on in the next table.
+struct table<T> {
+    pages [256]Option<own tablePage<T>>
+    next Option<own table<T>>
+    length u64
+
+    fn len(self) u64 {
+        self.length
+    }
+
+    fn add(&self, $value own T) u64 {
+        const id = self.length
+        self.length += 1
+        if id >= tableReach() {
+            const held = replace self.next with .None
+            var further = match held {
+                None: newTable<T>()
+                Some(found): found
+            }
+            discard further.add($value)
+            self.next = .Some(further)
+            return id
+        }
+        if id % 256 == 0 {
+            self.pages[usize.From(id / 256)] = .Some(newTablePage<T>())
+        }
+        const previous = self.swap(id, .Some(value))
+        match previous {
+            None: {}
+            Some(existing): {
+                discard existing
+                tableFailure("table slot is occupied")
+            }
+        }
+        id
+    }
+
+    fn take(&self, id u64) Option<own T> {
+        if id >= self.length return .None
+        self.swap(id, .None)
+    }
+
+    fn restore(&self, id u64, $value own T) void {
+        if id >= self.length {
+            tableFailure("table restore index out of bounds")
+        }
+        const previous = self.swap(id, .Some(value))
+        match previous {
+            None: {}
+            Some(existing): {
+                discard existing
+                tableFailure("table slot is occupied")
+            }
+        }
+    }
+
+    fn swap(&self, id u64, $incoming Option<own T>) Option<own T> {
+        if id >= tableReach() {
+            const held = replace self.next with .None
+            var further = match held {
+                None: tableFailure("table continuation is missing")
+                Some(found): found
+            }
+            const outgoing = further.swap(id - tableReach(), $incoming)
+            self.next = .Some(further)
+            return outgoing
+        }
+        const at = usize.From(id / 256)
+        const lent = replace self.pages[at] with .None
+        var page = match lent {
+            None: tableFailure("table page is missing")
+            Some(found): found
+        }
+        const outgoing = replace page.cells[usize.From(id % 256)] with incoming
+        self.pages[at] = .Some(page)
+        outgoing
+    }
+}
+
+fn newTable<T>() own table<T> {
+    own table<T> {
+        pages = [
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None
+        ]
+        next = .None
+        length = 0
+    }
+}
+
+fn newTablePage<T>() own tablePage<T> {
+    own tablePage<T> {
+        cells = [
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None
+        ]
+    }
+}
+
+/// Reads the value of id in place: the visitor gets a read borrow of the boxed value itself.
+fn readTable<T, R>(values table<T>, id u64, visitor fn(T) R) R {
+    if id >= values.length {
+        tableFailure("table slot is empty")
+    }
+    if id >= tableReach() return readTableNext<T, R>(values.next, id - tableReach(), visitor)
+    readTablePage<T, R>(values.pages[usize.From(id / 256)], usize.From(id % 256), visitor)
+}
+
+fn readTableNext<T, R>(next Option<own table<T>>, id u64, visitor fn(T) R) R {
+    match next {
+        Some(found): readTable<T, R>(found, id, visitor)
+        None: tableFailure("table continuation is missing")
+    }
+}
+
+fn readTablePage<T, R>(page Option<own tablePage<T>>, cell usize, visitor fn(T) R) R {
+    match page {
+        Some(found): readTableCell<T, R>(found.cells[cell], visitor)
+        None: tableFailure("table page is missing")
+    }
+}
+
+fn readTableCell<T, R>(value Option<own T>, visitor fn(T) R) R {
+    match value {
+        Some(found): visitor(found)
+        None: tableFailure("table slot is empty")
+    }
+}

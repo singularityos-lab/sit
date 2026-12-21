@@ -25,16 +25,12 @@ struct menuRootEntry {
 }
 
 fn menuBarItemOf(&state UiState, slot u32) menuBarItemState {
-    const data = takeExtra(&state, slot)
-    match data {
-        MenuBarItem(value): {
-            const copy = value
-            var back extraData = .MenuBarItem(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<menuBarItemState>(&state, slot, fn(data extraData) menuBarItemState {
+        match data {
+            MenuBarItem(value): value
+            _: panic("widget is not a menu bar item")
         }
-        _: panic("widget is not a menu bar item")
-    }
+    })
 }
 
 fn storeMenuBarItem(&state UiState, slot u32, value menuBarItemState) void {
@@ -44,16 +40,12 @@ fn storeMenuBarItem(&state UiState, slot u32, value menuBarItemState) void {
 }
 
 fn menuBarOf(&state UiState, slot u32) menuBarState {
-    const data = takeExtra(&state, slot)
-    match data {
-        MenuBar(value): {
-            const copy = value
-            var back extraData = .MenuBar(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<menuBarState>(&state, slot, fn(data extraData) menuBarState {
+        match data {
+            MenuBar(value): value
+            _: panic("widget is not a menu bar")
         }
-        _: panic("widget is not a menu bar")
-    }
+    })
 }
 
 fn storeMenuBar(&state UiState, slot u32, value menuBarState) void {

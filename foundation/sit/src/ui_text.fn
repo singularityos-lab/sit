@@ -190,9 +190,7 @@ fn newTextState() textState {
 }
 
 fn textOf(&state UiState, slot u32) textState {
-    const node = takeWidget(&state, slot)
-    const value = node.textEdit
-    restoreWidget(&state, slot, $node)
+    const value = readWidget<textState>(&state, slot, fn(node widgetNode) textState { node.textEdit })
     value
 }
 
@@ -889,9 +887,7 @@ fn textCursorBlinks(&state UiState, slot u32) bool {
     if !widgetMapped(&state, slot) return false
     const root = rootWindowOf(&state, slot)
     if root == noWidget() return false
-    const window = takeWidget(&state, root)
-    const active = window.isActive
-    restoreWidget(&state, root, $window)
+    const active = readWidget<bool>(&state, root, fn(node widgetNode) bool { node.isActive })
     if !active return false
     if !focusIsFocus(&state, slot) return false
     if !value.editable || value.selectionBound != value.currentPos return false
@@ -1106,9 +1102,7 @@ fn textNodeStyle(&state UiState, slot u32, css u32) cssStyle {
 }
 
 fn widgetFlagsOf(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    restoreWidget(&state, slot, $node)
+    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     flags
 }
 

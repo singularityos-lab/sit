@@ -115,7 +115,7 @@ fn a11yPlatformStateOf(&state UiState, widget WidgetId, platform AccessiblePlatf
     if a11yHasEditableDelegate(widgetKindOf(&state, slot)) return a11yDelegatePlatformState(&state, slot, platform)
     if platform == .Active {
         if !kindIsWindow(widgetKindOf(&state, slot)) return false
-        return visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.isActive })
+        return readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.isActive })
     }
     a11yWidgetPlatformState(&state, slot, platform)
 }
@@ -134,7 +134,7 @@ fn a11yHasEditableDelegate(kind widgetKind) bool {
 /// gtk_widget_accessible_get_platform_state.
 fn a11yWidgetPlatformState(&state UiState, slot u32, platform AccessiblePlatformState) bool {
     match platform {
-        Focusable: visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.focusable })
+        Focusable: readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusable })
         Focused: focusHasFocus(&state, slot)
         Active: false
     }
@@ -145,7 +145,7 @@ fn a11yDelegatePlatformState(&state UiState, slot u32, platform AccessiblePlatfo
     const textSlot = editableTextSlot(&state, slot)
     if textSlot == noWidget() return false
     match platform {
-        Focusable: visitArena<widgetNode, bool>(&state.nodes, u64.From(textSlot), fn(node widgetNode) bool { node.focusable })
+        Focusable: readWidget<bool>(&state, textSlot, fn(node widgetNode) bool { node.focusable })
         Focused: focusHasFocus(&state, textSlot)
         Active: false
     }
@@ -192,7 +192,7 @@ fn a11yUpdateChildren(&state UiState, parentSlot u32, childSlot u32, added bool)
 
 /// gtk_widget_get_realized.
 fn widgetIsRealizedIn(&state UiState, slot u32) bool {
-    visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.realized })
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.realized })
 }
 
 /// gtk_widget_accessible_get_bounds: the widget bounds relative to its parent.
@@ -228,5 +228,5 @@ fn UpdateAccessibleText(accessible Widget, property AccessibleProperty, value St
 fn a11yAccessibleIdOf(&state UiState, widget WidgetId) String {
     if a11yIsPage(widget) return ""
     const slot = liveSlot(&state, widget) else { return "" }
-    visitArena<widgetNode, String>(&state.nodes, u64.From(slot), fn(node widgetNode) String { text.Copy(node.buildableId) })
+    readWidget<String>(&state, slot, fn(node widgetNode) String { text.Copy(node.buildableId) })
 }

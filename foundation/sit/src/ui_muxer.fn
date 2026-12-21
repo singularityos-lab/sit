@@ -198,9 +198,7 @@ fn muxerParent(&state UiState, muxer u32) u32 {
 }
 
 fn nodeMuxer(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const muxer = node.muxer
-    restoreWidget(&state, slot, $node)
+    const muxer = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.muxer })
     muxer
 }
 
@@ -972,10 +970,8 @@ fn restoreHelper(&state UiState, helper u32, $record helperRecord) void {
 
 /// gtk_action_helper_new: enabled from the widget's sensitivity, its context the widget's own muxer.
 fn ensureActionHelper(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const existing = node.actionHelper
-    const sensitive = node.sensitive
-    restoreWidget(&state, slot, $node)
+    const existing = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.actionHelper })
+    const sensitive = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.sensitive })
     if existing != 0 return existing - 1
     const context = widgetMuxer(&state, slot, true) - 1
     var record = newHelperRecord(slot, context, sensitive)
@@ -1303,9 +1299,7 @@ fn helperSetTarget(&state UiState, helper u32, target Option<gvariant.Variant>) 
 
 /// gtk_action_helper_activate, resolved inside the borrow.
 fn helperActivationTarget(&state UiState, slot u32) Option<activationTarget> {
-    const node = takeWidget(&state, slot)
-    const helper = node.actionHelper
-    restoreWidget(&state, slot, $node)
+    const helper = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.actionHelper })
     if helper == 0 return .None
     const record = takeHelper(&state, helper - 1)
     const ready = record.canActivate && record.reporting == 0
@@ -1396,9 +1390,7 @@ contract IsActionable {
         const id = self.Id()
         ui.Edit(fn(&state UiState) String capture(id) {
             const slot = liveSlot(&state, id) else { return "" }
-            const node = takeWidget(&state, slot)
-            const helper = node.actionHelper
-            restoreWidget(&state, slot, $node)
+            const helper = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.actionHelper })
             if helper == 0 return ""
             const record = takeHelper(&state, helper - 1)
             const name = text.Copy(record.name)
@@ -1427,9 +1419,7 @@ contract IsActionable {
         const id = self.Id()
         ui.Edit(fn(&state UiState) Option<gvariant.Variant> capture(id) {
             const slot = liveSlot(&state, id) else { return .None }
-            const node = takeWidget(&state, slot)
-            const helper = node.actionHelper
-            restoreWidget(&state, slot, $node)
+            const helper = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.actionHelper })
             if helper == 0 return .None
             const record = takeHelper(&state, helper - 1)
             const target = variantOptionCopy(record.target)

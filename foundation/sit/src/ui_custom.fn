@@ -183,6 +183,17 @@ fn takeCustom(&state UiState, slot u32) Option<customState> {
     }
 }
 
+/// Whether slot is a custom widget with recorded draw operations, read in place.
+fn customHasDraw(&state UiState, slot u32) bool {
+    if !isCustomSlot(&state, slot) return false
+    readExtra<bool>(&state, slot, fn(data extraData) bool {
+        match data {
+            Custom(value): value.hasDraw
+            _: panic("custom widget without custom data")
+        }
+    })
+}
+
 fn storeCustom(&state UiState, slot u32, $value customState) void {
     var back extraData = .Custom(value)
     restoreExtra(&state, slot, $back)
@@ -334,12 +345,9 @@ fn takeCustomHandlers(id WidgetId) Option<customHandlers> {
     customs.Edit(fn(&table customTable) Option<customHandlers> capture(id) {
         var index u64 = 0
         while index < table.entries.len() {
-            const taken = table.entries.take(index) else {
-                index += 1
-                continue
-            }
-            const matches = taken.id.Slot == id.Slot && taken.id.Generation == id.Generation
-            table.entries.restore(index, $taken)
+            const matches = readArenaOr<customHandlers, bool>(table.entries, index, false, fn(entry customHandlers) bool capture(id) {
+                entry.id.Slot == id.Slot && entry.id.Generation == id.Generation
+            })
             if matches return table.entries.take(index)
             index += 1
         }
@@ -450,7 +458,11 @@ fn flushCustomWork(allocatePending bool) bool {
         }
         if item.allocate {
             runCustomAllocate(item.id, item.allocation)
-            ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
+            const allocated = item.id
+            ui.Edit(fn(&state UiState) void capture(allocated) {
+                const slot = liveSlot(&state, allocated) else { return }
+                queueDrawOf(&state, slot)
+            })
         }
         work.restore(index, $item)
         index += 1
@@ -1296,6 +1308,7 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
 /// The snapshot vfunc of a custom widget with a draw callback: replaces the children's snapshot; false when the
 /// widget draws its children the default way.
 fn customSnapshotsChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) bool {
+    if !customHasDraw(&state, slot) return false
     const found = takeCustom(&state, slot) else { return false }
     var record = found
     if !record.hasDraw {
@@ -1427,7 +1440,7 @@ fn allocateUnder(id WidgetId, width i32, height i32, baseline i32, transform [16
         }
         if matrixIsTranslation(transform) {
             allocateWidget(&state, slot, originX, originY, wholeInt(transform[12]), wholeInt(transform[13]), width, height, baseline)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
             return
         }
         allocateWidget(&state, slot, originX, originY, 0, 0, width, height, baseline)
@@ -1442,6 +1455,6 @@ fn allocateUnder(id WidgetId, width i32, height i32, baseline i32, transform [16
         node.projectionOrigin = [originX, originY]
         restoreWidget(&state, slot, $node)
         syncWidgetSurfaceTransform(&state, slot)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
 }

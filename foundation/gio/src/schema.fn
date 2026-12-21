@@ -145,6 +145,11 @@ fn appendSchemaFiles(&files collections.Vec<schemaFile>, directories texts.List)
 }
 
 /// g_settings_schema_source_get_default: built once per thread from the schema directories.
+/// Returns the default schema source.
+fn OpenSchemaSource() SettingsSchemaSource {
+    openSchemaSource()
+}
+
 fn openSchemaSource() SettingsSchemaSource {
     var files = collections.NewVec<schemaFile>()
     appendSchemaFiles(&files, schemaDirectories())
@@ -170,6 +175,27 @@ struct SettingsSchema {
     listed texts.List
     records collections.Vec<schemaKeyRecord>
     listOf String
+
+    /// A deep copy, as g_settings_schema_ref hands out the one schema the source keeps.
+    fn Copy(self) SettingsSchema {
+        var records = collections.NewVec<schemaKeyRecord>()
+        var index = 0
+        while index < self.records.Len() {
+            self.records.Visit(index, fn(record schemaKeyRecord) void capture(&records) {
+                records.Push(schemaKeyRecord { name = text.Copy(record.name) data = variantCopy(record.data) })
+            })
+            index += 1
+        }
+        SettingsSchema {
+            Id = text.Copy(self.Id)
+            path = text.Copy(self.path)
+            keys = self.keys.Copy()
+            children = self.children.Copy()
+            listed = self.listed.Copy()
+            records = records
+            listOf = text.Copy(self.listOf)
+        }
+    }
 
     /// g_settings_schema_get_id.
     fn GetId(self) String {
@@ -266,6 +292,8 @@ fn keyOfRecord(record schemaKeyRecord) SettingsSchemaKey {
         hasRange = false
         overrides = gvariant.Unit()
         hasOverrides = false
+        summary = ""
+        description = ""
     }
     var index u64 = 1
     while index < data.Len() {
@@ -280,6 +308,12 @@ fn keyOfRecord(record schemaKeyRecord) SettingsSchemaKey {
             key.minimum = payload.Child(0)
             key.maximum = payload.Child(1)
             key.hasRange = true
+        }
+        if code == 115 {
+            key.summary = text.Copy(payload.Text())
+        }
+        if code == 116 {
+            key.description = text.Copy(payload.Text())
         }
         if code == 100 {
             key.overrides = payload
@@ -330,6 +364,8 @@ struct SettingsSchemaKey {
     hasRange bool
     overrides gvariant.Variant
     hasOverrides bool
+    summary String
+    description String
 
     /// g_settings_schema_key_get_name.
     fn GetName(self) String {
@@ -339,6 +375,16 @@ struct SettingsSchemaKey {
     /// g_settings_schema_key_get_value_type, as a type string.
     fn GetValueType(self) String {
         text.Copy(self.valueType)
+    }
+
+    /// g_settings_schema_key_get_summary.
+    fn GetSummary(self) String {
+        text.Copy(self.summary)
+    }
+
+    /// g_settings_schema_key_get_description.
+    fn GetDescription(self) String {
+        text.Copy(self.description)
     }
 
     /// g_settings_schema_key_get_default_value: the per-desktop override for the first desktop of
@@ -560,6 +606,8 @@ fn emptyKey() SettingsSchemaKey {
         hasRange = false
         overrides = gvariant.Unit()
         hasOverrides = false
+        summary = ""
+        description = ""
     }
 }
 

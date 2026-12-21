@@ -183,8 +183,9 @@ fn dispatchDueSources() bool {
         position += 1
         runTimeout(id)
     }
-    events.Edit(fn(&table eventTable) void {
+    var finished = events.Edit(fn(&table eventTable) own arena<timeoutSource> {
         var kept = newArena<timeoutSource>()
+        var ended = newArena<timeoutSource>()
         var index u64 = 0
         while index < table.timeouts.len() {
             const found = table.timeouts.take(index) else {
@@ -193,12 +194,16 @@ fn dispatchDueSources() bool {
             }
             if found.live {
                 discard kept.add($found)
+            } else {
+                discard ended.add($found)
             }
             index += 1
         }
         table.timeouts = kept
         table.timeoutsCancelled = newArena<u32>()
+        ended
     })
+    finished.clear()
     due.len() > 0
 }
 

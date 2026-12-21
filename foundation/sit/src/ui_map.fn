@@ -13,13 +13,88 @@ struct realizeChanges {
     unrealized own arena<WidgetId>
 }
 
-fn noteRealizeChange(&state UiState, slot u32, &found realizeChanges) void {
+/// The fields of a widget its mapped state depends on. A change to any of them since the last sweep
+/// makes the next flushMapChanges sweep the tree again.
+struct mapInputs {
+    valid bool
+    live bool
+    visible bool
+    childVisible bool
+    mapInhibited bool
+    presented bool
+    surfaceReset u8
+    kind widgetKind
+    parent u32
+    firstChild u32
+    next u32
+    modal bool
+    transientFor u32
+}
+
+fn staleMapInputs() mapInputs {
+    mapInputs {
+        valid = false
+        live = false
+        visible = false
+        childVisible = false
+        mapInhibited = false
+        presented = false
+        surfaceReset = 0
+        kind = .Box
+        parent = 0
+        firstChild = 0
+        next = 0
+        modal = false
+        transientFor = 0
+    }
+}
+
+fn mapInputsOf(node widgetNode) mapInputs {
+    mapInputs {
+        valid = true
+        live = node.live
+        visible = node.visible
+        childVisible = node.childVisible
+        mapInhibited = node.mapInhibited
+        presented = node.presented
+        surfaceReset = node.surfaceReset
+        kind = node.kind
+        parent = node.parent
+        firstChild = node.firstChild
+        next = node.next
+        modal = node.modal
+        transientFor = node.transientFor
+    }
+}
+
+fn sameMapInputs(a mapInputs, b mapInputs) bool {
+    a.valid && b.valid && a.live == b.live && a.visible == b.visible && a.childVisible == b.childVisible &&
+        a.mapInhibited == b.mapInhibited && a.presented == b.presented && a.surfaceReset == b.surfaceReset &&
+        a.kind == b.kind && a.parent == b.parent && a.firstChild == b.firstChild && a.next == b.next &&
+        a.modal == b.modal && a.transientFor == b.transientFor
+}
+
+fn mapInputsChanged(node widgetNode) bool {
+    !sameMapInputs(node.sweptMap, mapInputsOf(node))
+}
+
+/// Records the current map inputs of slot as seen by this sweep.
+fn noteSwept(&state UiState, slot u32) void {
+    if !readWidget<bool>(&state, slot, fn(node widgetNode) bool { mapInputsChanged(node) }) return
     var node = takeWidget(&state, slot)
-    const realized = node.realized
-    const signaled = node.realizeSignaled
+    node.sweptMap = mapInputsOf(node)
+    restoreWidget(&state, slot, $node)
+}
+
+fn noteRealizeChange(&state UiState, slot u32, &found realizeChanges) void {
+    const realizeState = readWidget< [2]bool>(&state, slot, fn(node widgetNode) [2]bool {
+        [node.realized, node.realizeSignaled]
+    })
+    const realized = realizeState[0]
+    if realized == realizeState[1] return
+    var node = takeWidget(&state, slot)
     node.realizeSignaled = realized
     restoreWidget(&state, slot, $node)
-    if realized == signaled return
     const id = widgetIdOf(&state, slot)
     if realized {
         discard found.realized.add(id)
@@ -28,42 +103,68 @@ fn noteRealizeChange(&state UiState, slot u32, &found realizeChanges) void {
     discard found.unrealized.add(id)
 }
 
-/// Whether a toplevel is mapped: shown with a surface requested.
-fn rootMapped(&state UiState, slot u32) bool {
-    if !kindIsWindow(widgetKindOf(&state, slot)) return false
-    const node = takeWidget(&state, slot)
-    const mapped = node.live && node.visible && node.presented && node.surfaceReset == 0
-    restoreWidget(&state, slot, $node)
-    mapped
+/// The fields of one widget the map sweep reads, taken in a single arena lookup.
+struct mapView {
+    live bool
+    visible bool
+    childVisible bool
+    mapInhibited bool
+    presented bool
+    surfaceReset u8
+    kind widgetKind
+    parent u32
+    firstChild u32
+    mapped bool
+    realized bool
+    modal bool
 }
 
-fn nodeShownIn(&state UiState, slot u32, parentRemapped bool) bool {
-    var node = takeWidget(&state, slot)
-    if parentRemapped { node.mapInhibited = false }
-    const shown = node.live && node.visible && node.childVisible && !node.mapInhibited
-    restoreWidget(&state, slot, $node)
-    shown
+fn mapViewOf(&state UiState, slot u32) mapView {
+    readWidget<mapView>(&state, slot, fn(node widgetNode) mapView {
+        mapView {
+            live = node.live
+            visible = node.visible
+            childVisible = node.childVisible
+            mapInhibited = node.mapInhibited
+            presented = node.presented
+            surfaceReset = node.surfaceReset
+            kind = node.kind
+            parent = node.parent
+            firstChild = node.firstChild
+            mapped = node.mapped
+            realized = node.realized
+            modal = node.modal
+        }
+    })
 }
 
 /// gtk_widget_map and gtk_widget_unmap over a subtree: a widget is mapped when it is shown and its
 /// parent is; the class handler maps the children first, so the changes are recorded children first.
 fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool, &changes arena<mapChange>, &realizing realizeChanges) void {
-    var mapped = parentMapped && nodeShownIn(&state, slot, parentRemapped)
-    if widgetLink(&state, slot, 0) == noWidget() {
-        mapped = rootMapped(&state, slot)
+    const seen = mapViewOf(&state, slot)
+    var inhibited = seen.mapInhibited
+    if parentRemapped && inhibited {
+        var cleared = takeWidget(&state, slot)
+        cleared.mapInhibited = false
+        restoreWidget(&state, slot, $cleared)
+        inhibited = false
     }
-    if mapped && !nativeChildPresented(&state, slot) {
+    noteSwept(&state, slot)
+    const isRoot = seen.parent == noWidget()
+    var mapped = parentMapped && seen.live && seen.visible && seen.childVisible && !inhibited
+    if isRoot {
+        mapped = kindIsWindow(seen.kind) && seen.live && seen.visible && seen.presented && seen.surfaceReset == 0
+    }
+    if mapped && kindIsPopover(seen.kind) && !seen.presented {
         mapped = false
     }
-    const isRoot = widgetLink(&state, slot, 0) == noWidget()
     var fresh = false
     if mapped {
-        var realizing = takeWidget(&state, slot)
-        fresh = !realizing.mapped
-        const firstRealize = !realizing.realized
-        realizing.realized = true
-        restoreWidget(&state, slot, $realizing)
-        if firstRealize {
+        fresh = !seen.mapped
+        if !seen.realized {
+            var first = takeWidget(&state, slot)
+            first.realized = true
+            restoreWidget(&state, slot, $first)
             widgetRealizeAccessible(&state, slot)
         }
         if fresh && isRoot {
@@ -72,19 +173,27 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool,
         }
     }
     if mapped { noteRealizeChange(&state, slot, &realizing) }
-    var child = widgetLink(&state, slot, 3)
+    var child = seen.firstChild
     while child != noWidget() {
         sweepMapped(&state, child, mapped, fresh, &changes, &realizing)
         child = widgetLink(&state, child, 2)
     }
     if !mapped { noteRealizeChange(&state, slot, &realizing) }
-    var node = takeWidget(&state, slot)
-    const was = node.mapped
-    const modal = node.modal
-    node.mapped = mapped
-    restoreWidget(&state, slot, $node)
+    const was = seen.mapped
+    const modal = seen.modal
     if was == mapped return
+    var node = takeWidget(&state, slot)
+    node.mapped = mapped
+    const transientParent = node.transientFor
+    restoreWidget(&state, slot, $node)
     if isRoot && modal { setModalGrabIn(&state, slot, mapped) }
+    if isRoot && mapped && kindIsWindow(widgetKindOf(&state, slot)) {
+        var inherited = false
+        if transientParent != noWidget() && widgetLiveIn(&state, transientParent) {
+            inherited = readWidget<bool>(&state, transientParent, fn(parent widgetNode) bool { parent.focusVisible })
+        }
+        setWindowFocusVisible(&state, slot, inherited)
+    }
     const changed = widgetIdOf(&state, slot)
     if !mapped {
         tooltipHideForWidgetIn(&state, changed)
@@ -101,17 +210,21 @@ fn flushMapChanges() void {
     var realizing = realizeChanges { realized = newArena<WidgetId>() unrealized = newArena<WidgetId>() }
     var changes = ui.Edit(fn(&state UiState) own arena<mapChange> capture(&realizing) {
         var found = newArena<mapChange>()
+        if !state.mapDirty return found
+        state.mapDirty = false
         var slot u64 = 0
         while slot < state.nodes.len() {
             const index = u32.From(slot) else { break }
             slot += 1
-            var node = takeWidget(&state, index)
-            const live = node.live
-            const mapped = node.mapped
-            if !live && mapped {
+            const nodeState = readWidget< [2]bool>(&state, index, fn(node widgetNode) [2]bool {
+                    [node.live, node.mapped]
+                })
+            const live = nodeState[0]
+            if !live && nodeState[1] {
+                var node = takeWidget(&state, index)
                 node.mapped = false
+                restoreWidget(&state, index, $node)
             }
-            restoreWidget(&state, index, $node)
             if !live continue
             if widgetLink(&state, index, 0) != noWidget() continue
             sweepMapped(&state, index, false, false, &found, &realizing)
@@ -189,9 +302,7 @@ fn widgetUnrealize(id WidgetId) void {
 
 /// gtk_widget_get_mapped.
 fn widgetIsMapped(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const mapped = node.mapped
-    restoreWidget(&state, slot, $node)
+    const mapped = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mapped })
     mapped
 }
 

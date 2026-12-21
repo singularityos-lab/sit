@@ -135,9 +135,7 @@ fn progressBarAllocateTrough(&state UiState, trough u32, x i32, y i32, width i32
 fn progressCurrentText(&state UiState, slot u32) String {
     const value = meterOf(&state, slot)
     if value.hasText {
-        const node = takeWidget(&state, slot)
-        const current = text.Copy(node.text)
-        restoreWidget(&state, slot, $node)
+        const current = readWidget<String>(&state, slot, fn(node widgetNode) String { text.Copy(node.text) })
         return current
     }
     reals.Fixed(value.fraction * 100.0, 0) + " %"
@@ -340,9 +338,7 @@ contract IsProgressBar {
         const id = self.Id()
         const code = ui.Edit(fn(&state UiState) u8 capture(id) {
             const slot = liveSlot(&state, id) else { return 0 }
-            const node = takeWidget(&state, slot)
-            const mode = node.ellipsize
-            restoreWidget(&state, slot, $node)
+            const mode = readWidget<u8>(&state, slot, fn(node widgetNode) u8 { node.ellipsize })
             mode
         })
         ellipsizeFromCode(code)
@@ -453,9 +449,7 @@ contract IsProgressBar {
                 const current = progressCurrentText(&state, slot)
                 const label = createWidget(&state, .Label).Slot
                 setWidgetCssName(&state, label, "text")
-                const node = takeWidget(&state, slot)
-                const ellipsize = node.ellipsize
-                restoreWidget(&state, slot, $node)
+                const ellipsize = readWidget<u8>(&state, slot, fn(node widgetNode) u8 { node.ellipsize })
                 var labelNode = takeWidget(&state, label)
                 labelNode.text = text.Copy(current)
                 labelNode.ellipsize = ellipsize
@@ -479,9 +473,7 @@ contract IsProgressBar {
         ui.Edit(fn(&state UiState) String capture(id) {
             const slot = liveSlot(&state, id) else { return "" }
             if !meterOf(&state, slot).hasText return ""
-            const node = takeWidget(&state, slot)
-            const current = text.Copy(node.text)
-            restoreWidget(&state, slot, $node)
+            const current = readWidget<String>(&state, slot, fn(node widgetNode) String { text.Copy(node.text) })
             current
         })
     }

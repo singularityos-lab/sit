@@ -818,7 +818,8 @@ task writeSelection(fd i32, stopFd i32, $data own bytes.Bytes, id u64, $done Sen
                 (*polls).StopFd = stopFd
                 (*polls).StopEvents = 1
                 (*polls).StopRevents = 0
-                const waited = gio.PollFds(pointerCast<*u8>(entry), 2, -1)
+                const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 2, -1)
+                const waited = $polling.wait()
                 ready = waited > 0 && (*polls).StopRevents == 0
             }
             if !ready break
@@ -872,7 +873,8 @@ task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            const waited = gio.PollFds(pointerCast<*u8>(entry), 2, wait)
+            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 2, wait)
+            const waited = $polling.wait()
             polled = waited
             ready = polled > 0 && (*polls).StopRevents == 0
         }

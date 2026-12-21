@@ -4,22 +4,33 @@ import std.text
 
 /// Everything the widgets of one UI thread share: the widget tree, its CSS tree and the theme.
 struct UiState {
-    nodes own arena<widgetNode>
-    styles own arena<cssStyle>
+    nodes own table<widgetNode>
+    /// A widget's map inputs changed since the last map sweep.
+    mapDirty bool = true
+    styles own table<cssStyle>
     free own arena<u32>
     names interner
     css cssTree
     sheet cssSheet
     index cssIndex
-    initial cssStyle
+    // The root initial style, lent to the cascade by moving it out: Option so the loan leaves
+    // .None behind instead of a freshly built placeholder style.
+    initial Option<own cssStyle>
     layoutValid bool
     drawPending bool
+    // Natives with a pending redraw (gtk_widget_queue_draw reaches only the widget's own surface);
+    // drawPending stays for changes that cannot name a widget and redraw every surface.
+    drawNatives own arena<u32>
     loopParked bool
     frameWakeQueued bool
     frameWake Option<Sender<i32>>
     scale i32
     glassAccelerated bool
+    // Bumped when fonts, DPI or the theme change for every widget at once.
+    textGeneration u64
     windows own arena<u32>
+    /// Popovers and tooltip windows ever created, the only widgets that can want a popup surface.
+    popupCandidates own arena<u32>
     measures own arena<own arena<measureEntry>>
     faces own arena<own textFace>
     faceKeys own arena<String>
@@ -39,6 +50,9 @@ struct UiState {
     defaultDirection TextDirection
     themeScheme u32
     themeForcedAccent u32
+    /// The application is a Singularity.Application: the button sheets sit in their own lowered
+    /// provider instead of inside the structure, as StyleManager.apply_accent_color does.
+    themeLoweredButtons bool
     themeDarkHolds i32
     themeModeOverride u32
     themeEdgeDeadline u64
@@ -69,7 +83,7 @@ struct UiState {
     adjustments own arena<adjustmentRecord>
     adjustmentSignals own arena<adjustmentSignal>
     objects objectStore
-    extras own arena<extraData>
+    extras own table<extraBox>
     extraFree own arena<u32>
     paint own paintState
     texts own textStore
@@ -87,21 +101,21 @@ struct UiState {
 }
 
 fn newUiState() UiState {
-    var nodes = newArena<widgetNode>()
-    discard nodes.add(newWidgetNode(.Box, 0, noCssNode()))
+    var nodes = newTable<widgetNode>()
+    discard nodes.add(own newWidgetNode(.Box, 0, noCssNode()))
     var reserved = match nodes.take(0) {
-        None: newWidgetNode(.Box, 0, noCssNode())
+        None: own newWidgetNode(.Box, 0, noCssNode())
         Some(found): found
     }
     reserved.live = false
     nodes.restore(0, $reserved)
-    var styles = newArena<cssStyle>()
-    discard styles.add(initialCssStyle("Sans", 13.333333333333334))
+    var styles = newTable<cssStyle>()
+    discard styles.add(own initialCssStyle("Sans", 13.333333333333334))
     var sheet = newCssSheet()
     var measures = newArena<own arena<measureEntry>>()
     discard measures.add(newArena<measureEntry>())
-    var extras = newArena<extraData>()
-    discard extras.add(extraData.None)
+    var extras = newTable<extraBox>()
+    discard extras.add(own extraBox { data = .None })
     UiState {
         nodes = nodes
         styles = styles
@@ -110,15 +124,18 @@ fn newUiState() UiState {
         css = newCssTree()
         index = buildCssIndex(&sheet)
         sheet = sheet
-        initial = initialCssStyle("Sans", 13.333333333333334)
+        initial = .Some(own initialCssStyle("Sans", 13.333333333333334))
         layoutValid = false
         drawPending = true
+        drawNatives = newArena<u32>()
         loopParked = false
         frameWakeQueued = false
         frameWake = .None
         scale = 1
         glassAccelerated = false
+        textGeneration = 0
         windows = newArena<u32>()
+        popupCandidates = newArena<u32>()
         measures = measures
         faces = newArena<own textFace>()
         faceKeys = newArena<String>()
@@ -138,6 +155,7 @@ fn newUiState() UiState {
         defaultDirection = .Ltr
         themeScheme = 0
         themeForcedAccent = 0
+        themeLoweredButtons = false
         themeDarkHolds = 0
         themeModeOverride = 0
         themeEdgeDeadline = 0
@@ -186,45 +204,42 @@ fn newUiState() UiState {
     }
 }
 
-fn takeWidget(&state UiState, slot u32) widgetNode {
+fn takeWidget(&state UiState, slot u32) own widgetNode {
     match state.nodes.take(u64.From(slot)) {
         None: panic("widget slot is empty")
         Some(found): found
     }
 }
 
-fn restoreWidget(&state UiState, slot u32, $node widgetNode) void {
+fn restoreWidget(&state UiState, slot u32, $node own widgetNode) void {
+    if !state.mapDirty && mapInputsChanged(node) {
+        state.mapDirty = true
+    }
     state.nodes.restore(u64.From(slot), $node)
+}
+
+/// Reads the node of slot in place, without moving it out of the tree.
+fn readWidget<R>(&state UiState, slot u32, visitor fn(widgetNode) R) R {
+    readTable<widgetNode, R>(state.nodes, u64.From(slot), visitor)
 }
 
 /// gtk_widget_get_sensitive: the widget's own flag, not the inherited state.
 fn widgetOwnSensitive(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const sensitive = node.sensitive
-    restoreWidget(&state, slot, $node)
-    sensitive
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.sensitive })
 }
 
 fn widgetLiveIn(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const live = node.live
-    restoreWidget(&state, slot, $node)
-    live
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
 }
 
 /// gtk_widget_get_child_visible.
 fn widgetChildVisibleIn(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const shown = node.childVisible
-    restoreWidget(&state, slot, $node)
-    shown
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.childVisible })
 }
 
 /// gtk_widget_get_cursor as the cursor name the widget carries.
 fn widgetCursorName(&state UiState, slot u32) String {
-    const node = takeWidget(&state, slot)
-    const name = text.Copy(node.cursor)
-    restoreWidget(&state, slot, $node)
+    const name = readWidget<String>(&state, slot, fn(node widgetNode) String { text.Copy(node.cursor) })
     name
 }
 
@@ -232,18 +247,16 @@ fn widgetCursorName(&state UiState, slot u32) String {
 fn liveSlot(&state UiState, id WidgetId) Option<u32> {
     if id.Slot == noWidget() return .None
     if u64.From(id.Slot) >= state.nodes.len() return .None
-    const node = takeWidget(&state, id.Slot)
-    const alive = node.live && node.generation == id.Generation
-    restoreWidget(&state, id.Slot, $node)
+    const alive = readWidget<bool>(&state, id.Slot, fn(node widgetNode) bool capture(id) {
+        node.live && node.generation == id.Generation
+    })
     if !alive return .None
     .Some(id.Slot)
 }
 
 fn widgetIdOf(&state UiState, slot u32) WidgetId {
-    const node = takeWidget(&state, slot)
-    const id = WidgetId { Slot = slot Generation = node.generation }
-    restoreWidget(&state, slot, $node)
-    id
+    const generation = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.generation })
+    WidgetId { Slot = slot Generation = generation }
 }
 
 /// gtk_widget_init: a new widget node, whose accessible starts hidden.
@@ -267,49 +280,41 @@ fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
         const generation = old.generation + 1
         var renewed = newWidgetNode(kind, generation, css)
         renewed.flags = directionFlag(state.defaultDirection)
-        restoreWidget(&state, slot, $renewed)
+        restoreWidget(&state, slot, $own renewed)
         setCssOwner(&state.css, css, slot)
         const startFlags = directionFlag(state.defaultDirection)
         setCssStates(&state.css, css, cssStatesFromFlags(startFlags))
         discard state.styles.take(u64.From(slot))
-        state.styles.restore(u64.From(slot), $initialCssStyle("Inter", 14.6667))
+        state.styles.restore(u64.From(slot), own initialCssStyle("Inter", 14.6667))
         discard state.measures.take(u64.From(slot))
         state.measures.restore(u64.From(slot), $newArena<measureEntry>())
+        notePopupCandidate(&state, kind, slot)
         return WidgetId { Slot = slot Generation = generation }
     }
     var fresh = newWidgetNode(kind, 1, css)
     const freshFlags = directionFlag(state.defaultDirection)
     fresh.flags = freshFlags
     setCssStates(&state.css, css, cssStatesFromFlags(fresh.flags))
-    const added = state.nodes.add($fresh)
-    discard state.styles.add(initialCssStyle("Inter", 14.6667))
+    const added = state.nodes.add(own fresh)
+    state.mapDirty = true
+    discard state.styles.add(own initialCssStyle("Inter", 14.6667))
     discard state.measures.add(newArena<measureEntry>())
     const slot = u32.From(added) else { panic("widget tree is full") }
     setCssOwner(&state.css, css, slot)
+    notePopupCandidate(&state, kind, slot)
     WidgetId { Slot = slot Generation = 1 }
 }
 
 fn widgetLink(&state UiState, slot u32, field u8) u32 {
     if slot == noWidget() return noWidget()
-    const node = takeWidget(&state, slot)
-    var result = noWidget()
-    if field == 0 {
-        result = node.parent
-    }
-    if field == 1 {
-        result = node.previous
-    }
-    if field == 2 {
-        result = node.next
-    }
-    if field == 3 {
-        result = node.firstChild
-    }
-    if field == 4 {
-        result = node.lastChild
-    }
-    restoreWidget(&state, slot, $node)
-    result
+    readWidget<u32>(&state, slot, fn(node widgetNode) u32 capture(field) {
+        if field == 0 return node.parent
+        if field == 1 return node.previous
+        if field == 2 return node.next
+        if field == 3 return node.firstChild
+        if field == 4 return node.lastChild
+        noWidget()
+    })
 }
 
 fn setWidgetLink(&state UiState, slot u32, field u8, target u32) void {
@@ -334,31 +339,46 @@ fn setWidgetLink(&state UiState, slot u32, field u8, target u32) void {
 }
 
 fn widgetCss(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const css = node.css
-    restoreWidget(&state, slot, $node)
-    css
+    readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.css })
 }
 
 fn widgetKindOf(&state UiState, slot u32) widgetKind {
-    const node = takeWidget(&state, slot)
-    const kind = node.kind
-    restoreWidget(&state, slot, $node)
-    kind
+    readWidget<widgetKind>(&state, slot, fn(node widgetNode) widgetKind { node.kind })
 }
 
 /// Marks the style of slot and every descendant stale, and the layout of the tree.
 fn invalidateStyle(&state UiState, slot u32) void {
+    invalidateStyleSubtree(&state, slot)
+    markStyleAncestors(&state, slot)
+    queueDrawOf(&state, slot)
+}
+
+fn invalidateStyleSubtree(&state UiState, slot u32) void {
     var node = takeWidget(&state, slot)
     node.styleValid = false
+    node.styleChildInvalid = true
     const first = node.firstChild
     restoreWidget(&state, slot, $node)
     var child = first
     while child != noWidget() {
-        invalidateStyle(&state, child)
+        invalidateStyleSubtree(&state, child)
         child = widgetLink(&state, child, 2)
     }
-    markLayoutStale(&state)
+}
+
+/// gtk_css_node_set_invalid: every ancestor learns that a descendant needs validation, so the
+/// validation walk enters only branches holding a stale style.
+fn markStyleAncestors(&state UiState, slot u32) void {
+    var at = widgetLink(&state, slot, 0)
+    while at != noWidget() {
+        const already = readWidget<bool>(&state, at, fn(node widgetNode) bool { node.styleChildInvalid })
+        if already return
+        var node = takeWidget(&state, at)
+        node.styleChildInvalid = true
+        const parent = node.parent
+        restoreWidget(&state, at, $node)
+        at = parent
+    }
 }
 
 fn invalidateChildrenStyle(&state UiState, parent u32) void {
@@ -367,7 +387,7 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
         invalidateStyle(&state, child)
         child = widgetLink(&state, child, 2)
     }
-    markLayoutStale(&state)
+    queueDrawOf(&state, parent)
 }
 
 /// Detaches slot from its parent, keeping its own subtree.
@@ -588,6 +608,7 @@ fn destroyWidget(&state UiState, slot u32) void {
 
 /// Recomputes the style of slot from its parent's when stale; parents are brought up to date first.
 fn ensureStyle(&state UiState, slot u32) void {
+    if readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.styleValid && node.styleComputed }) return
     var node = takeWidget(&state, slot)
     const valid = node.styleValid
     const parent = node.parent
@@ -595,32 +616,57 @@ fn ensureStyle(&state UiState, slot u32) void {
     const first = !node.styleComputed
     node.styleValid = true
     node.styleComputed = true
+    if !valid {
+        clearNodeStyleCache(&node)
+    }
     restoreWidget(&state, slot, $node)
     if valid return
     var computed = computeFreshStyle(&state, parent, css)
-    const now = cssChangeKeysOf(&computed)
     var old = match state.styles.take(u64.From(slot)) {
         None: panic("widget style slot is empty")
         Some(found): found
     }
-    const before = cssChangeKeysOf(&old)
+    const change = cssChangeAffectsOf(&old, &computed)
     discard old
-    state.styles.restore(u64.From(slot), $computed)
-    widgetCssChanged(&state, slot, first, before, now)
+    state.styles.restore(u64.From(slot), own computed)
+    var bumped = takeWidget(&state, slot)
+    bumped.styleGeneration += 1
+    restoreWidget(&state, slot, $bumped)
+    if !first && change.inherited {
+        var child = widgetLink(&state, slot, 3)
+        while child != noWidget() {
+            markStyleStale(&state, child)
+            child = widgetLink(&state, child, 2)
+        }
+    }
+    widgetCssChanged(&state, slot, first, change)
 }
 
 fn computeFreshStyle(&state UiState, parent u32, css u32) cssStyle {
     if parent != noWidget() {
         ensureStyle(&state, parent)
+        const key = siblingStyleKey(&state, parent, css)
+        if key != "" {
+            match cachedSiblingStyle(&state, parent, css, key) {
+                Some(found): { return found }
+                None: {}
+            }
+        }
         var parentStyle = match state.styles.take(u64.From(parent)) {
             None: panic("widget style slot is empty")
             Some(found): found
         }
-        const computed = computeUiStyle(&state, css, &parentStyle)
+        var computed = computeUiStyle(&state, css, &parentStyle)
         state.styles.restore(u64.From(parent), $parentStyle)
+        if key != "" && cssNodeCacheable(&state.css, css) {
+            const change = cssNodeChange(&state.css, css)
+            storeSiblingStyle(&state, parent, key, &computed, change)
+        }
         return computed
     }
-    var rootStyle = initialCssStyle(state.initial.fontFamily, state.initial.fontSize)
+    var initial = takeInitialStyle(&state)
+    var rootStyle = initialCssStyle(initial.fontFamily, initial.fontSize)
+    state.initial = .Some(initial)
     computeUiStyle(&state, css, &rootStyle)
 }
 
@@ -633,13 +679,18 @@ fn computeUiStyle(&state UiState, css u32, &parent cssStyle) cssStyle {
     var sheet = replace state.sheet with newCssSheet()
     var index = replace state.index with emptyCssIndex()
     var tree = replace state.css with newCssTree()
-    var initial = replace state.initial with initialCssStyle("Inter", 14.6667)
+    var initial = takeInitialStyle(&state)
     const computed = computeCssStyle(&sheet, &index, &tree, css, &parent, &initial)
     state.sheet = sheet
     state.index = index
     state.css = tree
-    state.initial = initial
+    state.initial = .Some(initial)
     computed
+}
+
+fn takeInitialStyle(&state UiState) own cssStyle {
+    const found = replace state.initial with .None else { panic("initial style is lent out") }
+    found
 }
 
 /// Lends the current computed style of slot to visitor.
@@ -656,13 +707,185 @@ fn withStyle<R>(&state UiState, slot u32, visitor fn(&cssStyle) R) R {
 
 fn setWidgetFlags(&state UiState, slot u32, flags u32) void {
     var node = takeWidget(&state, slot)
-    const changed = node.flags != flags
+    const old = node.flags
     node.flags = flags
     const css = node.css
     restoreWidget(&state, slot, $node)
-    if !changed return
-    setCssStates(&state.css, css, cssStatesFromFlags(flags))
-    invalidateStyle(&state, slot)
+    if old == flags return
+    const before = cssStatesFromFlags(old)
+    const now = cssStatesFromFlags(flags)
+    if before == now return
+    setCssStates(&state.css, css, now)
+    invalidateStateChange(&state, slot, before ^ now)
+}
+
+/// gtk_css_node_invalidate with GTK_CSS_CHANGE_STATE: the node restyles, its children or its whole subtree when
+/// a selector reads the change on a parent or an ancestor, its later siblings when one reads it on a sibling.
+fn invalidateStateChange(&state UiState, slot u32, changed u32) void {
+    const masks = cssStateDependencies(&state)
+    if stateChangeReaches(&state, slot, changed, 0) {
+        markStyleStale(&state, slot)
+    }
+    if (changed & masks[1]) != 0 {
+        invalidateDescendantsReading(&state, slot, changed, true)
+    } else {
+        if (changed & masks[0]) != 0 {
+            invalidateDescendantsReading(&state, slot, changed, false)
+        }
+    }
+    if (changed & masks[2]) == 0 return
+    var sibling = widgetLink(&state, slot, 2)
+    while sibling != noWidget() {
+        if stateChangeReaches(&state, sibling, changed, 3) {
+            markStyleStale(&state, sibling)
+        }
+        sibling = widgetLink(&state, sibling, 2)
+    }
+}
+
+/// Whether the selectors that could match slot read changed through the relation: 0 itself, 1 its parent,
+/// 2 an ancestor, 3 a sibling. A node not styled yet has no recorded change and always restyles.
+fn stateChangeReaches(&state UiState, slot u32, changed u32, relation u8) bool {
+    const styled = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.styleComputed })
+    if !styled return true
+    const css = widgetCss(&state, slot)
+    const change = cssNodeChange(&state.css, css)
+    (change[usize.From(relation)] & changed) != 0
+}
+
+/// The children of slot, or its whole subtree when deep, restyle when their selectors read changed on a parent
+/// or an ancestor; a child whose inherited values move restyles its own children through ensureStyle.
+fn invalidateDescendantsReading(&state UiState, slot u32, changed u32, deep bool) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if styleStillValid(&state, child) && (stateChangeReaches(&state, child, changed, 1) || stateChangeReaches(&state, child, changed, 2)) {
+            markStyleStale(&state, child)
+        }
+        if deep {
+            invalidateDeeperReading(&state, child, changed)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+fn invalidateDeeperReading(&state UiState, slot u32, changed u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if styleStillValid(&state, child) && stateChangeReaches(&state, child, changed, 2) {
+            markStyleStale(&state, child)
+        }
+        invalidateDeeperReading(&state, child, changed)
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// Whether slot still holds a valid style: one already stale needs no second mark.
+fn styleStillValid(&state UiState, slot u32) bool {
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.styleValid })
+}
+
+/// The states selectors read on a parent, an ancestor or a sibling, across the display cascade and every widget cascade.
+fn cssStateDependencies(&state UiState) [3]u32 {
+    var child = state.index.childStates
+    var descendant = state.index.descendantStates
+    var sibling = state.index.siblingStates
+    var position u64 = 0
+    while position < state.cascades.len() {
+        const masks = readArena<styleCascade, [3]u32>(state.cascades, position, fn(held styleCascade) [3]u32 {
+            const none u32 = 0
+            if !held.live return [none, none, none]
+            [held.index.childStates, held.index.descendantStates, held.index.siblingStates]
+        })
+        child = child | masks[0]
+        descendant = descendant | masks[1]
+        sibling = sibling | masks[2]
+        position += 1
+    }
+    [child, descendant, sibling]
+}
+
+/// Marks the style of slot alone stale. The styles its parent keeps for its children may depend on
+/// what made slot stale, so they go too, as GTK drops the cache of a node whose style is invalid.
+fn markStyleStale(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.styleValid = false
+    const parent = node.parent
+    restoreWidget(&state, slot, $node)
+    clearStyleCache(&state, parent)
+    markStyleAncestors(&state, slot)
+    queueDrawOf(&state, slot)
+}
+
+/// The cache key of css under the widget parent, or nothing when the style cannot be shared: the
+/// child has its own style providers or its CSS parent is not the parent's node.
+fn siblingStyleKey(&state UiState, parent u32, css u32) String {
+    if css == noCssNode() return ""
+    if cssNodeLink(&state.css, css, 0) != widgetCss(&state, parent) return ""
+    match styleCascadeOf(&state, css) {
+        Some(found): {
+            discard found
+            return ""
+        }
+        None: {}
+    }
+    cssDeclarationKey(&state.css, css)
+}
+
+fn cachedSiblingStyle(&state UiState, parent u32, css u32, key String) Option<cssStyle> {
+    var node = takeWidget(&state, parent)
+    var found Option<cssStyle> = .None
+    var change [4]u32 = [0, 0, 0, 0]
+    var index u64 = 0
+    while index < node.styleCacheKeys.len() {
+        const same = visitArena<String, bool>(&node.styleCacheKeys, index, fn(item String) bool capture(key) { text.Equal(item, key) })
+        if same {
+            var style = match node.styleCacheStyles.take(index) {
+                None: panic("style cache slot is empty")
+                Some(item): item
+            }
+            found = .Some(copyCssStyle(&style))
+            node.styleCacheStyles.restore(index, $style)
+            const low = visitArena<u64, u64>(&node.styleCacheChanges, index * 2, fn(item u64) u64 { item })
+            const high = visitArena<u64, u64>(&node.styleCacheChanges, index * 2 + 1, fn(item u64) u64 { item })
+            const c0 = u32.From(low & 4294967295) else { 0 }
+            const c1 = u32.From(low >> 32) else { 0 }
+            const c2 = u32.From(high & 4294967295) else { 0 }
+            const c3 = u32.From(high >> 32) else { 0 }
+            change = [c0, c1, c2, c3]
+            break
+        }
+        index += 1
+    }
+    restoreWidget(&state, parent, $node)
+    if found.IsSome() {
+        setCssNodeChange(&state.css, css, change)
+        setCssNodeCacheable(&state.css, css, true)
+    }
+    found
+}
+
+fn storeSiblingStyle(&state UiState, parent u32, key String, &style cssStyle, change [4]u32) void {
+    const stored = copyCssStyle(&style)
+    var node = takeWidget(&state, parent)
+    discard node.styleCacheKeys.add(text.Copy(key))
+    discard node.styleCacheStyles.add(own stored)
+    discard node.styleCacheChanges.add(u64.From(change[0]) | (u64.From(change[1]) << 32))
+    discard node.styleCacheChanges.add(u64.From(change[2]) | (u64.From(change[3]) << 32))
+    restoreWidget(&state, parent, $node)
+}
+
+fn clearStyleCache(&state UiState, slot u32) void {
+    if slot == noWidget() return
+    var node = takeWidget(&state, slot)
+    clearNodeStyleCache(&node)
+    restoreWidget(&state, slot, $node)
+}
+
+fn clearNodeStyleCache(&node widgetNode) void {
+    if node.styleCacheKeys.len() == 0 return
+    node.styleCacheKeys.clear()
+    node.styleCacheStyles.clear()
+    node.styleCacheChanges.clear()
 }
 
 /// gtk_widget_add_css_class: notify::css-classes when the class was not there.
@@ -674,7 +897,9 @@ fn addWidgetClass(&state UiState, slot u32, name String) void {
     }
 }
 
+/// gtk_css_node_add_class: an existing class changes nothing, so nothing restyles.
 fn addWidgetClassQuiet(&state UiState, slot u32, name String) void {
+    if widgetHasClass(&state, slot, name) return
     const css = widgetCss(&state, slot)
     const interned = internName(&state.names, name)
     addCssClass(&state.css, css, interned)
@@ -683,14 +908,12 @@ fn addWidgetClassQuiet(&state UiState, slot u32, name String) void {
 
 /// gtk_widget_remove_css_class: notify::css-classes when the class was there.
 fn removeWidgetClass(&state UiState, slot u32, name String) void {
-    const present = widgetHasClass(&state, slot, name)
+    if !widgetHasClass(&state, slot, name) return
     const css = widgetCss(&state, slot)
     const interned = internName(&state.names, name)
     removeCssClass(&state.css, css, interned)
     invalidateStyle(&state, slot)
-    if present {
-        queueNotifyIn(&state, slot, "css-classes")
-    }
+    queueNotifyIn(&state, slot, "css-classes")
 }
 
 fn widgetHasClass(&state UiState, slot u32, name String) bool {
@@ -703,6 +926,7 @@ fn widgetHasClass(&state UiState, slot u32, name String) bool {
 
 /// Marks every widget's style stale, so the next layout recomputes it.
 fn restyleAll(&state UiState) void {
+    state.textGeneration += 1
     var slot u64 = 1
     while slot < state.nodes.len() {
         var node = match state.nodes.take(slot) {
@@ -710,6 +934,8 @@ fn restyleAll(&state UiState) void {
             Some(found): found
         }
         node.styleValid = false
+        node.styleChildInvalid = true
+        clearNodeStyleCache(&node)
         state.nodes.restore(slot, $node)
         slot += 1
     }
@@ -727,9 +953,7 @@ fn directionFlag(direction TextDirection) u32 {
 
 /// _sit_widget_get_direction: the widget's own direction, else the default one.
 fn widgetDirection(&state UiState, slot u32) TextDirection {
-    const node = takeWidget(&state, slot)
-    const chosen = node.direction
-    restoreWidget(&state, slot, $node)
+    const chosen = readWidget<TextDirection>(&state, slot, fn(node widgetNode) TextDirection { node.direction })
     match chosen {
         None: state.defaultDirection
         Ltr: .Ltr
@@ -747,9 +971,7 @@ fn widgetIsRtl(&state UiState, slot u32) bool {
 
 /// sit_widget_emit_direction_changed: swaps the dir-ltr and dir-rtl flags to the resolved direction.
 fn applyDirection(&state UiState, slot u32) void {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    restoreWidget(&state, slot, $node)
+    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     const kept = flags & (~(StateFlagsDirLtr() | StateFlagsDirRtl()))
     const resolved = widgetDirection(&state, slot)
     const wasRtl = (flags & StateFlagsDirRtl()) != 0
@@ -806,10 +1028,13 @@ fn widgetSetAllocNeeded(&state UiState, slot u32) void {
         current.allocNeededOnChild = true
         const visible = current.visible
         const native = kindIsNative(current.kind)
+        if native && visible {
+            current.surfaceLayoutRequested = true
+        }
         restoreWidget(&state, at, $current)
         if !visible return
         if native {
-            markLayoutStale(&state)
+            queueDrawOf(&state, at)
             return
         }
         at = widgetLink(&state, at, 0)
@@ -819,7 +1044,7 @@ fn widgetSetAllocNeeded(&state UiState, slot u32) void {
 /// gtk_widget_queue_allocate: the widget runs size_allocate again at its current size.
 fn queueAllocate(&state UiState, slot u32) void {
     if slot == noWidget() return
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
     widgetSetAllocNeeded(&state, slot)
 }
 
@@ -836,7 +1061,7 @@ fn queueResize(&state UiState, slot u32) void {
     const visible = node.visible
     const native = kindIsNative(node.kind)
     restoreWidget(&state, slot, $node)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
     discard state.measures.take(u64.From(slot))
     state.measures.restore(u64.From(slot), $newArena<measureEntry>())
     customResizeQueued(&state, slot)
@@ -863,6 +1088,27 @@ fn clearResizeQueued(&state UiState, slot u32) void {
 fn markDrawPending(&state UiState) void {
     state.drawPending = true
     wakeParkedLoop(&state)
+}
+
+/// gtk_widget_queue_draw: only the surface that shows slot is drawn again.
+fn queueDrawOf(&state UiState, slot u32) void {
+    var at = slot
+    while at != noWidget() {
+        if kindIsNative(widgetKindOf(&state, at)) {
+            var index u64 = 0
+            while index < state.drawNatives.len() {
+                if readArena<u32, u32>(state.drawNatives, index, fn(item u32) u32 { item }) == at {
+                    wakeParkedLoop(&state)
+                    return
+                }
+                index += 1
+            }
+            discard state.drawNatives.add(at)
+            wakeParkedLoop(&state)
+            return
+        }
+        at = widgetLink(&state, at, 0)
+    }
 }
 
 /// A widget change made while the UI loop waits comes from another task: the loop gets one wake

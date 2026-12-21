@@ -36,9 +36,7 @@ fn focusParent(&state UiState, slot u32) u32 {
 }
 
 fn focusKind(&state UiState, slot u32) widgetKind {
-    const node = takeWidget(&state, slot)
-    const kind = node.kind
-    restoreWidget(&state, slot, $node)
+    const kind = readWidget<widgetKind>(&state, slot, fn(node widgetNode) widgetKind { node.kind })
     kind
 }
 
@@ -72,9 +70,7 @@ fn focusRoot(&state UiState, slot u32) u32 {
 }
 
 fn focusVisibleFlag(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const visible = node.visible
-    restoreWidget(&state, slot, $node)
+    const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible })
     visible
 }
 
@@ -94,23 +90,17 @@ fn focusMapped(&state UiState, slot u32) bool {
 
 /// sit_widget_is_sensitive: neither the widget nor an ancestor is insensitive.
 fn focusSensitive(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    restoreWidget(&state, slot, $node)
+    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     (flags & StateFlagsInsensitive()) == 0
 }
 
 fn focusOwnSensitive(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const sensitive = node.sensitive
-    restoreWidget(&state, slot, $node)
+    const sensitive = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.sensitive })
     sensitive
 }
 
 fn focusCanFocus(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const can = node.canFocus
-    restoreWidget(&state, slot, $node)
+    const can = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.canFocus })
     can
 }
 
@@ -125,16 +115,12 @@ fn focusEffectiveCanFocus(&state UiState, slot u32) bool {
 }
 
 fn focusFocusable(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const focusable = node.focusable
-    restoreWidget(&state, slot, $node)
+    const focusable = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusable })
     focusable
 }
 
 fn focusChildOf(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const child = node.focusChild
-    restoreWidget(&state, slot, $node)
+    const child = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.focusChild })
     child
 }
 
@@ -152,23 +138,17 @@ fn setFocusChildOf(&state UiState, slot u32, child u32) void {
 
 fn windowFocusWidget(&state UiState, window u32) u32 {
     if window == noWidget() return noWidget()
-    const node = takeWidget(&state, window)
-    const focus = node.focusWidget
-    restoreWidget(&state, window, $node)
+    const focus = readWidget<u32>(&state, window, fn(node widgetNode) u32 { node.focusWidget })
     focus
 }
 
 fn windowFocusVisible(&state UiState, window u32) bool {
-    const node = takeWidget(&state, window)
-    const visible = node.focusVisible
-    restoreWidget(&state, window, $node)
+    const visible = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.focusVisible })
     visible
 }
 
 fn windowTitlebar(&state UiState, window u32) u32 {
-    const node = takeWidget(&state, window)
-    const titlebar = node.titlebar
-    restoreWidget(&state, window, $node)
+    const titlebar = readWidget<u32>(&state, window, fn(node widgetNode) u32 { node.titlebar })
     titlebar
 }
 
@@ -478,9 +458,7 @@ fn focusEdge(bounds focusBounds, horizontal bool, forward bool) f64 {
 }
 
 fn focusDirection(&state UiState, slot u32) TextDirection {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    restoreWidget(&state, slot, $node)
+    const flags = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.flags })
     if (flags & StateFlagsDirRtl()) != 0 return .Rtl
     .Ltr
 }
@@ -676,9 +654,7 @@ fn labelFocusHandler(&state UiState, slot u32, direction DirectionType) bool {
 }
 
 fn labelSelectable(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const selectable = node.selectable
-    restoreWidget(&state, slot, $node)
+    const selectable = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.selectable })
     selectable
 }
 
@@ -1001,10 +977,8 @@ fn expireFocusVisible(&state UiState) bool {
     while index < state.windows.len() {
         const window = visitArena<u32, u32>(&state.windows, index, fn(found u32) u32 { found })
         index += 1
-        const node = takeWidget(&state, window)
-        const deadline = node.focusVisibleDeadline
-        const live = node.live
-        restoreWidget(&state, window, $node)
+        const deadline = readWidget<u64>(&state, window, fn(node widgetNode) u64 { node.focusVisibleDeadline })
+        const live = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.live })
         if !live || deadline == 0 || deadline > now continue
         setWindowFocusVisible(&state, window, false)
         expired = true
@@ -1019,10 +993,8 @@ fn nextFocusVisibleDeadline(&state UiState) u64 {
     while index < state.windows.len() {
         const window = visitArena<u32, u32>(&state.windows, index, fn(found u32) u32 { found })
         index += 1
-        const node = takeWidget(&state, window)
-        const deadline = node.focusVisibleDeadline
-        const live = node.live
-        restoreWidget(&state, window, $node)
+        const deadline = readWidget<u64>(&state, window, fn(node widgetNode) u64 { node.focusVisibleDeadline })
+        const live = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.live })
         if !live || deadline == 0 continue
         if earliest == 0 || deadline < earliest {
             earliest = deadline
@@ -1054,9 +1026,7 @@ fn unsetFocusFor(&state UiState, widget u32) void {
     const focus = windowFocusWidget(&state, root)
     if focus == noWidget() return
     if focus != widget && !focusIsAncestor(&state, focus, widget) return
-    const node = takeWidget(&state, widget)
-    const generation = node.generation
-    restoreWidget(&state, widget, $node)
+    const generation = readWidget<u32>(&state, widget, fn(node widgetNode) u32 { node.generation })
     var window = takeWidget(&state, root)
     window.moveFocus = true
     window.moveFocusWidget = widget
@@ -1068,9 +1038,7 @@ fn unsetFocusFor(&state UiState, widget u32) void {
 /// takes it, else back into the window.
 fn settleMovedFocus(&state UiState, window u32) void {
     settleWindowFocus(&state, window)
-    const node = takeWidget(&state, window)
-    const unsetDefault = node.unsetDefault
-    restoreWidget(&state, window, $node)
+    const unsetDefault = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.unsetDefault })
     if unsetDefault { setWindowDefaultWidget(&state, window, noWidgetId()) }
 }
 
@@ -1110,8 +1078,6 @@ fn dropInsensitiveFocus(&state UiState, slot u32) void {
 
 /// gtk_widget_has_focus.
 fn focusHasFocus(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const focused = node.hasFocus
-    restoreWidget(&state, slot, $node)
+    const focused = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.hasFocus })
     focused
 }

@@ -450,17 +450,53 @@ extern c fn wlDispatch(
 
 fn wlNextEvent() Option<wlEvent> {
     wlState.Edit(fn(&state wlClient) Option<wlEvent> {
-        if state.head >= state.events.len() {
-            if state.head > 0 {
-                state.events.clear()
-                state.head = 0
+        while true {
+            if state.head >= state.events.len() {
+                if state.head > 0 {
+                    state.events.clear()
+                    state.head = 0
+                }
+                return .None
             }
-            return .None
+            const position = state.head
+            state.head += 1
+            if wlQueuedKind(&state, position) == wlQueuedMotion() && wlLaterMotion(&state, position + 1) {
+                discard state.events.take(position)
+                continue
+            }
+            return state.events.take(position)
         }
-        const found = state.events.take(state.head)
-        state.head += 1
-        found
+        .None
     })
+}
+
+fn wlQueuedOther() u8 { 0 }
+
+fn wlQueuedMotion() u8 { 1 }
+
+fn wlQueuedFrame() u8 { 2 }
+
+/// Whether the queued event at position is a pointer motion, a pointer frame or anything else.
+fn wlQueuedKind(&state wlClient, position u64) u8 {
+    readArena<wlEvent, u8>(state.events, position, fn(event wlEvent) u8 {
+        match event {
+            WlPointerMotion(_): wlQueuedMotion()
+            WlPointerFrame(_): wlQueuedFrame()
+            _: wlQueuedOther()
+        }
+    })
+}
+
+/// Whether a pointer motion follows position with only pointer frames before it.
+fn wlLaterMotion(&state wlClient, position u64) bool {
+    var at = position
+    while at < state.events.len() {
+        const kind = wlQueuedKind(&state, at)
+        if kind == wlQueuedMotion() return true
+        if kind != wlQueuedFrame() return false
+        at += 1
+    }
+    false
 }
 
 /// The process connection to the compositor; dropping it disconnects.
@@ -586,6 +622,20 @@ struct LoopPollPair {
     StopRevents i16
 }
 
+/// The pollfds of the Wayland reader: the display socket, the UI pause signal and the loop stop.
+@layout(c)
+struct LoopPollTriple {
+    WatchedFd i32
+    WatchedEvents i16
+    WatchedRevents i16
+    PauseFd i32
+    PauseEvents i16
+    PauseRevents i16
+    StopFd i32
+    StopEvents i16
+    StopRevents i16
+}
+
 /// An eventfd the UI loop signals once when it stops, so the tasks it joins leave their polls.
 struct loopStopSignal {
     fd i32
@@ -623,11 +673,17 @@ fn loopStopRaised(entries *void) bool {
     raised
 }
 
-/// Reads the socket off the UI task: prepares, waits for input on the blocking pool, reads into the
-/// queue, then wakes the UI task and waits until it has dispatched before preparing again.
-task wlReadLoop(display u64, stopFd i32, $wake Sender<i32>, $resume Receiver<i32>) void {
-    const entry = nativeZeroed(16)
+/// Reads the socket off the UI task while the UI task waits: the UI task permits one read cycle at
+/// a time so that the display never holds a prepared read while UI code runs.
+task wlReadLoop(display u64, pauseFd i32, stopFd i32, $wake Sender<i32>, $resume Receiver<i32>) void {
+    const entry = nativeZeroed(24)
     while true {
+        const command = resume.receive() else error {
+            discard error
+            nativeRelease(entry)
+            return
+        }
+        discard command
         var prepared = false
         var fd i32 = -1
         // SAFETY: display stays connected until the UI task stops answering resume.
@@ -637,47 +693,86 @@ task wlReadLoop(display u64, stopFd i32, $wake Sender<i32>, $resume Receiver<i32
             if prepared {
                 discard wlDisplayFlushNative(handle)
                 fd = wlDisplayGetFdNative(handle)
-                const polls = pointerCast<*LoopPollPair>(entry)
+                const polls = pointerCast<*LoopPollTriple>(entry)
                 (*polls).WatchedFd = fd
                 (*polls).WatchedEvents = 1
                 (*polls).WatchedRevents = 0
+                (*polls).PauseFd = pauseFd
+                (*polls).PauseEvents = 1
+                (*polls).PauseRevents = 0
                 (*polls).StopFd = stopFd
                 (*polls).StopEvents = 1
                 (*polls).StopRevents = 0
             }
         }
-        if prepared {
-            var readable = false
-            // SAFETY: entry holds two pollfds for the whole wait.
-            unsafe {
-                const waited = gio.PollFds(pointerCast<*u8>(entry), 2, -1)
-                const polls = pointerCast<*LoopPollPair>(entry)
-                readable = waited > 0 && (*polls).WatchedRevents != 0
-            }
-            // SAFETY: exactly one read or cancel follows the successful prepare.
-            unsafe {
-                const handle = pointerFromAddress<*void>(usize.From(display))
-                if readable {
-                    discard wlDisplayReadEventsNative(handle)
-                } else {
-                    wlDisplayCancelReadNative(handle)
-                }
-            }
-            if loopStopRaised(entry) {
+        if !prepared {
+            wake.send(1) else error {
+                discard error
                 nativeRelease(entry)
                 return
             }
+            continue
+        }
+        var readable = false
+        var pauseRequested = false
+        var stopped = false
+        // SAFETY: entry holds three pollfds for the whole wait.
+        unsafe {
+            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 3, -1)
+            const waited = $polling.wait()
+            const polls = pointerCast<*LoopPollTriple>(entry)
+            readable = waited > 0 && (*polls).WatchedRevents != 0
+            pauseRequested = waited > 0 && (*polls).PauseRevents != 0
+            stopped = waited > 0 && (*polls).StopRevents != 0
+        }
+        if stopped {
+            // SAFETY: the prepared read is cancelled before the display is released.
+            unsafe {
+                const handle = pointerFromAddress<*void>(usize.From(display))
+                wlDisplayCancelReadNative(handle)
+            }
+            nativeRelease(entry)
+            return
+        }
+        if readable {
+            // SAFETY: the events were read off the display into its queue.
+            unsafe {
+                const handle = pointerFromAddress<*void>(usize.From(display))
+                discard wlDisplayReadEventsNative(handle)
+            }
+            if pauseRequested {
+                drainEventFd(pauseFd)
+            }
+            wake.send(1) else error {
+                discard error
+                nativeRelease(entry)
+                return
+            }
+            continue
+        }
+        if pauseRequested {
+            drainEventFd(pauseFd)
+            // SAFETY: cancelling the prepared read releases the display for UI code.
+            unsafe {
+                const handle = pointerFromAddress<*void>(usize.From(display))
+                wlDisplayCancelReadNative(handle)
+            }
+            wake.send(0) else error {
+                discard error
+                nativeRelease(entry)
+                return
+            }
+            continue
+        }
+        // SAFETY: cancel the prepared read when the wait failed.
+        unsafe {
+            const handle = pointerFromAddress<*void>(usize.From(display))
+            wlDisplayCancelReadNative(handle)
         }
         wake.send(1) else error {
             discard error
             nativeRelease(entry)
             return
         }
-        const answered = resume.receive() else error {
-            discard error
-            nativeRelease(entry)
-            return
-        }
-        discard answered
     }
 }

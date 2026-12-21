@@ -55,9 +55,7 @@ fn toggleGroupMembers(&state UiState, slot u32) own arena<WidgetId> {
     var current = toggleGroupFirst(&state, slot)
     while current != noWidget() {
         discard members.add(widgetIdOf(&state, current))
-        const member = takeWidget(&state, current)
-        const following = member.groupNext
-        restoreWidget(&state, current, $member)
+        const following = readWidget<u32>(&state, current, fn(node widgetNode) u32 { node.groupNext })
         current = following
     }
     members
@@ -67,9 +65,7 @@ fn toggleGroupMembers(&state UiState, slot u32) own arena<WidgetId> {
 fn toggleButtonSetActive(button WidgetId, isActive bool) void {
     var members = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(button, isActive) {
         const slot = liveSlot(&state, button) else { return newArena<WidgetId>() }
-        const node = takeWidget(&state, slot)
-        const active = node.toggleActive
-        restoreWidget(&state, slot, $node)
+        const active = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.toggleActive })
         if active == isActive || !isActive return newArena<WidgetId>()
         toggleGroupMembers(&state, slot)
     })
@@ -121,10 +117,8 @@ fn setGroupNext(&state UiState, slot u32, following u32) void {
 
 /// gtk_toggle_button_set_group with NULL: slot leaves its group and the neighbours close the gap.
 fn toggleButtonLeaveGroup(&state UiState, slot u32) void {
-    const node = takeWidget(&state, slot)
-    const previous = node.groupPrevious
-    const following = node.groupNext
-    restoreWidget(&state, slot, $node)
+    const previous = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.groupPrevious })
+    const following = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.groupNext })
     if previous != noWidget() {
         setGroupNext(&state, previous, following)
     }
@@ -137,14 +131,10 @@ fn toggleButtonLeaveGroup(&state UiState, slot u32) void {
 
 /// gtk_toggle_button_set_group: slot is linked in just before group.
 fn toggleButtonJoinGroup(&state UiState, slot u32, group u32) void {
-    const node = takeWidget(&state, slot)
-    const current = node.groupNext
-    restoreWidget(&state, slot, $node)
+    const current = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.groupNext })
     if current == group return
     setGroupPrevious(&state, slot, noWidget())
-    const target = takeWidget(&state, group)
-    const before = target.groupPrevious
-    restoreWidget(&state, group, $target)
+    const before = readWidget<u32>(&state, group, fn(node widgetNode) u32 { node.groupPrevious })
     if before != noWidget() {
         setGroupNext(&state, before, slot)
         setGroupPrevious(&state, slot, before)
@@ -277,9 +267,7 @@ fn createToggleButtonIn(&state UiState) u32 {
 /// The realize class handlers that update accessible state: gtk_toggle_button_realize.
 fn widgetRealizeAccessible(&state UiState, slot u32) void {
     if widgetKindOf(&state, slot) != .ToggleButton return
-    const node = takeWidget(&state, slot)
-    const active = node.toggleActive
-    restoreWidget(&state, slot, $node)
+    const active = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.toggleActive })
     const widget = widgetIdOf(&state, slot)
     a11yUpdateState(&state, widget, .Pressed, AccessibleTristateOf(if active { .True } else { .False }))
 }

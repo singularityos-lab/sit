@@ -293,10 +293,8 @@ fn controllerLive(&state UiState, id ControllerId) bool {
 }
 
 fn controllerKindOf(&state UiState, id u32) controllerKind {
-    const record = takeController(&state, id) else { return .Motion }
-    const kind = record.kind
-    restoreController(&state, id, $record)
-    kind
+    if u64.From(id) >= state.controllers.len() return .Motion
+    readArena<controllerRecord, controllerKind>(state.controllers, u64.From(id), fn(record controllerRecord) controllerKind { record.kind })
 }
 
 fn controllerPhase(&state UiState, id u32) PropagationPhase {
@@ -326,88 +324,133 @@ fn attachController(&state UiState, slot u32, id u32) void {
     const previous = controllerWidget(&state, id)
     const record = takeController(&state, id) else { return }
     var updated = record
+    const formerSlot = updated.widget
     state.controllerOrder = state.controllerOrder + 1
     updated.widget = slot
     updated.widgetGeneration = widgetIdOf(&state, slot).Generation
     updated.order = state.controllerOrder
     restoreController(&state, id, $updated)
+    if formerSlot != noWidget() && formerSlot != slot {
+        forgetWidgetController(&state, formerSlot, id)
+    }
+    rememberWidgetController(&state, slot, id)
     if previous != noWidget() && previous != slot {
         updateWidgetObservedList(&state, previous, true)
     }
     updateWidgetObservedList(&state, slot, true)
 }
 
-/// The controllers of slot in event order: the most recently added first.
-fn widgetControllers(&state UiState, slot u32) own arena<u32> {
-    var ids = newArena<u32>()
-    var orders = newArena<u64>()
-    const generation = widgetIdOf(&state, slot).Generation
+/// Appends id to the controllers of slot once.
+fn rememberWidgetController(&state UiState, slot u32, id u32) void {
+    var node = takeWidget(&state, slot)
     var index u64 = 0
-    while index < state.controllers.len() {
-        const record = state.controllers.take(index) else {
-            index += 1
-            continue
-        }
-        const matches = record.live && record.widget == slot && record.widgetGeneration == generation
-        const order = record.order
-        state.controllers.restore(index, $record)
-        if matches {
-            const id = u32.From(index) else { 0 }
-            discard ids.add(id)
-            discard orders.add(order)
+    var present = false
+    while index < node.controllers.len() {
+        if visitArena<u32, u32>(&node.controllers, index, fn(value u32) u32 { value }) == id {
+            present = true
         }
         index += 1
     }
-    var sorted = newArena<u32>()
-    var taken = newArena<bool>()
-    var fill u64 = 0
-    while fill < ids.len() {
-        discard taken.add(false)
-        fill += 1
+    if !present {
+        discard node.controllers.add(id)
     }
-    var round u64 = 0
-    while round < ids.len() {
-        var best u64 = 0
-        var bestOrder u64 = 0
-        var found = false
-        var position u64 = 0
-        while position < ids.len() {
-            const used = visitArena<bool, bool>(&taken, position, fn(value bool) bool { value })
-            const order = visitArena<u64, u64>(&orders, position, fn(value u64) u64 { value })
-            if !used && (!found || order > bestOrder) {
-                best = position
-                bestOrder = order
-                found = true
-            }
-            position += 1
+    restoreWidget(&state, slot, $node)
+}
+
+/// Removes id from the controllers of slot.
+fn forgetWidgetController(&state UiState, slot u32, id u32) void {
+    var node = takeWidget(&state, slot)
+    var kept = newArena<u32>()
+    var index u64 = 0
+    while index < node.controllers.len() {
+        const value = visitArena<u32, u32>(&node.controllers, index, fn(item u32) u32 { item })
+        if value != id {
+            discard kept.add(value)
         }
-        discard taken.take(best)
-        taken.restore(best, $true)
-        const id = visitArena<u32, u32>(&ids, best, fn(value u32) u32 { value })
-        discard sorted.add(id)
-        round += 1
+        index += 1
+    }
+    node.controllers = kept
+    restoreWidget(&state, slot, $node)
+}
+
+/// The controllers of slot in event order: the most recently added first.
+fn widgetControllers(&state UiState, slot u32) own arena<u32> {
+    var attached = readWidget<own arena<u32>>(&state, slot, fn(node widgetNode) own arena<u32> {
+        var copied = newArena<u32>()
+        var index u64 = 0
+        while index < node.controllers.len() {
+            discard copied.add(readArena<u32, u32>(node.controllers, index, fn(value u32) u32 { value }))
+            index += 1
+        }
+        copied
+    })
+    const generation = widgetIdOf(&state, slot).Generation
+    var ids = newArena<u32>()
+    var orders = newArena<u64>()
+    var index u64 = 0
+    while index < attached.len() {
+        const id = visitArena<u32, u32>(&attached, index, fn(value u32) u32 { value })
+        index += 1
+        const facts = readArena<controllerRecord, [2]u64>(state.controllers, u64.From(id), fn(record controllerRecord) [2]u64 capture(slot, generation) {
+            const hit = record.live && record.widget == slot && record.widgetGeneration == generation
+            [if hit { 1 } else { 0 }, record.order]
+        })
+        if facts[0] == 1 {
+            discard ids.add(id)
+            discard orders.add(facts[1])
+        }
+    }
+    var sorted = newArena<u32>()
+    var position = ids.len()
+    while position > 0 {
+        position -= 1
+        var best = position
+        var bestOrder = visitArena<u64, u64>(&orders, position, fn(value u64) u64 { value })
+        var probe u64 = 0
+        while probe < position {
+            const order = visitArena<u64, u64>(&orders, probe, fn(value u64) u64 { value })
+            if order > bestOrder {
+                best = probe
+                bestOrder = order
+            }
+            probe += 1
+        }
+        if best != position {
+            const moved = visitArena<u32, u32>(&ids, best, fn(value u32) u32 { value })
+            const last = visitArena<u32, u32>(&ids, position, fn(value u32) u32 { value })
+            discard ids.take(best)
+            ids.restore(best, last)
+            discard ids.take(position)
+            ids.restore(position, moved)
+            const lastOrder = visitArena<u64, u64>(&orders, position, fn(value u64) u64 { value })
+            discard orders.take(best)
+            orders.restore(best, lastOrder)
+            discard orders.take(position)
+            orders.restore(position, bestOrder)
+        }
+        discard sorted.add(visitArena<u32, u32>(&ids, position, fn(value u32) u32 { value }))
     }
     sorted
 }
 
 /// Detaches and finalizes the controllers of a destroyed widget.
 fn dropWidgetControllers(&state UiState, slot u32) own arena<u32> {
+    var node = takeWidget(&state, slot)
+    var attached = replace node.controllers with newArena<u32>()
+    restoreWidget(&state, slot, $node)
     var dropped = newArena<u32>()
     var index u64 = 0
-    while index < state.controllers.len() {
-        const record = state.controllers.take(index) else {
-            index += 1
-            continue
-        }
+    while index < attached.len() {
+        const id = visitArena<u32, u32>(&attached, index, fn(value u32) u32 { value })
+        index += 1
+        const record = state.controllers.take(u64.From(id)) else { continue }
         var updated = record
         if updated.live && updated.widget == slot {
             updated.live = false
             updated.widget = noWidget()
-            const id = u32.From(index) else { 0 }
             discard dropped.add(id)
         }
-        state.controllers.restore(index, $updated)
-        index += 1
+        state.controllers.restore(u64.From(id), $updated)
     }
     dropped
 }
@@ -421,10 +464,7 @@ fn eventLimitOf(&state UiState, slot u32) u32 {
     var current = slot
     while current != noWidget() {
         if kindIsNative(widgetKindOf(&state, current)) return current
-        const node = takeWidget(&state, current)
-        const limited = node.limitEvents
-        restoreWidget(&state, current, $node)
-        if limited return current
+        if readWidget<bool>(&state, current, fn(node widgetNode) bool { node.limitEvents }) return current
         current = widgetLink(&state, current, 0)
     }
     noWidget()
@@ -438,10 +478,7 @@ fn sameNative(&state UiState, widget u32, target u32) bool {
 }
 
 fn widgetIsSensitive(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const sensitive = (node.flags & StateFlagsInsensitive()) == 0
-    restoreWidget(&state, slot, $node)
-    sensitive
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { (node.flags & StateFlagsInsensitive()) == 0 })
 }
 
 /// gtk_event_controller_filter_event with the class filters of the gesture subclasses.

@@ -34,9 +34,7 @@ fn styleCascadeOf(&state UiState, css u32) Option<u32> {
         const parent = value.parent
         restoreCssNode(&state.css, current, $value)
         if owner != noWidget() {
-            const node = takeWidget(&state, owner)
-            const cascade = node.cascade
-            restoreWidget(&state, owner, $node)
+            const cascade = readWidget<u32>(&state, owner, fn(node widgetNode) u32 { node.cascade })
             if cascade == 0 return .None
             return .Some(cascade - 1)
         }
@@ -50,14 +48,14 @@ fn computeCascadeStyle(&state UiState, cascade u32, css u32, &parent cssStyle) c
     const taken = state.cascades.take(position) else { panic("style cascade slot is empty") }
     var held = taken
     var tree = replace state.css with newCssTree()
-    var initial = replace state.initial with initialCssStyle("Inter", 14.6667)
+    var initial = takeInitialStyle(&state)
     var sheet = replace held.sheet with newCssSheet()
     var index = replace held.index with emptyCssIndex()
     const computed = computeCssStyle(&sheet, &index, &tree, css, &parent, &initial)
     held.sheet = sheet
     held.index = index
     state.css = tree
-    state.initial = initial
+    state.initial = .Some(initial)
     state.cascades.restore(position, $held)
     computed
 }
@@ -196,9 +194,7 @@ fn widgetAddStyleProvider(id WidgetId, provider CssProvider, priority u32) void 
 fn widgetRemoveStyleProvider(id WidgetId, provider CssProvider) void {
     ui.Edit(fn(&state UiState) void capture(id, provider) {
         const slot = liveSlot(&state, id) else { return }
-        const node = takeWidget(&state, slot)
-        const cascade = node.cascade
-        restoreWidget(&state, slot, $node)
+        const cascade = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.cascade })
         if cascade == 0 return
         const position = u64.From(cascade - 1)
         const removed = editArena<styleCascade, bool>(&state.cascades, position, fn(&held styleCascade) bool capture(provider) {
@@ -233,9 +229,7 @@ fn widgetLookupColor(id WidgetId, name String) Option<Rgba> {
     ui.Edit(fn(&state UiState) Option<Rgba> capture(id, name) {
         const slot = liveSlot(&state, id) else { return .None }
         const current = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
-        const node = takeWidget(&state, slot)
-        const cascade = node.cascade
-        restoreWidget(&state, slot, $node)
+        const cascade = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.cascade })
         var scope = cssScope(current, false)
         if cascade != 0 {
             const position = u64.From(cascade - 1)

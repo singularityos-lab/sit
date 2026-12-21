@@ -69,9 +69,7 @@ fn windowResizeHandle(&state UiState, window u32) windowBorder {
             left = wholeOf(style.borderWidth.left) + wholeOf(style.padding.left)
         }
     })
-    const node = takeWidget(&state, window)
-    const shadowed = node.useClientShadow
-    restoreWidget(&state, window, $node)
+    const shadowed = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.useClientShadow })
     if !shadowed return handle
     const shadow = windowShadowWidth(&state, window)
     handle.left += shadow.left
@@ -213,9 +211,7 @@ fn cssBorderBox(&state UiState, slot u32) RoundedBox {
 
 /// _sit_window_get_border_box: the border box of the mapped border widget, when it has an area.
 fn windowBorderBox(&state UiState, window u32) Option<RoundedBox> {
-    const node = takeWidget(&state, window)
-    const border = node.borderWidget
-    restoreWidget(&state, window, $node)
+    const border = readWidget<u32>(&state, window, fn(node widgetNode) u32 { node.borderWidget })
     if border == noWidget() || !widgetMappedIn(&state, border, window) return .None
     const box = cssBorderBox(&state, border)
     if box.Width <= 0.0 || box.Height <= 0.0 return .None
@@ -326,9 +322,7 @@ fn cursorNameAt(&state UiState, window u32, target u32, x f64, y f64) String {
     if edge != noEdge() return resizeCursorName(edge)
     var current = target
     while current != noWidget() {
-        const node = takeWidget(&state, current)
-        const name = text.Copy(node.cursor)
-        restoreWidget(&state, current, $node)
+        const name = readWidget<String>(&state, current, fn(node widgetNode) String { text.Copy(node.cursor) })
         if name != "" return name
         current = widgetLink(&state, current, 0)
     }

@@ -24,9 +24,41 @@ struct GlyphAtlas {
     entries own arena<u64>
     slots own arena<GlyphSlot>
     mask u64
+    overflowed bool
 
     fn Version(self) u32 {
         self.version
+    }
+
+    /// Tells whether a store failed for lack of room since the last reset.
+    fn Overflowed(self) bool {
+        self.overflowed
+    }
+
+    /// Drops every cached image and clears the pixels, as GskGpuCache drops a full atlas; callers
+    /// rebuild the frame that overflowed so no node keeps a stale slot.
+    fn Reset(&self) void {
+        var keys = newArena<u64>()
+        var entries = newArena<u64>()
+        var index u64 = 0
+        while index <= self.mask {
+            discard keys.add(0)
+            discard entries.add(0)
+            index += 1
+        }
+        self.keys = keys
+        self.entries = entries
+        self.slots.clear()
+        self.shelfX = 0
+        self.shelfY = 0
+        self.shelfHeight = 0
+        self.overflowed = false
+        const length = atlasWide(self.size) * atlasWide(self.size) * 4
+        // SAFETY: memory holds size * size * 4 bytes owned by this atlas.
+        unsafe {
+            setMemory(pointerFromAddress<*u8>(usize.From(self.memory)), 0, usize.From(length))
+        }
+        self.version += 1
     }
 
     fn Size(self) i32 {
@@ -198,7 +230,10 @@ struct GlyphAtlas {
             self.shelfX = 0
             self.shelfHeight = 0
         }
-        if self.shelfY + height + 1 > self.size return .None
+        if self.shelfY + height + 1 > self.size {
+            self.overflowed = true
+            return .None
+        }
         const slot = GlyphSlot { X = self.shelfX Y = self.shelfY Width = width Height = height Left = 0 Top = 0 }
         self.shelfX += width + 1
         if height > self.shelfHeight {
@@ -297,6 +332,7 @@ fn NewGlyphAtlas(size i32) own GlyphAtlas {
         entries = entries
         slots = newArena<GlyphSlot>()
         mask = 1023
+        overflowed = false
     }
 }
 

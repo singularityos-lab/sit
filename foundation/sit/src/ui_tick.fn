@@ -38,6 +38,7 @@ struct clockRecord {
     frameTime i64
     counter i64
     inFrame bool
+    updating i32
     history own arena<clockTiming>
 }
 
@@ -63,6 +64,39 @@ struct FrameClock {
             Some(time): time
             None: nowMicroseconds()
         }
+    }
+
+    /// gdk_frame_clock_begin_updating: keeps the clock running until EndUpdating.
+    fn BeginUpdating(self) void {
+        const window = self.window
+        events.Edit(fn(&table eventTable) void capture(window) {
+            match clockIndex(&table, window) {
+                None: {
+                    var record = clockRecord { window = window frameTime = nowMicroseconds() counter = 0 inFrame = false updating = 1 history = newArena<clockTiming>() }
+                    discard table.clocks.add($record)
+                }
+                Some(index): {
+                    const found = table.clocks.take(index) else { return }
+                    var record = found
+                    record.updating = record.updating + 1
+                    table.clocks.restore(index, $record)
+                }
+            }
+        })
+    }
+
+    /// gdk_frame_clock_end_updating: releases one BeginUpdating hold.
+    fn EndUpdating(self) void {
+        const window = self.window
+        events.Edit(fn(&table eventTable) void capture(window) {
+            const index = clockIndex(&table, window) else { return }
+            const found = table.clocks.take(index) else { return }
+            var record = found
+            if record.updating > 0 {
+                record.updating = record.updating - 1
+            }
+            table.clocks.restore(index, $record)
+        })
     }
 
     /// gdk_frame_clock_get_frame_counter: frames drawn so far by the window.
@@ -211,9 +245,7 @@ fn windowIdOf(widget WidgetId) Option<WidgetId> {
 }
 
 fn widgetGeneration(&state UiState, slot u32) u32 {
-    const node = takeWidget(&state, slot)
-    const generation = node.generation
-    restoreWidget(&state, slot, $node)
+    const generation = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.generation })
     generation
 }
 
@@ -258,7 +290,11 @@ fn addTickCallbackIn(&state UiState, widget WidgetId, $callback fn(FrameClock) b
         discard table.ticks.add($created)
         id
     })
-    markDrawPending(&state)
+    // gtk_widget_add_tick_callback starts the frame clock of the widget's own surface only.
+    match liveSlot(&state, widget) {
+        Some(slot): queueDrawOf(&state, slot)
+        None: markDrawPending(&state)
+    }
     id
 }
 
@@ -353,13 +389,25 @@ fn windowTicks(window WidgetId) bool {
     slots.len() > 0
 }
 
+/// Whether the clock of window is held updating by BeginUpdating.
+fn windowUpdating(window WidgetId) bool {
+    events.Edit(fn(&table eventTable) bool capture(window) {
+        const index = clockIndex(&table, window) else { return false }
+        const found = table.clocks.take(index) else { return false }
+        const record = found
+        const held = record.updating > 0
+        table.clocks.restore(index, $record)
+        held
+    })
+}
+
 /// Starts a frame of window: stamps its clock, runs its tick callbacks, then its layout phase.
 fn beginWindowFrame(window WidgetId) void {
     const frameTime = nowMicroseconds()
     events.Edit(fn(&table eventTable) void capture(window, frameTime) {
         match clockIndex(&table, window) {
             None: {
-                var record = clockRecord { window = window frameTime = frameTime counter = 1 inFrame = true history = newArena<clockTiming>() }
+                var record = clockRecord { window = window frameTime = frameTime counter = 1 inFrame = true updating = 0 history = newArena<clockTiming>() }
                 appendFrameTiming(&record)
                 discard table.clocks.add($record)
             }

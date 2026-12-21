@@ -1,0 +1,201 @@
+package sit.gio
+
+import sit.gobject
+import std.collections
+import std.text
+import texts
+
+contract IsListModel extends gobject.IsObject {
+    fn GetItemType(self) usize {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { return nativeListModelGetItemType(self.Pointer()) }
+    }
+
+    fn GetNItems(self) u32 {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { return nativeListModelGetNItems(self.Pointer()) }
+    }
+
+    fn GetObject(self, position u32) Option<gobject.Object> {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe {
+            const raw = nativeListModelGetObject(self.Pointer(), position)
+            return gobject.ObjectFromOptional(raw, true)
+        }
+    }
+
+    fn ItemsChanged(self, position u32, removed u32, added u32) void {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { nativeListModelItemsChanged(self.Pointer(), position, removed, added) }
+    }
+}
+
+contract IsListStore extends gobject.IsObject, IsListModel {
+    fn Append(self, item gobject.IsObject) void {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { nativeListStoreAppend(self.Pointer(), item.Pointer()) }
+    }
+
+    fn Find(self, item gobject.IsObject) Option<u32> {
+        var position u32 = 0
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe {
+            const raw = nativeListStoreFind(self.Pointer(), item.Pointer(), addressOf(position))
+            if raw == 0 return .None
+            return .Some(position)
+        }
+    }
+
+    fn Insert(self, position u32, item gobject.IsObject) void {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { nativeListStoreInsert(self.Pointer(), position, item.Pointer()) }
+    }
+
+    fn Remove(self, position u32) void {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { nativeListStoreRemove(self.Pointer(), position) }
+    }
+
+    fn RemoveAll(self) void {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { nativeListStoreRemoveAll(self.Pointer()) }
+    }
+}
+
+struct ListStore implements IsListStore {
+    handle *void
+
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+fn ListStoreFrom(pointer *void, full bool) ListStore {
+    ListStore { handle = gobject.Own(pointer, full) }
+}
+
+fn NewListStore(itemType usize) ListStore {
+    // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+    unsafe {
+        const raw = nativeListStoreNew(itemType)
+        return ListStoreFrom(raw, true)
+    }
+}
+
+contract IsCancellable extends gobject.IsObject {
+    fn Cancel(self) void {
+        // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+        unsafe { nativeCancellableCancel(self.Pointer()) }
+    }
+}
+
+struct Cancellable implements IsCancellable {
+    handle *void
+
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+fn CancellableFrom(pointer *void, full bool) Cancellable {
+    Cancellable { handle = gobject.Own(pointer, full) }
+}
+
+fn NewCancellable() Cancellable {
+    // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+    unsafe {
+        return CancellableFrom(nativeCancellableNew(), true)
+    }
+}
+
+struct Application implements gobject.IsObject {
+    handle *void
+
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+fn ApplicationFrom(pointer *void, full bool) Application {
+    Application { handle = gobject.Own(pointer, full) }
+}
+
+fn ApplicationFromOptional(pointer *void, full bool) Option<Application> {
+    if isNull(pointer) return .None
+    .Some(ApplicationFrom(pointer, full))
+}
+
+fn ApplicationGetDefault() Option<Application> {
+    // SAFETY: GLib accessor on a non-null GObject pointer owned by this wrapper; FFI signature matches.
+    unsafe {
+        return ApplicationFromOptional(nativeApplicationGetDefault(), false)
+    }
+}
+
+fn SettingsHasKey(settings Settings, key String) bool {
+    settings.GetSettingsSchema().HasKey(key)
+}
+
+fn SettingsSetStrvList(settings Settings, key String, $values own collections.List<String>) bool {
+    var source = values
+    var list = texts.NewList()
+    var index = 0
+    while index < source.Len() {
+        match source.At(index, fn(value String) String { text.Copy(value) }) {
+            Some(found): { list.Append(text.Copy(found)) }
+            None: { break }
+        }
+        index += 1
+    }
+    settings.SetStrv(key, list)
+}
+
+extern c fn nativeListModelGetItemType(p0 *void) usize as g_list_model_get_item_type
+
+extern c fn nativeListModelGetNItems(p0 *void) u32 as g_list_model_get_n_items
+
+extern c fn nativeListModelGetObject(p0 *void, p1 u32) *void as g_list_model_get_object
+
+extern c fn nativeListModelItemsChanged(p0 *void, p1 u32, p2 u32, p3 u32) void as g_list_model_items_changed
+
+extern c fn nativeListStoreAppend(p0 *void, p1 *void) void as g_list_store_append
+
+extern c fn nativeListStoreFind(p0 *void, p1 *void, p2 *u32) i32 as g_list_store_find
+
+extern c fn nativeListStoreInsert(p0 *void, p1 u32, p2 *void) void as g_list_store_insert
+
+extern c fn nativeListStoreRemove(p0 *void, p1 u32) void as g_list_store_remove
+
+extern c fn nativeListStoreRemoveAll(p0 *void) void as g_list_store_remove_all
+
+extern c fn nativeListStoreNew(p0 usize) *void as g_list_store_new
+
+extern c fn nativeCancellableCancel(p0 *void) void as g_cancellable_cancel
+
+extern c fn nativeCancellableNew() *void as g_cancellable_new
+
+extern c fn nativeApplicationGetDefault() *void as g_application_get_default

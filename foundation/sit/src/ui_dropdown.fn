@@ -51,16 +51,12 @@ struct dropDownBinding {
 }
 
 fn dropDownOf(&state UiState, slot u32) dropDownState {
-    const data = takeExtra(&state, slot)
-    match data {
-        DropDown(value): {
-            const copy = value
-            var back extraData = .DropDown(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<dropDownState>(&state, slot, fn(data extraData) dropDownState {
+        match data {
+            DropDown(value): value
+            _: panic("widget is not a drop down")
         }
-        _: panic("widget is not a drop down")
-    }
+    })
 }
 
 fn storeDropDown(&state UiState, slot u32, value dropDownState) void {

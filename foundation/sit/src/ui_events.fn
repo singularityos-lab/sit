@@ -55,9 +55,200 @@ struct eventHandler {
     callback eventCallback
 }
 
+/// The handler slots of each instance in connection order, as GSignal keeps one handler list per
+/// instance: an open-addressed table from the widget key to its list.
+struct handlerIndex {
+    keys own arena<u64>
+    lists own arena<u64>
+    store own arena<own arena<u32>>
+    spare own arena<u32>
+    mask u64
+    filled u64
+    live u64
+}
+
+fn handlerTomb() u64 {
+    18446744073709551615
+}
+
+fn handlerKey(widget WidgetId) u64 {
+    ((u64.From(widget.Generation & 2147483647) << 32) | u64.From(widget.Slot)) + 1
+}
+
+fn newHandlerIndex() handlerIndex {
+    var keys = newArena<u64>()
+    var lists = newArena<u64>()
+    var at u64 = 0
+    while at < 64 {
+        discard keys.add(0)
+        discard lists.add(0)
+        at += 1
+    }
+    handlerIndex {
+        keys = keys
+        lists = lists
+        store = newArena<own arena<u32>>()
+        spare = newArena<u32>()
+        mask = 63
+        filled = 0
+        live = 0
+    }
+}
+
+fn handlerIndexFind(&index handlerIndex, key u64) Option<u64> {
+    var position = glyphAtlasHash(key) & index.mask
+    while true {
+        const stored = glyphAtlasWord(&index.keys, position)
+        if stored == 0 return .None
+        if stored == key return .Some(position)
+        position = (position + 1) & index.mask
+    }
+    .None
+}
+
+fn handlerIndexRehash(&index handlerIndex) void {
+    var capacity = index.mask + 1
+    if (index.live + 1) * 4 > capacity {
+        capacity = capacity * 2
+    }
+    var keys = newArena<u64>()
+    var lists = newArena<u64>()
+    var at u64 = 0
+    while at < capacity {
+        discard keys.add(0)
+        discard lists.add(0)
+        at += 1
+    }
+    const mask = capacity - 1
+    at = 0
+    while at <= index.mask {
+        const key = glyphAtlasWord(&index.keys, at)
+        if key != 0 && key != handlerTomb() {
+            var position = glyphAtlasHash(key) & mask
+            while glyphAtlasWord(&keys, position) != 0 {
+                position = (position + 1) & mask
+            }
+            setGlyphAtlasWord(&keys, position, key)
+            setGlyphAtlasWord(&lists, position, glyphAtlasWord(&index.lists, at))
+        }
+        at += 1
+    }
+    index.keys = keys
+    index.lists = lists
+    index.mask = mask
+    index.filled = index.live
+}
+
+/// The list of key, created empty when the instance has none yet.
+fn handlerIndexList(&index handlerIndex, key u64) u64 {
+    match handlerIndexFind(&index, key) {
+        Some(found): {
+            return glyphAtlasWord(&index.lists, found)
+        }
+        None: {}
+    }
+    if (index.filled + 1) * 2 > index.mask {
+        handlerIndexRehash(&index)
+    }
+    var position = glyphAtlasHash(key) & index.mask
+    while true {
+        const stored = glyphAtlasWord(&index.keys, position)
+        if stored == 0 || stored == handlerTomb() break
+        position = (position + 1) & index.mask
+    }
+    if glyphAtlasWord(&index.keys, position) == 0 {
+        index.filled += 1
+    }
+    index.live += 1
+    var list u64 = 0
+    const count = index.spare.len()
+    if count > 0 {
+        const reused = match index.spare.take(count - 1) {
+            None: panic("handler list pool is empty")
+            Some(value): value
+        }
+        index.spare.truncate(count - 1)
+        list = u64.From(reused)
+    } else {
+        list = index.store.add(newArena<u32>())
+    }
+    setGlyphAtlasWord(&index.keys, position, key)
+    setGlyphAtlasWord(&index.lists, position, list)
+    list
+}
+
+fn handlerIndexAdd(&index handlerIndex, widget WidgetId, slot u32) void {
+    const list = handlerIndexList(&index, handlerKey(widget))
+    var slots = match index.store.take(list) {
+        None: panic("handler list is missing")
+        Some(found): found
+    }
+    discard slots.add(slot)
+    index.store.restore(list, $slots)
+}
+
+fn handlerIndexRemove(&index handlerIndex, widget WidgetId, slot u32) void {
+    const position = handlerIndexFind(&index, handlerKey(widget)) else { return }
+    const list = glyphAtlasWord(&index.lists, position)
+    var slots = match index.store.take(list) {
+        None: panic("handler list is missing")
+        Some(found): found
+    }
+    var kept = newArena<u32>()
+    var at u64 = 0
+    while at < slots.len() {
+        const value = visitArena<u32, u32>(&slots, at, fn(item u32) u32 { item })
+        if value != slot {
+            discard kept.add(value)
+        }
+        at += 1
+    }
+    discard slots
+    index.store.restore(list, $kept)
+}
+
+/// Drops the list of a destroyed instance and keeps its storage for the next one.
+fn handlerIndexForget(&index handlerIndex, widget WidgetId) void {
+    const position = handlerIndexFind(&index, handlerKey(widget)) else { return }
+    const list = glyphAtlasWord(&index.lists, position)
+    setGlyphAtlasWord(&index.keys, position, handlerTomb())
+    index.live -= 1
+    var slots = match index.store.take(list) {
+        None: panic("handler list is missing")
+        Some(found): found
+    }
+    slots.clear()
+    index.store.restore(list, $slots)
+    const narrow = u32.From(list) else { panic("handler list pool is full") }
+    discard index.spare.add(narrow)
+}
+
+/// A copy of the handler slots of widget in connection order.
+fn handlerIndexSlots(&index handlerIndex, widget WidgetId) own arena<u32> {
+    var copied = newArena<u32>()
+    match handlerIndexFind(&index, handlerKey(widget)) {
+        None: {}
+        Some(position): {
+            const list = glyphAtlasWord(&index.lists, position)
+            var slots = match index.store.take(list) {
+                None: panic("handler list is missing")
+                Some(found): found
+            }
+            var at u64 = 0
+            while at < slots.len() {
+                discard copied.add(visitArena<u32, u32>(&slots, at, fn(item u32) u32 { item }))
+                at += 1
+            }
+            index.store.restore(list, $slots)
+        }
+    }
+    copied
+}
+
 struct eventTable {
     handlers own arena<eventHandler>
     free own arena<u32>
+    byWidget handlerIndex
     ticks own arena<tickHandler>
     tickSequence u32
     clocks own arena<clockRecord>
@@ -72,6 +263,7 @@ fn newEventTable() eventTable {
     eventTable {
         handlers = newArena<eventHandler>()
         free = newArena<u32>()
+        byWidget = newHandlerIndex()
         ticks = newArena<tickHandler>()
         tickSequence = 0
         clocks = newArena<clockRecord>()
@@ -106,6 +298,7 @@ fn cancelHandler(&table eventTable, slot u32, generation u32) void {
     const found = table.handlers.take(index) else { return }
     var handler = found
     const matches = handler.live && handler.generation == generation
+    const owner = handler.widget
     if matches {
         handler.live = false
         handler.callback = .Plain(noopHandler)
@@ -113,6 +306,7 @@ fn cancelHandler(&table eventTable, slot u32, generation u32) void {
     }
     table.handlers.restore(index, $handler)
     if matches {
+        handlerIndexRemove(&table.byWidget, owner, slot)
         discard table.free.add(slot)
     }
 }
@@ -158,6 +352,7 @@ fn subscribeCallback(widget WidgetId, kind u8, $callback eventCallback) Subscrip
                 live = true
                 callback = handler
             })
+            handlerIndexAdd(&table.byWidget, widget, slot)
             return Subscription { slot = slot generation = generation thread = currentUiThread() }
         }
         const added = table.handlers.add(eventHandler {
@@ -168,6 +363,7 @@ fn subscribeCallback(widget WidgetId, kind u8, $callback eventCallback) Subscrip
             callback = handler
         })
         const slot = u32.From(added) else { panic("handler table is full") }
+        handlerIndexAdd(&table.byWidget, widget, slot)
         Subscription { slot = slot generation = 1 thread = currentUiThread() }
     })
     created
@@ -183,11 +379,12 @@ fn handlerMatches(&table eventTable, index u64, widget WidgetId, kind u8) bool {
 /// Lists the live handlers of widget for kind, in subscription order.
 fn handlersFor(widget WidgetId, kind u8) own arena<u32> {
     events.Edit(fn(&table eventTable) own arena<u32> capture(widget, kind) {
+        var candidates = handlerIndexSlots(&table.byWidget, widget)
         var found = newArena<u32>()
         var index u64 = 0
-        while index < table.handlers.len() {
-            if handlerMatches(&table, index, widget, kind) {
-                const slot = u32.From(index) else { panic("handler table is full") }
+        while index < candidates.len() {
+            const slot = visitArena<u32, u32>(&candidates, index, fn(item u32) u32 { item })
+            if handlerMatches(&table, u64.From(slot), widget, kind) {
                 discard found.add(slot)
             }
             index += 1
@@ -356,23 +553,25 @@ fn emitEach(widget WidgetId, kind u8, invoke fn(&eventCallback) bool) bool {
 /// Drops every handler of a destroyed widget.
 fn dropHandlersOf(widget WidgetId) void {
     events.Edit(fn(&table eventTable) void capture(widget) {
+        var slots = handlerIndexSlots(&table.byWidget, widget)
         var index u64 = 0
-        while index < table.handlers.len() {
-            const handler = match table.handlers.take(index) {
+        while index < slots.len() {
+            const slot = visitArena<u32, u32>(&slots, index, fn(item u32) u32 { item })
+            index += 1
+            const position = u64.From(slot)
+            const handler = match table.handlers.take(position) {
                 None: {
-                    index += 1
                     continue
                 }
                 Some(found): found
             }
             const owned = handler.live && handler.widget.Slot == widget.Slot && handler.widget.Generation == widget.Generation
             const generation = handler.generation
-            table.handlers.restore(index, $handler)
+            table.handlers.restore(position, $handler)
             if owned {
-                const slot = u32.From(index) else { panic("handler table is full") }
                 cancelHandler(&table, slot, generation)
             }
-            index += 1
         }
+        handlerIndexForget(&table.byWidget, widget)
     })
 }

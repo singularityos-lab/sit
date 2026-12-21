@@ -4,15 +4,12 @@ fn arenaFailure(message String) never {
     panic(message)
 }
 
+/// One node of an arena: eight values and up to eight child nodes. Node k (counted from zero in
+/// breadth order) holds ids 8k to 8k+7 and its children are nodes 8k+1 to 8k+8, so an arena of n
+/// values is log8(n / 8) levels deep.
 struct arenaNode<T> {
     values [8]Option<T>
-    left Option<own arenaNode<T>>
-    right Option<own arenaNode<T>>
-}
-
-struct arenaVisit<T> {
-    node own arenaNode<T>
-    value Option<T>
+    kids [8]Option<own arenaNode<T>>
 }
 
 struct arena<T> {
@@ -34,14 +31,8 @@ struct arena<T> {
                 self.root = .Some(newArenaNode($value))
             }
             Some(node): {
-                const key = id / 8 + 1
-                self.root = .Some(insertArenaNode(
-                        $node,
-                        key,
-                        highestArenaBit(key) / 2,
-                        usize.From(id % 8),
-                        $value
-                    ))
+                const route = arenaRoute(id / 8)
+                self.root = .Some(insertArenaNode($node, route.path, route.depth, usize.From(id % 8), $value))
             }
         }
         self.length += 1
@@ -50,40 +41,35 @@ struct arena<T> {
 
     fn take(&self, id u64) Option<T> {
         if id >= self.length return .None
-        const root = replace self.root with .None
-        match root {
-            None: arenaFailure("arena root invariant failed")
-            Some(node): {
-                const key = id / 8 + 1
-                const arenaVisit {
-                    node as restored
-                    value
-                } = takeArenaNode($node, key, highestArenaBit(key) / 2, usize.From(id % 8))
-                self.root = .Some(restored)
-                value
-            }
-        }
+        self.swap(id, .None)
     }
 
     fn restore(&self, id u64, $value T) void {
         if id >= self.length {
             arenaFailure("arena restore index out of bounds")
         }
-        const root = replace self.root with .None
-        const node = match root {
-            None: {
-                arenaFailure("arena root invariant failed")
+        const previous = self.swap(id, .Some(value))
+        match previous {
+            None: {}
+            Some(existing): {
+                discard existing
+                arenaFailure("arena slot is occupied")
             }
-            Some(node): node
         }
-        const key = id / 8 + 1
-        self.root = .Some(restoreArenaNode(
-                $node,
-                key,
-                highestArenaBit(key) / 2,
-                usize.From(id % 8),
-                $value
-            ))
+    }
+
+    /// Exchanges the slot of id with incoming, descending through the node owners so the stored
+    /// value is touched once, at its leaf.
+    fn swap(&self, id u64, $incoming Option<T>) Option<T> {
+        const taken = replace self.root with .None
+        const node = match taken {
+            None: arenaFailure("arena root invariant failed")
+            Some(found): found
+        }
+        const route = arenaRoute(id / 8)
+        const arenaSwap { node as restored value as outgoing } = swapArenaNode($node, route.path, route.depth, usize.From(id % 8), $incoming)
+        self.root = .Some(restored)
+        outgoing
     }
 
     fn truncate(&self, length u64) void {
@@ -99,12 +85,8 @@ struct arena<T> {
                         if id == 0 {
                             discard node
                         } else {
-                            const key = id / 8 + 1
-                            self.root = .Some(removeArenaNode(
-                                    $node,
-                                    key,
-                                    highestArenaBit(key) / 2
-                                ))
+                            const route = arenaRoute(id / 8)
+                            self.root = .Some(removeArenaNode($node, route.path, route.depth))
                         }
                     }
                 }
@@ -124,6 +106,50 @@ struct arena<T> {
     }
 }
 
+/// The child digits from the root to node index, three bits each with the first step lowest, and
+/// how many steps there are.
+struct arenaPath {
+    path u64
+    depth u32
+}
+
+fn arenaRoute(index u64) arenaPath {
+    var path u64 = 0
+    var depth u32 = 0
+    var at = index
+    while at > 0 {
+        path = (path << 3) | ((at - 1) % 8)
+        at = (at - 1) / 8
+        depth += 1
+    }
+    arenaPath { path = path depth = depth }
+}
+
+fn arenaDigit(path u64) usize {
+    usize.From(path & 7)
+}
+
+struct arenaSwap<T> {
+    node own arenaNode<T>
+    value Option<T>
+}
+
+fn swapArenaNode<T>($node own arenaNode<T>, path u64, depth u32, slot usize, $incoming Option<T>) arenaSwap<T> {
+    var current = node
+    if depth == 0 {
+        const outgoing = replace current.values[slot] with incoming
+        return arenaSwap<T> { node = current value = outgoing }
+    }
+    const digit = arenaDigit(path)
+    const child = match replace current.kids[digit] with .None {
+        None: arenaFailure("arena branch invariant failed")
+        Some(found): found
+    }
+    const arenaSwap { node as below value } = swapArenaNode($child, path >> 3, depth - 1, slot, $incoming)
+    current.kids[digit] = .Some(below)
+    arenaSwap<T> { node = current value = value }
+}
+
 fn newArena<T>() own arena<T> {
     own arena<T> { root = .None length = 0 }
 }
@@ -140,32 +166,14 @@ fn setArenaValue<T>(&values arena<T>, id u64, $value T) void {
 fn newArenaNode<T>($value T) own arenaNode<T> {
     own arenaNode<T> {
         values = [.Some(value), .None, .None, .None, .None, .None, .None, .None]
-        left = .None
-        right = .None
+        kids = [.None, .None, .None, .None, .None, .None, .None, .None]
     }
 }
 
-fn highestArenaBit(value u64) u64 {
-    var bits = value | (value >> 1)
-    bits = bits | (bits >> 2)
-    bits = bits | (bits >> 4)
-    bits = bits | (bits >> 8)
-    bits = bits | (bits >> 16)
-    bits = bits | (bits >> 32)
-    bits ^ (bits >> 1)
-}
-
-fn insertArenaNode<T>(
-    $node own arenaNode<T>,
-    key u64,
-    mask u64,
-    slot usize,
-    $value T
-) own arenaNode<T> {
+fn insertArenaNode<T>($node own arenaNode<T>, path u64, depth u32, slot usize, $value T) own arenaNode<T> {
     var current = node
-    if mask == 0 {
-        const previous = replace current.values[slot] with .None
-        match previous {
+    if depth == 0 {
+        match replace current.values[slot] with .None {
             None: {
                 current.values[slot] = .Some(value)
                 return current
@@ -176,193 +184,42 @@ fn insertArenaNode<T>(
             }
         }
     }
-
-    if (key & mask) == 0 {
-        const selected = replace current.left with .None
-        match selected {
-            None: {
-                if mask != 1 || slot != 0 {
-                    arenaFailure("arena left branch invariant failed")
-                }
-                current.left = .Some(newArenaNode($value))
+    const digit = arenaDigit(path)
+    match replace current.kids[digit] with .None {
+        None: {
+            if depth != 1 || slot != 0 {
+                arenaFailure("arena branch invariant failed")
             }
-            Some(child): {
-                current.left = .Some(insertArenaNode(
-                        $child,
-                        key,
-                        mask / 2,
-                        slot,
-                        $value
-                    ))
-            }
+            current.kids[digit] = .Some(newArenaNode($value))
         }
-    } else {
-        const selected = replace current.right with .None
-        match selected {
-            None: {
-                if mask != 1 || slot != 0 {
-                    arenaFailure("arena right branch invariant failed")
-                }
-                current.right = .Some(newArenaNode($value))
-            }
-            Some(child): {
-                current.right = .Some(insertArenaNode(
-                        $child,
-                        key,
-                        mask / 2,
-                        slot,
-                        $value
-                    ))
-            }
+        Some(child): {
+            current.kids[digit] = .Some(insertArenaNode($child, path >> 3, depth - 1, slot, $value))
         }
     }
     current
 }
 
-fn takeArenaNode<T>(
-    $node own arenaNode<T>,
-    key u64,
-    mask u64,
-    slot usize
-) arenaVisit<T> {
+/// Drops the last node, which has no children: every child index is larger than its parent's.
+fn removeArenaNode<T>($node own arenaNode<T>, path u64, depth u32) own arenaNode<T> {
     var current = node
-    if mask == 0 {
-        const value = replace current.values[slot] with .None
-        return arenaVisit<T> { node = current value = value }
-    }
-
-    if (key & mask) == 0 {
-        const selected = replace current.left with .None
-        const child = match selected {
+    const digit = arenaDigit(path)
+    if depth == 1 {
+        match replace current.kids[digit] with .None {
             None: arenaFailure("arena branch invariant failed")
-            Some(child): child
-        }
-        const arenaVisit {
-            node as restored
-            value
-        } = takeArenaNode($child, key, mask / 2, slot)
-        current.left = .Some(restored)
-        return arenaVisit<T> { node = current value = value }
-    }
-
-    const selected = replace current.right with .None
-    const child = match selected {
-        None: arenaFailure("arena branch invariant failed")
-        Some(child): child
-    }
-    const arenaVisit {
-        node as restored
-        value
-    } = takeArenaNode($child, key, mask / 2, slot)
-    current.right = .Some(restored)
-    arenaVisit<T> { node = current value = value }
-}
-
-fn restoreArenaNode<T>(
-    $node own arenaNode<T>,
-    key u64,
-    mask u64,
-    slot usize,
-    $value T
-) own arenaNode<T> {
-    var current = node
-    if mask == 0 {
-        const previous = replace current.values[slot] with .None
-        match previous {
-            None: {
-                current.values[slot] = .Some(value)
-                return current
-            }
-            Some(existing): {
-                current.values[slot] = .Some(existing)
-                arenaFailure("arena slot is occupied")
-            }
-        }
-    }
-
-    if (key & mask) == 0 {
-        const selected = replace current.left with .None
-        const child = match selected {
-            None: arenaFailure("arena branch invariant failed")
-            Some(child): child
-        }
-        current.left = .Some(restoreArenaNode(
-                $child,
-                key,
-                mask / 2,
-                slot,
-                $value
-            ))
-    } else {
-        const selected = replace current.right with .None
-        const child = match selected {
-            None: arenaFailure("arena branch invariant failed")
-            Some(child): child
-        }
-        current.right = .Some(restoreArenaNode(
-                $child,
-                key,
-                mask / 2,
-                slot,
-                $value
-            ))
-    }
-    current
-}
-
-fn removeArenaNode<T>(
-    $node own arenaNode<T>,
-    key u64,
-    mask u64
-) own arenaNode<T> {
-    var current = node
-    if mask == 1 {
-        if (key & mask) == 0 {
-            const selected = replace current.left with .None
-            match selected {
-                None: arenaFailure("arena branch invariant failed")
-                Some(child): {
-                    discard child
-                }
-            }
-        } else {
-            const selected = replace current.right with .None
-            match selected {
-                None: arenaFailure("arena branch invariant failed")
-                Some(child): {
-                    discard child
-                }
-            }
+            Some(child): { discard child }
         }
         return current
     }
-
-    if (key & mask) == 0 {
-        const selected = replace current.left with .None
-        const child = match selected {
-            None: arenaFailure("arena branch invariant failed")
-            Some(child): child
-        }
-        current.left = .Some(removeArenaNode($child, key, mask / 2))
-    } else {
-        const selected = replace current.right with .None
-        const child = match selected {
-            None: arenaFailure("arena branch invariant failed")
-            Some(child): child
-        }
-        current.right = .Some(removeArenaNode($child, key, mask / 2))
+    const child = match replace current.kids[digit] with .None {
+        None: arenaFailure("arena branch invariant failed")
+        Some(found): found
     }
+    current.kids[digit] = .Some(removeArenaNode($child, path >> 3, depth - 1))
     current
 }
 
 fn visitArena<T, R>(&values arena<T>, id u64, visitor fn(T) R) R {
-    const value = match values.take(id) {
-        None: arenaFailure("arena slot is empty")
-        Some(value): value
-    }
-    const result = visitor(value)
-    values.restore(id, $value)
-    result
+    readArena<T, R>(values, id, visitor)
 }
 
 fn editArena<T, R>(&values arena<T>, id u64, visitor fn(&T) R) R {
@@ -373,4 +230,84 @@ fn editArena<T, R>(&values arena<T>, id u64, visitor fn(&T) R) R {
     const result = visitor(&value)
     values.restore(id, $value)
     result
+}
+
+/// Reads the value of id in place through read borrows, without moving it or any node.
+fn readArena<T, R>(values arena<T>, id u64, visitor fn(T) R) R {
+    if id >= values.length {
+        arenaFailure("arena slot is empty")
+    }
+    const route = arenaRoute(id / 8)
+    readArenaBranch<T, R>(values.root, route.path, route.depth, usize.From(id % 8), visitor)
+}
+
+/// Reads the value of id in place like readArena, answering missing for an empty or lent slot.
+fn readArenaOr<T, R>(values arena<T>, id u64, $missing R, visitor fn(T) R) R {
+    if id >= values.length return missing
+    const route = arenaRoute(id / 8)
+    readArenaBranchOr<T, R>(values.root, route.path, route.depth, usize.From(id % 8), $missing, visitor)
+}
+
+fn readArenaBranchOr<T, R>(branch Option<own arenaNode<T>>, path u64, depth u32, slot usize, $missing R, visitor fn(T) R) R {
+    match branch {
+        Some(node): {
+            if depth == 0 return readArenaSlotOr<T, R>(node.values[slot], $missing, visitor)
+            readArenaBranchOr<T, R>(node.kids[arenaDigit(path)], path >> 3, depth - 1, slot, $missing, visitor)
+        }
+        None: missing
+    }
+}
+
+fn readArenaSlotOr<T, R>(value Option<T>, $missing R, visitor fn(T) R) R {
+    match value {
+        Some(found): visitor(found)
+        None: missing
+    }
+}
+
+fn readArenaBranch<T, R>(branch Option<own arenaNode<T>>, path u64, depth u32, slot usize, visitor fn(T) R) R {
+    match branch {
+        Some(node): readArenaNode<T, R>(node, path, depth, slot, visitor)
+        None: arenaFailure("arena branch invariant failed")
+    }
+}
+
+fn readArenaNode<T, R>(node arenaNode<T>, path u64, depth u32, slot usize, visitor fn(T) R) R {
+    if depth == 0 return readArenaSlot<T, R>(node.values[slot], visitor)
+    readArenaBranch<T, R>(node.kids[arenaDigit(path)], path >> 3, depth - 1, slot, visitor)
+}
+
+fn readArenaSlot<T, R>(value Option<T>, visitor fn(T) R) R {
+    match value {
+        Some(found): visitor(found)
+        None: arenaFailure("arena slot is empty")
+    }
+}
+
+/// Reads a boxed value in place: the visitor gets a read borrow of the boxed value itself.
+fn readArenaOwned<T, R>(values arena<own T>, id u64, visitor fn(T) R) R {
+    if id >= values.length {
+        arenaFailure("arena slot is empty")
+    }
+    const route = arenaRoute(id / 8)
+    readOwnedBranch<T, R>(values.root, route.path, route.depth, usize.From(id % 8), visitor)
+}
+
+fn readOwnedBranch<T, R>(branch Option<own arenaNode<own T>>, path u64, depth u32, slot usize, visitor fn(T) R) R {
+    match branch {
+        Some(node): readOwnedNode<T, R>(node, path, depth, slot, visitor)
+        None: arenaFailure("arena branch invariant failed")
+    }
+}
+
+fn readOwnedNode<T, R>(node arenaNode<own T>, path u64, depth u32, slot usize, visitor fn(T) R) R {
+    if depth == 0 return readOwnedSlot<T, R>(node.values[slot], visitor)
+    readOwnedBranch<T, R>(node.kids[arenaDigit(path)], path >> 3, depth - 1, slot, visitor)
+}
+
+fn readOwnedSlot<T, R>(value Option<own T>, visitor fn(T) R) R {
+    match value {
+        Some(found): visitor(found)
+        None: arenaFailure("arena slot is empty")
+    }
 }

@@ -40,8 +40,12 @@ def main():
             entries.append((prefix + "/" + name, data))
         folder = os.path.join(directory, "assets")
         if os.path.isdir(folder):
-            for name in sorted(os.listdir(folder)):
-                assets.append((prefix + "/assets/" + name, open(os.path.join(folder, name), "rb").read()))
+            for root, dirs, files in os.walk(folder):
+                dirs.sort()
+                for name in sorted(files):
+                    path = os.path.join(root, name)
+                    relative = os.path.relpath(path, directory).replace(os.sep, "/")
+                    assets.append((prefix + "/" + relative, open(path, "rb").read()))
     lines = ["package sit", ""]
     lines.append("/// The stylesheets compiled into sit, by resource path.")
     lines.append("fn themeResource(path String) Option<String> {")

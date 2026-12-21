@@ -1,9 +1,7 @@
 package sit
 
 fn windowDefaultWidget(&state UiState, window u32) u32 {
-    const node = takeWidget(&state, window)
-    const target = node.defaultWidget
-    restoreWidget(&state, window, $node)
+    const target = readWidget<WidgetId>(&state, window, fn(node widgetNode) WidgetId { node.defaultWidget })
     const slot = liveSlot(&state, target) else { return noWidget() }
     slot
 }

@@ -61,16 +61,12 @@ struct flowBoxChildState {
 }
 
 fn flowBoxOf(&state UiState, slot u32) flowBoxState {
-    const data = takeExtra(&state, slot)
-    match data {
-        FlowBox(value): {
-            const copy = value
-            var back extraData = .FlowBox(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<flowBoxState>(&state, slot, fn(data extraData) flowBoxState {
+        match data {
+            FlowBox(value): value
+            _: panic("widget is not a flow box")
         }
-        _: panic("widget is not a flow box")
-    }
+    })
 }
 
 fn storeFlowBox(&state UiState, slot u32, value flowBoxState) void {
@@ -80,16 +76,12 @@ fn storeFlowBox(&state UiState, slot u32, value flowBoxState) void {
 }
 
 fn flowBoxChildOf(&state UiState, slot u32) flowBoxChildState {
-    const data = takeExtra(&state, slot)
-    match data {
-        FlowBoxChild(value): {
-            const copy = value
-            var back extraData = .FlowBoxChild(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<flowBoxChildState>(&state, slot, fn(data extraData) flowBoxChildState {
+        match data {
+            FlowBoxChild(value): value
+            _: panic("widget is not a flow box child")
         }
-        _: panic("widget is not a flow box child")
-    }
+    })
 }
 
 fn storeFlowBoxChild(&state UiState, slot u32, value flowBoxChildState) void {
@@ -1011,9 +1003,7 @@ fn flowBoxChildSetFocus(&state UiState, child u32) void {
 }
 
 fn flowWidgetFocusable(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const focusable = node.focusable
-    restoreWidget(&state, slot, $node)
+    const focusable = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.focusable })
     focusable
 }
 

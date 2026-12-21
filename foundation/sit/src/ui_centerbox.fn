@@ -8,16 +8,12 @@ struct centerState {
 }
 
 fn centerOf(&state UiState, slot u32) centerState {
-    const data = takeExtra(&state, slot)
-    match data {
-        CenterBox(value): {
-            const copy = value
-            var back extraData = .CenterBox(value)
-            restoreExtra(&state, slot, $back)
-            copy
+    readExtra<centerState>(&state, slot, fn(data extraData) centerState {
+        match data {
+            CenterBox(value): value
+            _: panic("widget is not a center box")
         }
-        _: panic("widget is not a center box")
-    }
+    })
 }
 
 fn storeCenter(&state UiState, slot u32, value centerState) void {
