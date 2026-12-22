@@ -24,6 +24,9 @@ fn ProbeImageSize(file String) Option<ImageSize> {
         nativeRelease(source)
         return dimensions
     }
+    if isGifData(data) {
+        return positiveImageSize(probeWord(data, 6), probeWord(data, 8))
+    }
     const content = bytesText(data) else { return .None }
     const parsed = parseXml(content) else { return .None }
     var document = parsed
@@ -31,6 +34,11 @@ fn ProbeImageSize(file String) Option<ImageSize> {
     if name != "svg" && !text.EndsWith(name, ":svg") return .None
     const declared = svgDocumentSize(&document)
     positiveImageSize(ceilInt(declared[0]), ceilInt(declared[1]))
+}
+
+fn probeWord(data bytes.Bytes, at u64) i32 {
+    const value = i32.From(byteAtOr(data, at) | (byteAtOr(data, at + 1) << 8)) else { return 0 }
+    value
 }
 
 fn probeRasterImage(data bytes.Bytes, source *void, length u64) Option<ImageSize> {

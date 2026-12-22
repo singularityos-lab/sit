@@ -1,0 +1,82 @@
+package sit
+
+/// GdkPixbufAnimation and its iterator: an animated GIF or WebP file played frame by frame.
+struct ImageAnimation {
+    Width i32
+    Height i32
+    gif own gifReader
+    webp own webpMediaFile
+    delay i32
+    plays i32
+
+    /// gdk_pixbuf_animation_iter_get_delay_time: how long the current frame shows, in
+    /// milliseconds; -1 when it stays.
+    fn Delay(self) i32 {
+        self.delay
+    }
+
+    /// gdk_pixbuf_animation_iter_advance: moves to the next frame and starts over at the end.
+    fn Advance(&self) void {
+        if self.delay < 0 return
+        if self.gif.data != 0 {
+            self.advanceGif()
+            return
+        }
+        if self.webp.frameEnd >= self.webp.duration { webpRewind(&self.webp) }
+        if !webpDecodeNext(&self.webp) {
+            self.delay = -1
+            return
+        }
+        self.delay = webpFrameDelay(&self.webp)
+    }
+
+    fn advanceGif(&self) void {
+        match nextGifFrame(&self.gif) {
+            Some(delay): {
+                self.delay = delay
+                return
+            }
+            None: {}
+        }
+        self.plays += 1
+        if self.gif.loops > 0 && self.plays > self.gif.loops {
+            self.delay = -1
+            return
+        }
+        rewindGif(&self.gif)
+        const first = nextGifFrame(&self.gif) else { -1 }
+        self.delay = first
+    }
+
+    /// gdk_pixbuf_animation_iter_get_pixbuf: the current frame.
+    fn Frame(&self) Texture {
+        var pixels = if self.gif.data != 0 { gifPixels(&self.gif) } else { webpCanvasPixels(&self.webp) }
+        const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+            const moved = replace pixels with emptyTexturePixels()
+            createTexture(&state, $moved, true)
+        })
+        Texture { id = id thread = currentUiThread() }
+    }
+}
+
+fn webpFrameDelay(&file webpMediaFile) i32 {
+    const delay = i32.From(file.frameEnd - file.frameStart) else { return 100 }
+    largerInt(delay, 20)
+}
+
+/// gdk_pixbuf_animation_new_from_file, showing its first frame; none for a still image.
+fn LoadImageAnimation(path String) Option<ImageAnimation> {
+    const data = loadFileBytes(path) else { return .None }
+    if isGifData(data) {
+        const opened = openGif(data) else { return .None }
+        var reader = opened
+        if countGifFrames(&reader) < 2 return .None
+        const delay = nextGifFrame(&reader) else { return .None }
+        return .Some(ImageAnimation { Width = reader.width Height = reader.height gif = $reader webp = emptyWebpMediaFile() delay = delay plays = 1 })
+    }
+    if !isWebpData(data) return .None
+    var file = emptyWebpMediaFile()
+    if !webpOpen(&file, data) || file.frames < 2 || !webpDecodeNext(&file) return .None
+    const delay = webpFrameDelay(&file)
+    .Some(ImageAnimation { Width = file.width Height = file.height gif = emptyGifReader() webp = $file delay = delay plays = 1 })
+}

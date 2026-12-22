@@ -55,6 +55,7 @@ struct webpMediaFile implements MediaStreamImplementation {
     frameStart i64
     frameEnd i64
     timer u32
+    canvas u64
 
     fn drop(&self) void {
         if self.timer != 0 {
@@ -160,8 +161,12 @@ fn MediaIoErrorFailed() i32 {
     0
 }
 
+fn emptyWebpMediaFile() own webpMediaFile {
+    own webpMediaFile { decoder = 0 data = 0 width = 0 height = 0 frames = 0 duration = 0 frameStart = 0 frameEnd = 0 timer = 0 canvas = 0 }
+}
+
 fn createWebpMediaFile() own MediaStreamImplementation {
-    own webpMediaFile { decoder = 0 data = 0 width = 0 height = 0 frames = 0 duration = 0 frameStart = 0 frameEnd = 0 timer = 0 }
+    emptyWebpMediaFile()
 }
 
 /// Creates the decoder over a copy of data and walks the frames once for the duration.
@@ -213,6 +218,7 @@ fn webpClose(&file webpMediaFile) void {
     }
     file.decoder = 0
     file.data = 0
+    file.canvas = 0
 }
 
 fn webpRewind(&file webpMediaFile) void {
@@ -221,15 +227,14 @@ fn webpRewind(&file webpMediaFile) void {
     unsafe {
         webpAnimDecoderResetNative(pointerFromAddress<*void>(usize.From(file.decoder)))
     }
+    file.canvas = 0
     file.frameStart = 0
     file.frameEnd = 0
 }
 
-/// Decodes the next frame and makes it the stream's picture.
-fn webpShowNext(&file webpMediaFile, stream MediaStream) bool {
+/// Decodes the next frame; its canvas belongs to the decoder until the following call.
+fn webpDecodeNext(&file webpMediaFile) bool {
     if file.decoder == 0 return false
-    var pixels = newTexturePixels(file.width, file.height)
-    var shown = false
     // SAFETY: the decoder hands out a canvas of width * height RGBA pixels valid until the next call.
     unsafe {
         const decoder = pointerFromAddress<*void>(usize.From(file.decoder))
@@ -237,13 +242,29 @@ fn webpShowNext(&file webpMediaFile, stream MediaStream) bool {
         var buffer = null<*u8>()
         var stamp i32 = 0
         if webpAnimDecoderNextNative(decoder, addressOf(buffer), addressOf(stamp)) == 0 return false
-        const length = texturePixelsLength(&pixels)
-        copyMemory(texturePixelsBase(&pixels), pointerCast<*const u8>(buffer), usize.From(length))
+        file.canvas = u64.From(pointerAddress(buffer))
         file.frameStart = file.frameEnd
         file.frameEnd = i64.From(stamp)
-        shown = true
+    }
+    true
+}
+
+/// The canvas webpDecodeNext filled, premultiplied.
+fn webpCanvasPixels(&file webpMediaFile) own texturePixels {
+    var pixels = newTexturePixels(file.width, file.height)
+    if file.canvas == 0 return pixels
+    // SAFETY: the canvas holds width * height RGBA pixels until the next decoder call.
+    unsafe {
+        copyMemory(texturePixelsBase(&pixels), pointerFromAddress<*const u8>(usize.From(file.canvas)), usize.From(texturePixelsLength(&pixels)))
     }
     premultiplyStraight(&pixels)
+    pixels
+}
+
+/// Decodes the next frame and makes it the stream's picture.
+fn webpShowNext(&file webpMediaFile, stream MediaStream) bool {
+    if !webpDecodeNext(&file) return false
+    var pixels = webpCanvasPixels(&file)
     const id = stream.id
     ui.Edit(fn(&state UiState) void capture(id, &pixels) {
         const moved = replace pixels with emptyTexturePixels()
@@ -251,7 +272,7 @@ fn webpShowNext(&file webpMediaFile, stream MediaStream) bool {
         mediaSetFrame(&state, id, texture)
     })
     flushMediaSignals()
-    shown
+    true
 }
 
 /// Arms the timer that shows the next frame when the current one has been on screen its time.

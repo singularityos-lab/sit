@@ -1,0 +1,421 @@
+package sit
+
+import std.bytes
+
+/// A GIF document read frame by frame onto one straight RGBA canvas, as gdk-pixbuf's io-gif does.
+struct gifReader {
+    data u64
+    length u64
+    width i32
+    height i32
+    globalTable u64
+    globalCount u32
+    start u64
+    position u64
+    canvas u64
+    kept u64
+    codes u64
+    disposal u32
+    area [4]i32
+    loops i32
+
+    fn drop(&self) void {
+        releaseGifMemory(self.data)
+        releaseGifMemory(self.canvas)
+        releaseGifMemory(self.kept)
+        releaseGifMemory(self.codes)
+    }
+}
+
+fn releaseGifMemory(memory u64) void {
+    if memory == 0 return
+    // SAFETY: memory came from nativeZeroed and is released once by its reader.
+    unsafe {
+        nativeRelease(pointerFromAddress<*void>(usize.From(memory)))
+    }
+}
+
+fn emptyGifReader() own gifReader {
+    own gifReader {
+        data = 0 length = 0 width = 0 height = 0 globalTable = 0 globalCount = 0 start = 0 position = 0
+        canvas = 0 kept = 0 codes = 0 disposal = 0 area = [0, 0, 0, 0] loops = 1
+    }
+}
+
+/// The GIF87a and GIF89a signatures.
+fn isGifData(data bytes.Bytes) bool {
+    byteAtOr(data, 0) == 71 && byteAtOr(data, 1) == 73 && byteAtOr(data, 2) == 70 && byteAtOr(data, 3) == 56
+}
+
+fn gifByte(&reader gifReader, at u64) u32 {
+    if at >= reader.length return 0
+    // SAFETY: at is below the length of the live copy of the file.
+    unsafe {
+        return u32.From(*(pointerFromAddress<*u8>(usize.From(reader.data)) + usize.From(at)))
+    }
+}
+
+fn gifWord(&reader gifReader, at u64) i32 {
+    const value = gifByte(&reader, at) | (gifByte(&reader, at + 1) << 8)
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+/// Copies data and reads the logical screen; none when the document has no frame.
+fn openGif(data bytes.Bytes) Option<own gifReader> {
+    if !isGifData(data) return .None
+    const length = data.Len() else { return .None }
+    if length < 13 return .None
+    const memory = nativeCopyOf(data) else { return .None }
+    var reader = emptyGifReader()
+    reader.data = u64.From(pointerAddress(memory))
+    reader.length = length
+    reader.width = gifWord(&reader, 6)
+    reader.height = gifWord(&reader, 8)
+    if reader.width <= 0 || reader.height <= 0 return .None
+    const packed = gifByte(&reader, 10)
+    reader.start = 13
+    if (packed & 128) != 0 {
+        reader.globalTable = 13
+        reader.globalCount = 2 << (packed & 7)
+        reader.start = 13 + u64.From(reader.globalCount * 3)
+    }
+    reader.position = reader.start
+    const side = usize.From(reader.width) else { return .None }
+    const rows = usize.From(reader.height) else { return .None }
+    reader.canvas = u64.From(pointerAddress(nativeZeroed(side * rows * 4)))
+    reader.codes = u64.From(pointerAddress(nativeZeroed(16384)))
+    .Some(reader)
+}
+
+fn skipGifBlocks(&reader gifReader, from u64) u64 {
+    var at = from
+    while at < reader.length {
+        const size = gifByte(&reader, at)
+        at += 1
+        if size == 0 return at
+        at += u64.From(size)
+    }
+    at
+}
+
+/// The first byte after an image descriptor at at and its color table.
+fn gifImageData(&reader gifReader, at u64) u64 {
+    const packed = gifByte(&reader, at + 9)
+    if (packed & 128) == 0 return at + 10
+    const colors u32 = 2 << (packed & 7)
+    at + 10 + u64.From(colors * 3)
+}
+
+/// Counts the frames and reads how often the animation repeats, zero for without end.
+fn countGifFrames(&reader gifReader) i32 {
+    var frames = 0
+    var at = reader.start
+    while at < reader.length {
+        const kind = gifByte(&reader, at)
+        if kind == 44 {
+            frames += 1
+            const image = gifImageData(&reader, at)
+            at = skipGifBlocks(&reader, image + 1)
+            continue
+        }
+        if kind != 33 return frames
+        if gifByte(&reader, at + 1) == 255 && gifByte(&reader, at + 3) == 78 && gifByte(&reader, at + 14) == 3 {
+            reader.loops = gifWord(&reader, at + 16)
+        }
+        at = skipGifBlocks(&reader, at + 2)
+    }
+    frames
+}
+
+fn rewindGif(&reader gifReader) void {
+    reader.position = reader.start
+    reader.disposal = 0
+    const area = [0, 0, reader.width, reader.height]
+    clearGifArea(&reader, area)
+}
+
+/// Reads the next frame onto the canvas and returns its delay in milliseconds; none at the end.
+fn nextGifFrame(&reader gifReader) Option<i32> {
+    disposeGifFrame(&reader)
+    var delay = 100
+    var transparent = -1
+    var disposal u32 = 0
+    while reader.position < reader.length {
+        const at = reader.position
+        const kind = gifByte(&reader, at)
+        if kind == 33 {
+            if gifByte(&reader, at + 1) == 249 {
+                const packed = gifByte(&reader, at + 3)
+                delay = gifDelay(gifWord(&reader, at + 4))
+                disposal = (packed >> 2) & 7
+                transparent = -1
+                if (packed & 1) != 0 {
+                    const index = i32.From(gifByte(&reader, at + 6)) else { -1 }
+                    transparent = index
+                }
+            }
+            reader.position = skipGifBlocks(&reader, at + 2)
+            continue
+        }
+        if kind != 44 {
+            reader.position = reader.length
+            return .None
+        }
+        reader.area = [gifWord(&reader, at + 1), gifWord(&reader, at + 3), gifWord(&reader, at + 5), gifWord(&reader, at + 7)]
+        reader.disposal = disposal
+        if disposal == 3 { keepGifCanvas(&reader) }
+        const packed = gifByte(&reader, at + 9)
+        var table = reader.globalTable
+        var count = reader.globalCount
+        if (packed & 128) != 0 {
+            table = at + 10
+            count = 2 << (packed & 7)
+        }
+        const image = gifImageData(&reader, at)
+        readGifImage(&reader, image, table, count, (packed & 64) != 0, transparent)
+        reader.position = skipGifBlocks(&reader, image + 1)
+        return .Some(delay)
+    }
+    .None
+}
+
+/// io-gif's frame delay: a missing one is 100 ms and none is shorter than 20.
+fn gifDelay(hundredths i32) i32 {
+    if hundredths == 0 return 100
+    largerInt(hundredths * 10, 20)
+}
+
+fn disposeGifFrame(&reader gifReader) void {
+    const disposal = reader.disposal
+    reader.disposal = 0
+    if disposal == 2 {
+        const area = [reader.area[0], reader.area[1], reader.area[2], reader.area[3]]
+        clearGifArea(&reader, area)
+        return
+    }
+    if disposal != 3 || reader.kept == 0 return
+    copyGifCanvas(reader.kept, reader.canvas, gifCanvasLength(&reader))
+}
+
+fn gifCanvasLength(&reader gifReader) usize {
+    const width = usize.From(reader.width) else { return 0 }
+    const height = usize.From(reader.height) else { return 0 }
+    width * height * 4
+}
+
+fn keepGifCanvas(&reader gifReader) void {
+    if reader.kept == 0 {
+        reader.kept = u64.From(pointerAddress(nativeZeroed(gifCanvasLength(&reader))))
+    }
+    copyGifCanvas(reader.canvas, reader.kept, gifCanvasLength(&reader))
+}
+
+fn copyGifCanvas(source u64, target u64, length usize) void {
+    // SAFETY: both allocations hold one canvas and do not overlap.
+    unsafe {
+        copyMemory(pointerFromAddress<*u8>(usize.From(target)), pointerFromAddress<*const u8>(usize.From(source)), length)
+    }
+}
+
+fn clearGifArea(&reader gifReader, area [4]i32) void {
+    var row = largerInt(area[1], 0)
+    while row < area[1] + area[3] && row < reader.height {
+        var column = largerInt(area[0], 0)
+        while column < area[0] + area[2] && column < reader.width {
+            putGifPixel(&reader, column, row, [0, 0, 0, 0])
+            column += 1
+        }
+        row += 1
+    }
+}
+
+fn putGifPixel(&reader gifReader, column i32, row i32, value [4]u8) void {
+    if column < 0 || row < 0 || column >= reader.width || row >= reader.height return
+    const line = usize.From(row) else { return }
+    const side = usize.From(reader.width) else { return }
+    const cell = usize.From(column) else { return }
+    const at = (line * side + cell) * 4
+    // SAFETY: column and row lie inside the canvas.
+    unsafe {
+        const base = pointerFromAddress<*u8>(usize.From(reader.canvas)) + at
+        *base = value[0]
+        *(base + 1) = value[1]
+        *(base + 2) = value[2]
+        *(base + 3) = value[3]
+    }
+}
+
+/// Where the pixels of a frame go: the next cell and the interlace pass.
+struct gifCursor {
+    column i32
+    row i32
+    pass usize
+    interlaced bool
+    done bool
+}
+
+fn advanceGifCursor(&cursor gifCursor, width i32, height i32) void {
+    cursor.column += 1
+    if cursor.column < width return
+    cursor.column = 0
+    if !cursor.interlaced {
+        cursor.row += 1
+        cursor.done = cursor.row >= height
+        return
+    }
+    const steps [4]i32 = [8, 8, 4, 2]
+    const starts [4]i32 = [0, 4, 2, 1]
+    const pass = cursor.pass
+    cursor.row += steps[pass]
+    while cursor.row >= height {
+        cursor.pass += 1
+        if cursor.pass > 3 {
+            cursor.done = true
+            return
+        }
+        const next = cursor.pass
+        cursor.row = starts[next]
+    }
+}
+
+/// The LZW tables: 4096 prefixes of two bytes, 4096 suffixes, then the output stack.
+fn gifPrefix(&reader gifReader, code u32) u32 {
+    // SAFETY: code is below 4096.
+    unsafe {
+        return u32.From(*(pointerFromAddress<*u16>(usize.From(reader.codes)) + usize.From(code & 4095)))
+    }
+}
+
+fn gifCell(&reader gifReader, at usize) u32 {
+    // SAFETY: at is below the 16384 bytes of the tables.
+    unsafe {
+        return u32.From(*(pointerFromAddress<*u8>(usize.From(reader.codes)) + at))
+    }
+}
+
+fn setGifCell(&reader gifReader, at usize, value u32) void {
+    // SAFETY: at is below the 16384 bytes of the tables.
+    unsafe {
+        *(pointerFromAddress<*u8>(usize.From(reader.codes)) + at) = byteOf(value)
+    }
+}
+
+fn addGifCode(&reader gifReader, code u32, prefix u32, suffix u32) void {
+    const narrowed = u16.From(prefix) else { return }
+    // SAFETY: code is below 4096.
+    unsafe {
+        *(pointerFromAddress<*u16>(usize.From(reader.codes)) + usize.From(code & 4095)) = narrowed
+    }
+    setGifCell(&reader, 8192 + usize.From(code & 4095), suffix)
+}
+
+fn drawGifIndex(&reader gifReader, &cursor gifCursor, table u64, count u32, transparent i32, index u32) void {
+    if cursor.done return
+    const chosen = i32.From(index) else { -1 }
+    if chosen != transparent && index < count {
+        const at = table + u64.From(index * 3)
+        const color = [byteOf(gifByte(&reader, at)), byteOf(gifByte(&reader, at + 1)), byteOf(gifByte(&reader, at + 2)), 255]
+        const column = reader.area[0] + cursor.column
+        const row = reader.area[1] + cursor.row
+        putGifPixel(&reader, column, row, color)
+    }
+    const width = reader.area[2]
+    const height = reader.area[3]
+    advanceGifCursor(&cursor, width, height)
+}
+
+/// Unpacks the LZW codes of a frame whose code size byte is at at.
+fn readGifImage(&reader gifReader, at u64, table u64, count u32, interlaced bool, transparent i32) void {
+    const minimum = gifByte(&reader, at)
+    if minimum < 1 || minimum > 11 || reader.area[2] <= 0 || reader.area[3] <= 0 return
+    var cursor = gifCursor { column = 0 row = 0 pass = 0 interlaced = interlaced done = false }
+    const one u32 = 1
+    const clear = one << minimum
+    var size = minimum + 1
+    var next = clear + 2
+    var previous u32 = 4096
+    var first u32 = 0
+    var pending u32 = 0
+    var held u32 = 0
+    var block = at + 2
+    var left = gifByte(&reader, at + 1)
+    while !cursor.done {
+        while held < size {
+            if left == 0 || block >= reader.length return
+            pending = pending | (gifByte(&reader, block) << held)
+            held += 8
+            block += 1
+            left -= 1
+            if left == 0 {
+                left = gifByte(&reader, block)
+                block += 1
+            }
+        }
+        const code = pending & ((one << size) - 1)
+        pending = pending >> size
+        held -= size
+        if code == clear {
+            size = minimum + 1
+            next = clear + 2
+            previous = 4096
+            continue
+        }
+        if code == clear + 1 return
+        if previous == 4096 {
+            if code >= clear return
+            first = code
+            previous = code
+            drawGifIndex(&reader, &cursor, table, count, transparent, code)
+            continue
+        }
+        var current = code
+        var depth usize = 0
+        if code >= next {
+            if code > next return
+            setGifCell(&reader, 12288, first)
+            depth = 1
+            current = previous
+        }
+        while current >= clear && depth < 4095 {
+            const suffix = gifCell(&reader, 8192 + usize.From(current))
+            setGifCell(&reader, 12288 + depth, suffix)
+            depth += 1
+            current = gifPrefix(&reader, current)
+        }
+        first = current
+        setGifCell(&reader, 12288 + depth, first)
+        depth += 1
+        if next < 4096 {
+            addGifCode(&reader, next, previous, first)
+            next += 1
+            if next == (one << size) && size < 12 { size += 1 }
+        }
+        previous = code
+        while depth > 0 {
+            depth -= 1
+            const index = gifCell(&reader, 12288 + depth)
+            drawGifIndex(&reader, &cursor, table, count, transparent, index)
+        }
+    }
+}
+
+/// The canvas as premultiplied pixels.
+fn gifPixels(&reader gifReader) own texturePixels {
+    var pixels = newTexturePixels(reader.width, reader.height)
+    // SAFETY: both allocations hold one canvas and do not overlap.
+    unsafe {
+        copyMemory(texturePixelsBase(&pixels), pointerFromAddress<*const u8>(usize.From(reader.canvas)), gifCanvasLength(&reader))
+    }
+    premultiplyStraight(&pixels)
+    pixels
+}
+
+/// The first frame of a GIF.
+fn decodeGifData(data bytes.Bytes) Option<own texturePixels> {
+    const opened = openGif(data) else { return .None }
+    var reader = opened
+    const delay = nextGifFrame(&reader) else { return .None }
+    discard delay
+    .Some(gifPixels(&reader))
+}
