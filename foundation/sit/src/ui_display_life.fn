@@ -1,0 +1,188 @@
+package sit
+
+struct displayLifeEntry {
+    handle u32
+    closing bool
+}
+
+struct displayLifetime {
+    nextHandle u32
+    defaultHandle u32
+    opened own arena<displayLifeEntry>
+    notifying u32
+    exitStatus i32
+}
+
+@threadlocal
+var displayLife displayLifetime = displayLifetime {
+    nextHandle = 0 defaultHandle = 0 opened = newArena<displayLifeEntry>() notifying = 0 exitStatus = 0
+}
+
+fn eventDisplayClosed() u8 { 251 }
+
+fn displaySignalId(handle u32) WidgetId {
+    WidgetId { Slot = monitorHandleBase() Generation = handle }
+}
+
+fn currentDisplayHandle() u32 {
+    displayLife.Edit(fn(&state displayLifetime) u32 {
+        if state.defaultHandle != 0 return state.defaultHandle
+        if state.nextHandle == 0 return 1
+        state.nextHandle
+    })
+}
+
+fn registeredDefaultDisplayHandle() u32 {
+    displayLife.Edit(fn(&state displayLifetime) u32 { state.defaultHandle })
+}
+
+fn defaultDisplayIsAvailable() bool {
+    displayLife.Edit(fn(&state displayLifetime) bool { state.defaultHandle != 0 || state.nextHandle == 0 })
+}
+
+fn displayLifeIndex(&opened arena<displayLifeEntry>, handle u32) Option<u64> {
+    var index u64 = 0
+    while index < opened.len() {
+        const slot = index
+        index += 1
+        const entry = opened.take(slot) else { continue }
+        const found = entry.handle == handle
+        opened.restore(slot, $entry)
+        if found return .Some(slot)
+    }
+    .None
+}
+
+fn beginDisplayLifetime() u32 {
+    displayLife.Edit(fn(&state displayLifetime) u32 {
+        state.nextHandle += 1
+        const handle = state.nextHandle
+        discard state.opened.add(displayLifeEntry { handle = handle closing = false })
+        if state.defaultHandle == 0 {
+            state.defaultHandle = handle
+            state.exitStatus = 0
+        }
+        handle
+    })
+}
+
+fn displayIsClosing() bool {
+    displayLife.Edit(fn(&state displayLifetime) bool {
+        const handle = state.defaultHandle
+        const slot = displayLifeIndex(&state.opened, handle) else { return false }
+        visitArena<displayLifeEntry, bool>(&state.opened, slot, fn(entry displayLifeEntry) bool { entry.closing })
+    })
+}
+
+fn displayHandleIsClosed(handle u32) bool {
+    displayLife.Edit(fn(&state displayLifetime) bool capture(handle) {
+        if state.nextHandle == 0 return false
+        const slot = displayLifeIndex(&state.opened, handle) else { return true }
+        visitArena<displayLifeEntry, bool>(&state.opened, slot, fn(entry displayLifeEntry) bool { entry.closing })
+    })
+}
+
+fn beginDisplayClose(handle u32, failed bool) bool {
+    const changed = displayLife.Edit(fn(&state displayLifetime) bool capture(handle) {
+        const slot = displayLifeIndex(&state.opened, handle) else { return false }
+        const changed = editArena<displayLifeEntry, bool>(&state.opened, slot, fn(&entry displayLifeEntry) bool {
+            if entry.closing return false
+            entry.closing = true
+            true
+        })
+        if changed { state.notifying += 1 }
+        changed
+    })
+    if changed {
+        var errorFlag i64 = 0
+        if failed { errorFlag = 1 }
+        emitValues(displaySignalId(handle), eventDisplayClosed(), errorFlag, 0, 0)
+        displayLife.Edit(fn(&state displayLifetime) void { state.notifying -= 1 })
+    }
+    changed
+}
+
+fn finishDisplayClose(handle u32) void {
+    displayLife.Edit(fn(&state displayLifetime) void capture(handle) {
+        const slot = displayLifeIndex(&state.opened, handle) else { return }
+        discard state.opened.take(slot)
+        var length = state.opened.len()
+        while length > 0 {
+            const tail = state.opened.take(length - 1) else {
+                length -= 1
+                continue
+            }
+            state.opened.restore(length - 1, $tail)
+            break
+        }
+        state.opened.truncate(length)
+        if state.defaultHandle != handle return
+        state.defaultHandle = 0
+        while length > 0 {
+            length -= 1
+            const entry = state.opened.take(length) else { continue }
+            if !entry.closing { state.defaultHandle = entry.handle }
+            state.opened.restore(length, $entry)
+            if state.defaultHandle != 0 break
+        }
+    })
+}
+
+fn finishDisplayLifetime(status i32) void {
+    displayLife.Edit(fn(&state displayLifetime) void capture(status) {
+        state.opened.truncate(0)
+        state.defaultHandle = 0
+        state.exitStatus = status
+    })
+}
+
+fn displayExitStatus() i32 {
+    displayLife.Edit(fn(&state displayLifetime) i32 { state.exitStatus })
+}
+
+fn displayClosePending() bool {
+    displayLife.Edit(fn(&state displayLifetime) bool {
+        if state.notifying != 0 return false
+        var index u64 = 0
+        while index < state.opened.len() {
+            const slot = index
+            index += 1
+            const entry = state.opened.take(slot) else { continue }
+            const closing = entry.closing
+            state.opened.restore(slot, $entry)
+            if closing return true
+        }
+        false
+    })
+}
+
+fn hasLiveLoopDisplay() bool {
+    displayLife.Edit(fn(&state displayLifetime) bool {
+        var index u64 = 0
+        while index < state.opened.len() {
+            const slot = index
+            index += 1
+            const entry = state.opened.take(slot) else { continue }
+            const live = !entry.closing
+            state.opened.restore(slot, $entry)
+            if live return true
+        }
+        false
+    })
+}
+
+/// Closes immediately between iterations, or when the current dispatch has returned its session.
+fn finishRequestedDisplayClose() void {
+    while displayClosePending() {
+        if !hasLiveLoopDisplay() {
+            const session = releaseLoopSession() else { return }
+            const closing = spawn closeLoopSession($session)
+            discard $closing.wait()
+            return
+        }
+        const session = takeLoopSession() else { return }
+        const retiring = spawn retireLoopDisplays($session)
+        const updated = $retiring.wait()
+        hostLoopSession($updated)
+    }
+}

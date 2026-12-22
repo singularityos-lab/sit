@@ -100,10 +100,7 @@ fn replaceMarker(source String, marker String, replacement String) String {
     out
 }
 
-/// The directory of the sit theme name: a themes/<name> with singularity/style.css below the
-/// user data directory, ~/.themes or a system data directory.
-fn sitThemeDirectory(name String) Option<String> {
-    if name == "" || text.Contains(name, "/") return .None
+fn themeSearchDirectories() own arena<String> {
     var roots = newArena<String>()
     discard roots.add(joinPath(userDataDirectory(), "themes"))
     discard roots.add(joinPath(homeDirectory(), ".themes"))
@@ -113,6 +110,13 @@ fn sitThemeDirectory(name String) Option<String> {
         discard roots.add(joinPath(lookAt(&systems, system), "themes"))
         system += 1
     }
+    roots
+}
+
+/// The directory of the sit theme name with singularity/style.css.
+fn sitThemeDirectory(name String) Option<String> {
+    if name == "" || text.Contains(name, "/") return .None
+    var roots = themeSearchDirectories()
     var index u64 = 0
     while index < roots.len() {
         const candidate = joinPath(lookAt(&roots, index), name)
@@ -128,98 +132,111 @@ fn defaultSitThemeName() String {
     "Singularity"
 }
 
-/// _sit_css_find_theme_dir: the theme file below one data directory, sit-4.0 first, then the
-/// gtk-4.0 folder the themes installed on the system carry.
-fn namedThemeFileIn(root String, name String, variant String) String {
-    var sitFile = "sit.css"
-    var gtkFile = "gtk.css"
-    if variant != "" {
-        sitFile = "sit-" + variant + ".css"
-        gtkFile = "gtk-" + variant + ".css"
-    }
-    const theme = joinPath(root, name)
-    const sitPath = joinPath(joinPath(theme, "sit-4.0"), sitFile)
-    const sitPresent = fs.Exists(sitPath) else { false }
-    if sitPresent return sitPath
-    const gtkPath = joinPath(joinPath(theme, "gtk-4.0"), gtkFile)
-    const gtkPresent = fs.Exists(gtkPath) else { false }
-    if gtkPresent return gtkPath
-    ""
-}
-
-/// _sit_css_find_theme: the user data directory, ~/.themes, then the system data directories.
-fn namedThemeFile(name String, variant String) String {
-    if name == "" || text.Contains(name, "/") return ""
-    var roots = newArena<String>()
-    discard roots.add(joinPath(userDataDirectory(), "themes"))
-    discard roots.add(joinPath(homeDirectory(), ".themes"))
-    var systems = systemDataDirectories()
-    var system u64 = 0
-    while system < systems.len() {
-        discard roots.add(joinPath(lookAt(&systems, system), "themes"))
-        system += 1
-    }
-    var index u64 = 0
-    while index < roots.len() {
-        const found = namedThemeFileIn(lookAt(&roots, index), name, variant)
-        if found != "" return found
-        index += 1
-    }
-    ""
-}
-
-/// sit_css_provider_load_named: the built-in theme comes from the compiled resources, any other
-/// name from the theme directories with its dark variant when the look is dark; a name no
-/// directory has falls back to the built-in theme.
-fn namedThemeSheet(name String, dark bool) lookSheet {
-    if name != defaultSitThemeName() {
-        var path = ""
-        if dark {
-            path = namedThemeFile(name, "dark")
-        }
-        if path == "" {
-            path = namedThemeFile(name, "")
-        }
-        if path != "" return readLookSheet(path)
-    }
-    var baseFile = "base.light.css"
-    if dark {
-        baseFile = "base.dark.css"
-    }
-    lookSheet { source = singularitySheet(baseFile) base = "resource://" + singularityResourceDirectory() }
-}
-
 struct lookSheet {
     source String
     base String
+    origin String
 }
 
 fn readLookSheet(path String) lookSheet {
     const present = fs.Exists(path) else { false }
-    if !present return lookSheet { source = "" base = "" }
+    if !present return lookSheet { source = "" base = "" origin = "" }
     match fs.ReadTextSync(path, 16777216) {
         Ok(value): {
-            return lookSheet { source = value base = cssUrlDirectory(path) }
+            return lookSheet { source = value base = cssUrlDirectory(path) origin = text.Copy(path) }
         }
         Err(failure): {
             discard failure
         }
     }
-    lookSheet { source = "" base = "" }
+    lookSheet { source = "" base = "" origin = "" }
 }
 
 fn sitThemeSheet(name String, file String) lookSheet {
-    const directory = sitThemeDirectory(name) else { return lookSheet { source = "" base = "" } }
+    const directory = sitThemeDirectory(name) else { return lookSheet { source = "" base = "" origin = "" } }
     readLookSheet(joinPath(directory, "singularity/" + file))
+}
+
+/// gtk_css_provider_load_named searches the installed theme versions down to 4.0.
+fn toolkitThemePath(name String, variant String) Option<String> {
+    if name == "" || text.Contains(name, "/") || text.Contains(variant, "/") return .None
+    var file = "sit.css"
+    if variant != "" {
+        file = "sit-" + variant + ".css"
+    }
+    var roots = themeSearchDirectories()
+    var prefix = environmentValue("SIT_DATA_PREFIX")
+    if prefix == "" {
+        prefix = "/usr"
+    }
+    discard roots.add(joinPath(prefix, "share/themes"))
+    var index u64 = 0
+    while index < roots.len() {
+        const directory = joinPath(lookAt(&roots, index), name)
+        index += 1
+        if !fileExists(directory) continue
+        var minor u64 = 22
+        while true {
+            const path = joinPath(joinPath(directory, "sit-4." + lookDecimal(minor)), file)
+            if fileExists(path) return .Some(path)
+            if minor == 0 break
+            minor -= 2
+        }
+    }
+    .None
+}
+
+fn toolkitThemeSheet(&state UiState, dark bool, contrast bool) lookSheet {
+    var name = propertyText(&state, "sit-theme-name")
+    var variant = ""
+    if dark {
+        variant = "dark"
+    }
+    if contrast {
+        variant = "hc"
+        if dark {
+            variant = "hc-dark"
+        }
+    }
+    const forced = environmentValue("SIT_THEME")
+    if forced != "" {
+        name = text.Copy(forced)
+        variant = ""
+        var boundary = text.ByteLen(forced)
+        while boundary > 0 {
+            boundary -= 1
+            if lookByte(forced, boundary) == 58 {
+                name = lookSlice(forced, 0, boundary)
+                variant = lookSlice(forced, boundary + 1, text.ByteLen(forced))
+                break
+            }
+        }
+    }
+    if name != "" && name != defaultSitThemeName() {
+        match toolkitThemePath(name, variant) {
+            Some(path): { return readLookSheet(path) }
+            None: {}
+        }
+    }
+    var baseFile = "base.light.css"
+    if text.Contains(variant, "dark") || name == "Adwaita-dark" || name == "HighContrastInverse" {
+        baseFile = "base.dark.css"
+    }
+    lookSheet { source = singularitySheet(baseFile) base = "resource://" + singularityResourceDirectory() origin = baseFile }
 }
 
 /// Puts source in the layer at slot; returns whether it changed.
 fn setLookLayer(&state UiState, slot u32, source String, base String) bool {
+    setLookLayerFrom(&state, slot, source, base, "")
+}
+
+fn setLookLayerFrom(&state UiState, slot u32, source String, base String, origin String) bool {
     var changed = false
-    editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, &changed) {
-        if text.Copy(provider.source) == text.Copy(source) && text.Copy(provider.base) == text.Copy(base) return
+    editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, origin, &changed) {
+        if text.Copy(provider.source) == text.Copy(source) && text.Copy(provider.base) == text.Copy(base) && text.Copy(provider.origin) == text.Copy(origin) return
         provider.source = text.Copy(source)
         provider.base = text.Copy(base)
+        provider.origin = text.Copy(origin)
         changed = true
     })
     changed
@@ -322,8 +339,8 @@ fn refreshLook(&state UiState) void {
     if look.dark {
         colors = singularitySheet("style.dark.css")
     }
-    const themed = namedThemeSheet(propertyText(&state, "sit-theme-name"), look.dark)
-    var changed = setLookLayer(&state, lookThemeSlot(), themed.source, themed.base)
+    const theme = toolkitThemeSheet(&state, look.dark, look.contrast)
+    var changed = setLookLayerFrom(&state, lookThemeSlot(), theme.source, theme.base, theme.origin)
     const accented = accentCss(readable, look.dark)
     const lowered = state.themeLoweredButtons
     const structure = structureCss(lowered)
@@ -341,13 +358,13 @@ fn refreshLook(&state UiState) void {
     changed = setLookLayer(&state, lookContrastSlot(), contrastCss, "") || changed
     changed = setLookLayer(&state, lookScaleSlot(), scaledFontCss(structure, look.scale), "") || changed
     const user = sitThemeSheet(look.theme, "style.css")
-    changed = setLookLayer(&state, lookUserSlot(), user.source, user.base) || changed
+    changed = setLookLayerFrom(&state, lookUserSlot(), user.source, user.base, user.origin) || changed
     var variantFile = "style-light.css"
     if look.dark {
         variantFile = "style-dark.css"
     }
     const variant = sitThemeSheet(look.theme, variantFile)
-    changed = setLookLayer(&state, lookVariantSlot(), variant.source, variant.base) || changed
+    changed = setLookLayerFrom(&state, lookVariantSlot(), variant.source, variant.base, variant.origin) || changed
     changed = setLookLayer(&state, lookMaterialSlot(), materialCss(look.material, look.dark, look.accent), "") || changed
     changed = setLookLayer(&state, lookDensitySlot(), densityCss(look.density), "") || changed
     applyLookToolkit(&state, look)

@@ -489,7 +489,7 @@ fn WidgetPaintableType() usize {
 /// rendered over width by height, recolored with color when it is symbolic.
 fn iconPaintableSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
     if record.path == "" return
-    const cached = resolveIcon(&state, record.path, record.iconSize, record.iconScale) else { return }
+    const cached = resolveIconFile(&state, record.path, record.iconSize, record.iconScale)
     const facts = iconFacts(&state, cached)
     if facts.path == "" return
     if facts.symbolic && color.Alpha <= 0.0 return

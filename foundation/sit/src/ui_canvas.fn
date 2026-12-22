@@ -105,6 +105,7 @@ struct pdfGsRecord {
 struct canvasSurface {
     generation u32
     live bool
+    references u32
     pixels own texturePixels
     pdfPath String
     pdfWidth f64
@@ -1124,6 +1125,28 @@ fn strokeCoverageOf(&context canvasContext, &state canvasGstate, &store canvasSt
     coverage
 }
 
+fn retainCanvasSurface(&store canvasStore, id u32, generation u32) void {
+    const index = u64.From(id)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    if surface.live && surface.generation == generation { surface.references += 1 }
+    store.surfaces.restore(index, $surface)
+}
+
+fn releaseCanvasSurface(&store canvasStore, id u32, generation u32) void {
+    const index = u64.From(id)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    if surface.live && surface.generation == generation {
+        surface.references -= 1
+        if surface.references == 0 {
+            surface.live = false
+            surface.pixels = newTexturePixels(0, 0)
+        }
+    }
+    store.surfaces.restore(index, $surface)
+}
+
 /// cairo_t on an image surface: paths, transforms, sources, strokes, fills and clips drawn as cairo's image
 /// backend draws them.
 struct Canvas {
@@ -1146,6 +1169,7 @@ struct Canvas {
                     context.states.truncate(last)
                 }
                 context.path = newFixedPath()
+                releaseCanvasSurface(&store, context.surface, context.surfaceGeneration)
             }
             store.contexts.restore(index, $context)
         })
@@ -1509,6 +1533,7 @@ fn NewCanvas(surface ImageSurface) own Canvas {
     const surfaceId = surface.id
     const surfaceGeneration = surface.generation
     const made = canvases.Edit(fn(&store canvasStore) [2]u32 capture(surfaceId, surfaceGeneration) {
+        retainCanvasSurface(&store, surfaceId, surfaceGeneration)
         var states = newArena<canvasGstate>()
         discard states.add(defaultGstate(&store))
         const record = canvasContext { generation = 1 live = true surface = surfaceId surfaceGeneration = surfaceGeneration path = newFixedPath() states = states }
@@ -1660,14 +1685,7 @@ struct ImageSurface {
         const id = self.id
         const generation = self.generation
         canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
-            const index = u64.From(id)
-            const taken = store.surfaces.take(index) else { return }
-            var surface = taken
-            if surface.live && surface.generation == generation {
-                surface.live = false
-                surface.pixels = newTexturePixels(0, 0)
-            }
-            store.surfaces.restore(index, $surface)
+            releaseCanvasSurface(&store, id, generation)
         })
     }
 
@@ -1836,7 +1854,7 @@ fn surfaceTexturePixels(&store canvasStore, id u32, generation u32) own textureP
 /// cairo_image_surface_create in ARGB32, cleared to transparent.
 fn NewImageSurface(width i32, height i32) own ImageSurface {
     const made = canvases.Edit(fn(&store canvasStore) [2]u32 capture(width, height) {
-        const record = canvasSurface { generation = 1 live = true pixels = newTexturePixels(largerInt(width, 0), largerInt(height, 0)) pdfPath = "" pdfWidth = 0.0 pdfHeight = 0.0 pdfPages = newArena<String>() pdfPageImages = newArena<i32>() pdfContent = "" pdfPatterns = newArena<pdfPatternRecord>() pdfGstates = newArena<pdfGsRecord>() pdfImages = newArena<pdfImageRecord>() pdfRasterPage = false pdfStatus = 0 }
+        const record = canvasSurface { generation = 1 live = true references = 1 pixels = newTexturePixels(largerInt(width, 0), largerInt(height, 0)) pdfPath = "" pdfWidth = 0.0 pdfHeight = 0.0 pdfPages = newArena<String>() pdfPageImages = newArena<i32>() pdfContent = "" pdfPatterns = newArena<pdfPatternRecord>() pdfGstates = newArena<pdfGsRecord>() pdfImages = newArena<pdfImageRecord>() pdfRasterPage = false pdfStatus = 0 }
         var index u64 = 0
         while index < store.surfaces.len() {
             const taken = store.surfaces.take(index) else {

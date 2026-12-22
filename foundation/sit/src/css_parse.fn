@@ -56,12 +56,23 @@ struct cssSelector {
     positional bool
 }
 
+struct cssSourcePoint {
+    line u32
+    column u32
+}
+
+struct cssSourceSpan {
+    start cssSourcePoint
+    end cssSourcePoint
+}
+
 struct cssDeclaration {
     propertyId u32
     code cssProperty
     property String
     value own arena<cssToken>
     important bool
+    location cssSourceSpan
 }
 
 struct cssRule {
@@ -69,6 +80,7 @@ struct cssRule {
     declarations own arena<cssDeclaration>
     order u32
     priority u32
+    source u64
 }
 
 struct cssColorDefinition {
@@ -87,6 +99,7 @@ struct cssKeyframes {
 }
 
 struct cssSheet {
+    sources own arena<String>
     rules own arena<cssRule>
     colors own arena<cssColorDefinition>
     keyframes own arena<cssKeyframes>
@@ -98,6 +111,7 @@ struct cssSheet {
 
 fn newCssSheet() cssSheet {
     cssSheet {
+        sources = newArena<String>()
         rules = newArena<cssRule>()
         colors = newArena<cssColorDefinition>()
         keyframes = newArena<cssKeyframes>()
@@ -216,6 +230,10 @@ struct cssParser {
     base String
     depth u32
     probe cssProbe
+    source u64
+    locationOffset u64
+    location cssSourcePoint
+    locationAfterReturn bool
 
     fn code(self) u8 {
         cssKindCode(self.token.kind)
@@ -229,6 +247,25 @@ struct cssParser {
         self.token = nextCssToken(&self.lexer)
     }
 
+    fn sourcePoint(&self, offset u64) cssSourcePoint {
+        while self.locationOffset < offset {
+            const byte = text.ByteAt(self.lexer.source, self.locationOffset) else error {
+                discard error
+                break
+            }
+            self.locationOffset += 1
+            if byte == 13 || byte == 12 || (byte == 10 && !self.locationAfterReturn) {
+                self.location.line += 1
+                self.location.column = 1
+            }
+            if byte != 13 && byte != 12 && byte != 10 && (byte & 192) != 128 {
+                self.location.column += 1
+            }
+            self.locationAfterReturn = byte == 13
+        }
+        self.location
+    }
+
     fn skipSpace(&self) void {
         while self.code() == 9 {
             self.advance()
@@ -236,7 +273,7 @@ struct cssParser {
     }
 }
 
-fn newCssParser(source String, order u32, priority u32, $features cssFeatures, base String, depth u32) cssParser {
+fn newCssParser(source String, order u32, priority u32, $features cssFeatures, base String, depth u32, origin u64) cssParser {
     var lexer = cssLexer { source = text.Copy(source) length = text.ByteLen(source) position = 0 }
     const first = nextCssToken(&lexer)
     cssParser {
@@ -249,6 +286,10 @@ fn newCssParser(source String, order u32, priority u32, $features cssFeatures, b
         base = text.Copy(base)
         depth = depth
         probe = newCssProbe()
+        source = origin
+        locationOffset = 0
+        location = cssSourcePoint { line = 1 column = 1 }
+        locationAfterReturn = false
     }
 }
 
@@ -660,6 +701,7 @@ fn parseCssDeclarations(&parser cssParser, &names interner, &sheet cssSheet) own
             skipCssToRuleEnd(&parser)
             continue
         }
+        const declarationOffset = parser.token.start
         const property = text.Copy(parser.token.value)
         parser.advance()
         parser.skipSpace()
@@ -682,7 +724,13 @@ fn parseCssDeclarations(&parser cssParser, &names interner, &sheet cssSheet) own
             continue
         }
         const propertyId = internName(&names, canonical)
-        discard declarations.add(cssDeclaration { propertyId = propertyId code = propertyCode property = canonical value = value important = important })
+        const endOffset = parser.lexer.position
+        const start = parser.sourcePoint(declarationOffset)
+        const end = parser.sourcePoint(endOffset)
+        discard declarations.add(cssDeclaration {
+            propertyId = propertyId code = propertyCode property = canonical value = value important = important
+            location = cssSourceSpan { start = start end = end }
+        })
     }
     declarations
 }
@@ -721,6 +769,7 @@ fn parseCssStyleRule(&parser cssParser, &names interner, &sheet cssSheet) void {
         declarations = declarations
         order = order
         priority = parser.priority
+        source = parser.source
     })
 }
 
@@ -938,7 +987,12 @@ fn parseCssRules(&parser cssParser, &names interner, &sheet cssSheet, nested boo
 /// Parses source into sheet at a provider rank, answering @media with features and resolving
 /// @import against base; rule order continues across sheets.
 fn parseCssInto(source String, &sheet cssSheet, &names interner, &order u32, priority u32, $features cssFeatures, base String) void {
-    var parser = newCssParser(source, order, priority, $features, base, 0)
+    parseNamedCssInto(source, &sheet, &names, &order, priority, $features, base, "")
+}
+
+fn parseNamedCssInto(source String, &sheet cssSheet, &names interner, &order u32, priority u32, $features cssFeatures, base String, origin String) void {
+    const sourceIndex = sheet.sources.add(text.Copy(origin))
+    var parser = newCssParser(source, order, priority, $features, base, 0, sourceIndex)
     parseCssRules(&parser, &names, &sheet, false)
     order = parser.order
 }
@@ -955,7 +1009,8 @@ fn importCss(&parser cssParser, &names interner, &sheet cssSheet, target String)
         sheet.errors += 1
         return
     }
-    var nested = newCssParser(source, parser.order, parser.priority, copyCssFeatures(&parser.features), cssUrlDirectory(location), parser.depth + 1)
+    const sourceIndex = sheet.sources.add(text.Copy(location))
+    var nested = newCssParser(source, parser.order, parser.priority, copyCssFeatures(&parser.features), cssUrlDirectory(location), parser.depth + 1, sourceIndex)
     parseCssRules(&nested, &names, &sheet, false)
     parser.order = nested.order
 }

@@ -1,0 +1,122 @@
+package sit
+
+import std.format
+
+fn finishInspectorProbe(result i32) i32 {
+    if result == 0 return 0
+    print("Inspector probe failed at step " + format.I32(result))
+    const display = DisplayGetDefault() else { return result }
+    display.Close()
+    result
+}
+
+fn inspectorDetailsProbe(specimen Window) bool {
+    const label = NewLabel("Observed label")
+    const provider = NewCssProvider()
+    provider.LoadFromString("label { color: rgb(255, 0, 0); font-size: 22px; }")
+    label.AddStyleProvider(provider, StyleProviderPriorityApplication())
+    UpdateAccessibleText(label, .Label, "Inspector accessible name")
+    UpdateAccessibleText(label, .Description, "Inspector accessible description")
+    specimen.SetChild(label)
+    if hostedDisplayFrame(0, specimen, 0) == 0 return false
+    var path = inspectorCssLineage(label.Id())
+    const node = path.take(0) else { return false }
+    if inspectorCssNodeText(inspectorCssItem(node), 0) != "label" return false
+    var fields = inspectorCssFields(node)
+    var color = false
+    var font = false
+    var index u64 = 0
+    while index < fields.len() {
+        const slot = index
+        index += 1
+        const field = fields.take(slot) else { continue }
+        if field.name == "color" && field.value == "rgb(255,0,0)" { color = true }
+        if field.name == "font-size" && field.value == "22px" { font = true }
+    }
+    const snapshot = inspectorAccessibleSummary(label.Id())
+    const correct = color && font && snapshot.role == "label" &&
+        snapshot.name == "Inspector accessible name" && snapshot.description == "Inspector accessible description"
+    widgetDo(label.Id(), fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
+    correct
+}
+
+fn inspectorWindowProbe() i32 {
+    if !InitCheck() return 1
+    const inspected = DisplayGetDefault() else { return 2 }
+    const empty = NewScrolledWindow()
+    if !empty.GetHscrollbar().IsAlive() || !empty.GetVscrollbar().IsAlive() return 14
+    const width = empty.Measure(.Horizontal, -1)
+    const height = empty.Measure(.Vertical, -1)
+    if width.Minimum < 0 || width.Natural < width.Minimum || height.Minimum < 0 || height.Natural < height.Minimum return 15
+    widgetDo(empty.Id(), fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
+    const specimen = NewWindow()
+    specimen.SetTitle("Inspector specimen")
+    specimen.SetChild(NewLabel("Observed label"))
+    specimen.SetDefaultSize(320, 180)
+    specimen.Present()
+    WindowSetInteractiveDebugging(true)
+    const first = findInspectorWindow(inspected) else { return 3 }
+    if first.screen.handle == inspected.handle || first.window.GetDisplay().handle != first.screen.handle return 4
+    if hostedDisplayFrame(1, first.window, 0) == 0 return 5
+    if !first.roots.Find(.Widget(specimen.Id())).IsSome() ||
+        first.roots.Find(.Widget(first.window.Id())).IsSome() return 6
+    const added = NewWindow()
+    if !first.roots.Find(.Widget(added.Id())).IsSome() return 7
+    windowDestroy(added.Id())
+    if first.roots.Find(.Widget(added.Id())).IsSome() return 8
+    WindowSetInteractiveDebugging(false)
+    if first.window.GetVisible() return 9
+    WindowSetInteractiveDebugging(true)
+    const again = findInspectorWindow(inspected) else { return 10 }
+    if !sameWidget(first.window.Id(), again.window.Id()) || !again.window.GetVisible() return 11
+    print("Inspector selected the named second display and reused its window after hiding")
+    print("Inspector listed live windows on the inspected display")
+    if !inspectorDetailsProbe(specimen) return 13
+    print("Inspector read computed CSS and accessible values")
+    inspected.Close()
+    if findInspectorWindow(inspected).IsSome() || !again.screen.IsClosed() return 12
+    0
+}
+
+fn inspectorPickerProbe() i32 {
+    if !InitCheck() return 1
+    const inspected = DisplayGetDefault() else { return 2 }
+    const specimen = NewWindow()
+    const button = NewButtonWithLabel("Inspector picker target")
+    const label = button.GetFirstChild() else { return 3 }
+    label.SetCanTarget(false)
+    label.SetSensitive(false)
+    discard button.OnClicked(fn() void capture(button) { button.SetLabel("Unexpected click") })
+    specimen.SetChild(button)
+    specimen.SetDefaultSize(320, 180)
+    specimen.SetTitle("Inspector picker target")
+    specimen.Present()
+    WindowSetInteractiveDebugging(true)
+    const inspector = findInspectorWindow(inspected) else { return 4 }
+    if hostedDisplayFrame(0, specimen, 0) == 0 || hostedDisplayFrame(1, inspector.window, 0) == 0 return 5
+    startInspectorPick(inspected, inspector.window)
+    print("Inspector picker ready")
+    const deadline = monotonicNanoseconds() + 8000000000
+    while inspectorPickingDisplay() == inspected.handle && monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    const item = inspector.selection.GetSelectedItem() else { return 6 }
+    const row = TreeListRowOf(item) else { return 7 }
+    if !sameModelItem(row.GetItem(), .Widget(label.Id())) || !inspector.window.GetVisible() return 8
+    if button.GetLabel() != "Inspector picker target" return 9
+    print("Inspector picked the insensitive non-targetable label without activating its button")
+    startInspectorPick(inspected, inspector.window)
+    print("Inspector escape ready")
+    const escapeDeadline = monotonicNanoseconds() + 8000000000
+    while inspectorPickingDisplay() == inspected.handle && monotonicNanoseconds() < escapeDeadline {
+        discard Iterate(false)
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    if inspectorPickingDisplay() != 0 || !inspector.window.GetVisible() return 10
+    print("Escape restored the Inspector")
+    inspected.Close()
+    0
+}

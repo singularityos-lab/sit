@@ -39,6 +39,8 @@ fn keyInputEvent(window u32, time u32, key KeyEvent) InputEvent {
 
 /// gtk_main_do_event for a key event: the focus widget of the window is the target.
 fn dispatchKeyInput(event InputEvent) bool {
+    inspectorRecordEvent(event)
+    if inspectorHandleKey(event) return true
     const window = event.window
     const target = ui.Edit(fn(&state UiState) u32 capture(window) {
         const focus = windowFocusWidget(&state, window)

@@ -1,0 +1,102 @@
+package sit
+
+import std.format
+
+fn inspectorPropertyName(value String) Label {
+    const label = NewLabel(value)
+    label.SetXalign(0.0)
+    label
+}
+
+fn inspectorPropertyRow(grid Grid, row i32, name String, kind String, definedAt String, value Widget) void {
+    grid.Attach(inspectorPropertyName(name), 0, row, 1, 1)
+    grid.Attach(inspectorPropertyName(kind), 1, row, 1, 1)
+    grid.Attach(inspectorPropertyName(definedAt), 2, row, 1, 1)
+    value.SetHalign(.Start)
+    grid.Attach(value, 3, row, 1, 1)
+}
+
+fn inspectorPropertySwitch(value bool, $changed fn(bool) void) Switch {
+    const toggle = NewSwitch()
+    toggle.SetActive(value)
+    discard toggle.OnNotify("active", fn() void capture(toggle, $changed) { changed(toggle.GetActive()) })
+    toggle
+}
+
+fn inspectorPropertyEntry(value String, $changed fn(String) void) Entry {
+    const entry = NewEntry()
+    entry.SetText(value)
+    discard entry.OnActivate(fn() void capture(entry, $changed) { changed(entry.GetText()) })
+    entry
+}
+
+fn inspectorWidgetProperties(grid Grid, widget WidgetRef) void {
+    if !widget.IsAlive() return
+    const name = inspectorPropertyEntry(widget.GetName(), fn(value String) void capture(widget) {
+        widget.SetName(value)
+    })
+    inspectorPropertyRow(grid, 1, "name", "gchararray", "GtkWidget", name)
+    const tooltip = inspectorPropertyEntry(widget.GetTooltipText(), fn(value String) void capture(widget) {
+        widget.SetTooltipText(value)
+    })
+    inspectorPropertyRow(grid, 2, "tooltip-text", "gchararray", "GtkWidget", tooltip)
+    const visible = inspectorPropertySwitch(widget.GetVisible(), fn(value bool) void capture(widget) {
+        widget.SetVisible(value)
+    })
+    inspectorPropertyRow(grid, 3, "visible", "gboolean", "GtkWidget", visible)
+    const sensitive = inspectorPropertySwitch(widget.GetSensitive(), fn(value bool) void capture(widget) {
+        widget.SetSensitive(value)
+    })
+    inspectorPropertyRow(grid, 4, "sensitive", "gboolean", "GtkWidget", sensitive)
+    const focusable = inspectorPropertySwitch(widget.GetFocusable(), fn(value bool) void capture(widget) {
+        widget.SetFocusable(value)
+    })
+    inspectorPropertyRow(grid, 5, "focusable", "gboolean", "GtkWidget", focusable)
+    inspectorPropertyRow(grid, 6, "mapped", "gboolean", "GtkWidget", inspectorPropertyName(inspectorBool(widget.GetMapped())))
+    inspectorPropertyRow(grid, 7, "scale-factor", "gint", "GtkWidget", inspectorPropertyName(format.I32(widget.GetScaleFactor())))
+    const window = windowHandleOf(widget.Id()) else { return }
+    const title = inspectorPropertyEntry(window.GetTitle(), fn(value String) void capture(window) { window.SetTitle(value) })
+    inspectorPropertyRow(grid, 8, "title", "gchararray", "GtkWindow", title)
+}
+
+fn inspectorObjectProperties(item ModelItem, inspected Display) Grid {
+    const grid = NewGrid()
+    grid.SetRowSpacing(4)
+    grid.SetColumnSpacing(16)
+    grid.SetMarginTop(8)
+    grid.SetMarginStart(8)
+    grid.SetMarginBottom(8)
+    grid.SetMarginEnd(8)
+    inspectorPropertyRow(grid, 0, "Name", "Type", "Defined At", inspectorPropertyName("Value"))
+    match item {
+        Widget(id): { inspectorWidgetProperties(grid, widgetRefOfId(id)) }
+        Key(key): {
+            if key == inspectorSettingsItem() {
+                const settings = SettingsGetForDisplay(inspected)
+                inspectorPropertyRow(grid, 1, "gtk-theme-name", "gchararray", "GtkSettings", inspectorPropertyName(settings.GetString("gtk-theme-name")))
+                inspectorPropertyRow(grid, 2, "gtk-icon-theme-name", "gchararray", "GtkSettings", inspectorPropertyName(settings.GetString("gtk-icon-theme-name")))
+                inspectorPropertyRow(grid, 3, "gtk-font-name", "gchararray", "GtkSettings", inspectorPropertyName(settings.GetString("gtk-font-name")))
+            } else {
+                const app = ApplicationGetDefault() else { return grid }
+                inspectorPropertyRow(grid, 1, "application-id", "gchararray", "GApplication", inspectorPropertyName(app.GetApplicationId()))
+            }
+        }
+        _: {}
+    }
+    grid
+}
+
+fn inspectorSetDetailChild(page ScrolledWindow, child Widget) void {
+    match page.GetChild() {
+        Some(previous): {
+            page.UnsetChild()
+            widgetDo(previous.Id(), fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
+        }
+        None: {}
+    }
+    page.SetChild(child)
+}
+
+fn inspectorShowProperties(page ScrolledWindow, item ModelItem, inspected Display) void {
+    inspectorSetDetailChild(page, inspectorObjectProperties(item, inspected))
+}

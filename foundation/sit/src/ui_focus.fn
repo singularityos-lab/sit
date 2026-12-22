@@ -599,6 +599,7 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         PopoverMenuBarItem: realFocusHandler(&state, slot, direction)
         Paned: panedFocus(&state, slot, direction)
         Expander: expanderFocus(&state, slot, direction)
+        TreeExpander: treeExpanderFocus(&state, slot, direction)
         Calendar: realFocusHandler(&state, slot, direction)
         Notebook: notebookFocus(&state, slot, direction)
         ListBox: listBoxFocus(&state, slot, direction)
@@ -688,6 +689,7 @@ fn windowFocusHandler(&state UiState, window u32, direction DirectionType) bool 
 /// gtk_widget_grab_focus: the grab_focus vfunc of the widget's class, else gtk_widget_grab_focus_self.
 fn grabFocus(&state UiState, slot u32) bool {
     if widgetKindOf(&state, slot) == .ColorEditor return colorEditorGrabFocusIn(&state, slot)
+    if widgetKindOf(&state, slot) == .TreeExpander return treeExpanderGrabFocus(&state, slot)
     match listGrabFocusOverride(&state, slot) {
         Some(result): { return result }
         None: {}

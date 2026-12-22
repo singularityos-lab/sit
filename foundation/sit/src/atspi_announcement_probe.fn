@@ -1,0 +1,36 @@
+package sit
+
+fn atspiAnnouncementProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const unrealized = NewLabel("Unrealized source")
+    unrealized.Announce("Sit unrealized announcement", .High)
+    const window = NewWindow()
+    window.SetTitle("Announcement fixture")
+    UpdateAccessibleText(window, .Label, "Announcement fixture")
+    const label = NewLabel("Announcement source")
+    const source = label.Id()
+    window.SetChild(label)
+    window.Present()
+
+    const until = monotonicNanoseconds() + 3500000000
+    var announced = false
+    while monotonicNanoseconds() < until {
+        discard Iterate(false)
+        announced = ui.Edit(fn(&state UiState) bool capture(source) {
+            state.a11y.atspi.connected && atspiPathOf(&state, source) != ""
+        })
+        if announced {
+            label.Announce("Sit low announcement", .Low)
+            label.Announce("Sit medium announcement", .Medium)
+            label.Announce("Sit high announcement", .High)
+            discard Iterate(false)
+            break
+        }
+        const pause = spawn sleepNanoseconds(2000000)
+        $pause.wait()
+    }
+    display.Close()
+    if !announced return 3
+    0
+}

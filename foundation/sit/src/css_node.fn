@@ -5,6 +5,9 @@ fn noCssNode() u32 {
 }
 
 struct cssNode {
+    generation u32
+    observer WidgetId
+    observerDirty bool
     element u32
     id u32
     classes own arena<u32>
@@ -30,10 +33,11 @@ struct cssNode {
 struct cssTree {
     nodes own table<cssNode>
     free own arena<u32>
+    observationChanges own arena<cssObservationChange>
 }
 
 fn newCssTree() cssTree {
-    cssTree { nodes = newTable<cssNode>() free = newArena<u32>() }
+    cssTree { nodes = newTable<cssNode>() free = newArena<u32>() observationChanges = newArena<cssObservationChange>() }
 }
 
 fn takeCssNode(&tree cssTree, node u32) own cssNode {
@@ -87,7 +91,10 @@ fn visibleCssSibling(&tree cssTree, node u32, field u8) u32 {
 
 /// Adds a node as the last child of parent, or as a root when parent is noCssNode.
 fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
-    const node = cssNode {
+    var node = cssNode {
+        generation = 1
+        observer = noWidgetId()
+        observerDirty = false
         element = element
         id = 0
         classes = newArena<u32>()
@@ -120,7 +127,9 @@ fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
             Some(value): value
         }
         tree.free.truncate(freeCount - 1)
-        discard tree.nodes.take(u64.From(slot))
+        const removed = takeCssNode(&tree, slot)
+        node.generation = removed.generation + 1
+        if node.generation == 0 { node.generation = 1 }
         tree.nodes.restore(u64.From(slot), own node)
         index = slot
     }
@@ -137,6 +146,7 @@ fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
         sibling.next = index
         restoreCssNode(&tree, previous, $sibling)
     }
+    noteCssChildrenChanged(&tree, parent)
     index
 }
 
@@ -450,6 +460,7 @@ fn unlinkCssNode(&tree cssTree, node u32) void {
     setCssLink(&tree, node, 0, noCssNode())
     setCssLink(&tree, node, 1, noCssNode())
     setCssLink(&tree, node, 2, noCssNode())
+    noteCssChildrenChanged(&tree, parent)
 }
 
 /// Links a detached node under parent right after previous, or first when previous is noCssNode.
@@ -473,6 +484,7 @@ fn insertCssNodeAfter(&tree cssTree, node u32, parent u32, previous u32) void {
     } else {
         setCssLink(&tree, next, 1, node)
     }
+    noteCssChildrenChanged(&tree, parent)
 }
 
 /// Unlinks node and frees it with every descendant.
@@ -486,8 +498,10 @@ fn removeCssNode(&tree cssTree, node u32) void {
         removeCssNode(&tree, child)
         child = following
     }
+    noteCssChildrenChanged(&tree, node)
     var value = takeCssNode(&tree, node)
     value.live = false
+    value.observer = noWidgetId()
     value.classes = newArena<u32>()
     value.firstChild = noCssNode()
     value.lastChild = noCssNode()

@@ -973,7 +973,7 @@ fn textViewMarkSet(viewer WidgetId, mark u32) void {
     const insert = bufferInsertMark(tv.buffer)
     const bound = bufferSelectionMark(tv.buffer)
     const selection = bufferSelectionOffsets(tv.buffer)
-    tvWithVoid(viewer, fn(&state UiState, slot u32) void capture(mark, insert, bound, selection) {
+    tvWithVoid(viewer, fn(&state UiState, slot u32) void capture(viewer, mark, insert, bound, selection) {
         var updated = tvOf(&state, slot)
         var needReset = false
         if mark == insert {
@@ -986,6 +986,15 @@ fn textViewMarkSet(viewer WidgetId, mark u32) void {
         }
         storeTextView(&state, slot, updated)
         tvInvalidateCursors(&state, slot)
+        if mark == insert {
+            if state.texts.im.module == imModuleWayland() && widgetMapped(&state, slot) {
+                tvUpdateImSpotLocation(&state, slot)
+            }
+            atspiTextCaretChanged(&state, viewer)
+        }
+        if mark == bound {
+            atspiTextSelectionBoundChanged(&state, viewer)
+        }
         if needReset {
             tvResetImContext(&state, slot)
             setCssVisible(&state.css, updated.selectionCss, selection[2] != 0)

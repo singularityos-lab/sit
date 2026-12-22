@@ -543,12 +543,13 @@ fn a11yEdit(&state UiState, widget WidgetId, group a11yGroup, code i32, value Op
 /// others by a11yContextUpdate.
 fn a11yEditQuiet(&state UiState, widget WidgetId, group a11yGroup, code i32, value Option<AccessibleValue>) bool {
     const index = a11yEnsureRecord(&state, widget)
-    const marked = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(group, code, value) {
+    const marked = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(group, code, value, widget) {
         const changed = match value {
             None: a11yRecordRemove(&item, group, code)
             Some(given): a11yRecordSet(&item, group, code, given)
         }
         if !changed return false
+        inspectorDetailsChanged(widget, false)
         const always = accessibleGroupCode(group) == 0
         if !always && !item.realized return false
         a11yMarkUpdated(&item, group, code)
@@ -615,6 +616,7 @@ fn a11yRelationTargetsQuiet(&state UiState, widget WidgetId, which AccessibleRel
         a11yRecordGet(&item, .Relation, code).IsSome()
     })
     if present && a11ySameTargets(&previous, &targets) return false
+    inspectorDetailsChanged(widget, false)
     var copy = newArena<WidgetId>()
     var position u64 = 0
     while position < targets.len() {
@@ -735,6 +737,7 @@ fn a11ySetRole(&state UiState, widget WidgetId, role AccessibleRole) void {
         item.hasRole = true
         item.role = role
     })
+    inspectorDetailsChanged(widget, false)
 }
 
 /// gtk_at_context_set_accessible_role on a widget's context, unrealizing it around the change.
@@ -750,6 +753,7 @@ fn a11yContextSetRole(&state UiState, widget WidgetId, role AccessibleRole) void
     if wasRealized {
         a11yRealize(&state, widget)
     }
+    inspectorDetailsChanged(widget, false)
 }
 
 /// gtk_at_context_realize.

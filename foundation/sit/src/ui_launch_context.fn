@@ -63,8 +63,7 @@ fn newLaunchRecord() launchRecord {
 }
 
 /// Records the Wayland objects the UI loop bound for the launch code.
-fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
-    const display = connection.display
+fn launchStateBindRaw(display u64, &globals platformGlobals) void {
     const compositor = globals.compositor.raw
     var activationRaw u64 = 0
     match globals.activation {
@@ -88,6 +87,9 @@ fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
         state.launch.activation = activationRaw
         state.launch.exporter = exporterRaw
         state.launch.seat = seatRaw
+        state.launch.focused = 0
+        state.launch.keyboardSerial = 0
+        state.launch.pointerSerial = 0
         state.launch.startupId = launchCopyOptionText(startupId)
     })
 }
@@ -226,14 +228,19 @@ fn launchWaylandSetQueue(proxy u64, queue u64) void {
 
 fn launchWaylandRoundtripQueue(display u64, queue u64) i32 {
     if display == 0 || queue == 0 return -1
+    const previous = wlSetDispatchSource(display, queue)
+    var result i32 = -1
     // SAFETY: display and queue are live libwayland objects.
     unsafe {
-        return launchRoundtripQueueNative(pointerFromAddress<*void>(usize.From(display)), pointerFromAddress<*void>(usize.From(queue)))
+        result = launchRoundtripQueueNative(pointerFromAddress<*void>(usize.From(display)), pointerFromAddress<*void>(usize.From(queue)))
     }
+    discard wlSetDispatchSource(previous[0], previous[1])
+    result
 }
 
-fn launchWaylandQueueDestroy(queue u64) void {
+fn launchWaylandQueueDestroy(display u64, queue u64) void {
     if queue == 0 return
+    wlForgetEvents(display, queue, false)
     // SAFETY: queue came from wl_display_create_queue and is not used afterwards.
     unsafe {
         launchEventQueueDestroyNative(pointerFromAddress<*void>(usize.From(queue)))
@@ -261,7 +268,7 @@ struct exportedWindow {
             zxdgExportedV2 { raw = self.proxy }.Destroy()
             launchWaylandFlush(self.display)
         }
-        launchWaylandQueueDestroy(self.queue)
+        launchWaylandQueueDestroy(self.display, self.queue)
     }
 }
 
@@ -280,7 +287,7 @@ fn launchExportToplevel(surfaceRaw u64) Option<exportedWindow> {
         const status = launchWaylandRoundtripQueue(snapshot.display, queue)
         if status < 0 break
         while true {
-            const event = wlNextEvent() else { break }
+            const event = wlNextEvent(snapshot.display, queue) else { break }
             match event {
                 ZxdgExportedV2Handle(announced): {
                     if announced.proxy == exported.raw && !found {
@@ -296,7 +303,7 @@ fn launchExportToplevel(surfaceRaw u64) Option<exportedWindow> {
     if !found {
         exported.Destroy()
         launchWaylandFlush(snapshot.display)
-        launchWaylandQueueDestroy(queue)
+        launchWaylandQueueDestroy(snapshot.display, queue)
         return .None
     }
     .Some(exportedWindow {
@@ -341,7 +348,7 @@ fn launchStartupNotifyId() Option<String> {
         const status = launchWaylandRoundtripQueue(snapshot.display, queue)
         if status < 0 break
         while true {
-            const event = wlNextEvent() else { break }
+            const event = wlNextEvent(snapshot.display, queue) else { break }
             match event {
                 XdgActivationTokenV1Done(done): {
                     if done.proxy == token.raw && !found {
@@ -356,7 +363,7 @@ fn launchStartupNotifyId() Option<String> {
     }
     token.Destroy()
     launchWaylandFlush(snapshot.display)
-    launchWaylandQueueDestroy(queue)
+    launchWaylandQueueDestroy(snapshot.display, queue)
     if !found return .None
     .Some(value)
 }

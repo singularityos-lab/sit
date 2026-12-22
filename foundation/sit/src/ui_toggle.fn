@@ -206,6 +206,10 @@ struct ToggleButton implements Widget, IsActionable {
         self.asButton().SetChild(child)
     }
 
+    fn UnsetChild(self) void {
+        self.asButton().UnsetChild()
+    }
+
     fn GetChild(self) Option<WidgetRef> {
         self.asButton().GetChild()
     }
@@ -226,8 +230,17 @@ struct ToggleButton implements Widget, IsActionable {
         self.asButton().GetUseUnderline()
     }
 
+    fn GetCanShrink(self) bool {
+        self.asButton().GetCanShrink()
+    }
+
     fn SetCanShrink(self, canShrink bool) void {
         self.asButton().SetCanShrink(canShrink)
+    }
+
+    /// GtkButton::activate runs after the class begins the keyboard press animation.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        self.asButton().OnActivate($handler)
     }
 
     fn OnClicked(self, $handler fn() void) Subscription {

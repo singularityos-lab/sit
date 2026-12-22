@@ -1,0 +1,84 @@
+package sit
+
+fn buttonContentProbe(stylesheet String) i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    var result = runButtonContentProbe()
+    if result == 0 { result = buttonContentScene(display, stylesheet) }
+    display.Close()
+    result
+}
+
+fn runButtonContentProbe() i32 {
+    const button = NewButtonWithLabel("A label wide enough to shrink")
+    const label = button.GetChild() else { return 3 }
+    if button.GetCanShrink() || !button.HasCssClass("text-button") return 4
+    discard button.OnNotify("can-shrink", fn() void { print("notify can-shrink") })
+    discard button.OnNotify("child", fn() void { print("notify child") })
+    button.SetChild(label)
+    if button.GetLabel() != "A label wide enough to shrink" return 5
+    const expanded = button.Measure(.Horizontal, -1)
+    button.SetCanShrink(true)
+    button.SetCanShrink(true)
+    const shrunk = button.Measure(.Horizontal, -1)
+    if !button.GetCanShrink() || shrunk.Minimum >= expanded.Minimum || shrunk.Natural != expanded.Natural return 6
+    print("Built-in label keeps its natural size and can ellipsize")
+
+    const custom = NewLabel("A custom label with a fixed minimum")
+    button.SetChild(custom)
+    if label.GetParent().IsSome() || !button.HasCssClass("text-button") || button.GetLabel() != "" return 7
+    const customBefore = button.Measure(.Horizontal, -1)
+    button.SetCanShrink(false)
+    const customAfter = button.Measure(.Horizontal, -1)
+    if button.GetCanShrink() || customBefore.Minimum != customAfter.Minimum || customBefore.Natural != customAfter.Natural return 8
+    print("Custom label keeps its own sizing and text style")
+
+    const image = NewImageFromIconName("folder-symbolic")
+    button.SetChild(image)
+    if !button.HasCssClass("image-button") || button.HasCssClass("text-button") return 9
+    button.UnsetChild()
+    button.UnsetChild()
+    if button.GetChild().IsSome() || image.GetParent().IsSome() ||
+        !button.HasCssClass("image-button") || button.HasCssClass("text-button") return 10
+    const wrapper = NewBox(.Horizontal, 0)
+    wrapper.Append(image)
+    button.SetChild(wrapper)
+    const parent = image.GetParent() else { return 11 }
+    if !sameWidget(parent.Id(), wrapper.Id()) || !button.HasCssClass("image-button") || button.HasCssClass("text-button") return 11
+    const builtIn = NewButtonFromIconName("folder-symbolic")
+    builtIn.UnsetChild()
+    if builtIn.GetChild().IsSome() || builtIn.HasCssClass("image-button") return 13
+    print("Clearing a custom image keeps its class and allows wrapping")
+    0
+}
+
+fn buttonContentScene(display Display, stylesheet String) i32 {
+    const css = NewCssProvider()
+    css.LoadFromPath(stylesheet)
+    StyleContextAddProviderForDisplay(display, css, 800)
+    const window = NewWindow()
+    window.SetDecorated(false)
+    window.SetDefaultSize(160, 96)
+    const panel = NewBox(.Vertical, 8)
+    panel.SetMarginTop(11)
+    panel.SetMarginStart(12)
+    panel.SetMarginEnd(12)
+    const shrink = NewButtonWithLabel("Download the latest release")
+    shrink.SetCanShrink(true)
+    const custom = NewButton()
+    custom.SetCanShrink(true)
+    custom.SetChild(NewLabel("Open folder"))
+    panel.Append(shrink)
+    panel.Append(custom)
+    window.SetChild(panel)
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 12
+    print("Button content scene ready")
+    const deadline = monotonicNanoseconds() + 1800000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const pause = spawn sleepNanoseconds(2000000)
+        $pause.wait()
+    }
+    0
+}

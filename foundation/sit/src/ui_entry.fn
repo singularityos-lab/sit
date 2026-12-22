@@ -589,6 +589,21 @@ struct Entry implements Widget, Editable {
         Entry { id = self.id thread = currentUiThread() }
     }
 
+    /// gtk_entry_get_attributes.
+    fn GetAttributes(self) Option<AttrList> {
+        Text { id = entryTextId(self.id) thread = currentUiThread() }.GetAttributes()
+    }
+
+    /// gtk_entry_set_attributes.
+    fn SetAttributes(self, &attributes AttrList) void {
+        replaceTextAttributes(entryTextId(self.id), &attributes, true)
+    }
+
+    /// gtk_entry_set_attributes with a null list.
+    fn UnsetAttributes(self) void {
+        Text { id = entryTextId(self.id) thread = currentUiThread() }.UnsetAttributes()
+    }
+
     /// gtk_entry_get_extra_menu.
     fn GetExtraMenu(self) Option<MenuModel> {
         contextMenuExtra(entryTextId(self.id))
@@ -1351,10 +1366,12 @@ fn NewPasswordEntry() PasswordEntry {
 fn createSearchEntry() WidgetId {
     const id = createHandleId(.SearchEntry)
     const search = NewImageFromIconName("system-search-symbolic")
+    search.SetAccessibleRole(.Presentation)
     appendChild(id, search.id)
     const textId = createOwnedText(id)
     WidgetRef { id = textId thread = currentUiThread() }.SetHexpand(true)
     const clear = NewImageFromIconName("edit-clear-symbolic")
+    clear.SetAccessibleRole(.Presentation)
     clear.SetTooltipText("Clear Entry")
     appendChild(id, clear.id)
     const searchId = search.id

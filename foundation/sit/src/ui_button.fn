@@ -1,5 +1,7 @@
 package sit
 
+fn eventButtonActivate() u8 { 252 }
+
 /// click_pressed_cb of SitButton.
 fn buttonClickPressed(button WidgetId) void {
     ui.Edit(fn(&state UiState) void capture(button) {
@@ -61,7 +63,7 @@ fn buttonActivating(button WidgetId) bool {
 /// gtk_real_button_activate: a realized button shows keyboard-activating for ACTIVATE_TIMEOUT,
 /// then is clicked.
 fn buttonActivate(&state UiState, slot u32) void {
-    if !focusMapped(&state, slot) return
+    if !widgetIsRealizedIn(&state, slot) return
     const pending = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.activateTimeout })
     if pending != 0 return
     const button = widgetIdOf(&state, slot)
@@ -77,21 +79,29 @@ fn buttonActivate(&state UiState, slot u32) void {
     queueDrawOf(&state, slot)
 }
 
+fn clearButtonActivation(&state UiState, slot u32) bool {
+    var node = takeWidget(&state, slot)
+    const timer = node.activateTimeout
+    if timer == 0 {
+        restoreWidget(&state, slot, $node)
+        return false
+    }
+    node.activateTimeout = 0
+    node.buttonDown = false
+    restoreWidget(&state, slot, $node)
+    removeTimeout(timer)
+    removeWidgetClass(&state, slot, "keyboard-activating")
+    queueDrawOf(&state, slot)
+    true
+}
+
 /// gtk_button_finish_activate.
 fn buttonFinishActivate(button WidgetId, doIt bool) void {
-    const timer = ui.Edit(fn(&state UiState) u32 capture(button) {
-        const slot = liveSlot(&state, button) else { return 0 }
-        removeWidgetClass(&state, slot, "keyboard-activating")
-        var node = takeWidget(&state, slot)
-        const pending = node.activateTimeout
-        node.activateTimeout = 0
-        node.buttonDown = false
-        restoreWidget(&state, slot, $node)
-        queueDrawOf(&state, slot)
-        pending
+    const finished = ui.Edit(fn(&state UiState) bool capture(button) {
+        const slot = liveSlot(&state, button) else { return false }
+        clearButtonActivation(&state, slot)
     })
-    removeTimeout(timer)
-    if doIt {
+    if finished && doIt {
         emitButtonClicked(button)
     }
 }

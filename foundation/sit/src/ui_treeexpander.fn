@@ -1,0 +1,366 @@
+package sit
+
+struct treeExpanderRecord {
+    widget WidgetId
+    child WidgetId = noWidgetId()
+    arrow WidgetId = noWidgetId()
+    row Option<TreeListRow>
+    rowNotify Subscription = noSubscription()
+    indentForDepth bool = true
+    indentForIcon bool = true
+    hideExpander bool
+    timer u32
+}
+
+struct treeExpanderStore {
+    records own arena<treeExpanderRecord>
+}
+
+@threadlocal
+var treeExpanders treeExpanderStore = treeExpanderStore { records = newArena<treeExpanderRecord>() }
+
+fn treeExpanderIndex(&records arena<treeExpanderRecord>, id WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < records.len() {
+        const matchId = visitArena<treeExpanderRecord, bool>(&records, index, fn(record treeExpanderRecord) bool capture(id) {
+            sameWidget(record.widget, id)
+        })
+        if matchId return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn readTreeExpander(id WidgetId) Option<treeExpanderRecord> {
+    treeExpanders.Edit(fn(&store treeExpanderStore) Option<treeExpanderRecord> capture(id) {
+        const index = treeExpanderIndex(&store.records, id) else { return .None }
+        .Some(visitArena<treeExpanderRecord, treeExpanderRecord>(&store.records, index, fn(record treeExpanderRecord) treeExpanderRecord { record }))
+    })
+}
+
+fn editTreeExpander(id WidgetId, change fn(&treeExpanderRecord) void) void {
+    treeExpanders.Edit(fn(&store treeExpanderStore) void capture(id, change) {
+        const index = treeExpanderIndex(&store.records, id) else { return }
+        editArena<treeExpanderRecord, void>(&store.records, index, change)
+    })
+}
+
+fn treeExpanderChildSlot(&state UiState, slot u32) u32 {
+    const record = readTreeExpander(widgetIdOf(&state, slot)) else { return noWidget() }
+    slotOrNone(&state, record.child)
+}
+
+/// GtkTreeExpander.focus prefers a focusable child and only falls back to the row itself.
+fn treeExpanderFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const child = treeExpanderChildSlot(&state, slot)
+    if child != noWidget() {
+        if focusChildOf(&state, slot) != noWidget() return false
+        if childFocus(&state, child, direction) return true
+    }
+    if focusIsFocus(&state, slot) || !focusFocusable(&state, slot) return false
+    grabFocus(&state, slot)
+}
+
+fn treeExpanderGrabFocus(&state UiState, slot u32) bool {
+    const child = treeExpanderChildSlot(&state, slot)
+    if child != noWidget() && grabFocus(&state, child) return true
+    grabFocusSelf(&state, slot)
+}
+
+fn runTreeExpanderAction(id WidgetId, name String) bool {
+    if name != "listitem.expand" && name != "listitem.collapse" && name != "listitem.toggle-expand" return false
+    const record = readTreeExpander(id) else { return false }
+    const row = record.row else { return true }
+    var expand = name == "listitem.expand"
+    if name == "listitem.toggle-expand" {
+        expand = !row.GetExpanded()
+        if expand { discard widgetActivateActionVariant(id, "listitem.scroll-to", .None) }
+    }
+    row.SetExpanded(expand)
+    true
+}
+
+fn treeExpanderArrow(parent TreeExpander, child WidgetId) WidgetRef {
+    const id = ui.Edit(fn(&state UiState) WidgetId {
+        const slot = builtinIconIn(&state, "expander")
+        widgetIdOf(&state, slot)
+    })
+    const arrow = widgetRefOfId(id)
+    arrow.SetAccessibleRole(.None)
+    const click = NewGestureClick()
+    click.SetButton(1)
+    discard click.OnReleased(fn(count i32, x f64, y f64) void capture(arrow, click) {
+        discard count
+        if !arrow.Contains(x, y) return
+        discard widgetActivateActionVariant(arrow.Id(), "listitem.toggle-expand", .None)
+        discard click.SetState(.Claimed)
+    })
+    arrow.AddController(click)
+    if child.Slot == noWidget() {
+        arrow.SetParent(parent)
+    } else {
+        arrow.InsertBefore(parent, widgetRefOfId(child))
+    }
+    editTreeExpander(parent.Id(), fn(&record treeExpanderRecord) void capture(id) { record.arrow = id })
+    arrow
+}
+
+fn treeExpanderRemoveInternal(child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(child) {
+        const slot = liveSlot(&state, child) else { return }
+        destroyWidget(&state, slot)
+    })
+}
+
+fn treeExpanderSync(id WidgetId) void {
+    const record = readTreeExpander(id) else { return }
+    const parent = TreeExpander { id = id }
+    const hasRow = record.row.IsSome()
+    var depth u32 = 0
+    var useArrow = false
+    var expanded = false
+    match record.row {
+        Some(row): {
+            if record.indentForDepth { depth = row.GetDepth() }
+            useArrow = row.IsExpandable() && !record.hideExpander
+            if !useArrow && record.indentForIcon { depth += 1 }
+            expanded = row.GetExpanded()
+        }
+        None: {}
+    }
+    var prefixEnd = record.child
+    if useArrow {
+        var arrow = widgetRefOfId(record.arrow)
+        if record.arrow.Slot == noWidget() { arrow = treeExpanderArrow(parent, record.child) }
+        prefixEnd = arrow.Id()
+        if expanded {
+            arrow.SetStateFlags(StateFlagsChecked(), false)
+        } else {
+            arrow.UnsetStateFlags(StateFlagsChecked())
+        }
+        parent.UpdateState(.Expanded, AccessibleBoolean(expanded))
+    } else {
+        if record.arrow.Slot != noWidget() {
+            treeExpanderRemoveInternal(record.arrow)
+            editTreeExpander(parent.Id(), fn(&entry treeExpanderRecord) void { entry.arrow = noWidgetId() })
+        }
+        if !hasRow { parent.ResetState(.Expanded) }
+    }
+
+    var existing u32 = 0
+    var child = parent.GetFirstChild()
+    while true {
+        const item = child else { break }
+        if sameWidget(item.Id(), prefixEnd) break
+        child = item.GetNextSibling()
+        if existing >= depth { treeExpanderRemoveInternal(item.Id()) }
+        existing += 1
+    }
+    while existing < depth {
+        const id = ui.Edit(fn(&state UiState) WidgetId {
+            const slot = builtinIconIn(&state, "indent")
+            widgetIdOf(&state, slot)
+        })
+        const indent = widgetRefOfId(id)
+        indent.SetAccessibleRole(.Presentation)
+        const first = parent.GetFirstChild()
+        match first {
+            Some(target): { indent.InsertBefore(parent, target) }
+            None: { indent.SetParent(parent) }
+        }
+        existing += 1
+    }
+    if hasRow {
+        const level = i32.From(depth + 1) else { 1 }
+        parent.UpdateProperty(.Level, AccessibleInteger(level))
+    }
+    parent.QueueResize()
+}
+
+fn treeExpanderStopTimer(expander TreeExpander) void {
+    const found = readTreeExpander(expander.Id()) else { return }
+    if found.timer == 0 return
+    editTreeExpander(expander.Id(), fn(&record treeExpanderRecord) void { record.timer = 0 })
+    discard RemoveSource(found.timer)
+}
+
+fn treeExpanderStartTimer(expander TreeExpander) void {
+    const found = readTreeExpander(expander.Id()) else { return }
+    const row = found.row else { return }
+    if found.timer != 0 || row.GetExpanded() return
+    const timer = AddTimeout(0, 500, fn() bool capture(expander) {
+        editTreeExpander(expander.Id(), fn(&record treeExpanderRecord) void { record.timer = 0 })
+        const current = expander.GetListRow() else { return false }
+        current.SetExpanded(true)
+        false
+    })
+    editTreeExpander(expander.Id(), fn(&state treeExpanderRecord) void capture(timer) { state.timer = timer })
+}
+
+fn treeExpanderShortcut(expander TreeExpander, right bool) bool {
+    const row = expander.GetListRow() else { return false }
+    const rtl = expander.GetDirection() == .Rtl
+    row.SetExpanded(right != rtl)
+    true
+}
+
+/// GtkTreeExpander.
+struct TreeExpander implements Widget {
+    id WidgetId
+
+    fn Id(self) WidgetId { self.id }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const found = readTreeExpander(self.id) else { return .None }
+        if found.child.Slot == noWidget() return .None
+        .Some(widgetRefOfId(found.child))
+    }
+
+    fn SetChild(self, child Widget) void {
+        const current = child.Id()
+        const previous = self.GetChild()
+        match previous {
+            Some(found): { if sameWidget(found.Id(), current) return }
+            None: {}
+        }
+        if child.GetParent().IsSome() return
+        match previous {
+            Some(found): { found.Unparent() }
+            None: {}
+        }
+        child.SetParent(self)
+        editTreeExpander(self.id, fn(&record treeExpanderRecord) void capture(current) { record.child = current })
+        var labels = newArena<WidgetRef>()
+        discard labels.add(widgetRefOfId(current))
+        self.UpdateRelationTargets(.LabelledBy, &labels)
+        notifyProperty(self.id, "child")
+    }
+
+    fn UnsetChild(self) void {
+        const previous = self.GetChild() else { return }
+        previous.Unparent()
+        editTreeExpander(self.id, fn(&record treeExpanderRecord) void { record.child = noWidgetId() })
+        self.ResetRelation(.LabelledBy)
+        notifyProperty(self.id, "child")
+    }
+
+    fn GetItem(self) Option<ModelItem> {
+        const row = self.GetListRow() else { return .None }
+        .Some(row.GetItem())
+    }
+
+    fn GetListRow(self) Option<TreeListRow> {
+        const record = readTreeExpander(self.id) else { return .None }
+        record.row
+    }
+
+    fn SetListRow(self, row Option<TreeListRow>) void {
+        const record = readTreeExpander(self.id) else { return }
+        match record.row {
+            Some(before): {
+                match row {
+                    Some(after): { if before.id == after.id return }
+                    None: {}
+                }
+            }
+            None: { if !row.IsSome() return }
+        }
+        record.rowNotify.Cancel()
+        const id = self.id
+        var subscription = noSubscription()
+        match row {
+            Some(found): { subscription = found.OnNotify("", fn() void capture(id) { treeExpanderSync(id) }) }
+            None: {}
+        }
+        editTreeExpander(self.id, fn(&entry treeExpanderRecord) void capture(row, subscription) {
+            entry.row = row
+            entry.rowNotify = subscription
+        })
+        treeExpanderSync(self.id)
+        notifyProperty(self.id, "list-row")
+        notifyProperty(self.id, "item")
+    }
+
+    fn GetIndentForIcon(self) bool {
+        const record = readTreeExpander(self.id) else { return true }
+        record.indentForIcon
+    }
+
+    fn SetIndentForIcon(self, enabled bool) void {
+        if self.GetIndentForIcon() == enabled return
+        editTreeExpander(self.id, fn(&record treeExpanderRecord) void capture(enabled) { record.indentForIcon = enabled })
+        treeExpanderSync(self.id)
+        notifyProperty(self.id, "indent-for-icon")
+    }
+
+    fn GetIndentForDepth(self) bool {
+        const record = readTreeExpander(self.id) else { return true }
+        record.indentForDepth
+    }
+
+    fn SetIndentForDepth(self, enabled bool) void {
+        if self.GetIndentForDepth() == enabled return
+        editTreeExpander(self.id, fn(&record treeExpanderRecord) void capture(enabled) { record.indentForDepth = enabled })
+        treeExpanderSync(self.id)
+        notifyProperty(self.id, "indent-for-depth")
+    }
+
+    fn GetHideExpander(self) bool {
+        const record = readTreeExpander(self.id) else { return false }
+        record.hideExpander
+    }
+
+    fn SetHideExpander(self, hidden bool) void {
+        if self.GetHideExpander() == hidden return
+        editTreeExpander(self.id, fn(&record treeExpanderRecord) void capture(hidden) { record.hideExpander = hidden })
+        treeExpanderSync(self.id)
+        notifyProperty(self.id, "hide-expander")
+    }
+}
+
+fn NewTreeExpander() TreeExpander {
+    const id = ui.Edit(fn(&state UiState) WidgetId { createWidget(&state, .TreeExpander) })
+    const expander = TreeExpander { id = id }
+    treeExpanders.Edit(fn(&store treeExpanderStore) void capture(id) {
+        discard store.records.add(treeExpanderRecord { widget = id row = .None hideExpander = false timer = 0 })
+    })
+    expander.SetFocusable(true)
+    expander.SetAccessibleRole(.Button)
+    expander.SetLayoutManager(NewBoxLayout(.Horizontal))
+    const drag = NewDropControllerMotion()
+    discard drag.OnEnter(fn(x f64, y f64) void capture(expander) {
+        discard x
+        discard y
+        treeExpanderStartTimer(expander)
+    })
+    discard drag.OnLeave(fn() void capture(expander) { treeExpanderStopTimer(expander) })
+    expander.AddController(drag)
+
+    const keys = NewShortcutController()
+    var shortcuts = ["Right", "KP_Right", "Left", "KP_Left"]
+    var index usize = 0
+    while index < len(shortcuts) {
+        const key = KeyvalFromName(shortcuts[index])
+        const right = index < 2
+        index += 1
+        const shift = ModifierTypeShiftMask()
+        keys.AddShortcut(NewShortcut(NewKeyvalTrigger(key, shift), NewCallbackAction(fn() bool capture(expander, right) { treeExpanderShortcut(expander, right) })))
+        keys.AddShortcut(NewShortcut(NewKeyvalTrigger(key, shift | ModifierTypeControlMask()), NewCallbackAction(fn() bool capture(expander, right) { treeExpanderShortcut(expander, right) })))
+    }
+    for name in ["space", "KP_Space"] {
+        keys.AddShortcut(NewShortcut(NewKeyvalTrigger(KeyvalFromName(name), ModifierTypeControlMask()), NewCallbackAction(fn() bool capture(expander) {
+            widgetActivateActionVariant(expander.Id(), "listitem.toggle-expand", .None)
+        })))
+    }
+    expander.AddController(keys)
+    discard expander.OnDestroy(fn() void capture(expander) {
+        treeExpanderStopTimer(expander)
+        const record = readTreeExpander(expander.Id()) else { return }
+        record.rowNotify.Cancel()
+        editTreeExpander(expander.Id(), fn(&entry treeExpanderRecord) void {
+            entry.widget = noWidgetId()
+            entry.row = .None
+        })
+    })
+    expander
+}

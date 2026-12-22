@@ -8,6 +8,6 @@ var events eventTable = newEventTable()
 
 @threadlocal
 var wlState wlClient = wlClient {
-    events = newArena<wlEvent>()
-    head = 0
+    source = [0, 0]
+    buffers = newArena<wlEventBuffer>()
 }

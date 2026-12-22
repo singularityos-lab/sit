@@ -1107,12 +1107,15 @@ fn atspiChildChange(&state UiState, context WidgetId, child WidgetId, added bool
 /// gtk_at_spi_context_announce.
 fn atspiAnnounce(&state UiState, widget WidgetId, message String, priority AccessibleAnnouncementPriority) void {
     if !state.a11y.atspi.connected return
+    const path = atspiPathOf(&state, widget)
+    if path == "" return
     var live i32 = 1
     if priority == .High {
         live = 2
     }
-    const announcement = atspiSignal(atspiPathOf(&state, widget), "org.a11y.atspi.Event.Object", "Announcement", atspiEventArguments("", live, 0, gvariant.String(message)))
+    const announcement = atspiSignal(path, "org.a11y.atspi.Event.Object", "Announcement", atspiEventArguments("", live, 0, gvariant.String(message)))
     atspiSend(&state, $announcement)
+    wakeParkedLoop(&state)
 }
 
 /// gtk_accessible_role_to_atspi_role.

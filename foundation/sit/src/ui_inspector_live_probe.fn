@@ -1,0 +1,92 @@
+package sit
+
+struct inspectorProbeDetailGrids {
+    css Option<Grid>
+    summary Option<Grid>
+    attributes Option<Grid>
+}
+
+fn inspectorProbeFindGrids(widget WidgetId) inspectorProbeDetailGrids {
+    inspectorLive.Edit(fn(&state inspectorLiveStore) inspectorProbeDetailGrids capture(widget) {
+        var result = inspectorProbeDetailGrids { css = .None summary = .None attributes = .None }
+        var index u64 = 0
+        while index < state.watches.len() {
+            const slot = index
+            index += 1
+            const watch = state.watches.take(slot) else { continue }
+            if sameWidget(widget, watch.target) {
+                match watch.section {
+                    Css(section): { result.css = .Some(section.grid) }
+                    Accessible(section): {
+                        result.summary = .Some(section.summary)
+                        result.attributes = .Some(section.attributes)
+                    }
+                }
+            }
+            state.watches.restore(slot, $watch)
+        }
+        result
+    })
+}
+
+fn inspectorProbeCell(grid Grid, name String, column i32) Option<Label> {
+    var row i32 = 1
+    while true {
+        const first = grid.GetChildAt(0, row) else { return .None }
+        const label = first.AsLabel() else { return .None }
+        if label.GetText() == name {
+            const value = grid.GetChildAt(column, row) else { return .None }
+            return value.AsLabel()
+        }
+        row += 1
+    }
+    .None
+}
+
+fn inspectorLiveProbe() i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const specimen = NewWindow()
+    const label = NewLabel("Inspector shortcut target")
+    specimen.SetChild(label)
+    const provider = NewCssProvider()
+    provider.LoadFromString("label { font-size: 22px; }")
+    label.AddStyleProvider(provider, 801)
+    UpdateAccessibleText(label, .Description, "Original description")
+    specimen.SetDefaultSize(320, 180)
+    specimen.Present()
+    const first = hostedDisplayFrame(0, specimen, 0)
+    if first == 0 return 3
+    WindowSetInteractiveDebugging(true)
+    const entry = findInspectorWindow(display) else { return 4 }
+    const inspectorFrame = hostedDisplayFrame(1, entry.window, 0)
+    if inspectorFrame == 0 return 5
+    inspectorSelectWidget(entry, label.Id())
+    if hostedDisplayFrame(1, entry.window, inspectorFrame) == 0 return 15
+    const found = inspectorProbeFindGrids(label.Id())
+    const css = found.css else { return 6 }
+    const summary = found.summary else { return 7 }
+    const attributes = found.attributes else { return 8 }
+    const font = inspectorProbeCell(css, "font-size", 1) else { return 9 }
+    const location = inspectorProbeCell(css, "font-size", 2) else { return 10 }
+    const description = inspectorProbeCell(summary, "Description", 1) else { return 11 }
+    const descriptionAttribute = inspectorProbeCell(attributes, "description", 1) else { return 12 }
+    if font.GetText() != "22px" || location.GetText() != "<data>:1:9-25" ||
+        description.GetText() != "Original description" || descriptionAttribute.GetText() != "Original description" return 13
+    print("Inspector displayed the initial CSS and accessible description")
+    provider.LoadFromString("label {\n  font-size: 25px;\n}")
+    UpdateAccessibleText(label, .Description, "Updated description")
+    const deadline = monotonicNanoseconds() + 4000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        if font.GetText() == "25px" && location.GetText() == "<data>:2:3-19" &&
+            description.GetText() == "Updated description" && descriptionAttribute.GetText() == "Updated description" break
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    if font.GetText() != "25px" || location.GetText() != "<data>:2:3-19" ||
+        description.GetText() != "Updated description" || descriptionAttribute.GetText() != "Updated description" return 14
+    print("Inspector refreshed the selected CSS and accessibility details")
+    display.Close()
+    0
+}

@@ -43,7 +43,7 @@ fn imeProbePump(&connection wlConnection, &seen imeProbeState, milliseconds i32)
     }
     discard connection.DispatchPending()
     while true {
-        const event = wlNextEvent() else { break }
+        const event = connection.NextEvent() else { break }
         match event {
             ZwpInputMethodV2Activate(activated): {
                 discard activated
@@ -165,7 +165,7 @@ fn imeProbe(script String) i32 {
     var seatName u32 = 0
     var managerName u32 = 0
     while true {
-        const event = wlNextEvent() else { break }
+        const event = connection.NextEvent() else { break }
         match event {
             WlRegistryGlobal(global): {
                 if global.interface == "wl_seat" && seatName == 0 {

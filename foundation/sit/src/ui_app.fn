@@ -21,11 +21,13 @@ fn applicationHandle() WidgetId {
 
 /// The Wayland globals the loop binds once.
 struct platformGlobals {
+    displayHandle u32
     compositor wlCompositor
     wmBase xdgWmBase
     seat Option<wlSeat>
     pointer Option<wlPointer>
     keyboard Option<wlKeyboard>
+    touch Option<wlTouch>
     decorationManager Option<orgKdeKwinServerDecorationManager>
     decorationMode u32
     wmVersion u32
@@ -44,7 +46,6 @@ struct platformGlobals {
     exporter Option<zxdgExporterV2>
     tabletSeat Option<zwpTabletSeatV2>
     tabletTools own arena<waylandTabletTool>
-    tabletDevices own arena<u64>
     pointerGestures Option<zwpPointerGesturesV1>
     gestureSwipe Option<zwpPointerGestureSwipeV1>
     gesturePinch Option<zwpPointerGesturePinchV1>
@@ -123,7 +124,8 @@ fn smallerVersion(left u32, right u32) u32 {
 }
 
 /// Binds wl_compositor, xdg_wm_base and wl_seat from the registry announced by the first roundtrip.
-fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
+fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
+    monitorAttachRegistry(display, connection.registry.raw)
     discard connection.Roundtrip()
     var compositorName u32 = 0
     var compositorVersion u32 = 0
@@ -155,10 +157,10 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var viewporterName u32 = 0
     var presentationName u32 = 0
     while true {
-        const event = wlNextEvent() else { break }
+        const event = connection.NextEvent() else { break }
         match event {
             WlRegistryGlobal(global): {
-                monitorNoteGlobal(connection.registry.raw, global.name, global.interface, global.version)
+                monitorNoteGlobal(global.proxy, global.name, global.interface, global.version)
                 if global.interface == "wl_compositor" {
                     compositorName = global.name
                     compositorVersion = global.version
@@ -256,7 +258,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         decorationManager = .Some(orgKdeKwinServerDecorationManager { raw = bound.raw })
         discard connection.Roundtrip()
         while true {
-            const event = wlNextEvent() else { break }
+            const event = connection.NextEvent() else { break }
             match event {
                 OrgKdeKwinServerDecorationManagerDefaultMode(announced): {
                     decorationMode = announced.mode
@@ -280,6 +282,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     if seatName != 0 {
         const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
         seat = .Some(wlSeat { raw = bound.raw })
+        attachSeatMirror(display)
     }
     var tabletSeat Option<zwpTabletSeatV2> = .None
     if tabletName != 0 {
@@ -345,16 +348,18 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     if snapName > 0 {
         snapManager = connection.Bind(snapName, zsingularitySnapManagerV1Id(), 2).raw
     }
-    surfaceExtrasSetGlobals(connection.display, compositor.raw, blurManager, snapManager)
-    monitorBindPending()
+    surfaceExtrasSetGlobals(connection.display, display, compositor.raw, blurManager, snapManager)
+    monitorBindPending(connection.registry.raw)
     discard connection.Roundtrip()
-    monitorDrainQueued()
+    monitorDrainQueued(connection.display)
     .Some(platformGlobals {
+        displayHandle = display
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
         seat = seat
         pointer = .None
         keyboard = .None
+        touch = .None
         decorationManager = decorationManager
         decorationMode = decorationMode
         wmVersion = smallerVersion(wmVersion, 7)
@@ -373,7 +378,6 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         exporter = exporter
         tabletSeat = tabletSeat
         tabletTools = newArena<waylandTabletTool>()
-        tabletDevices = newArena<u64>()
         pointerGestures = pointerGestures
         gestureSwipe = .None
         gesturePinch = .None
@@ -401,15 +405,36 @@ fn bindTextInput(&globals platformGlobals) void {
     ui.Edit(fn(&state UiState) void capture(textInput) { imBindTextInput(&state, textInput) })
 }
 
-/// The live toplevels marked presented, as slot and generation pairs.
-fn presentedWindows(&resetting bool) own arena<WidgetId> {
-    ui.Edit(fn(&state UiState) own arena<WidgetId> capture(&resetting) {
+fn windowDisplayHandle(node widgetNode, fallback u32) u32 {
+    if node.requestedDisplay == 0 return fallback
+    node.requestedDisplay
+}
+
+/// The live toplevels marked presented on one display, as slot and generation pairs.
+fn presentedWindows(display u32, &resetting bool) own arena<WidgetId> {
+    const defaultDisplay = currentDisplayHandle()
+    ui.Edit(fn(&state UiState) own arena<WidgetId> capture(display, defaultDisplay, &resetting) {
         var found = newArena<WidgetId>()
         var index u64 = 0
         while index < state.windows.len() {
             const slot = visitArena<u32, u32>(&state.windows, index, fn(value u32) u32 { value })
             index += 1
             var node = takeWidget(&state, slot)
+            if windowDisplayHandle(node, defaultDisplay) != display {
+                restoreWidget(&state, slot, $node)
+                continue
+            }
+            const id = WidgetId { Slot = slot Generation = node.generation }
+            match attachedSurfaceDisplay(id) {
+                Some(owner): {
+                    if owner != display {
+                        resetting = true
+                        restoreWidget(&state, slot, $node)
+                        continue
+                    }
+                }
+                None: {}
+            }
             const discardSurface = node.surfaceReset == 1
             if discardSurface {
                 node.surfaceReset = 2
@@ -500,8 +525,12 @@ fn windowDecoratedOf(id WidgetId) bool {
 
 /// Creates the toplevel, xdg or layer, and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) own windowRecord {
-    const surface = globals.compositor.CreateSurface()
-    surfaceExtrasAttach(id, surface.raw, globals.viewporter)
+    const display = windowDisplayOf(id)
+    const surface = match ensureWindowNativeSurface(id, display.handle) {
+        Some(found): found
+        None: globals.compositor.CreateSurface()
+    }
+    surfaceExtrasAttach(id, connection.display, surface.raw, globals.viewporter)
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
     const layerConfig = layerConfigForWindow(id)
     launchStateWindowAdd(id, surface.raw, !layerConfig.enabled)
@@ -582,7 +611,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         }
     }
     sendInitialFullscreen(toplevel, id)
-    sendPendingRequests(toplevel, globals.seat, id.Slot)
+    sendPendingRequests(toplevel, globals.seat, id.Slot, nativeDisplayHandle(id))
     surface.Commit()
     if toplevel.raw != 0 { sendInitialStartupId(id, surface) }
     own windowRecord {
@@ -641,14 +670,14 @@ fn reportFrameTiming(slot u32, width i32, height i32, count i32, layout u64, sna
     discard io.WriteStderrText("sit-frame slot=" + format.U64(u64.From(slot)) + " size=" + format.I64(i64.From(width)) + "x" + format.I64(i64.From(height)) + " nodes=" + format.I64(i64.From(count)) + " layout_us=" + frameMicros(layout) + " snapshot_us=" + frameMicros(snapshot) + " pack_us=" + frameMicros(pack) + "\n")
 }
 
-fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64, renderScale f64) RenderFrame {
+fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64, renderScale f64) RenderFrame {
     const surfaceWidth = width + shadow.left + shadow.right
     const surfaceHeight = height + shadow.top + shadow.bottom
     const timed = frameTimingsWanted()
     const started = monotonicNanoseconds()
     var laidOut u64 = 0
     var snapped u64 = 0
-    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale, timed, &laidOut, &snapped) {
+    const built = ui.Edit(fn(&state UiState) builtFrame capture(display, slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale, timed, &laidOut, &snapped) {
         layoutSurfaceAt(&state, slot, shadow, width, height)
         if timed { laidOut = monotonicNanoseconds() }
         var nodes = newArena<GpuNode>()
@@ -661,6 +690,8 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
             scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
             snapshotWindow(&state, slot, &nodes, &scene)
         }
+        snapshotInspectorHighlight(&state, slot, &nodes)
+        inspectorRecordFrame(display, slot, surfaceWidth, surfaceHeight, renderScale, &nodes)
         captureWidgetPaintables(&state, slot)
         settleMovedFocus(&state, slot)
         var atlasRow i32 = 0
@@ -886,6 +917,26 @@ fn takeDrawNatives() own arena<u32> {
     ui.Edit(fn(&state UiState) own arena<u32> { replace state.drawNatives with newArena<u32>() })
 }
 
+/// The queued natives shown on one display, cleared; those of other open displays stay queued.
+fn takeDisplayDrawNatives(handle u32) own arena<u32> {
+    var queued = takeDrawNatives()
+    if queued.len() == 0 return queued
+    var found = newArena<u32>()
+    var index u64 = 0
+    while index < queued.len() {
+        const slot = readArena<u32, u32>(queued, index, fn(item u32) u32 { item })
+        index += 1
+        const shown = ui.Edit(fn(&state UiState) WidgetId capture(slot) { widgetIdOf(&state, slot) })
+        const other = nativeDisplayHandle(shown)
+        if other == handle || displayHandleIsClosed(other) {
+            discard found.add(slot)
+            continue
+        }
+        ui.Edit(fn(&state UiState) void capture(slot) { discard state.drawNatives.add(slot) })
+    }
+    found
+}
+
 fn markNativesDirty(&records arena<own windowRecord>, &natives arena<u32>) void {
     var index u64 = 0
     while index < records.len() {
@@ -920,7 +971,8 @@ fn takeFocusOnClick(&state UiState, slot u32) void {
 /// seat_handle_capabilities: binds a device when its capability appears and releases it when
 /// the capability goes away, so a pointer or keyboard that comes back gets a fresh object.
 fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
-    mirrorCapabilities(capabilities)
+    mirrorCapabilities(globals.displayHandle, capabilities)
+    updateWaylandTouchCapability(&globals, (capabilities & 4) != 0)
     const hasPointer = (capabilities & 1) != 0
     const hasKeyboard = (capabilities & 2) != 0
     match globals.pointer {
@@ -973,7 +1025,7 @@ fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
 
 /// Sends the queued window requests to the toplevels of mapped windows; requests for windows
 /// not mapped yet wait for their first commit.
-fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobals) void {
+fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobals, display u32) void {
     var requests = takeWindowRequests()
     var index u64 = 0
     while index < requests.len() {
@@ -981,6 +1033,11 @@ fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobal
         index += 1
         if request.kind == windowRequestBell() {
             const native = WidgetId { Slot = request.window Generation = request.serial }
+            const owner = attachedSurfaceDisplay(native) else { continue }
+            if owner != display {
+                ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
+                continue
+            }
             const raw = launchSurfaceOfWindow(native)
             if raw != 0 { ringSystemBell(&globals, wlSurface { raw = raw }) }
             continue
@@ -999,7 +1056,7 @@ fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobal
         }
         const record = records.take(position) else { continue }
         if record.toplevel.raw != 0 {
-            sendWindowRequest(record.toplevel, globals.seat, request)
+            sendWindowRequest(record.toplevel, globals.seat, request, display)
         }
         records.restore(position, $record)
     }
@@ -1007,17 +1064,17 @@ fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobal
 
 /// The requests queued before the window was mapped, sent before its first commit as
 /// maximize_initially and fullscreen_initially are.
-fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32) void {
+fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32, display u32) void {
     var requests = takeWindowRequests()
     var index u64 = 0
     while index < requests.len() {
         const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
         index += 1
-        if request.kind == layerRequestPush() {
+        if request.window == slot && request.kind == layerRequestPush() {
             continue
         }
         if request.window == slot && request.kind != windowRequestSetParent() && request.kind != windowRequestBell() {
-            sendWindowRequest(toplevel, seat, request)
+            sendWindowRequest(toplevel, seat, request, display)
             continue
         }
         ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
@@ -1173,39 +1230,7 @@ fn deliverPointing(&records arena<own windowRecord>, &globals platformGlobals, e
     }
     flushStateChanges()
     flushDeadControllers()
-    drainWindowRequests(&records, &globals)
-}
-
-/// The channels between the UI task, its socket reader and the render threads.
-struct loopLinks {
-    wakeSender Sender<i32>
-    wakeReceiver Receiver<i32>
-    resumeSender Sender<i32>
-    resumeReceiver Receiver<i32>
-    readySender Sender<i32>
-    readyReceiver Receiver<i32>
-}
-
-fn openLoopLinks() loopLinks {
-    const Channel { sender receiver } = channel<i32>(1)
-    withWake($sender, $receiver)
-}
-
-fn withWake($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>) loopLinks {
-    const Channel { sender receiver } = channel<i32>(1)
-    withResume($wakeSender, $wakeReceiver, $sender, $receiver)
-}
-
-fn withResume($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>, $resumeSender Sender<i32>, $resumeReceiver Receiver<i32>) loopLinks {
-    const Channel { sender receiver } = channel<i32>(8)
-    loopLinks {
-        wakeSender = wakeSender
-        wakeReceiver = wakeReceiver
-        resumeSender = resumeSender
-        resumeReceiver = resumeReceiver
-        readySender = sender
-        readyReceiver = receiver
-    }
+    drainWindowRequests(&records, &globals, event.display)
 }
 
 /// The channels between the UI thread and the application's bus task.
@@ -1231,37 +1256,14 @@ fn withBusRequests($requestSender Sender<busEvent>, $busRequests Receiver<busEve
     }
 }
 
-/// The UI thread: dispatches Wayland, keeps toplevels in step with the widget tree and feeds render threads.
-/// The display connection and the state of the UI thread's main context between two iterations, as GDK's
-/// display and GMainContext keep it.
-struct loopSession {
+/// The input, windows, rendering and socket state owned by one Wayland display.
+struct loopDisplay {
+    handle u32
     connection own wlConnection
     globals platformGlobals
-    identifier String
-    application bool
-    adopted bool
-    stopped bool
-    broken bool
-    busRequests Receiver<busEvent>
-    busSender Sender<busOutgoing>
-    settingsReceiver Receiver<portalUpdate>
-    applicationControl Option<own dbus.Control>
-    busTask Task<void>
-    atspiEvents Receiver<busEvent>
-    atspiOutSender Sender<busOutgoing>
-    atspiEnds Option<atspiBusEnds>
-    atspiTask Option<Task<void>>
-    exitStatus i32
-    wakeReceiver Receiver<i32>
-    resumeSender Sender<i32>
     readySender Sender<i32>
-    readyReceiver Receiver<i32>
     loopStop loopStopSignal
-    reader Task<void>
-    readerPause loopStopSignal
-    watchWakeReceiver Receiver<i32>
-    watchStepSender Sender<settingsWatchStep>
-    settingsWatcher Task<void>
+    reader own worker.Pool
     records own arena<own windowRecord>
     idleInhibitors own arena<idleInhibitorRecord>
     nextKey i32
@@ -1278,19 +1280,103 @@ struct loopSession {
     cursorShown u32
     dragShape u32
     keyboard keyboardSeat
-    frameReceiver Receiver<i32>
     selections waylandSelections
     transfers own arena<selectionTransfer>
     transferDoneSender Sender<u64>
-    transferDoneReceiver Receiver<u64>
+}
+
+enum displayEventPayload {
+    FrameReady(i32)
+    TransferDone(u64)
+}
+
+struct displayEvent {
+    handle u32
+    payload displayEventPayload
+}
+
+/// The reader resume and completion forwarding belong to the lifetime of one display.
+struct loopDisplaySource {
+    display loopDisplay
+    resumeSender Sender<i32>
+    completionStop Sender<i32>
+    completionTask Task<void>
+}
+
+task forwardDisplayEvents(handle u32, $ready Receiver<i32>, $transfers Receiver<u64>, $stop Receiver<i32>, $events Sender<displayEvent>) void {
+    while true {
+        var next displayEventPayload = .FrameReady(0)
+        select {
+            const finished = stop.receive(): {
+                discard finished
+                return
+            }
+            const frame = ready.receive(): { next = .FrameReady(frame) }
+            const transfer = transfers.receive(): { next = .TransferDone(transfer) }
+            else error: {
+                discard error
+                return
+            }
+        }
+        select {
+            const finished = stop.receive(): {
+                discard finished
+                return
+            }
+            events.send(displayEvent { handle = handle payload = next }): {}
+            else error: {
+                discard error
+                return
+            }
+        }
+    }
+}
+
+task stopDisplayEvents($stop Sender<i32>, $forwarding Task<void>) void {
+    discard stop.send(1)
+    $forwarding.wait()
+}
+
+/// Application sources shared by the Wayland displays serviced by the UI context.
+struct loopSession {
+    displays own arena<loopDisplaySource>
+    identifier String
+    application bool
+    adopted bool
+    stopped bool
+    broken bool
+    busRequests Receiver<busEvent>
+    busSender Sender<busOutgoing>
+    settingsReceiver Receiver<portalUpdate>
+    applicationControl Option<own dbus.Control>
+    busTask Task<void>
+    atspiEvents Receiver<busEvent>
+    atspiOutSender Sender<busOutgoing>
+    atspiEnds Option<atspiBusEnds>
+    atspiTask Option<Task<void>>
+    exitStatus i32
+    wakeReceiver Receiver<u32>
+    displayEvents Receiver<displayEvent>
+    frameReceiver Receiver<i32>
+    watchWakeReceiver Receiver<i32>
+    watchStepSender Sender<settingsWatchStep>
+    settingsStop loopStopSignal
+    settingsWatcher Task<void>
     postReceiver Receiver<uiPost>
 }
 
-/// The session lives here between iterations; present and ended stay valid while an iteration holds it.
+struct loopDisplayLinks {
+    wake Sender<u32>
+    events Sender<displayEvent>
+}
+
+/// Holds display sources submitted while callbacks or an iteration own the session.
 struct loopHostState {
     session Option<loopSession>
     present bool
     ended bool
+    displayLinks Option<loopDisplayLinks>
+    pendingDisplays own arena<loopDisplaySource>
 }
 
 @threadlocal
@@ -1311,7 +1397,10 @@ fn InInputDispatch() bool {
 }
 
 @threadlocal
-var loopHost loopHostState = loopHostState { session = .None present = false ended = false }
+var loopHost loopHostState = loopHostState {
+    session = .None present = false ended = false displayLinks = .None
+    pendingDisplays = newArena<loopDisplaySource>()
+}
 
 /// The result of one iteration: the session handed back and whether anything was dispatched.
 struct loopStep {
@@ -1329,6 +1418,7 @@ struct sessionBusParts {
 }
 
 task uiLoop($identifier String) i32 {
+    if displayIsClosing() return 1
     const flags = ui.Edit(fn(&state UiState) u32 { state.objects.application.flags })
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus(identifier, flags)
     discard primary
@@ -1354,7 +1444,7 @@ task uiLoop($identifier String) i32 {
     while loopSessionRunning() {
         discard Iterate(true)
     }
-    const ending = releaseLoopSession() else { return 0 }
+    const ending = releaseLoopSession() else { return displayExitStatus() }
     if ending.adopted && !ending.broken {
         var kept = ending
         kept.application = false
@@ -1378,6 +1468,7 @@ fn Init() void {
 
 /// gtk_init_check reports whether the display could be opened.
 fn InitCheck() bool {
+    if displayIsClosing() return false
     if loopSessionPresent() return true
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus("", 0)
     discard primary
@@ -1388,7 +1479,8 @@ fn InitCheck() bool {
     var opened = $opening.wait()
     const session = replace opened with .None else { return false }
     hostLoopSession($session)
-    true
+    finishRequestedDisplayClose()
+    loopSessionPresent()
 }
 
 /// g_main_context_iteration on the UI thread's context: dispatches what is ready (input, the frame, the
@@ -1401,6 +1493,7 @@ fn Iterate(block bool) bool {
     const step = $running.wait()
     const loopStep { session as stepped dispatched } = step
     hostLoopSession($stepped)
+    finishRequestedDisplayClose()
     dispatched
 }
 
@@ -1432,8 +1525,10 @@ fn takeLoopSession() Option<loopSession> {
 }
 
 fn hostLoopSession($session loopSession) void {
-    const ended = session.stopped || session.broken
-    var pending Option<loopSession> = .Some(session)
+    var hosted = session
+    attachPendingDisplaySources(&hosted.displays)
+    const ended = hosted.stopped || hosted.broken
+    var pending Option<loopSession> = .Some(hosted)
     loopHost.Edit(fn(&host loopHostState) void capture(&pending, ended) {
         const moved = replace pending with .None
         const previous = replace host.session with moved
@@ -1446,10 +1541,57 @@ fn hostLoopSession($session loopSession) void {
 /// Takes the session for good: the display is no longer the loop's.
 fn releaseLoopSession() Option<loopSession> {
     loopHost.Edit(fn(&host loopHostState) Option<loopSession> {
-        host.present = false
-        host.ended = false
-        replace host.session with .None
+        const session = replace host.session with .None
+        if session.IsSome() {
+            host.present = false
+            host.ended = false
+        }
+        session
     })
+}
+
+fn attachPendingDisplaySources(&displays arena<loopDisplaySource>) void {
+    loopHost.Edit(fn(&host loopHostState) void capture(&displays) {
+        var index u64 = 0
+        while index < host.pendingDisplays.len() {
+            const slot = index
+            index += 1
+            const source = host.pendingDisplays.take(slot) else { continue }
+            discard displays.add($source)
+        }
+        host.pendingDisplays.truncate(0)
+    })
+}
+
+fn openLoopDisplay(name Option<String>) Option<Display> {
+    const links = loopHost.Edit(fn(&host loopHostState) Option<loopDisplayLinks> {
+        const saved = replace host.displayLinks with .None
+        const current = saved else { return .None }
+        const cloned = loopDisplayLinks { wake = current.wake.clone() events = current.events.clone() }
+        host.displayLinks = .Some(current)
+        .Some(cloned)
+    }) else { return .None }
+    const loopDisplayLinks { wake events } = links
+    const connected = match name {
+        Some(socket): wlConnectNamed(socket)
+        None: wlConnect()
+    }
+    const opened = connected else { return .None }
+    var connection = opened
+    const handle = beginDisplayLifetime()
+    const globals = bindGlobals(&connection, handle) else {
+        forgetMonitors(connection.registry.raw)
+        finishDisplayClose(handle)
+        return .None
+    }
+    const source = startDisplayLoop(handle, $connection, $globals, $wake, $events)
+    var pending Option<loopDisplaySource> = .Some(source)
+    loopHost.Edit(fn(&host loopHostState) void capture(&pending) {
+        const arrived = replace pending with .None else { return }
+        discard host.pendingDisplays.add($arrived)
+    })
+    ui.Edit(fn(&state UiState) void { wakeParkedLoop(&state) })
+    .Some(Display { handle = handle })
 }
 
 fn loopSessionPresent() bool {
@@ -1550,49 +1692,44 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         }
         Some(found): found
     }
-    var globals = match bindGlobals(&connection) {
+    const displayHandle = beginDisplayLifetime()
+    var globals = match bindGlobals(&connection, displayHandle) {
         None: {
             print("sit: the compositor lacks wl_compositor or xdg_wm_base")
+            forgetMonitors(connection.registry.raw)
+            finishDisplayLifetime(1)
             return .None
         }
         Some(found): found
     }
-    const prefersServer = prefersServerDecorations(&globals)
-    ui.Edit(fn(&state UiState) void capture(prefersServer) { state.decorations.prefersServer = prefersServer })
-    launchStateBind(&connection, &globals)
+    const rawDisplay = connection.display
     const connecting = spawn connectSessionBus($sessionBus)
     const parts = $connecting.wait()
     const sessionBusParts { busRequests busSender settingsReceiver applicationControl busTask } = parts
+    bindDefaultLoopDisplay(rawDisplay, &globals)
     const Channel { sender as atspiEventSender receiver as atspiEvents } = channel<busEvent>(16)
     const Channel { sender as atspiOutSender receiver as atspiOutReceiver } = channel<busOutgoing>(16)
     const atspiEnds Option<atspiBusEnds> = .Some(atspiBusEnds { events = atspiEventSender outgoing = atspiOutReceiver })
     const atspiTask Option<Task<void>> = .None
-    const idleAvailable = match globals.idleInhibitManager {
-        None: false
-        Some(manager): {
-            discard manager
-            true
-        }
-    }
-    ui.Edit(fn(&state UiState) void capture(idleAvailable) { state.objects.application.idleInhibitAvailable = idleAvailable })
-    bindTextInput(&globals)
+    const Channel { sender as wakeSender receiver as wakeReceiver } = channel<u32>(4)
+    const Channel { sender as displayEventSender receiver as displayEvents } = channel<displayEvent>(24)
+    var links Option<loopDisplayLinks> = .Some(loopDisplayLinks { wake = wakeSender.clone() events = displayEventSender.clone() })
+    loopHost.Edit(fn(&host loopHostState) void capture(&links) {
+        host.displayLinks = replace links with .None
+    })
+    const activeDisplay = startDisplayLoop(displayHandle, $connection, $globals, $wakeSender, $displayEventSender)
+    var displays = newArena<loopDisplaySource>()
+    discard displays.add($activeDisplay)
     var exitStatus i32 = 0
     if application {
         applicationStartup()
         exitStatus = applicationLocalCommandLine()
     }
-    const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
-    const loopStop = openLoopStop()
-    const readerPause = openLoopStop()
-    const reader = spawn wlReadLoop(connection.display, readerPause.fd, loopStop.fd, $wakeSender, $resumeReceiver)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
-    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), loopStop.fd, $watchWakeSender, $watchStepReceiver)
-    var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
-    selectionsBindSeat(&selections, globals.seat)
-    const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
+    const settingsStop = openLoopStop()
+    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), settingsStop.fd, $watchWakeSender, $watchStepReceiver)
     .Some(loopSession {
-        connection = connection
-        globals = globals
+        displays = displays
         identifier = identifier
         application = application
         adopted = false
@@ -1609,70 +1746,103 @@ task openLoopSession($identifier String, application bool, $sessionBus Option<ow
         atspiTask = atspiTask
         exitStatus = exitStatus
         wakeReceiver = wakeReceiver
-        resumeSender = resumeSender
-        readySender = readySender
-        readyReceiver = readyReceiver
-        loopStop = loopStop
-        reader = reader
-        readerPause = readerPause
+        displayEvents = displayEvents
+        frameReceiver = openFrameWake()
         watchWakeReceiver = watchWakeReceiver
         watchStepSender = watchStepSender
+        settingsStop = settingsStop
         settingsWatcher = settingsWatcher
-        records = newArena<own windowRecord>()
-        idleInhibitors = newArena<idleInhibitorRecord>()
-        nextKey = 1
-        pointerWindow = .None
-        pointerSerial = 0
-        pointerX = 0.0
-        pointerY = 0.0
-        pointerSlot = noWidget()
-        buttonMask = 0
-        implicitGrab = false
-        pressSerial = 0
-        grabSerial = 0
-        axes = newAxisFrame()
-        cursorShown = 0
-        dragShape = 0
-        keyboard = newKeyboardSeat()
-        frameReceiver = openFrameWake()
-        selections = selections
-        transfers = newArena<selectionTransfer>()
-        transferDoneSender = transferDoneSender
-        transferDoneReceiver = transferDoneReceiver
         postReceiver = takeUiPostReceiver()
     })
 }
 
-/// One pass of the UI loop: input, layout and paint, the bus, then the sources and the wait.
-task loopIterate($taken loopSession, block bool) loopStep {
-    const loopSession { connection as enteringConnection globals as enteringGlobals identifier as enteringIdentifier application as enteringApplication adopted as enteringAdopted stopped as enteringStopped broken as enteringBroken busRequests as enteringBusRequests busSender as enteringBusSender settingsReceiver as enteringSettingsReceiver applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender atspiEnds as enteringAtspiEnds atspiTask as enteringAtspiTask exitStatus as enteringExitStatus wakeReceiver as enteringWakeReceiver resumeSender as enteringResumeSender readySender as enteringReadySender readyReceiver as enteringReadyReceiver loopStop as enteringLoopStop reader as enteringReader readerPause as enteringReaderPause watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsWatcher as enteringSettingsWatcher records as enteringRecords idleInhibitors as enteringIdleInhibitors nextKey as enteringNextKey pointerWindow as enteringPointerWindow pointerSerial as enteringPointerSerial pointerX as enteringPointerX pointerY as enteringPointerY pointerSlot as enteringPointerSlot buttonMask as enteringButtonMask implicitGrab as enteringImplicitGrab pressSerial as enteringPressSerial grabSerial as enteringGrabSerial axes as enteringAxes cursorShown as enteringCursorShown dragShape as enteringDragShape keyboard as enteringKeyboard frameReceiver as enteringFrameReceiver selections as enteringSelections transfers as enteringTransfers transferDoneSender as enteringTransferDoneSender transferDoneReceiver as enteringTransferDoneReceiver postReceiver as enteringPostReceiver } = taken
+fn bindDefaultLoopDisplay(rawDisplay u64, &globals platformGlobals) void {
+    const prefersServer = prefersServerDecorations(&globals)
+    const idleAvailable = globals.idleInhibitManager.IsSome()
+    ui.Edit(fn(&state UiState) void capture(prefersServer, idleAvailable) {
+        state.decorations.prefersServer = prefersServer
+        state.objects.application.idleInhibitAvailable = idleAvailable
+    })
+    launchStateBindRaw(rawDisplay, &globals)
+    bindTextInput(&globals)
+}
+
+/// Window keys never repeat across displays: a render task that leaves is found by its key alone.
+fn firstRecordKey(display u32) i32 {
+    const position = i32.From(display % 256) else { 0 }
+    position * 1000000 + 1
+}
+
+/// Starts the reader and allocates the surface, input and rendering state of one peer.
+fn startDisplayLoop(displayHandle u32, $connection own wlConnection, $globals platformGlobals, $wakeSender Sender<u32>, $displayEvents Sender<displayEvent>) loopDisplaySource {
+    const Channel { sender as resumeSender receiver as resumeReceiver } = channel<i32>(1)
+    const Channel { sender as readySender receiver as readyReceiver } = channel<i32>(8)
+    const loopStop = openLoopStop()
+    const reader = startWaylandReader(connection.display, displayHandle, loopStop.fd, $wakeSender, $resumeReceiver)
+    var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
+    selectionsBindSeat(&selections, globals.seat)
+    const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
+    const Channel { sender as completionStop receiver as stopReceiver } = channel<i32>(1)
+    const completionTask = spawn forwardDisplayEvents(displayHandle, $readyReceiver, $transferDoneReceiver, $stopReceiver, $displayEvents)
+    loopDisplaySource {
+        display = loopDisplay {
+            handle = displayHandle
+            connection = connection
+            globals = globals
+            readySender = readySender
+            loopStop = loopStop
+            reader = reader
+            records = newArena<own windowRecord>()
+            idleInhibitors = newArena<idleInhibitorRecord>()
+            nextKey = firstRecordKey(displayHandle)
+            pointerWindow = .None
+            pointerSerial = 0
+            pointerX = 0.0
+            pointerY = 0.0
+            pointerSlot = noWidget()
+            buttonMask = 0
+            implicitGrab = false
+            pressSerial = 0
+            grabSerial = 0
+            axes = newAxisFrame()
+            cursorShown = 0
+            dragShape = 0
+            keyboard = newKeyboardSeat()
+            selections = selections
+            transfers = newArena<selectionTransfer>()
+            transferDoneSender = transferDoneSender
+        }
+        resumeSender = resumeSender
+        completionStop = completionStop
+        completionTask = completionTask
+    }
+}
+
+struct displayPass {
+    display loopDisplay
+    dispatched bool
+    resetting bool
+    /// Milliseconds until a ticking window of the display wants its next frame.
+    tickWait u64
+}
+
+/// Services the queued events and frames of one display independently of application sources.
+task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationReads bool) displayPass {
+    const loopDisplay {
+        handle
+        connection as enteringConnection globals as enteringGlobals readySender as enteringReadySender
+        loopStop as enteringLoopStop reader as enteringReader records as enteringRecords
+        idleInhibitors as enteringIdleInhibitors nextKey as enteringNextKey pointerWindow as enteringPointerWindow pointerSerial as enteringPointerSerial
+        pointerX as enteringPointerX pointerY as enteringPointerY pointerSlot as enteringPointerSlot buttonMask as enteringButtonMask
+        implicitGrab as enteringImplicitGrab pressSerial as enteringPressSerial grabSerial as enteringGrabSerial axes as enteringAxes
+        cursorShown as enteringCursorShown dragShape as enteringDragShape keyboard as enteringKeyboard
+        selections as enteringSelections transfers as enteringTransfers transferDoneSender as enteringTransferDoneSender
+    } = pending
     var connection = enteringConnection
     var globals = enteringGlobals
-    var identifier = enteringIdentifier
-    var application = enteringApplication
-    var adopted = enteringAdopted
-    var stopped = enteringStopped
-    var broken = enteringBroken
-    var busRequests = enteringBusRequests
-    var busSender = enteringBusSender
-    var settingsReceiver = enteringSettingsReceiver
-    var applicationControl = enteringApplicationControl
-    var busTask = enteringBusTask
-    var atspiEvents = enteringAtspiEvents
-    var atspiOutSender = enteringAtspiOutSender
-    var atspiEnds = enteringAtspiEnds
-    var atspiTask = enteringAtspiTask
-    var exitStatus = enteringExitStatus
-    var wakeReceiver = enteringWakeReceiver
-    var resumeSender = enteringResumeSender
     var readySender = enteringReadySender
-    var readyReceiver = enteringReadyReceiver
     var loopStop = enteringLoopStop
     var reader = enteringReader
-    var readerPause = enteringReaderPause
-    var watchWakeReceiver = enteringWatchWakeReceiver
-    var watchStepSender = enteringWatchStepSender
-    var settingsWatcher = enteringSettingsWatcher
     var records = enteringRecords
     var idleInhibitors = enteringIdleInhibitors
     var nextKey = enteringNextKey
@@ -1689,311 +1859,577 @@ task loopIterate($taken loopSession, block bool) loopStep {
     var cursorShown = enteringCursorShown
     var dragShape = enteringDragShape
     var keyboard = enteringKeyboard
-    var frameReceiver = enteringFrameReceiver
     var selections = enteringSelections
     var transfers = enteringTransfers
     var transferDoneSender = enteringTransferDoneSender
-    var transferDoneReceiver = enteringTransferDoneReceiver
-    var postReceiver = enteringPostReceiver
     var dispatched = false
-    var readerResumed = false
-    while true {
-        setLoopParked(false)
-        const pendingDispatch = connection.DispatchPending()
-        if pendingDispatch < 0 || connection.Error() != 0 {
-            print("sit: lost the Wayland display after a protocol or connection error")
-            broken = true
-            break
-        }
+    discard connection.DispatchPending()
+    if applicationReads {
         deliverClipboardReads()
         deliverDropReads()
-        while true {
-            const event = wlNextEvent() else { break }
-            dispatched = true
-            const previous = swapInputDispatch(true)
-            loopDispatchEvent(&globals, &loopStop, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &axes, &cursorShown, &keyboard, &selections, &transfers, &transferDoneSender, $event)
-            mirrorPointer(pointerSlot, pointerX, pointerY, buttonMask)
-            discard swapInputDispatch(previous)
+    }
+    while true {
+        const event = connection.NextEvent() else { break }
+        dispatched = true
+        const previous = swapInputDispatch(true)
+        const previousDisplay = swapInputDisplay(handle)
+        loopDispatchEvent(&globals, &loopStop, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &axes, &cursorShown, &keyboard, &selections, &transfers, &transferDoneSender, $event)
+        mirrorPointer(handle, pointerSlot, pointerX, pointerY, buttonMask)
+        discard swapInputDisplay(previousDisplay)
+        discard swapInputDispatch(previous)
+    }
+    var resetting = false
+    var wanted = presentedWindows(handle, &resetting)
+    var index u64 = 0
+    while index < wanted.len() {
+        const id = visitArena<WidgetId, WidgetId>(&wanted, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        match recordIndexOf(&records, id) {
+            Some(existing): {
+                discard existing
+            }
+            None: {
+                const ready = readySender.clone()
+                discard records.add(openWindowRecord(&connection, &globals, id, nextKey, identifier, $ready))
+                nextKey += 1
+            }
         }
-        var resetting = false
-        var wanted = presentedWindows(&resetting)
-        var index u64 = 0
-        while index < wanted.len() {
-            const id = visitArena<WidgetId, WidgetId>(&wanted, index, fn(value WidgetId) WidgetId { value })
+    }
+    syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
+    startPendingDrags(&records, &globals, &selections, grabSerial)
+    syncDragSurfaces(&connection, &records, &nextKey, readySender)
+    cursorShown = showDragCursor(&globals, pointerSerial, &dragShape, cursorShown)
+    if dragShape == 0 && pointerSlot != noWidget() && pointerSerial != 0 && pointerWindow.IsSome() {
+        cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
+    }
+    index = 0
+    while index < records.len() {
+        const record = records.take(index) else {
             index += 1
-            match recordIndexOf(&records, id) {
-                Some(existing): {
-                    discard existing
-                }
-                None: {
-                    const ready = readySender.clone()
-                    discard records.add(openWindowRecord(&connection, &globals, id, nextKey, identifier, $ready))
-                    nextKey += 1
-                }
-            }
+            continue
         }
-        syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
-        startPendingDrags(&records, &globals, &selections, grabSerial)
-        syncDragSurfaces(&connection, &records, &nextKey, readySender)
-        cursorShown = showDragCursor(&globals, pointerSerial, &dragShape, cursorShown)
-        if dragShape == 0 && pointerSlot != noWidget() && pointerSerial != 0 && pointerWindow.IsSome() {
-            cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
+        const id = WidgetId { Slot = record.slot Generation = record.generation }
+        var keep = record.popup.active || (record.shell.raw == 0 && record.toplevel.raw == 0 && record.layerSurface.raw == 0)
+        if record.layerRemap {
+            keep = false
         }
-        index = 0
-        while index < records.len() {
-            const record = records.take(index) else {
-                index += 1
-                continue
+        var probe u64 = 0
+        while probe < wanted.len() {
+            const other = visitArena<WidgetId, WidgetId>(&wanted, probe, fn(value WidgetId) WidgetId { value })
+            if other.Slot == id.Slot && other.Generation == id.Generation {
+                keep = true
             }
-            const id = WidgetId { Slot = record.slot Generation = record.generation }
-            var keep = record.popup.active || (record.shell.raw == 0 && record.toplevel.raw == 0 && record.layerSurface.raw == 0)
-            if record.layerRemap {
-                keep = false
-            }
-            var probe u64 = 0
-            while probe < wanted.len() {
-                const other = visitArena<WidgetId, WidgetId>(&wanted, probe, fn(value WidgetId) WidgetId { value })
-                if other.Slot == id.Slot && other.Generation == id.Generation {
-                    keep = true
-                }
-                probe += 1
-            }
-            if keep {
-                records.restore(index, $record)
-                index += 1
-                continue
-            }
-            dropIdleInhibitor(&idleInhibitors, id)
-            closeWindowRecord($record)
-            setWindowActive(id, false)
-            pointerWindow = .None
-            index += 1
+            probe += 1
         }
-        flushMapChanges()
-        drainWindowRequests(&records, &globals)
-        if takeDrawRequest() {
-            markAllDirty(&records)
-        }
-        var drawNatives = takeDrawNatives()
-        if drawNatives.len() > 0 {
-            markNativesDirty(&records, &drawNatives)
-        }
-        var framed = newArena<u32>()
-        var tickWait u64 = 1000000
-        index = 0
-        var pointerRelaid = false
-        while index < records.len() {
-            const taken = records.take(index) else {
-                index += 1
-                continue
-            }
-            var record = taken
-            const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
-            var ticking = false
-            if record.configured && record.renderReady && !record.presenting && !record.dirty && (windowTicks(clockWindow) || windowUpdating(clockWindow)) {
-                const rest = windowTickRest(clockWindow)
-                ticking = rest == 0
-                if rest > 0 && rest < tickWait { tickWait = rest }
-            }
-            if !(record.configured && record.renderReady && !record.presenting && (record.dirty || ticking) && record.width > 0 && record.height > 0) {
-                records.restore(index, $record)
-                index += 1
-                continue
-            }
-            beginWindowFrame(clockWindow)
-            if ticking && !windowDrawQueued(record.slot) {
-                endWindowFrame(clockWindow, false)
-                const rest = restWindowTick(clockWindow)
-                if rest < tickWait { tickWait = rest }
-                records.restore(index, $record)
-                index += 1
-                continue
-            }
-            record.dirty = true
-            if record.layerSurface.raw != 0 {
-                layerRelayoutIfRequested(clockWindow, &record)
-            }
-            if record.toplevel.raw != 0 {
-                const slot = record.slot
-                const bounds = record.bounds
-                const requested = ui.Edit(fn(&state UiState) Option< [2]i32> capture(slot, bounds) {
-                    takeWindowDefaultSizeRequest(&state, slot, bounds)
-                })
-                match requested {
-                    Some(size): {
-                        record.width = size[0]
-                        record.height = size[1]
-                    }
-                    None: {}
-                }
-            }
-            const laidShadow = surfaceShadowOf(record.slot)
-            if record.slot == pointerSlot && surfaceNeedsAllocate(record.slot) { pointerRelaid = true }
-            settleListViews(record.slot, laidShadow, record.width, record.height)
-            const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
-            if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
-                if record.shell.raw != 0 {
-                    record.shell.SetWindowGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
-                }
-                record.geometry = geometry
-            }
-            discard framed.add(record.slot)
+        if keep {
             records.restore(index, $record)
             index += 1
+            continue
         }
-        if framed.len() > 0 {
-            dropDrawNatives(&framed)
-            syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
-        }
-        index = 0
-        while index < records.len() {
-            const taken = records.take(index) else {
-                index += 1
-                continue
-            }
-            var record = taken
-            if !slotListed(&framed, record.slot) || !(record.configured && record.renderReady && !record.presenting && record.dirty && record.width > 0 && record.height > 0) {
-                records.restore(index, $record)
-                index += 1
-                continue
-            }
-            const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
-            const shadow = surfaceShadowOf(record.slot)
-            recordCustomDraws(record.slot)
-            const renderScale = windowRenderScale(clockWindow)
-            var frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
-            emitWindowAllocated(clockWindow)
-            surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
-            if !record.popup.active && record.toplevel.raw != 0 {
-                const wantedHints = windowHintsOf(record.slot, record.bounds)
-                if wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3] {
-                    record.toplevel.SetMinSize(wantedHints[0], wantedHints[1])
-                    record.toplevel.SetMaxSize(wantedHints[2], wantedHints[3])
-                    record.hints = wantedHints
-                }
-            }
-            var input = surfaceInputRegion(record.slot, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
-            if !sameRegion(&input, &record.inputRegion) {
-                if input.len() > 0 {
-                    const region = globals.compositor.CreateRegion()
-                    var rect u64 = 0
-                    while rect < input.len() {
-                        const area = visitArena<regionRect, regionRect>(&input, rect, fn(item regionRect) regionRect { item })
-                        if area.Width > 0 && area.Height > 0 { region.Add(area.X, area.Y, area.Width, area.Height) }
-                        rect += 1
-                    }
-                    record.surface.SetInputRegion(.Some(region))
-                    region.Destroy()
-                } else {
-                    record.surface.SetInputRegion(.None)
-                }
-                record.inputRegion = input
-            }
-            const frameOpaque = frame.Opaque
-            if frameOpaque[0] != record.opaque[0] || frameOpaque[1] != record.opaque[1] || frameOpaque[2] != record.opaque[2] || frameOpaque[3] != record.opaque[3] {
-                if frameOpaque[2] > 0 && frameOpaque[3] > 0 {
-                    const region = globals.compositor.CreateRegion()
-                    region.Add(frameOpaque[0], frameOpaque[1], frameOpaque[2], frameOpaque[3])
-                    record.surface.SetOpaqueRegion(.Some(region))
-                    region.Destroy()
-                } else {
-                    record.surface.SetOpaqueRegion(.None)
-                }
-                record.opaque = frameOpaque
-            }
-            syncBackgroundEffect(clockWindow)
-            if record.toplevel.raw != 0 && wlProxyVersionOf(record.surface.raw) >= 5 {
-                const size = [record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom]
-                if size[0] != record.bufferSize[0] || size[1] != record.bufferSize[1] {
-                    const offset = windowGravityOffset(clockWindow, record.bufferSize, size)
-                    if offset[0] != 0 || offset[1] != 0 {
-                        record.surface.Offset(offset[0], offset[1])
-                    }
-                    record.bufferSize = size
-                }
-            }
-            frame.presentationSurface = record.surface.raw
-            const callbackTag = u32.From(record.key + 1) else { 0 }
-            frame.callbackTag = usize.From(callbackTag)
-            if globals.presentation != 0 {
-                const counter = FrameClock { window = clockWindow thread = currentUiThread() }.GetFrameCounter()
-                const keyBits = u32.From(record.key) else { 0 }
-                const frameBits = u32.From(counter) else { 0 }
-                const tag = if frameBits > 0 { (u64.From(keyBits) << 32) | u64.From(frameBits) } else { 0 }
-                frame.presentation = globals.presentation
-                frame.presentationTag = usize.From(tag)
-            }
-            const expectsPresentation = frame.presentationTag != 0
-            const atlasVersion = frame.AtlasVersion
-            const windowRecord { slot generation key surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
-            discard renderReady
-            discard presenting
-            discard dirty
-            discard sentAtlas
-            if shell.raw == 0 && toplevel.raw == 0 && layerSurface.raw == 0 && !popup.active {
-                const moved = dragSurfaceOffset(slot)
-                match moved {
-                    Some(delta): { surface.Offset(delta[0], delta[1]) }
-                    None: {}
-                }
-            }
-            discard frames.send(frame)
-            records.restore(index, $own windowRecord {
-                slot = slot
-                generation = generation
-                key = key
-                surface = surface
-                shell = shell
-                toplevel = toplevel
-                configured = configured
-                width = width
-                height = height
-                renderReady = false
-                presenting = true
-                dirty = false
-                sentAtlas = atlasVersion
-                sequence = sequence + 1
-                frames = frames
-                pool = pool
-                decoration = decoration
-                geometry = geometry
-                bufferSize = bufferSize
-                inputRegion = inputRegion
-                opaque = opaque
-                bounds = bounds
-                hints = hints
-                popup = popupFrameSent(popup)
-                layerSurface = layerSurface
-                layerNamespace = layerNamespace
-                layerNamespaceSet = layerNamespaceSet
-                layerLayer = layerLayer
-                layerMonitorRaw = layerMonitorRaw
-                layerPendingWidth = layerPendingWidth
-                layerPendingHeight = layerPendingHeight
-                layerConfiguredWidth = layerConfiguredWidth
-                layerConfiguredHeight = layerConfiguredHeight
-                layerSentWidth = layerSentWidth
-                layerSentHeight = layerSentHeight
-                layerSentExclusiveZone = layerSentExclusiveZone
-                layerRemap = layerRemap
-            })
-            endWindowFrame(clockWindow, expectsPresentation)
+        dropIdleInhibitor(&idleInhibitors, id)
+        const retain = widgetBool(id, fn(node widgetNode) bool {
+            kindIsWindow(node.kind) && node.realized && node.surfaceReset == 0 && !node.presented
+        })
+        retireWindowRecord($record, retain)
+        setWindowActive(id, false)
+        pointerWindow = .None
+        index += 1
+    }
+    flushMapChanges()
+    drainWindowRequests(&records, &globals, handle)
+    const inspectorDirty = takeInspectorHighlightUpdate(handle)
+    if takeDrawRequest() || inspectorDirty {
+        markAllDirty(&records)
+    }
+    var drawNatives = takeDisplayDrawNatives(handle)
+    if drawNatives.len() > 0 {
+        markNativesDirty(&records, &drawNatives)
+    }
+    var framed = newArena<u32>()
+    var tickWait u64 = 1000000
+    index = 0
+    var pointerRelaid = false
+    while index < records.len() {
+        const taken = records.take(index) else {
             index += 1
+            continue
         }
-        if pointerRelaid {
-            const previous = swapInputDispatch(true)
-            var held = pointerEvent(.MotionNotify, pointerSlot, 0, keyboard.modifiers | buttonMask, pointerX, pointerY)
-            const lastPress = pressSerial + 0
-            held.serial = lastPress
-            deliverPointing(&records, &globals, held)
-            discard swapInputDispatch(previous)
-            dispatched = true
+        var record = taken
+        const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
+        var ticking = false
+        if record.configured && record.renderReady && !record.presenting && !record.dirty && (windowTicks(clockWindow) || windowUpdating(clockWindow)) {
+            const rest = windowTickRest(clockWindow)
+            ticking = rest == 0
+            if rest > 0 && rest < tickWait { tickWait = rest }
         }
-        flushPopdowns(&records)
-        syncIdleInhibitors(&records, &globals, &idleInhibitors)
+        if !(record.configured && record.renderReady && !record.presenting && (record.dirty || ticking) && record.width > 0 && record.height > 0) {
+            records.restore(index, $record)
+            index += 1
+            continue
+        }
+        beginWindowFrame(clockWindow)
+        if ticking && !windowDrawQueued(record.slot) {
+            endWindowFrame(clockWindow, false)
+            const rest = restWindowTick(clockWindow)
+            if rest < tickWait { tickWait = rest }
+            records.restore(index, $record)
+            index += 1
+            continue
+        }
+        record.dirty = true
+        if record.layerSurface.raw != 0 {
+            layerRelayoutIfRequested(clockWindow, &record)
+        }
+        if record.toplevel.raw != 0 {
+            const slot = record.slot
+            const bounds = record.bounds
+            const requested = ui.Edit(fn(&state UiState) Option< [2]i32> capture(slot, bounds) {
+                takeWindowDefaultSizeRequest(&state, slot, bounds)
+            })
+            match requested {
+                Some(size): {
+                    record.width = size[0]
+                    record.height = size[1]
+                }
+                None: {}
+            }
+        }
+        const laidShadow = surfaceShadowOf(record.slot)
+        if record.slot == pointerSlot && surfaceNeedsAllocate(record.slot) { pointerRelaid = true }
+        settleListViews(record.slot, laidShadow, record.width, record.height)
+        const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
+        if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
+            if record.shell.raw != 0 {
+                record.shell.SetWindowGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
+            }
+            record.geometry = geometry
+        }
+        discard framed.add(record.slot)
+        records.restore(index, $record)
+        index += 1
+    }
+    if framed.len() > 0 {
+        dropDrawNatives(&framed)
+        syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
+    }
+    index = 0
+    while index < records.len() {
+        const taken = records.take(index) else {
+            index += 1
+            continue
+        }
+        var record = taken
+        if !slotListed(&framed, record.slot) || !(record.configured && record.renderReady && !record.presenting && record.dirty && record.width > 0 && record.height > 0) {
+            records.restore(index, $record)
+            index += 1
+            continue
+        }
+        const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
+        const shadow = surfaceShadowOf(record.slot)
+        recordCustomDraws(record.slot)
+        const renderScale = windowRenderScale(clockWindow)
+        var frame = buildWindowFrame(handle, record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
+        emitWindowAllocated(clockWindow)
+        surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
+        if !record.popup.active && record.toplevel.raw != 0 {
+            const wantedHints = windowHintsOf(record.slot, record.bounds)
+            if wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3] {
+                record.toplevel.SetMinSize(wantedHints[0], wantedHints[1])
+                record.toplevel.SetMaxSize(wantedHints[2], wantedHints[3])
+                record.hints = wantedHints
+            }
+        }
+        var input = surfaceInputRegion(record.slot, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
+        if !sameRegion(&input, &record.inputRegion) {
+            if input.len() > 0 {
+                const region = globals.compositor.CreateRegion()
+                var rect u64 = 0
+                while rect < input.len() {
+                    const area = visitArena<regionRect, regionRect>(&input, rect, fn(item regionRect) regionRect { item })
+                    if area.Width > 0 && area.Height > 0 { region.Add(area.X, area.Y, area.Width, area.Height) }
+                    rect += 1
+                }
+                record.surface.SetInputRegion(.Some(region))
+                region.Destroy()
+            } else {
+                record.surface.SetInputRegion(.None)
+            }
+            record.inputRegion = input
+        }
+        const frameOpaque = frame.Opaque
+        if frameOpaque[0] != record.opaque[0] || frameOpaque[1] != record.opaque[1] || frameOpaque[2] != record.opaque[2] || frameOpaque[3] != record.opaque[3] {
+            if frameOpaque[2] > 0 && frameOpaque[3] > 0 {
+                const region = globals.compositor.CreateRegion()
+                region.Add(frameOpaque[0], frameOpaque[1], frameOpaque[2], frameOpaque[3])
+                record.surface.SetOpaqueRegion(.Some(region))
+                region.Destroy()
+            } else {
+                record.surface.SetOpaqueRegion(.None)
+            }
+            record.opaque = frameOpaque
+        }
+        syncBackgroundEffect(clockWindow)
+        if record.toplevel.raw != 0 && wlProxyVersionOf(record.surface.raw) >= 5 {
+            const size = [record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom]
+            if size[0] != record.bufferSize[0] || size[1] != record.bufferSize[1] {
+                const offset = windowGravityOffset(clockWindow, record.bufferSize, size)
+                if offset[0] != 0 || offset[1] != 0 {
+                    record.surface.Offset(offset[0], offset[1])
+                }
+                record.bufferSize = size
+            }
+        }
+        frame.presentationSurface = record.surface.raw
+        const callbackTag = u32.From(record.key + 1) else { 0 }
+        frame.callbackTag = usize.From(callbackTag)
+        if globals.presentation != 0 {
+            const counter = FrameClock { window = clockWindow thread = currentUiThread() }.GetFrameCounter()
+            const keyBits = u32.From(record.key) else { 0 }
+            const frameBits = u32.From(counter) else { 0 }
+            const tag = if frameBits > 0 { (u64.From(keyBits) << 32) | u64.From(frameBits) } else { 0 }
+            frame.presentation = globals.presentation
+            frame.presentationTag = usize.From(tag)
+        }
+        const expectsPresentation = frame.presentationTag != 0
+        const atlasVersion = frame.AtlasVersion
+        const windowRecord { slot generation key surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+        discard renderReady
+        discard presenting
+        discard dirty
+        discard sentAtlas
+        if shell.raw == 0 && toplevel.raw == 0 && layerSurface.raw == 0 && !popup.active {
+            const moved = dragSurfaceOffset(slot)
+            match moved {
+                Some(delta): { surface.Offset(delta[0], delta[1]) }
+                None: {}
+            }
+        }
+        discard frames.send(frame)
+        records.restore(index, $own windowRecord {
+            slot = slot
+            generation = generation
+            key = key
+            surface = surface
+            shell = shell
+            toplevel = toplevel
+            configured = configured
+            width = width
+            height = height
+            renderReady = false
+            presenting = true
+            dirty = false
+            sentAtlas = atlasVersion
+            sequence = sequence + 1
+            frames = frames
+            pool = pool
+            decoration = decoration
+            geometry = geometry
+            bufferSize = bufferSize
+            inputRegion = inputRegion
+            opaque = opaque
+            bounds = bounds
+            hints = hints
+            popup = popupFrameSent(popup)
+            layerSurface = layerSurface
+            layerNamespace = layerNamespace
+            layerNamespaceSet = layerNamespaceSet
+            layerLayer = layerLayer
+            layerMonitorRaw = layerMonitorRaw
+            layerPendingWidth = layerPendingWidth
+            layerPendingHeight = layerPendingHeight
+            layerConfiguredWidth = layerConfiguredWidth
+            layerConfiguredHeight = layerConfiguredHeight
+            layerSentWidth = layerSentWidth
+            layerSentHeight = layerSentHeight
+            layerSentExclusiveZone = layerSentExclusiveZone
+            layerRemap = layerRemap
+        })
+        endWindowFrame(clockWindow, expectsPresentation)
+        index += 1
+    }
+    if pointerRelaid {
+        const previous = swapInputDispatch(true)
+        const previousDisplay = swapInputDisplay(handle)
+        var held = pointerEvent(.MotionNotify, pointerSlot, 0, keyboard.modifiers | buttonMask, pointerX, pointerY)
+        const lastPress = pressSerial + 0
+        held.serial = lastPress
+        deliverPointing(&records, &globals, held)
+        discard swapInputDisplay(previousDisplay)
+        discard swapInputDispatch(previous)
+        dispatched = true
+    }
+    flushPopdowns(&records)
+    syncIdleInhibitors(&records, &globals, &idleInhibitors)
+    if applicationReads {
         syncSelectionClaims(&selections)
         startClipboardReads(&selections, &transfers, loopStop.fd, transferDoneSender)
-        startDropReads(&selections, &transfers, loopStop.fd, transferDoneSender)
+    }
+    startDropReads(&selections, &transfers, loopStop.fd, transferDoneSender)
+    displayPass {
+        display = loopDisplay {
+            handle = handle
+            connection = connection
+            globals = globals
+            readySender = readySender
+            loopStop = loopStop
+            reader = reader
+            records = records
+            idleInhibitors = idleInhibitors
+            nextKey = nextKey
+            pointerWindow = pointerWindow
+            pointerSerial = pointerSerial
+            pointerX = pointerX
+            pointerY = pointerY
+            pointerSlot = pointerSlot
+            buttonMask = buttonMask
+            implicitGrab = implicitGrab
+            pressSerial = pressSerial
+            grabSerial = grabSerial
+            axes = axes
+            cursorShown = cursorShown
+            dragShape = dragShape
+            keyboard = keyboard
+            selections = selections
+            transfers = transfers
+            transferDoneSender = transferDoneSender
+        }
+        dispatched = dispatched
+        resetting = resetting
+        tickWait = tickWait
+    }
+}
+
+/// A renderer for this display can accept another frame.
+fn displayFrameReady(&display loopDisplay, readyCode i32) void {
+    if readyCode >= 536870912 && readyCode < 1073741824 {
+        renderFinished(readyCode - 536870912)
+        return
+    }
+    var key = readyCode
+    var accelerated = false
+    if key >= 1073741824 {
+        key -= 1073741824
+        accelerated = true
+    }
+    const dropped = key >= frameDropped()
+    if dropped { key -= frameDropped() }
+    const updated = accelerated && ui.Edit(fn(&state UiState) bool {
+        const previous = state.glassAccelerated
+        state.glassAccelerated = true
+        !previous
+    })
+    match recordIndexOfKey(&display.records, key) {
+        None: {}
+        Some(found): {
+            const taken = display.records.take(found) else { return }
+            var record = taken
+            record.renderReady = true
+            if dropped { record.presenting = false }
+            if updated {
+                record.dirty = true
+            }
+            display.records.restore(found, $record)
+        }
+    }
+}
+
+fn dispatchDisplayCompletion(&display loopDisplay, event displayEvent) void {
+    if event.handle != display.handle return
+    match event.payload {
+        FrameReady(code): displayFrameReady(&display, code)
+        TransferDone(id): joinSelectionTransfer(&display.transfers, id)
+    }
+}
+
+struct displaySourcesPass {
+    displays own arena<loopDisplaySource>
+    dispatched bool
+    resetting bool
+    tickWait u64
+}
+
+task serviceDisplaySources($entered own arena<loopDisplaySource>, $identifier String) displaySourcesPass {
+    var displays = entered
+    var dispatched = false
+    var resetting = false
+    var tickWait u64 = 1000000
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const source = displays.take(slot) else { continue }
+        if displayHandleIsClosed(source.display.handle) {
+            displays.restore(slot, $source)
+            continue
+        }
+        const loopDisplaySource { display resumeSender completionStop completionTask } = source
+        const isDefault = display.handle == currentDisplayHandle()
+        const servicing = spawn serviceLoopDisplay($display, text.Copy(identifier), isDefault)
+        const pass = $servicing.wait()
+        const displayPass { display as updated dispatched as handled resetting as needsReset tickWait as rest } = pass
+        displays.restore(slot, loopDisplaySource {
+            display = updated
+            resumeSender = resumeSender
+            completionStop = completionStop
+            completionTask = completionTask
+        })
+        dispatched = dispatched || handled
+        resetting = resetting || needsReset
+        if rest < tickWait { tickWait = rest }
+    }
+    displaySourcesPass { displays = displays dispatched = dispatched resetting = resetting tickWait = tickWait }
+}
+
+fn displaySourceWait(&displays arena<loopDisplaySource>, maximum u64) u64 {
+    var wait = maximum
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const held = displays.take(slot) else { continue }
+        var source = held
+        const popupPending = popupWorkPending(&source.display.records)
+        const repeat = keyRepeatWait(&source.display.keyboard)
+        displays.restore(slot, $source)
+        if popupPending return 0
+        if repeat < wait { wait = repeat }
+    }
+    wait
+}
+
+fn flushDisplaySources(&displays arena<loopDisplaySource>) void {
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const source = displays.take(slot) else { continue }
+        discard source.display.connection.Flush()
+        displays.restore(slot, $source)
+    }
+}
+
+fn repeatDisplayKeys(&displays arena<loopDisplaySource>) void {
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const held = displays.take(slot) else { continue }
+        var source = held
+        const previousDisplay = swapInputDisplay(source.display.handle)
+        const rawDisplay = source.display.connection.display
+        keyRepeatDue(&source.display.keyboard, wlDisplay { raw = rawDisplay })
+        discard swapInputDisplay(previousDisplay)
+        displays.restore(slot, $source)
+    }
+}
+
+fn routeDisplayCompletion(&displays arena<loopDisplaySource>, event displayEvent) void {
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const held = displays.take(slot) else { continue }
+        var source = held
+        const target = source.display.handle == event.handle
+        if target { dispatchDisplayCompletion(&source.display, event) }
+        displays.restore(slot, $source)
+        if target return
+    }
+}
+
+struct displayResume {
+    displays own arena<loopDisplaySource>
+    found bool
+    failed bool
+}
+
+task resumeDisplaySource($entered own arena<loopDisplaySource>, handle u32) displayResume {
+    var displays = entered
+    var found = false
+    var failed = false
+    var index u64 = 0
+    while index < displays.len() {
+        const slot = index
+        index += 1
+        const source = displays.take(slot) else { continue }
+        if source.display.handle != handle {
+            displays.restore(slot, $source)
+            continue
+        }
+        const loopDisplaySource { display resumeSender completionStop completionTask } = source
+        const pendingDispatch = display.connection.DispatchPending()
+        if pendingDispatch < 0 || display.connection.Error() != 0 {
+            print("sit: lost the Wayland display after a protocol or connection error")
+            failed = true
+        }
+        const resumed = resumeSender.send(1)
+        match resumed {
+            Ok: {}
+            Err(error): {
+                discard error
+                failed = true
+            }
+        }
+        displays.restore(slot, loopDisplaySource {
+            display = display
+            resumeSender = resumeSender
+            completionStop = completionStop
+            completionTask = completionTask
+        })
+        found = true
+        break
+    }
+    displayResume { displays = displays found = found failed = failed }
+}
+
+/// One pass of the UI loop: input, layout and paint, the bus, then the sources and the wait.
+task loopIterate($taken loopSession, block bool) loopStep {
+    const loopSession {
+        displays as enteringDisplays
+        identifier as enteringIdentifier application as enteringApplication adopted as enteringAdopted stopped as enteringStopped
+        broken as enteringBroken busRequests as enteringBusRequests busSender as enteringBusSender settingsReceiver as enteringSettingsReceiver
+        applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender
+        atspiEnds as enteringAtspiEnds atspiTask as enteringAtspiTask exitStatus as enteringExitStatus wakeReceiver as enteringWakeReceiver
+        watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsStop as enteringSettingsStop settingsWatcher as enteringSettingsWatcher
+        displayEvents as enteringDisplayEvents frameReceiver as enteringFrameReceiver postReceiver as enteringPostReceiver
+    } = taken
+    var displays = enteringDisplays
+    var identifier = enteringIdentifier
+    var application = enteringApplication
+    var adopted = enteringAdopted
+    var stopped = enteringStopped
+    var broken = enteringBroken
+    var busRequests = enteringBusRequests
+    var busSender = enteringBusSender
+    var settingsReceiver = enteringSettingsReceiver
+    var applicationControl = enteringApplicationControl
+    var busTask = enteringBusTask
+    var atspiEvents = enteringAtspiEvents
+    var atspiOutSender = enteringAtspiOutSender
+    var atspiEnds = enteringAtspiEnds
+    var atspiTask = enteringAtspiTask
+    var exitStatus = enteringExitStatus
+    var wakeReceiver = enteringWakeReceiver
+    var displayEvents = enteringDisplayEvents
+    var watchWakeReceiver = enteringWatchWakeReceiver
+    var watchStepSender = enteringWatchStepSender
+    var settingsStop = enteringSettingsStop
+    var settingsWatcher = enteringSettingsWatcher
+    var frameReceiver = enteringFrameReceiver
+    var postReceiver = enteringPostReceiver
+    var dispatched = false
+    while true {
+        if displayClosePending() break
+        attachPendingDisplaySources(&displays)
+        setLoopParked(false)
+        const servicing = spawn serviceDisplaySources($displays, text.Copy(identifier))
+        const pass = $servicing.wait()
+        const displaySourcesPass { displays as updatedDisplays dispatched as displayDispatched resetting tickWait } = pass
+        displays = updatedDisplays
+        inspectorPublishRecordings()
+        flushWidgetObservedModels()
+        inspectorRefreshDetails()
+        if displayDispatched { dispatched = true }
         var outbox = takeApplicationOutbox()
         if outbox.len() > 0 {
             const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
@@ -2020,7 +2456,8 @@ task loopIterate($taken loopSession, block bool) loopStep {
             joined += 1
             $lent.wait()
         }
-        discard connection.Flush()
+        flushDisplaySources(&displays)
+        if displayClosePending() break
         if application && !applicationKeepsRunning() {
             stopped = true
             break
@@ -2028,42 +2465,13 @@ task loopIterate($taken loopSession, block bool) loopStep {
         if dispatchUrgentTimeouts() {
             dispatched = true
         }
-        var lookWait = uiDeadlineWait()
-        if resetting || drawQueued() || popupWorkPending(&records) {
+        var lookWait = displaySourceWait(&displays, uiDeadlineWait())
+        if resetting || !block || dispatched || drawQueued() {
             lookWait = 0
         }
         if tickWait < 1000000 && tickWait * 1000 < lookWait { lookWait = tickWait * 1000 }
-        const repeatWait = keyRepeatWait(&keyboard)
-        if repeatWait < lookWait {
-            lookWait = repeatWait
-        }
-        if !block {
-            lookWait = 0
-        }
-        if block {
-            resumeSender.send(1) else error {
-                discard error
-                broken = true
-                break
-            }
-            readerResumed = true
-        }
         select {
             const frame = frameReceiver.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
                 dispatched = true
                 discard frame
@@ -2071,46 +2479,23 @@ task loopIterate($taken loopSession, block bool) loopStep {
             }
             const woken = wakeReceiver.receive(): {
                 setLoopParked(false)
-                readerResumed = false
-                if woken != 0 {
-                    dispatched = true
-                    discard connection.DispatchPending()
+                dispatched = true
+                const resuming = spawn resumeDisplaySource($displays, woken)
+                const resumedSource = $resuming.wait()
+                const displayResume { displays as resumed found failed } = resumedSource
+                displays = resumed
+                if failed {
+                    broken = true
+                    break
                 }
+                if !found continue
             }
             const changed = settingsReceiver.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
                 dispatched = true
                 applyPortalUpdate(changed)
             }
             const watched = watchWakeReceiver.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
                 dispatched = true
                 discard watched
@@ -2121,155 +2506,34 @@ task loopIterate($taken loopSession, block bool) loopStep {
                     break
                 }
             }
-            const finished = transferDoneReceiver.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
-                setLoopParked(false)
-                dispatched = true
-                joinSelectionTransfer(&transfers, finished)
-            }
             const posted = postReceiver.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
                 dispatched = true
                 runUiPost(posted)
             }
             const request = busRequests.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
                 dispatched = true
                 handleApplicationBusMessage(request)
             }
             const accessible = atspiEvents.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
                 dispatched = true
                 atspiHandleIncoming(accessible)
             }
-            const readyCode = readyReceiver.receive(): {
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
+            const completed = displayEvents.receive(): {
                 setLoopParked(false)
                 dispatched = true
-                if readyCode >= 536870912 && readyCode < 1073741824 {
-                    renderFinished(readyCode - 536870912)
-                    continue
-                }
-                var key = readyCode
-                var accelerated = false
-                if key >= 1073741824 {
-                    key -= 1073741824
-                    accelerated = true
-                }
-                const dropped = key >= frameDropped()
-                if dropped { key -= frameDropped() }
-                const updated = accelerated && ui.Edit(fn(&state UiState) bool {
-                    const previous = state.glassAccelerated
-                    state.glassAccelerated = true
-                    !previous
-                })
-                match recordIndexOfKey(&records, key) {
-                    None: {}
-                    Some(found): {
-                        const taken = records.take(found) else { continue }
-                        var record = taken
-                        record.renderReady = true
-                        if dropped { record.presenting = false }
-                        if updated {
-                            record.dirty = true
-                        }
-                        records.restore(found, $record)
-                    }
-                }
+                routeDisplayCompletion(&displays, completed)
             }
             timeout lookWait: {
-                var quiet = true
-                if readerResumed {
-                    signalEventFd(readerPause.fd)
-                    const readerStopped = wakeReceiver.receive() else error {
-                        discard error
-                        readerResumed = false
-                        broken = true
-                        break
-                    }
-                    readerResumed = false
-                    if readerStopped != 0 {
-                        quiet = false
-                        dispatched = true
-                        discard connection.DispatchPending()
-                    }
-                }
                 setLoopParked(false)
-                const ran = if quiet { dispatchTimeouts() } else { dispatchUrgentTimeouts() }
-                if ran {
+                if dispatchTimeouts() {
                     dispatched = true
                 }
                 lookEdgeReached()
                 expireFocusRings()
-                keyRepeatDue(&keyboard, wlDisplay { raw = connection.display })
+                repeatDisplayKeys(&displays)
             }
             else error: {
                 setLoopParked(false)
@@ -2282,8 +2546,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
     }
     loopStep {
         session = loopSession {
-            connection = connection
-            globals = globals
+            displays = displays
             identifier = identifier
             application = application
             adopted = adopted
@@ -2300,36 +2563,12 @@ task loopIterate($taken loopSession, block bool) loopStep {
             atspiTask = atspiTask
             exitStatus = exitStatus
             wakeReceiver = wakeReceiver
-            resumeSender = resumeSender
-            readySender = readySender
-            readyReceiver = readyReceiver
-            loopStop = loopStop
-            reader = reader
-            readerPause = readerPause
+            displayEvents = displayEvents
+            frameReceiver = frameReceiver
             watchWakeReceiver = watchWakeReceiver
             watchStepSender = watchStepSender
+            settingsStop = settingsStop
             settingsWatcher = settingsWatcher
-            records = records
-            idleInhibitors = idleInhibitors
-            nextKey = nextKey
-            pointerWindow = pointerWindow
-            pointerSerial = pointerSerial
-            pointerX = pointerX
-            pointerY = pointerY
-            pointerSlot = pointerSlot
-            buttonMask = buttonMask
-            implicitGrab = implicitGrab
-            pressSerial = pressSerial
-            grabSerial = grabSerial
-            axes = axes
-            cursorShown = cursorShown
-            dragShape = dragShape
-            keyboard = keyboard
-            frameReceiver = frameReceiver
-            selections = selections
-            transfers = transfers
-            transferDoneSender = transferDoneSender
-            transferDoneReceiver = transferDoneReceiver
             postReceiver = postReceiver
         }
         dispatched = dispatched
@@ -2354,10 +2593,11 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         return
     }
     handleTabletWaylandEvent(&globals, &records, keyboard.modifiers, event)
+    handleWaylandTouch(&records, &globals, keyboard.modifiers, event)
     match event {
         XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
-        WlRegistryGlobal(global): monitorRegistryGlobal(global.name, global.interface, global.version)
-        WlRegistryGlobalRemove(removed): monitorRegistryRemove(removed.name)
+        WlRegistryGlobal(global): monitorRegistryGlobal(global.proxy, global.name, global.interface, global.version)
+        WlRegistryGlobalRemove(removed): monitorRegistryRemove(removed.proxy, removed.name)
         WlSurfaceEnter(entered): {
             const window = recordIdOfSurface(&records, entered.proxy) else { return }
             monitorSurfaceEnter(window, entered.output)
@@ -2518,13 +2758,13 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         WlPointerFrame(frame): loopOnWlPointerFrame(&globals, &records, &pointerX, &pointerY, &pointerSlot, &buttonMask, &axes, &keyboard, frame)
         WlKeyboardKeymap(keymap): {
             discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
-            mirrorKeyboard(keyboard.xkb)
+            mirrorKeyboard(globals.displayHandle, keyboard.xkb)
         }
         WlKeyboardEnter(enter): loopOnWlKeyboardEnter(&records, &keyboard, enter)
         WlKeyboardLeave(leave): loopOnWlKeyboardLeave(&records, &keyboard, leave)
         WlKeyboardModifiers(modifiers): {
             keyboardModifiers(&keyboard, modifiers.modsDepressed, modifiers.modsLatched, modifiers.modsLocked, modifiers.group)
-            mirrorKeyboard(keyboard.xkb)
+            mirrorKeyboard(globals.displayHandle, keyboard.xkb)
         }
         WlKeyboardRepeatInfo(info): {
             keyboard.haveServerRepeat = true
@@ -2816,20 +3056,63 @@ fn loopOnWlPointerButton(&globals platformGlobals, &records arena<own windowReco
     cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
 }
 
-/// gdk_display_close: closes the windows, the bus and the loop's helper tasks.
-task closeLoopSession($session loopSession) i32 {
-    const loopSession { connection as closingConnection globals identifier application adopted stopped broken busRequests busSender settingsReceiver applicationControl busTask atspiEvents atspiOutSender atspiEnds atspiTask exitStatus wakeReceiver resumeSender readySender readyReceiver loopStop reader readerPause as closingReaderPause watchWakeReceiver watchStepSender settingsWatcher records as closingRecords idleInhibitors as closingIdleInhibitors nextKey pointerWindow pointerSerial pointerX pointerY pointerSlot buttonMask implicitGrab pressSerial grabSerial axes cursorShown dragShape keyboard frameReceiver selections transfers as closingTransfers transferDoneSender transferDoneReceiver postReceiver } = session
-    var records = closingRecords
-    var idleInhibitors = closingIdleInhibitors
+fn closeDisplayInputs(&display loopDisplay, forgetTablets bool) void {
+    match display.globals.tabletSeat {
+        Some(seat): seat.Destroy()
+        None: {}
+    }
+    if forgetTablets { forgetTabletDevices() }
+    forgetSeatMirror(display.handle)
+    forgetMonitors(display.connection.registry.raw)
+}
+
+/// Releases the surfaces and protocol objects belonging to one display.
+fn closeDisplayWindows(&display loopDisplay) void {
+    display.loopStop.Signal()
+    var remaining u64 = 0
+    while remaining < display.records.len() {
+        const record = display.records.take(remaining) else {
+            remaining += 1
+            continue
+        }
+        const window = WidgetId { Slot = record.slot Generation = record.generation }
+        dropIdleInhibitor(&display.idleInhibitors, window)
+        widgetUnrealize(window)
+        closeWindowRecord($record)
+        remaining += 1
+    }
+    var idle = idleRealizedWindows(display.connection.display)
+    remaining = 0
+    while remaining < idle.len() {
+        const slot = remaining
+        remaining += 1
+        const window = idle.take(slot) else { continue }
+        widgetUnrealize(window)
+    }
+    finishAllRetired()
+    if display.globals.presentation != 0 { wpPresentation { raw = display.globals.presentation }.Destroy() }
+    surfaceExtrasForgetDisplay(display.connection.display)
+    discard display.connection.Flush()
+}
+
+/// Stops a display's helper tasks before its native connection is dropped.
+fn stopDisplayLoop($endingDisplay loopDisplay) void {
+    const loopDisplay {
+        handle as displayHandle
+        connection globals readySender
+        loopStop reader records
+        idleInhibitors nextKey pointerWindow pointerSerial
+        pointerX pointerY pointerSlot buttonMask
+        implicitGrab pressSerial grabSerial axes
+        cursorShown dragShape keyboard
+        selections transfers as closingTransfers transferDoneSender
+    } = endingDisplay
     var transfers = closingTransfers
-    var connection = closingConnection
-    var readerPause = closingReaderPause
-    discard identifier
-    discard adopted
-    discard stopped
-    discard broken
+    discard displayHandle
+    discard globals
+    discard records
+    discard idleInhibitors
     discard readySender
-    discard readyReceiver
     discard nextKey
     discard pointerWindow
     discard pointerSerial
@@ -2844,32 +3127,93 @@ task closeLoopSession($session loopSession) i32 {
     discard cursorShown
     discard dragShape
     discard keyboard
-    discard frameReceiver
     discard selections
     discard transferDoneSender
-    discard transferDoneReceiver
-    discard postReceiver
-    forgetUiPostChannel()
-    match globals.tabletSeat {
-        Some(seat): seat.Destroy()
-        None: {}
-    }
-    forgetMonitors()
-    forgetMenuExports()
-    stopAllFdWatches()
-    var remaining u64 = 0
-    while remaining < records.len() {
-        const record = records.take(remaining) else {
-            remaining += 1
+    joinAllSelectionTransfers(&transfers)
+    reader.Cancel()
+    loopStop.Close()
+    discard connection
+}
+
+task retireLoopDisplays($taken loopSession) loopSession {
+    var session = taken
+    attachPendingDisplaySources(&session.displays)
+    const before = currentDisplayHandle()
+    var index u64 = 0
+    while index < session.displays.len() && hasLiveLoopDisplay() {
+        const slot = index
+        index += 1
+        const held = session.displays.take(slot) else { continue }
+        if !displayHandleIsClosed(held.display.handle) {
+            session.displays.restore(slot, $held)
             continue
         }
-        dropIdleInhibitor(&idleInhibitors, WidgetId { Slot = record.slot Generation = record.generation })
-        closeWindowRecord($record)
-        remaining += 1
+        const loopDisplaySource { display as retiring resumeSender completionStop completionTask } = held
+        var display = retiring
+        const handle = display.handle
+        closeDisplayInputs(&display, false)
+        const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+        $forwarder.wait()
+        closeDisplayWindows(&display)
+        discard resumeSender
+        stopDisplayLoop($display)
+        finishDisplayClose(handle)
     }
-    finishAllRetired()
-    if globals.presentation != 0 { wpPresentation { raw = globals.presentation }.Destroy() }
-    discard connection.Flush()
+    attachPendingDisplaySources(&session.displays)
+    const current = currentDisplayHandle()
+    if current != before {
+        index = 0
+        while index < session.displays.len() {
+            const slot = index
+            index += 1
+            const held = session.displays.take(slot) else { continue }
+            var source = held
+            const found = source.display.handle == current
+            if found {
+                const rawDisplay = source.display.connection.display
+                bindDefaultLoopDisplay(rawDisplay, &source.display.globals)
+            }
+            session.displays.restore(slot, $source)
+            if found break
+        }
+    }
+    session
+}
+
+/// gdk_display_close: closes the windows, the bus and the loop's helper tasks.
+task closeLoopSession($session loopSession) i32 {
+    const loopSession {
+        displays as remainingDisplays
+        identifier application adopted stopped
+        broken busRequests busSender settingsReceiver
+        applicationControl busTask atspiEvents atspiOutSender
+        atspiEnds atspiTask exitStatus wakeReceiver displayEvents
+        watchWakeReceiver watchStepSender settingsStop settingsWatcher
+        postReceiver frameReceiver
+    } = session
+    var closingDisplays = remainingDisplays
+    loopHost.Edit(fn(&host loopHostState) void { host.displayLinks = .None })
+    attachPendingDisplaySources(&closingDisplays)
+    discard identifier
+    discard adopted
+    discard stopped
+    discard frameReceiver
+    discard postReceiver
+    forgetUiPostChannel()
+    forgetTabletDevices()
+    forgetMenuExports()
+    stopAllFdWatches()
+    var index u64 = 0
+    while index < closingDisplays.len() {
+        const slot = index
+        index += 1
+        const held = closingDisplays.take(slot) else { continue }
+        var source = held
+        discard beginDisplayClose(source.display.handle, broken)
+        closeDisplayInputs(&source.display, false)
+        closeDisplayWindows(&source.display)
+        closingDisplays.restore(slot, $source)
+    }
     if application {
         applicationShutdown()
     }
@@ -2879,16 +3223,23 @@ task closeLoopSession($session loopSession) i32 {
         $forwarding.wait()
     }
     discard wakeReceiver
-    discard resumeSender
+    discard displayEvents
     discard watchWakeReceiver
     discard watchStepSender
-    loopStop.Signal()
-    joinAllSelectionTransfers(&transfers)
-    discard reader
-    readerPause.Close()
+    settingsStop.Signal()
+    index = 0
+    while index < closingDisplays.len() {
+        const slot = index
+        index += 1
+        const source = closingDisplays.take(slot) else { continue }
+        const loopDisplaySource { display resumeSender completionStop completionTask } = source
+        const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+        $forwarder.wait()
+        discard resumeSender
+        stopDisplayLoop($display)
+    }
     discard settingsWatcher
     abortBus($applicationControl)
-    clearApplicationBusLinks()
     var atspiFinal = atspiTakeOutbox()
     if atspiFinal.len() > 0 {
         const forwarding = spawn sendApplicationOutbox(atspiOutSender.clone(), $atspiFinal)
@@ -2902,8 +3253,9 @@ task closeLoopSession($session loopSession) i32 {
     discard busRequests
     discard settingsReceiver
     discard busTask
-    loopStop.Close()
+    settingsStop.Close()
     launchStateUnbind()
+    finishDisplayLifetime(exitStatus)
     exitStatus
 }
 
@@ -3137,7 +3489,12 @@ fn finishAllRetired() void {
 
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record own windowRecord) void {
+    retireWindowRecord($record, false)
+}
+
+fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
     const windowRecord { slot generation key surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+    forgetWaylandTouchSurface(nativeDisplayHandle(WidgetId { Slot = slot Generation = generation }), surface.raw)
     discard bounds
     discard hints
     discard geometry
@@ -3189,6 +3546,13 @@ fn closeWindowRecord($record own windowRecord) void {
     if shell.raw != 0 {
         shell.Destroy()
     }
-    surfaceExtrasDetach(WidgetId { Slot = slot Generation = generation })
+    surfaceExtrasReleaseRole(WidgetId { Slot = slot Generation = generation }, retainSurface)
+    if retainSurface {
+        discard key
+        pool.Cancel()
+        surface.Attach(.None, 0, 0)
+        surface.Commit()
+        return
+    }
     retireRender(key, $pool, surface)
 }

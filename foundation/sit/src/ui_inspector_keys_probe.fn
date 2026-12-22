@@ -1,0 +1,65 @@
+package sit
+
+import sit.gio
+
+fn inspectorShortcutProbeWait(inspected Display, visible bool) Option<inspectorWindow> {
+    const deadline = monotonicNanoseconds() + 8000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        match findInspectorWindow(inspected) {
+            Some(entry): { if entry.window.GetVisible() == visible return .Some(entry) }
+            None: {}
+        }
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    .None
+}
+
+fn inspectorShortcutProbe() i32 {
+    if !InitCheck() return 1
+    const inspected = DisplayGetDefault() else { return 2 }
+    const schema = inspectorDebugSettingsSchema()
+    if !gio.SchemaHasKey(schema, "enable-inspector-keybinding") return 3
+    const settings = gio.NewSettings(schema)
+    if !settings.SetBoolean("enable-inspector-keybinding", true) ||
+        !settings.SetBoolean("inspector-warning", true) return 4
+    const specimen = NewWindow()
+    const button = NewButtonWithLabel("Inspector shortcut target")
+    const label = button.GetFirstChild() else { return 5 }
+    label.SetSensitive(false)
+    label.SetCanTarget(false)
+    specimen.SetChild(button)
+    specimen.SetDefaultSize(320, 180)
+    specimen.SetTitle("Inspector shortcut target")
+    specimen.Present()
+    if hostedDisplayFrame(0, specimen, 0) == 0 return 6
+    print("Inspector shortcut ready")
+    const entry = inspectorShortcutProbeWait(inspected, true) else { return 7 }
+    const warning = entry.warning else { return 8 }
+    if entry.screen.handle == inspected.handle || !warning.GetModal() return 9
+    const transient = warning.GetTransientFor() else { return 10 }
+    if !sameWidget(transient.Id(), entry.window.Id()) return 11
+    const child = warning.GetChild() else { return 12 }
+    const actions = child.GetLastChild() else { return 12 }
+    const cancel = actions.GetFirstChild() else { return 12 }
+    if !cancel.AsButton().IsSome() return 12
+    emitButtonClicked(cancel.Id())
+    if entry.window.GetVisible() return 13
+    if !settings.SetBoolean("inspector-warning", false) return 14
+    print("Ctrl+Shift+D opened the Inspector warning and Cancel hid it")
+    const reopened = inspectorShortcutProbeWait(inspected, true) else { return 15 }
+    if !sameWidget(entry.window.Id(), reopened.window.Id()) || reopened.warning.IsSome() return 16
+    const item = reopened.selection.GetSelectedItem() else { return 17 }
+    const row = TreeListRowOf(item) else { return 18 }
+    if !sameModelItem(row.GetItem(), .Widget(label.Id())) return 19
+    print("Ctrl+Shift+I opened the Inspector and selected the widget under the pointer")
+    if !activateInspectorShortcut(specimen.Id(), true) || entry.window.GetVisible() return 20
+    if !settings.SetBoolean("enable-inspector-keybinding", false) return 21
+    print("The toggle action hid the existing Inspector")
+    if activateInspectorShortcut(specimen.Id(), true) || entry.window.GetVisible() return 22
+    print("Disabling the keybinding kept the Inspector hidden")
+    settings.Close()
+    inspected.Close()
+    0
+}

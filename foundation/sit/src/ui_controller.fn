@@ -116,6 +116,7 @@ struct controllerRecord {
     points own arena<pointData>
     lastSequence u64
     device u32
+    deviceDisplay u32
     touchpad bool
     nPoints u32
     recognized bool
@@ -199,6 +200,7 @@ fn newControllerRecord(kind controllerKind, generation u32, group u32) controlle
         points = newArena<pointData>()
         lastSequence = pointerSequence()
         device = 0
+        deviceDisplay = 0
         touchpad = false
         nPoints = 1
         recognized = false

@@ -34,5 +34,11 @@ fn WaylandMonitorGetWlOutput(monitor Monitor) *void {
 
 /// gdk_wayland_surface_get_wl_surface: null once the surface has been destroyed.
 fn WaylandSurfaceGetWlSurface(surface Surface) *void {
-    waylandBorrowedPointer(launchSurfaceOfWindow(surface.native))
+    const native = surface.native
+    if surface.stamp == 0 return waylandBorrowedPointer(launchSurfaceOfWindow(native))
+    if !surface.isCurrent() || !surface.nativeHandle().GetSurface().IsSome() return waylandBorrowedPointer(0)
+    const raw = surfaceExtras.Edit(fn(&table surfaceExtraTable) u64 capture(native) {
+        surfaceOfWindow(&table, native)
+    })
+    waylandBorrowedPointer(raw)
 }

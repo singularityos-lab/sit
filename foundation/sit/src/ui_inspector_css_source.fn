@@ -1,0 +1,144 @@
+package sit
+
+import std.format
+import std.text
+
+fn inspectorCssSourceName(origin String) String {
+    if origin == "" return "<data>"
+    const directory = cssUrlDirectory(origin)
+    if directory == "" return text.Copy(origin)
+    const name = text.Slice(origin, text.ByteLen(directory) + 1, text.ByteLen(origin)) else error {
+        discard error
+        return text.Copy(origin)
+    }
+    name
+}
+
+fn inspectorCssSourceText(span cssSourceSpan, origin String) String {
+    const first = inspectorCssSourceName(origin) + ":" + format.U32(span.start.line) + ":" + format.U32(span.start.column)
+    if span.start.line != span.end.line return first + "-" + format.U32(span.end.line) + ":" + format.U32(span.end.column)
+    if span.start.column != span.end.column return first + "-" + format.U32(span.end.column)
+    first
+}
+
+fn inspectorCssCovers(declared cssProperty, name String, displayed cssProperty, displayedName String) bool {
+    if name == displayedName || name == "all" return true
+    match declared {
+        Background: displayedName == "background-color"
+        Border: {
+            match displayed {
+                BorderSideWidth(_): true
+                _: false
+            }
+        }
+        BorderWidth: {
+            match displayed {
+                BorderSideWidth(_): true
+                _: false
+            }
+        }
+        BorderSide(side): {
+            match displayed {
+                BorderSideWidth(value): value == side
+                _: false
+            }
+        }
+        Margin: {
+            match displayed {
+                MarginSide(_): true
+                _: false
+            }
+        }
+        Padding: {
+            match displayed {
+                PaddingSide(_): true
+                _: false
+            }
+        }
+        Outline: displayedName == "outline-color" || displayedName == "outline-width"
+        Font: displayedName == "font-family" || displayedName == "font-size" || displayedName == "font-weight"
+        _: false
+    }
+}
+
+struct inspectorCssWinningSource {
+    code cssProperty
+    name String
+    origin u64
+    location cssSourceSpan
+}
+
+fn inspectorCssDeclarationSource(&sheet cssSheet, winner cssWinner) inspectorCssWinningSource {
+    editArena<cssRule, inspectorCssWinningSource>(&sheet.rules, u64.From(winner.rule), fn(&rule cssRule) inspectorCssWinningSource capture(winner) {
+        const origin = rule.source
+        visitArena<cssDeclaration, inspectorCssWinningSource>(&rule.declarations, u64.From(winner.declaration), fn(declaration cssDeclaration) inspectorCssWinningSource capture(origin) {
+            inspectorCssWinningSource { code = declaration.code name = text.Copy(declaration.property) origin = origin location = declaration.location }
+        })
+    })
+}
+
+fn inspectorCssAssignLocations(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32, &fields arena<inspectorCssField>) void {
+    var winners = cascadeCssNode(&sheet, &index, &tree, node)
+    var order = orderedCssWinners(&winners)
+    var sources = newArena<inspectorCssWinningSource>()
+    var position u64 = 0
+    while position < order.len() {
+        const slot = visitArena<u64, u64>(&order, position, fn(value u64) u64 { value })
+        const winner = visitArena<cssWinner, cssWinner>(&winners, slot, fn(value cssWinner) cssWinner { value })
+        discard sources.add(inspectorCssDeclarationSource(&sheet, winner))
+        position += 1
+    }
+    var pass u8 = 0
+    while pass < 10 {
+        const important = pass >= 5
+        var stage = pass
+        if important { stage -= 5 }
+        position = 0
+        while position < order.len() {
+            const slot = visitArena<u64, u64>(&order, position, fn(value u64) u64 { value })
+            const winner = visitArena<cssWinner, cssWinner>(&winners, slot, fn(value cssWinner) cssWinner { value })
+            const source = visitArena<inspectorCssWinningSource, inspectorCssWinningSource>(&sources, position, fn(value inspectorCssWinningSource) inspectorCssWinningSource {
+                inspectorCssWinningSource { code = value.code name = text.Copy(value.name) origin = value.origin location = value.location }
+            })
+            position += 1
+            if winner.important != important || cssPass(source.code) != stage continue
+            const location = visitArena<String, String>(&sheet.sources, source.origin, fn(origin String) String capture(source) {
+                inspectorCssSourceText(source.location, origin)
+            })
+            var field u64 = 0
+            while field < fields.len() {
+                editArena<inspectorCssField, void>(&fields, field, fn(&entry inspectorCssField) void capture(source, location) {
+                    if inspectorCssCovers(source.code, source.name, entry.code, entry.name) { entry.location = text.Copy(location) }
+                })
+                field += 1
+            }
+        }
+        pass += 1
+    }
+}
+
+fn inspectorCssLocations(&state UiState, node u32, &fields arena<inspectorCssField>) void {
+    const cascade = styleCascadeOf(&state, node)
+    var tree = replace state.css with newCssTree()
+    match cascade {
+        Some(found): {
+            const slot = u64.From(found)
+            const taken = state.cascades.take(slot) else { panic("style cascade slot is empty") }
+            var held = taken
+            var sheet = replace held.sheet with newCssSheet()
+            var index = replace held.index with emptyCssIndex()
+            inspectorCssAssignLocations(&sheet, &index, &tree, node, &fields)
+            held.sheet = sheet
+            held.index = index
+            state.cascades.restore(slot, $held)
+        }
+        None: {
+            var sheet = replace state.sheet with newCssSheet()
+            var index = replace state.index with emptyCssIndex()
+            inspectorCssAssignLocations(&sheet, &index, &tree, node, &fields)
+            state.sheet = sheet
+            state.index = index
+        }
+    }
+    state.css = tree
+}

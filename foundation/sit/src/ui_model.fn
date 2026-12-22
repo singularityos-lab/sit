@@ -82,6 +82,7 @@ enum widgetKind {
     ModelButton
     Paned
     Expander
+    TreeExpander
     SearchBar
     CenterBox
     Frame
@@ -356,6 +357,9 @@ struct widgetNode {
     modal bool
     presented bool
     surfaceReset u8 = 0
+    requestedDisplay u32 = 0
+    displayChangeSerial u32 = 0
+    windowRootSuspended bool = false
     mapInhibited bool = false
     focusChild u32
     focusWidget u32
@@ -687,6 +691,7 @@ fn widgetCssName(kind widgetKind) String {
         ModelButton: "modelbutton"
         Paned: "paned"
         Expander: "expander-widget"
+        TreeExpander: "treeexpander"
         SearchBar: "searchbar"
         CenterBox: "box"
         Frame: "frame"

@@ -403,10 +403,26 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
         }
         None: {}
     }
-    const clock = state.iconClock
     var names = themedIconNames(iconName)
+    const path = match chooseIcon(&state.icons, &names, size, scale, 1, 0) {
+        None: ""
+        Some(found): text.Copy(found.path)
+    }
+    .Some(cacheIconFile(&state, key, path, size * scale))
+}
+
+/// A lookup already chose this file, potentially in a theme independent of the display.
+fn resolveIconFile(&state UiState, path String, size i32, scale i32) u64 {
+    const key = "file|" + path + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
+    const cached = cachedIconIndex(&state, key) else {
+        return cacheIconFile(&state, key, path, size * scale)
+    }
+    cached
+}
+
+fn cacheIconFile(&state UiState, key String, path String, pixels i32) u64 {
     var entry = own resolvedIcon {
-        key = key
+        key = text.Copy(key)
         path = ""
         symbolic = false
         source = ""
@@ -415,40 +431,34 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
         texture = .None
         nodeParsed = false
         node = .None
-        used = clock
+        used = state.iconClock
     }
-    match chooseIcon(&state.icons, &names, size, scale, 1, 0) {
-        None: {}
-        Some(found): {
-            const pixels = size * scale
-            const symbolic = iconPathIsSymbolic(found.path) && text.EndsWith(found.path, ".svg")
-            if symbolic {
-                match readText(found.path) {
-                    None: {}
-                    Some(source): {
-                        const intrinsic = svgIntrinsicSize(source)
-                        entry.path = text.Copy(found.path)
-                        entry.symbolic = true
-                        entry.width = intrinsic[0]
-                        entry.height = intrinsic[1]
-                        entry.source = source
-                    }
-                }
-            } else {
-                match loadIconTexture(found.path, pixels, state.iconDark, state.iconAccent) {
-                    None: {}
-                    Some(loaded): {
-                        entry.path = text.Copy(found.path)
-                        entry.symbolic = iconPathIsSymbolic(found.path)
-                        entry.width = realOf(loaded.width)
-                        entry.height = realOf(loaded.height)
-                        entry.texture = .Some(loaded)
-                    }
-                }
+    if path == "" return storeResolvedIcon(&state, $entry)
+    if iconPathIsSymbolic(path) && text.EndsWith(path, ".svg") {
+        match readText(path) {
+            None: {}
+            Some(source): {
+                const intrinsic = svgIntrinsicSize(source)
+                entry.path = text.Copy(path)
+                entry.symbolic = true
+                entry.width = intrinsic[0]
+                entry.height = intrinsic[1]
+                entry.source = source
+            }
+        }
+    } else {
+        match giconFileLayer(path, pixels, state.iconDark, state.iconAccent) {
+            None: {}
+            Some(loaded): {
+                entry.path = text.Copy(path)
+                entry.symbolic = iconPathIsSymbolic(path)
+                entry.width = realOf(loaded.width)
+                entry.height = realOf(loaded.height)
+                entry.texture = .Some(loaded)
             }
         }
     }
-    .Some(storeResolvedIcon(&state, $entry))
+    storeResolvedIcon(&state, $entry)
 }
 
 /// The cache slot holding key, marked used now; none on a miss.

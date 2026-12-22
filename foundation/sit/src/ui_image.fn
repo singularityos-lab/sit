@@ -5,30 +5,6 @@ import sit.gio as gio
 import std.text
 import std.bytes
 
-fn eventImageNotifyIconName() u8 {
-    227
-}
-
-fn eventImageNotifyPaintable() u8 {
-    228
-}
-
-fn eventImageNotifyStorageType() u8 {
-    229
-}
-
-fn eventImageNotifyFile() u8 {
-    230
-}
-
-fn eventImageNotifyResource() u8 {
-    231
-}
-
-fn eventImageNotifyGicon() u8 {
-    232
-}
-
 /// The GtkImageDefinition an image's icon helper draws, with the file or resource it came from.
 struct imageState {
     storage u8
@@ -63,16 +39,27 @@ fn imageStorageIn(&state UiState, slot u32) ImageType {
     entryIconStorage(imageStateOf(&state, slot).storage)
 }
 
+/// A frozen GObject notification batch retains the first occurrence of each property.
+fn imageNotifyOnce(&notes arena<String>, name String) void {
+    var index u64 = 0
+    while index < notes.len() {
+        const found = visitArena<String, bool>(&notes, index, fn(value String) bool capture(name) { text.Equal(value, name) })
+        if found return
+        index += 1
+    }
+    discard notes.add(text.Copy(name))
+}
+
 /// gtk_image_notify_for_storage_type.
-fn imageNoteForStorage(code u8, &notes arena<u8>) void {
+fn imageNoteForStorage(code u8, &notes arena<String>) void {
     if code == 1 {
-        discard notes.add(eventImageNotifyIconName())
+        imageNotifyOnce(&notes, "icon-name")
     }
     if code == 2 {
-        discard notes.add(eventImageNotifyGicon())
+        imageNotifyOnce(&notes, "gicon")
     }
     if code == 3 {
-        discard notes.add(eventImageNotifyPaintable())
+        imageNotifyOnce(&notes, "paintable")
     }
 }
 
@@ -83,7 +70,7 @@ fn imageHelperInvalidate(&state UiState, slot u32) void {
 
 /// gtk_image_clear_internal: the notifications of the definition being dropped, the file and
 /// resource forgotten, the paintable released and the icon helper emptied.
-fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
+fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<String>) void {
     var node = takeWidget(&state, slot)
     const code = node.image.storage
     const hadFile = node.image.file != ""
@@ -99,15 +86,15 @@ fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
     restoreWidget(&state, slot, $node)
     if notify {
         if code != 0 {
-            discard notes.add(eventImageNotifyStorageType())
+            imageNotifyOnce(&notes, "storage-type")
         }
-        discard notes.add(eventImageNotifyIconSize())
+        imageNotifyOnce(&notes, "icon-size")
         imageNoteForStorage(code, &notes)
         if hadFile {
-            discard notes.add(eventImageNotifyFile())
+            imageNotifyOnce(&notes, "file")
         }
         if hadResource {
-            discard notes.add(eventImageNotifyResource())
+            imageNotifyOnce(&notes, "resource")
         }
     }
     if !paintableIsNone(paintable) {
@@ -120,7 +107,7 @@ fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
 
 /// gtk_image_set_from_icon_name: an empty name leaves the image empty, as
 /// gtk_image_definition_new_icon_name gives no definition for it.
-fn imageSetIconNameIn(&state UiState, slot u32, iconName String, &notes arena<u8>) void {
+fn imageSetIconNameIn(&state UiState, slot u32, iconName String, &notes arena<String>) void {
     imageClearIn(&state, slot, true, &notes)
     if iconName != "" {
         var node = takeWidget(&state, slot)
@@ -129,25 +116,25 @@ fn imageSetIconNameIn(&state UiState, slot u32, iconName String, &notes arena<u8
         restoreWidget(&state, slot, $node)
         imageHelperInvalidate(&state, slot)
     }
-    discard notes.add(eventImageNotifyIconName())
-    discard notes.add(eventImageNotifyStorageType())
+    imageNotifyOnce(&notes, "icon-name")
+    imageNotifyOnce(&notes, "storage-type")
 }
 
 /// gtk_image_set_from_gicon with a serialized icon.
-fn imageSetGiconIn(&state UiState, slot u32, icon String, &notes arena<u8>) void {
+fn imageSetGiconIn(&state UiState, slot u32, icon String, &notes arena<String>) void {
     imageClearIn(&state, slot, true, &notes)
     var node = takeWidget(&state, slot)
     node.image.storage = 2
     node.image.gicon = text.Copy(icon)
     restoreWidget(&state, slot, $node)
     imageHelperInvalidate(&state, slot)
-    discard notes.add(eventImageNotifyGicon())
-    discard notes.add(eventImageNotifyStorageType())
+    imageNotifyOnce(&notes, "gicon")
+    imageNotifyOnce(&notes, "storage-type")
 }
 
 /// gtk_image_set_from_paintable: the image keeps a reference on paintable and follows its
 /// invalidations through paintableHoldersChanged.
-fn imageSetPaintableIn(&state UiState, slot u32, paintable PaintableId, &notes arena<u8>) void {
+fn imageSetPaintableIn(&state UiState, slot u32, paintable PaintableId, &notes arena<String>) void {
     const live = paintableLive(&state, paintable)
     if live {
         retainPaintable(&state, paintable)
@@ -160,25 +147,25 @@ fn imageSetPaintableIn(&state UiState, slot u32, paintable PaintableId, &notes a
         restoreWidget(&state, slot, $node)
         imageHelperInvalidate(&state, slot)
     }
-    discard notes.add(eventImageNotifyPaintable())
-    discard notes.add(eventImageNotifyStorageType())
+    imageNotifyOnce(&notes, "paintable")
+    imageNotifyOnce(&notes, "storage-type")
 }
 
 /// gtk_image_set_from_icon_name on an image the toolkit owns, whose notifications nobody hears.
 fn imageSetIconNameInternal(&state UiState, slot u32, iconName String) void {
-    var notes = newArena<u8>()
+    var notes = newArena<String>()
     imageSetIconNameIn(&state, slot, iconName, &notes)
 }
 
 /// gtk_image_set_from_paintable on an image the toolkit owns.
 fn imageSetPaintableInternal(&state UiState, slot u32, paintable PaintableId) void {
-    var notes = newArena<u8>()
+    var notes = newArena<String>()
     imageSetPaintableIn(&state, slot, paintable, &notes)
 }
 
 /// gtk_image_clear on an image the toolkit owns.
 fn imageClearInternal(&state UiState, slot u32) void {
-    var notes = newArena<u8>()
+    var notes = newArena<String>()
     imageClearIn(&state, slot, true, &notes)
 }
 
@@ -237,7 +224,7 @@ fn imagePaintableFromLoad(&state UiState, $load imageLoad, scale i32) PaintableI
 
 /// gtk_image_set_from_file and gtk_image_set_from_resource once the location is decoded: the
 /// image-missing icon when it gave nothing, else its paintable, with the location remembered.
-fn imageSetLoadedIn(&state UiState, slot u32, location String, resource bool, $load imageLoad, scale i32, &notes arena<u8>) void {
+fn imageSetLoadedIn(&state UiState, slot u32, location String, resource bool, $load imageLoad, scale i32, &notes arena<String>) void {
     imageClearIn(&state, slot, true, &notes)
     if location == "" return
     const paintable = imagePaintableFromLoad(&state, $load, scale)
@@ -255,13 +242,13 @@ fn imageSetLoadedIn(&state UiState, slot u32, location String, resource bool, $l
     }
     restoreWidget(&state, slot, $node)
     if resource {
-        discard notes.add(eventImageNotifyResource())
+        imageNotifyOnce(&notes, "resource")
     }
 }
 
 /// The dispose of GtkImage: gtk_image_clear_internal without notifications.
 fn imageWidgetDispose(&state UiState, slot u32) void {
-    var notes = newArena<u8>()
+    var notes = newArena<String>()
     imageClearIn(&state, slot, false, &notes)
 }
 
@@ -270,19 +257,20 @@ fn imageDrawsPaintable(node widgetNode, id PaintableId) bool {
     samePaintable(node.image.paintable, id)
 }
 
-/// Runs change on the image of id and emits the notifications it collected.
-fn imageChange(id WidgetId, change fn(&UiState, u32, &arena<u8>) void) void {
-    var notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, change) {
-        var collected = newArena<u8>()
+/// Runs change on the image of id and thaws the collected notifications in reverse order.
+fn imageChange(id WidgetId, change fn(&UiState, u32, &arena<String>) void) void {
+    var notes = ui.Edit(fn(&state UiState) own arena<String> capture(id, change) {
+        var collected = newArena<String>()
         const slot = liveSlot(&state, id) else { return collected }
         change(&state, slot, &collected)
         collected
     })
     flushStateChanges()
-    var index u64 = 0
-    while index < notes.len() {
-        emitEvent(id, visitArena<u8, u8>(&notes, index, fn(item u8) u8 { item }))
-        index += 1
+    var index = notes.len()
+    while index > 0 {
+        index -= 1
+        const property = visitArena<String, String>(&notes, index, fn(item String) String { text.Copy(item) })
+        notifyProperty(id, property)
     }
 }
 
@@ -298,7 +286,7 @@ fn imageSetLocation(id WidgetId, location String, resource bool) void {
     if location != "" {
         load = imageLoadLocation(path, scale)
     }
-    imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(location, resource, &load, scale) {
+    imageChange(id, fn(&state UiState, slot u32, &notes arena<String>) void capture(location, resource, &load, scale) {
         const moved = replace load with .Missing
         imageSetLoadedIn(&state, slot, location, resource, $moved, scale, &notes)
     })
@@ -364,7 +352,7 @@ fn imageSetGicon(id WidgetId, $icon gio.Icon) void {
     const serialized = gio.IconToString(&taken)
     match serialized {
         Some(written): {
-            imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(written) {
+            imageChange(id, fn(&state UiState, slot u32, &notes arena<String>) void capture(written) {
                 imageSetGiconIn(&state, slot, written, &notes)
             })
         }
@@ -391,7 +379,7 @@ fn imageSetBytesIcon(id WidgetId, $data own bytes.Bytes) void {
         None: {}
     }
     var pending Option<own bytes.Bytes> = .Some($data)
-    imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(&pending, &load, scale) {
+    imageChange(id, fn(&state UiState, slot u32, &notes arena<String>) void capture(&pending, &load, scale) {
         imageClearIn(&state, slot, true, &notes)
         const decoded = replace load with .Missing
         const paintable = imagePaintableFromLoad(&state, $decoded, scale)
@@ -403,7 +391,7 @@ fn imageSetBytesIcon(id WidgetId, $data own bytes.Bytes) void {
         if paintableIsNone(paintable) { node.iconName = "image-missing" }
         restoreWidget(&state, slot, $node)
         imageHelperInvalidate(&state, slot)
-        discard notes.add(eventImageNotifyGicon())
-        discard notes.add(eventImageNotifyStorageType())
+        imageNotifyOnce(&notes, "gicon")
+        imageNotifyOnce(&notes, "storage-type")
     })
 }

@@ -1,0 +1,41 @@
+package sit
+
+fn snapshotCairoProbe(destination String) i32 {
+    if !InitCheck() return 1
+    const display = DisplayGetDefault() else { return 2 }
+    const result = runSnapshotCairoProbe(destination)
+    display.Close()
+    result
+}
+
+fn runSnapshotCairoProbe(destination String) i32 {
+    const window = NewWindow()
+    window.SetDefaultSize(128, 100)
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 3
+    const renderer = window.GetRenderer() else { return 4 }
+    var snapshot = NewSnapshot()
+    snapshot.AppendColor(Rgba { Red = 0.125 Green = 0.25 Blue = 0.375 Alpha = 1.0 }, -16.0, -12.0, 112.0, 84.0)
+    snapshot.Save()
+    snapshot.Translate(2.0, 6.0)
+    snapshot.Scale(2.0, 1.0)
+    snapshot.PushClip(-4.0, 0.0, 22.0, 24.0)
+    snapshot.AppendCairo(-8.0, 4.0, 28.0, 18.0, fn(canvas Canvas) void {
+        canvas.SetSourceRgb(0.0, 0.75, 0.25)
+        canvas.Paint()
+        canvas.SetSourceRgba(0.75, 0.0, 0.75, 0.5)
+        canvas.Rectangle(-2.0, 6.0, 13.0, 12.0)
+        canvas.Fill()
+    })
+    snapshot.AppendColor(Rgba { Red = 1.0 Green = 0.75 Blue = 0.0 Alpha = 1.0 }, 3.0, 9.0, 5.0, 7.0)
+    snapshot.Pop()
+    snapshot.Restore()
+
+    const node = snapshot.ToNode() else { return 5 }
+    const bounds = node.GetBounds()
+    if bounds.X != -16.0 || bounds.Y != -12.0 || bounds.Width != 112.0 || bounds.Height != 84.0 return 6
+    const texture = renderer.RenderTexture(node, .None) else { return 7 }
+    if !texture.SaveToPng(destination) return 8
+    print("Cairo content obeyed snapshot order, bounds, transform and clip")
+    0
+}

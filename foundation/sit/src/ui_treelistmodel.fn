@@ -1,0 +1,485 @@
+package sit
+
+/// A GtkTreeListModel node. A removed row retains the item reachable through its handle.
+struct treeListNode {
+    parent u64
+    tree u64
+    item ModelItem
+    active bool
+    empty bool
+    model Option<ListModel>
+    subscription Subscription
+    children own arena<u64>
+}
+
+struct treeListRecord {
+    root u64
+    visible ListStore
+    passthrough bool
+    autoexpand bool
+    create Option<fn($ModelItem) Option<ListModel>>
+    projection own arena<u64>
+}
+
+struct treeListStore {
+    nodes own arena<treeListNode>
+    models own arena<treeListRecord>
+}
+
+@threadlocal
+var treeLists treeListStore = treeListStore { nodes = newArena<treeListNode>() models = newArena<treeListRecord>() }
+
+fn treeRowEventId(id u64) WidgetId {
+    const index = u32.From(id) else { return noWidgetId() }
+    objectEventId(12, index, 0)
+}
+
+fn notifyTreeRowsDetached(&rows arena<u64>) void {
+    var index u64 = 0
+    while index < rows.len() {
+        const id = treeRowEventId(treeRowAt(&rows, index))
+        index += 1
+        notifyProperty(id, "depth")
+        notifyProperty(id, "expandable")
+        notifyProperty(id, "expanded")
+    }
+}
+
+fn treeNodeSlot(id u64) u64 {
+    id - 1
+}
+
+fn newTreeNodeIn(&state treeListStore, tree u64, parent u64, $item ModelItem) u64 {
+    state.nodes.add(treeListNode {
+        parent = parent tree = tree item = item active = true empty = false
+        model = .None subscription = noSubscription() children = newArena<u64>()
+    }) + 1
+}
+
+fn treeNodeActiveIn(&state treeListStore, id u64) bool {
+    if id == 0 || id > state.nodes.len() return false
+    visitArena<treeListNode, bool>(&state.nodes, treeNodeSlot(id), fn(node treeListNode) bool { node.active })
+}
+
+fn treeNodeItemIn(&state treeListStore, id u64) ModelItem {
+    visitArena<treeListNode, ModelItem>(&state.nodes, treeNodeSlot(id), fn(node treeListNode) ModelItem { copyModelItem(node.item) })
+}
+
+fn treeChildIn(&state treeListStore, id u64, position u32) Option<TreeListRow> {
+    if !treeNodeActiveIn(&state, id) return .None
+    editArena<treeListNode, Option<TreeListRow>>(&state.nodes, treeNodeSlot(id), fn(&node treeListNode) Option<TreeListRow> capture(position) {
+        const index = u64.From(position)
+        if index >= node.children.len() return .None
+        const child = visitArena<u64, u64>(&node.children, index, fn(value u64) u64 { value })
+        .Some(TreeListRow { id = child })
+    })
+}
+
+fn treeNodeParentIn(&state treeListStore, id u64) u64 {
+    visitArena<treeListNode, u64>(&state.nodes, treeNodeSlot(id), fn(node treeListNode) u64 { node.parent })
+}
+
+fn treeNodeTreeIn(&state treeListStore, id u64) u64 {
+    visitArena<treeListNode, u64>(&state.nodes, treeNodeSlot(id), fn(node treeListNode) u64 { node.tree })
+}
+
+fn treeChildren(id u64) Option<ListModel> {
+    treeLists.Edit(fn(&state treeListStore) Option<ListModel> capture(id) {
+        if !treeNodeActiveIn(&state, id) return .None
+        visitArena<treeListNode, Option<ListModel>>(&state.nodes, treeNodeSlot(id), fn(node treeListNode) Option<ListModel> { node.model })
+    })
+}
+
+fn treeCreateChildModel(id u64) Option<ListModel> {
+    const facts = treeLists.Edit(fn(&state treeListStore) Option<[2]u64> capture(id) {
+        if !treeNodeActiveIn(&state, id) return .None
+        visitArena<treeListNode, Option<[2]u64>>(&state.nodes, treeNodeSlot(id), fn(node treeListNode) Option<[2]u64> {
+            if node.empty return .None
+            .Some([node.tree, node.parent])
+        })
+    }) else { return .None }
+    if facts[1] == 0 return .None
+    const tree = facts[0]
+    const item = treeLists.Edit(fn(&state treeListStore) ModelItem capture(id) { treeNodeItemIn(&state, id) })
+    const factory = treeLists.Edit(fn(&state treeListStore) Option<fn($ModelItem) Option<ListModel>> capture(tree) {
+        editArena<treeListRecord, Option<fn($ModelItem) Option<ListModel>>>(&state.models, tree, fn(&value treeListRecord) Option<fn($ModelItem) Option<ListModel>> {
+            replace value.create with .None
+        })
+    }) else { return .None }
+    const model = factory($item)
+    var pending Option<fn($ModelItem) Option<ListModel>> = .Some(factory)
+    treeLists.Edit(fn(&state treeListStore) void capture(tree, &pending) {
+        editArena<treeListRecord, void>(&state.models, tree, fn(&value treeListRecord) void capture(&pending) {
+            value.create = replace pending with .None
+        })
+    })
+    if !model.IsSome() {
+        treeLists.Edit(fn(&state treeListStore) void capture(id) {
+            editArena<treeListNode, void>(&state.nodes, treeNodeSlot(id), fn(&node treeListNode) void { node.empty = true })
+        })
+    }
+    model
+}
+
+fn treeFlattenIn(&state treeListStore, parent u64, &order arena<u64>) void {
+    var position u32 = 0
+    while true {
+        const child = treeChildIn(&state, parent, position) else { break }
+        position += 1
+        discard order.add(child.id)
+        treeFlattenIn(&state, child.id, &order)
+    }
+}
+
+struct treeListSplice {
+    position u32
+    removed u32
+    visible ListStore
+    additions own arena<ModelItem>
+}
+
+fn treeRowAt(&values arena<u64>, index u64) u64 {
+    visitArena<u64, u64>(&values, index, fn(value u64) u64 { value })
+}
+
+fn treeRefresh(tree u64) void {
+    const patch = treeLists.Edit(fn(&state treeListStore) treeListSplice capture(tree) {
+        const record = state.models.take(tree) else { panic("tree list model is missing") }
+        var model = record
+        var next = newArena<u64>()
+        treeFlattenIn(&state, model.root, &next)
+        const oldCount = model.projection.len()
+        const newCount = next.len()
+        var start u64 = 0
+        while start < oldCount && start < newCount {
+            if treeRowAt(&model.projection, start) != treeRowAt(&next, start) break
+            start += 1
+        }
+        var oldEnd = oldCount
+        var newEnd = newCount
+        while oldEnd > start && newEnd > start {
+            if treeRowAt(&model.projection, oldEnd - 1) != treeRowAt(&next, newEnd - 1) break
+            oldEnd -= 1
+            newEnd -= 1
+        }
+        var additions = newArena<ModelItem>()
+        var index = start
+        while index < newEnd {
+            const id = treeRowAt(&next, index)
+            index += 1
+            if model.passthrough {
+                discard additions.add(treeNodeItemIn(&state, id))
+            } else {
+                discard additions.add(.TreeRow(id))
+            }
+        }
+        model.projection = next
+        const visible = model.visible
+        state.models.restore(tree, $model)
+        const position = u32.From(start) else { 0 }
+        const removed = u32.From(oldEnd - start) else { 0 }
+        treeListSplice { position = position removed = removed visible = visible additions = additions }
+    })
+    const treeListSplice { position removed visible additions } = patch
+    const handle = visible.ModelHandle()
+    const added = additions.len()
+    if removed != 0 || added != 0 { storeSplice(handle, position, removed, $additions) }
+    if u64.From(removed) != added { notifyProperty(handle, "n-items") }
+
+}
+
+fn detachTreeNodeIn(&state treeListStore, id u64, &detached arena<u64>) void {
+    const found = state.nodes.take(treeNodeSlot(id)) else { return }
+    var node = found
+    node.active = false
+    node.parent = 0
+    node.model = .None
+    node.subscription.Cancel()
+    node.subscription = noSubscription()
+    var index u64 = 0
+    while index < node.children.len() {
+        const child = treeRowAt(&node.children, index)
+        index += 1
+        detachTreeNodeIn(&state, child, &detached)
+    }
+    node.children.truncate(0)
+    state.nodes.restore(treeNodeSlot(id), $node)
+    discard detached.add(id)
+}
+
+fn treeModelAutoexpand(tree u64) bool {
+    treeLists.Edit(fn(&state treeListStore) bool capture(tree) {
+        visitArena<treeListRecord, bool>(&state.models, tree, fn(model treeListRecord) bool { model.autoexpand })
+    })
+}
+
+fn treeUpdateChildren(parent u64, source ListModel, position u32, removed u32, added u32, emit bool) void {
+    var items = newArena<ModelItem>()
+    var change u32 = 0
+    while change < added {
+        const item = source.GetItem(position + change) else { return }
+        discard items.add($item)
+        change += 1
+    }
+    var detached = newArena<u64>()
+    const tree = treeLists.Edit(fn(&state treeListStore) Option<u64> capture(parent, position, removed, added, &items, &detached) {
+        if !treeNodeActiveIn(&state, parent) return .None
+        const found = state.nodes.take(treeNodeSlot(parent)) else { return .None }
+        var node = found
+        const id = node.tree
+        var children = newArena<u64>()
+        const start = u64.From(position)
+        const end = start + u64.From(removed)
+        var at u64 = 0
+        while at < start {
+            discard children.add(treeRowAt(&node.children, at))
+            at += 1
+        }
+        while at < end {
+            const child = treeRowAt(&node.children, at)
+            detachTreeNodeIn(&state, child, &detached)
+            at += 1
+        }
+        var inserted u64 = 0
+        while inserted < u64.From(added) {
+            const item = items.take(inserted) else { panic("tree list item is missing") }
+            discard children.add(newTreeNodeIn(&state, id, parent, $item))
+            inserted += 1
+        }
+        while at < node.children.len() {
+            discard children.add(treeRowAt(&node.children, at))
+            at += 1
+        }
+        node.children = children
+        state.nodes.restore(treeNodeSlot(parent), $node)
+        .Some(id)
+    }) else { return }
+    if treeModelAutoexpand(tree) {
+        var index u32 = 0
+        while index < added {
+            const row = treeLists.Edit(fn(&state treeListStore) Option<TreeListRow> capture(parent, position, index) {
+                treeChildIn(&state, parent, position + index)
+            }) else { break }
+            index += 1
+            treeExpand(row.id)
+        }
+    }
+    if emit { treeRefresh(tree) }
+    notifyTreeRowsDetached(&detached)
+}
+
+fn treeAttachChildren(parent u64, source ListModel) void {
+    const active = treeLists.Edit(fn(&state treeListStore) bool capture(parent) {
+        treeNodeActiveIn(&state, parent)
+    })
+    if !active return
+    const subscription = source.OnItemsChanged(fn(position u32, removed u32, added u32) void capture(parent, source) {
+        treeUpdateChildren(parent, source, position, removed, added, true)
+    })
+    treeLists.Edit(fn(&state treeListStore) void capture(parent, source, subscription) {
+        editArena<treeListNode, void>(&state.nodes, treeNodeSlot(parent), fn(&node treeListNode) void capture(source, subscription) {
+            node.model = .Some(source)
+            node.subscription = subscription
+        })
+    })
+    treeUpdateChildren(parent, source, 0, 0, source.GetNItems(), false)
+}
+
+fn treeExpand(id u64) void {
+    if treeChildren(id).IsSome() return
+    const source = treeCreateChildModel(id) else { return }
+    treeAttachChildren(id, source)
+}
+
+fn treeCollapse(id u64) own arena<u64> {
+    treeLists.Edit(fn(&state treeListStore) own arena<u64> capture(id) {
+        var detached = newArena<u64>()
+        const taken = state.nodes.take(treeNodeSlot(id)) else { return detached }
+        var node = taken
+        node.subscription.Cancel()
+        node.subscription = noSubscription()
+        node.model = .None
+        var index u64 = 0
+        while index < node.children.len() {
+            const child = treeRowAt(&node.children, index)
+            index += 1
+            detachTreeNodeIn(&state, child, &detached)
+        }
+        node.children.truncate(0)
+        state.nodes.restore(treeNodeSlot(id), $node)
+        detached
+    })
+}
+
+/// GtkTreeListModel: the live pre-order projection of the root model and expanded children.
+struct TreeListModel implements IsListModel {
+    root u64
+    source ListModel
+    visible ListStore
+    passthrough bool
+
+    fn ModelHandle(self) WidgetId {
+        self.visible.ModelHandle()
+    }
+
+    fn GetModel(self) ListModel { self.source }
+
+    fn GetPassthrough(self) bool { self.passthrough }
+
+    fn GetAutoexpand(self) bool {
+        const root = self.root
+        const tree = treeLists.Edit(fn(&state treeListStore) u64 capture(root) { treeNodeTreeIn(&state, root) })
+        treeModelAutoexpand(tree)
+    }
+
+    fn SetAutoexpand(self, enabled bool) void {
+        const root = self.root
+        const changed = treeLists.Edit(fn(&state treeListStore) bool capture(root, enabled) {
+            const tree = treeNodeTreeIn(&state, root)
+            editArena<treeListRecord, bool>(&state.models, tree, fn(&model treeListRecord) bool capture(enabled) {
+                if model.autoexpand == enabled return false
+                model.autoexpand = enabled
+                true
+            })
+        })
+        if changed { notifyProperty(self.ModelHandle(), "autoexpand") }
+    }
+
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        subscribeNotify(self.ModelHandle(), property, $handler)
+    }
+
+    fn GetRow(self, position u32) Option<TreeListRow> {
+        const root = self.root
+        treeLists.Edit(fn(&state treeListStore) Option<TreeListRow> capture(root, position) {
+            const tree = treeNodeTreeIn(&state, root)
+            editArena<treeListRecord, Option<TreeListRow>>(&state.models, tree, fn(&model treeListRecord) Option<TreeListRow> capture(position) {
+                const index = u64.From(position)
+                if index >= model.projection.len() return .None
+                .Some(TreeListRow { id = treeRowAt(&model.projection, index) })
+            })
+        })
+    }
+
+    fn GetChildRow(self, position u32) Option<TreeListRow> {
+        const root = self.root
+        treeLists.Edit(fn(&state treeListStore) Option<TreeListRow> capture(root, position) { treeChildIn(&state, root, position) })
+    }
+}
+
+fn NewTreeListModel(root IsListModel, passthrough bool, autoexpand bool, $create fn($ModelItem) Option<ListModel>) TreeListModel {
+    const store = NewListStore()
+    const source = ListModel { handle = root.ModelHandle() }
+    var pending Option<fn($ModelItem) Option<ListModel>> = .Some(create)
+    const identity = treeLists.Edit(fn(&state treeListStore) [2]u64 capture(store, passthrough, autoexpand, &pending) {
+        const factory = replace pending with .None
+        const callback = factory else { panic("tree list factory is missing") }
+        const tree = state.models.len()
+        const node = newTreeNodeIn(&state, tree, 0, .None)
+        discard state.models.add(treeListRecord {
+            root = node visible = store passthrough = passthrough autoexpand = autoexpand create = .Some(callback) projection = newArena<u64>()
+        })
+        [tree, node]
+    })
+    treeAttachChildren(identity[1], source)
+    treeRefresh(identity[0])
+    TreeListModel { root = identity[1] source = source visible = store passthrough = passthrough }
+}
+
+/// GtkTreeListRow: a persistent handle to an item in a tree model.
+struct TreeListRow {
+    id u64
+
+    fn GetItem(self) ModelItem {
+        const id = self.id
+        treeLists.Edit(fn(&state treeListStore) ModelItem capture(id) { treeNodeItemIn(&state, id) })
+    }
+
+    fn GetChildren(self) Option<ListModel> { treeChildren(self.id) }
+
+    fn GetExpanded(self) bool { treeChildren(self.id).IsSome() }
+
+    fn IsExpandable(self) bool {
+        if self.GetExpanded() return true
+        treeCreateChildModel(self.id).IsSome()
+    }
+
+    fn SetExpanded(self, enabled bool) void {
+        const id = self.id
+        const tree = treeLists.Edit(fn(&state treeListStore) Option<u64> capture(id) {
+            if !treeNodeActiveIn(&state, id) return .None
+            .Some(treeNodeTreeIn(&state, id))
+        }) else { return }
+        if self.GetExpanded() == enabled return
+        if enabled {
+            treeExpand(id)
+            treeRefresh(tree)
+        } else {
+            var detached = treeCollapse(id)
+            treeRefresh(tree)
+            notifyTreeRowsDetached(&detached)
+        }
+        const target = treeRowEventId(id)
+        notifyProperty(target, "expanded")
+        notifyProperty(target, "children")
+    }
+
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        subscribeNotify(treeRowEventId(self.id), property, $handler)
+    }
+
+    fn GetPosition(self) u32 {
+        const id = self.id
+        treeLists.Edit(fn(&state treeListStore) u32 capture(id) {
+            if !treeNodeActiveIn(&state, id) return 0
+            const tree = treeNodeTreeIn(&state, id)
+            editArena<treeListRecord, u32>(&state.models, tree, fn(&model treeListRecord) u32 capture(id) {
+                var index u64 = 0
+                while index < model.projection.len() {
+                    if treeRowAt(&model.projection, index) == id {
+                        const position = u32.From(index) else { return 0 }
+                        return position
+                    }
+                    index += 1
+                }
+                0
+            })
+        })
+    }
+
+    fn GetDepth(self) u32 {
+        const id = self.id
+        treeLists.Edit(fn(&state treeListStore) u32 capture(id) {
+            if !treeNodeActiveIn(&state, id) return 0
+            var depth u32 = 0
+            var parent = treeNodeParentIn(&state, id)
+            while parent != 0 {
+                parent = treeNodeParentIn(&state, parent)
+                if parent != 0 { depth += 1 }
+            }
+            depth
+        })
+    }
+
+    fn GetParent(self) Option<TreeListRow> {
+        const id = self.id
+        treeLists.Edit(fn(&state treeListStore) Option<TreeListRow> capture(id) {
+            if !treeNodeActiveIn(&state, id) return .None
+            const parent = treeNodeParentIn(&state, id)
+            if parent == 0 || treeNodeParentIn(&state, parent) == 0 return .None
+            .Some(TreeListRow { id = parent })
+        })
+    }
+
+    fn GetChildRow(self, position u32) Option<TreeListRow> {
+        const id = self.id
+        treeLists.Edit(fn(&state treeListStore) Option<TreeListRow> capture(id, position) { treeChildIn(&state, id, position) })
+    }
+}
+
+fn TreeListRowOf(item ModelItem) Option<TreeListRow> {
+    match item {
+        TreeRow(id): .Some(TreeListRow { id = id })
+        _: .None
+    }
+}

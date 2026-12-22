@@ -17,4 +17,9 @@ fn GetPosition(self) Option<EventPosition> {
     if !self.hasPosition return .None
     .Some(EventPosition { X = self.x Y = self.y })
 }
+
+/// gdk_event_get_pointer_emulated.
+fn GetPointerEmulated(self) bool {
+    self.emulatingPointer
+}
 }

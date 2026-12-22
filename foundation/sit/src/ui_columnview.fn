@@ -1,5 +1,6 @@
 package sit
 
+import reals
 import std.text
 
 /// GtkColumnViewColumn of the thread.
@@ -18,6 +19,8 @@ struct columnRecord {
     hasSorter bool
     sorterSubscription Subscription
     header u32
+    headerMenu Option<WidgetId>
+    headerPopup WidgetId
     label u32
     sortIcon u32
     x i32
@@ -137,6 +140,8 @@ fn columnFacts(&state UiState, column WidgetId) columnRecord {
             hasSorter = record.hasSorter
             sorterSubscription = record.sorterSubscription
             header = record.header
+            headerMenu = record.headerMenu
+            headerPopup = record.headerPopup
             label = record.label
             sortIcon = record.sortIcon
             x = record.x
@@ -161,6 +166,8 @@ fn newColumnRecord(generation u32) columnRecord {
         hasSorter = false
         sorterSubscription = noSubscription()
         header = noWidget()
+        headerMenu = .None
+        headerPopup = noWidgetId()
         label = noWidget()
         sortIcon = noWidget()
         x = 0
@@ -669,6 +676,61 @@ fn columnTitleReleased(column WidgetId) void {
     })
     if columnView.Slot == noWidget() return
     discard viewSorterChange(columnView, column, 2, false)
+}
+
+/// gtk_column_view_column_set_header_menu and gtk_column_view_title_set_menu.
+fn columnSetHeaderMenu(column WidgetId, menu Option<WidgetId>) void {
+    const changed = ui.Edit(fn(&state UiState) Option<WidgetId> capture(column, menu) {
+        const index = columnIndexOf(&state, column) else { return .None }
+        editColumn<Option<WidgetId>>(&state, index, fn(&record columnRecord) Option<WidgetId> capture(menu) {
+            var before = noWidgetId()
+            var after = noWidgetId()
+            match record.headerMenu {
+                Some(found): { before = found }
+                None: {}
+            }
+            match menu {
+                Some(found): { after = found }
+                None: {}
+            }
+            if sameWidget(before, after) return .None
+            record.headerMenu = menu
+            const popup = record.headerPopup
+            record.headerPopup = noWidgetId()
+            .Some(popup)
+        })
+    }) else { return }
+    if changed.Slot != noWidget() {
+        const old = widgetRefOfId(changed)
+        old.Unparent()
+        widgetDo(changed, fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
+    }
+    notifyProperty(column, "header-menu")
+}
+
+/// show_menu of GtkColumnViewTitle.
+fn columnTitleShowMenu(column WidgetId, header WidgetId, x f64, y f64) void {
+    const title = widgetRefOfId(header)
+    if !title.IsAlive() || !title.GetMapped() return
+    const facts = ui.Edit(fn(&state UiState) columnRecord capture(column) { columnFacts(&state, column) })
+    const model = facts.headerMenu else { return }
+    var popup = PopoverMenu { id = facts.headerPopup thread = currentUiThread() }
+    if !popup.IsAlive() {
+        popup = NewPopoverMenuFromModel(MenuModel { handle = model })
+        popup.SetParent(title)
+        popup.SetPosition(.Bottom)
+        popup.SetHasArrow(false)
+        popup.SetHalign(.Start)
+        const id = popup.Id()
+        ui.Edit(fn(&state UiState) void capture(column, id) {
+            const index = columnIndexOf(&state, column) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(id) { record.headerPopup = id })
+        })
+    }
+    const left = i32.From(reals.Whole(x)) else { return }
+    const top = i32.From(reals.Whole(y)) else { return }
+    popup.SetPointingTo(.Some(Rectangle { X = left Y = top Width = 1 Height = 1 }))
+    popup.Popup()
 }
 
 /// gtk_column_view_insert_column: the title joins the header, every row gets a cell.
@@ -1184,6 +1246,29 @@ fn ColumnViewType() usize {
 contract IsColumnViewColumn {
     fn ColumnHandle(self) WidgetId
 
+    /// gtk_column_view_column_get_header_menu.
+    fn GetHeaderMenu(self) Option<MenuModel> {
+        const column = self.ColumnHandle()
+        const menu = ui.Edit(fn(&state UiState) Option<WidgetId> capture(column) {
+            columnFacts(&state, column).headerMenu
+        }) else { return .None }
+        .Some(MenuModel { handle = menu })
+    }
+
+    /// gtk_column_view_column_set_header_menu.
+    fn SetHeaderMenu(self, menu IsMenuModel) void {
+        columnSetHeaderMenu(self.ColumnHandle(), .Some(menu.MenuModelHandle()))
+    }
+
+    fn UnsetHeaderMenu(self) void {
+        columnSetHeaderMenu(self.ColumnHandle(), .None)
+    }
+
+    /// notify::header-menu.
+    fn OnHeaderMenu(self, $handler fn() void) Subscription {
+        subscribeNotify(self.ColumnHandle(), "header-menu", $handler)
+    }
+
     fn GetColumnView(self) Option<ColumnView> {
         const handle = self.ColumnHandle()
         const owner = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
@@ -1465,16 +1550,20 @@ fn NewColumnViewColumn(title Option<String>, factory Option<ListItemFactory>) Co
         const lookup3 = columnFacts(&state, handle)
         widgetIdOf(&state, lookup3.header)
     })
-    const click = createController(.Click)
-    ui.Edit(fn(&state UiState) void capture(header, click) {
-        const slot = liveSlot(&state, header) else { return }
-        attachController(&state, slot, click.Slot)
-    })
-    discard connectPress(click.Slot, signalReleased(), fn(presses i32, x f64, y f64) void capture(handle) {
+    const click = NewGestureClick()
+    click.SetButton(0)
+    widgetRefOfId(header).AddController(click)
+    discard click.OnPressed(fn(presses i32, x f64, y f64) void capture(click) {
         discard presses
         discard x
         discard y
-        columnTitleReleased(handle)
+        discard click.SetState(.Claimed)
+    })
+    discard click.OnReleased(fn(presses i32, x f64, y f64) void capture(handle, header, click) {
+        discard presses
+        const button = click.GetCurrentButton()
+        if button == 1 { columnTitleReleased(handle) }
+        if button == 3 { columnTitleShowMenu(handle, header, x, y) }
     })
     ColumnViewColumn { handle = handle }
 }

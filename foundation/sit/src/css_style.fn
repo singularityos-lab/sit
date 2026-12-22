@@ -2626,7 +2626,7 @@ fn applyCssWinner(&sheet cssSheet, &style cssStyle, &parent cssStyle, &initial c
     discard stage
     var declaration = readArena<cssRule, cssDeclaration>(sheet.rules, u64.From(winner.rule), fn(rule cssRule) cssDeclaration capture(winner) {
         readArena<cssDeclaration, cssDeclaration>(rule.declarations, u64.From(winner.declaration), fn(found cssDeclaration) cssDeclaration {
-                cssDeclaration { propertyId = found.propertyId code = found.code property = text.Copy(found.property) value = copyCssTokensIn(found.value) important = found.important }
+                cssDeclaration { propertyId = found.propertyId code = found.code property = text.Copy(found.property) value = copyCssTokensIn(found.value) important = found.important location = found.location }
             })
     })
     const property = declaration.code

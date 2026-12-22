@@ -151,6 +151,43 @@ struct Box implements Widget, Orientable {
         widgetI32(self.id, fn(node widgetNode) i32 { node.spacing })
     }
 
+    fn SetBaselineChild(self, child i32) void {
+        if child < -1 return
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(child) {
+            const id = widgetLayoutManagerIn(&state, slot)
+            if setBoxBaselineIn(&state, id, .Some(child), .None) {
+                queueNotifyIn(&state, slot, "baseline-child")
+            }
+        })
+    }
+
+    fn GetBaselineChild(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return -1 }
+            const manager = widgetLayoutManagerIn(&state, slot)
+            readBoxBaseline(&state, manager).child
+        })
+    }
+
+    fn SetBaselinePosition(self, position BaselinePosition) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            const id = widgetLayoutManagerIn(&state, slot)
+            if setBoxBaselineIn(&state, id, .None, .Some(position)) {
+                queueNotifyIn(&state, slot, "baseline-position")
+            }
+        })
+    }
+
+    fn GetBaselinePosition(self) BaselinePosition {
+        const id = self.id
+        ui.Edit(fn(&state UiState) BaselinePosition capture(id) {
+            const slot = liveSlot(&state, id) else { return .Center }
+            const manager = widgetLayoutManagerIn(&state, slot)
+            readBoxBaseline(&state, manager).position
+        })
+    }
+
     fn SetHomogeneous(self, homogeneous bool) void {
         widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.homogeneous = homogeneous })
     }
@@ -596,23 +633,11 @@ struct Button implements Widget, IsActionable {
     }
 
     fn SetChild(self, child Widget) void {
-        setSingleChild(self.id, child.Id())
-        setButtonChildType(self.id, 3)
-        const childId = child.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(childId) {
-            const childSlot = liveSlot(&state, childId) else { return }
-            match widgetKindOf(&state, childSlot) {
-                Image: {
-                    removeWidgetClass(&state, slot, "text-button")
-                    addWidgetClass(&state, slot, "image-button")
-                }
-                Label: {
-                    addWidgetClass(&state, slot, "text-button")
-                    removeWidgetClass(&state, slot, "image-button")
-                }
-                _: {}
-            }
-        })
+        setButtonContent(self.id, .Some(child.Id()))
+    }
+
+    fn UnsetChild(self) void {
+        setButtonContent(self.id, .None)
     }
 
     fn GetChild(self) Option<WidgetRef> {
@@ -645,25 +670,89 @@ struct Button implements Widget, IsActionable {
         widgetBool(self.id, fn(node widgetNode) bool { node.useUnderline })
     }
 
+    fn GetCanShrink(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.canShrink })
+    }
+
     fn SetCanShrink(self, canShrink bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(canShrink) { node.canShrink = canShrink })
-        const childType = widgetI32(self.id, fn(node widgetNode) i32 { i32.From(node.childType) })
-        if childType != 1 return
-        match singleChild(self.id) {
-            None: {}
-            Some(child): {
-                const label = Label { id = child.id thread = currentUiThread() }
-                if canShrink {
-                    label.SetEllipsize(.End)
-                } else {
-                    label.SetEllipsize(.None)
-                }
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(canShrink) {
+            var button = takeWidget(&state, slot)
+            const same = button.canShrink == canShrink
+            button.canShrink = canShrink
+            const labelChild = button.childType == 1
+            const child = button.firstChild
+            restoreWidget(&state, slot, $button)
+            if same return
+            if labelChild && child != noWidget() {
+                var mode EllipsizeMode = .None
+                if canShrink { mode = .End }
+                var label = takeWidget(&state, child)
+                label.ellipsize = ellipsizeCode(mode)
+                restoreWidget(&state, child, $label)
+                queueResize(&state, child)
             }
-        }
+            queueNotifyIn(&state, slot, "can-shrink")
+        })
+    }
+
+    /// GtkButton::activate runs after the class begins the keyboard press animation.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventButtonActivate(), $handler)
     }
 
     fn OnClicked(self, $handler fn() void) Subscription {
         subscribe(self.id, eventClicked(), $handler)
+    }
+}
+
+/// gtk_button_set_child: user children keep their own measurement and only affect the button CSS classes.
+fn setButtonContent(button WidgetId, child Option<WidgetId>) void {
+    widgetDo(button, fn(&state UiState, slot u32) void capture(child) {
+        const previous = widgetLink(&state, slot, 3)
+        var next = noWidget()
+        match child {
+            Some(id): {
+                const found = liveSlot(&state, id) else { return }
+                next = found
+                if next == previous return
+                if next == slot || widgetLink(&state, next, 0) != noWidget() || isAncestorIn(&state, slot, next) ||
+                    kindIsWindow(widgetKindOf(&state, next)) {
+                    Critical("Sit", "Button child must be an unparented widget that can be added to the button.")
+                    return
+                }
+            }
+            None: { if previous == noWidget() return }
+        }
+        if previous != noWidget() { detachWidget(&state, previous) }
+        var style u8 = 0
+        if next != noWidget() {
+            appendWidget(&state, slot, next)
+            style = match widgetKindOf(&state, next) {
+                Label: 1
+                Image: 2
+                _: 0
+            }
+        }
+        var value = takeWidget(&state, slot)
+        const hadBuiltInChild = value.childType == 1 || value.childType == 2
+        value.childType = 0
+        restoreWidget(&state, slot, $value)
+        if hadBuiltInChild || style != 0 { updateButtonChildClasses(&state, slot, style) }
+        if hadBuiltInChild { queueNotifyIn(&state, slot, "label") }
+        queueNotifyIn(&state, slot, "child")
+    })
+}
+
+fn updateButtonChildClasses(&state UiState, slot u32, childType u8) void {
+    if childType == 1 {
+        addWidgetClass(&state, slot, "text-button")
+    } else {
+        removeWidgetClass(&state, slot, "text-button")
+    }
+    if childType == 2 {
+        addWidgetClass(&state, slot, "image-button")
+    } else {
+        removeWidgetClass(&state, slot, "image-button")
     }
 }
 
@@ -673,16 +762,7 @@ fn setButtonChildType(id WidgetId, childType u8) void {
         var node = takeWidget(&state, slot)
         node.childType = childType
         restoreWidget(&state, slot, $node)
-        if childType == 1 {
-            addWidgetClass(&state, slot, "text-button")
-        } else {
-            removeWidgetClass(&state, slot, "text-button")
-        }
-        if childType == 2 {
-            addWidgetClass(&state, slot, "image-button")
-        } else {
-            removeWidgetClass(&state, slot, "image-button")
-        }
+        updateButtonChildClasses(&state, slot, childType)
     })
 }
 
@@ -736,6 +816,11 @@ contract IsWindow extends Widget {
         windowRenderTexture(self.Id())
     }
 
+    /// gtk_window_set_display.
+    fn SetDisplay(self, display Display) void {
+        windowSetDisplay(self.Id(), display)
+    }
+
     /// GTK_APPLICATION_WINDOW: the window as an application window, when it is one.
     fn AsApplicationWindow(self) Option<ApplicationWindow> {
         const id = self.Id()
@@ -747,7 +832,7 @@ contract IsWindow extends Widget {
     fn GetMonitor(self) Option<Monitor> {
         match monitorOfWindow(self.Id()) {
             Some(found): .Some(found)
-            None: displayMonitorAt(0)
+            None: displayMonitorAt(self.GetDisplay().handle, 0)
         }
     }
 
@@ -1278,9 +1363,11 @@ contract IsWindow extends Widget {
 }
 
 fn NewWindow() Window {
-    const id = ui.Edit(fn(&state UiState) WidgetId {
+    const display = registeredDefaultDisplayHandle()
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(display) {
         const created = createWidget(&state, .Window)
         var node = takeWidget(&state, created.Slot)
+        node.requestedDisplay = display
         node.visible = false
         restoreWidget(&state, created.Slot, $node)
         const css = widgetCss(&state, created.Slot)
@@ -1295,6 +1382,7 @@ fn NewWindow() Window {
     attachWindowKeyController(id)
     attachWindowGestures(id)
     attachWindowMenubarController(id)
+    inspectorToplevelsChanged()
     Window { id = id thread = currentUiThread() }
 }
 

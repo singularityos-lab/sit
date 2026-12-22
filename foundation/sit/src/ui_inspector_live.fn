@@ -1,0 +1,155 @@
+package sit
+
+enum inspectorLiveSection {
+    Css(inspectorLiveCss)
+    Accessible(inspectorLiveAccessible)
+}
+
+struct inspectorLiveCss {
+    key u64
+    grid Grid
+}
+
+struct inspectorLiveAccessible {
+    summary Grid
+    attributes Grid
+}
+
+struct inspectorLiveWatch {
+    panel WidgetId
+    target WidgetId
+    css bool
+    dirty bool
+    section inspectorLiveSection
+}
+
+struct inspectorLiveStore {
+    watches own arena<inspectorLiveWatch>
+}
+
+@threadlocal
+var inspectorLive inspectorLiveStore = inspectorLiveStore { watches = newArena<inspectorLiveWatch>() }
+
+fn inspectorWatchDetails(watch inspectorLiveWatch) void {
+    inspectorLive.Edit(fn(&state inspectorLiveStore) void capture(watch) {
+        var index u64 = 0
+        while index < state.watches.len() {
+            const slot = index
+            index += 1
+            const existing = state.watches.take(slot) else {
+                state.watches.restore(slot, watch)
+                return
+            }
+            if sameWidget(existing.panel, watch.panel) {
+                state.watches.restore(slot, watch)
+                return
+            }
+            state.watches.restore(slot, $existing)
+        }
+        discard state.watches.add(watch)
+    })
+}
+
+fn inspectorUnwatchDetails(panel WidgetId) void {
+    inspectorLive.Edit(fn(&state inspectorLiveStore) void capture(panel) {
+        var index u64 = 0
+        while index < state.watches.len() {
+            const slot = index
+            index += 1
+            const watch = state.watches.take(slot) else { continue }
+            if sameWidget(watch.panel, panel) continue
+            state.watches.restore(slot, $watch)
+        }
+    })
+}
+
+fn inspectorDetailsChanged(widget WidgetId, css bool) void {
+    inspectorLive.Edit(fn(&state inspectorLiveStore) void capture(widget, css) {
+        var index u64 = 0
+        while index < state.watches.len() {
+            const slot = index
+            index += 1
+            const held = state.watches.take(slot) else { continue }
+            var watch = held
+            if watch.css == css && sameWidget(watch.target, widget) { watch.dirty = true }
+            state.watches.restore(slot, $watch)
+        }
+    })
+}
+
+fn inspectorRefreshDetails() void {
+    var changes = inspectorLive.Edit(fn(&state inspectorLiveStore) own arena<inspectorLiveWatch> {
+        var updates = newArena<inspectorLiveWatch>()
+        var index u64 = 0
+        while index < state.watches.len() {
+            const slot = index
+            index += 1
+            const held = state.watches.take(slot) else { continue }
+            var watch = held
+            if watch.dirty {
+                discard updates.add(watch)
+                watch.dirty = false
+            }
+            state.watches.restore(slot, $watch)
+        }
+        updates
+    })
+    var index u64 = 0
+    while index < changes.len() {
+        const slot = index
+        index += 1
+        const update = changes.take(slot) else { continue }
+        if !widgetRefOfId(update.panel).IsAlive() continue
+        match update.section {
+            Css(css): {
+                match inspectorCssId(.Key(css.key)) {
+                    Some(node): {
+                        var fields = inspectorCssFields(node)
+                        inspectorUpdateCssGrid(css.grid, &fields)
+                    }
+                    None: { inspectorClearFieldRows(css.grid, 1, 3) }
+                }
+            }
+            Accessible(accessible): {
+                if widgetRefOfId(update.target).IsAlive() {
+                    inspectorUpdateAccessibleGrids(update.target, accessible.summary, accessible.attributes)
+                } else {
+                    inspectorClearFieldRows(accessible.summary, 1, 2)
+                    inspectorClearFieldRows(accessible.attributes, 1, 2)
+                }
+            }
+        }
+    }
+}
+
+fn inspectorSetFieldText(grid Grid, column i32, row i32, value String) void {
+    match grid.GetChildAt(column, row) {
+        Some(widget): {
+            const label = widget.AsLabel() else { return }
+            if label.GetText() != value { label.SetText(value) }
+        }
+        None: {
+            const label = inspectorPropertyName(value)
+            if column != 0 { label.SetSelectable(true) }
+            grid.Attach(label, column, row, 1, 1)
+        }
+    }
+}
+
+fn inspectorClearFieldRows(grid Grid, first i32, columns i32) void {
+    var row = first
+    while grid.GetChildAt(0, row).IsSome() {
+        var column i32 = 0
+        while column < columns {
+            match grid.GetChildAt(column, row) {
+                Some(widget): {
+                    grid.Remove(widget)
+                    widgetDo(widget.Id(), fn(&state UiState, slot u32) void { destroyWidget(&state, slot) })
+                }
+                None: {}
+            }
+            column += 1
+        }
+        row += 1
+    }
+}

@@ -1,0 +1,182 @@
+package sit
+
+struct waylandTouchContact {
+    id i32
+    surface u64
+    x f64
+    y f64
+    initial bool
+}
+
+struct waylandTouchContacts {
+    active own arena<waylandTouchContact>
+    count u64
+    focus u64
+}
+
+fn updateWaylandTouchCapability(&globals platformGlobals, present bool) void {
+    match globals.touch {
+        None: {
+            if !present return
+            const seat = globals.seat else { return }
+            globals.touch = .Some(seat.GetTouch())
+        }
+        Some(touch): {
+            if present return
+            if wlProxyVersionOf(touch.raw) >= 3 {
+                touch.Release()
+            } else {
+                wlProxyDestroyRaw(touch.raw)
+            }
+            globals.touch = .None
+            forgetWaylandTouchSurface(globals.displayHandle, 0)
+        }
+    }
+}
+
+fn forgetWaylandTouchSurface(display u32, surface u64) void {
+    updateSeatMirror(display, fn(&seat seatMirror) void capture(surface) {
+        if surface == 0 {
+            seat.contacts.active.clear()
+            seat.contacts.count = 0
+            seat.contacts.focus = 0
+            seat.touchWindow = .None
+            return
+        }
+        var index u64 = 0
+        while index < seat.contacts.active.len() {
+            const slot = index
+            index += 1
+            const contact = seat.contacts.active.take(slot) else { continue }
+            if contact.surface == surface {
+                seat.contacts.count -= 1
+            } else {
+                seat.contacts.active.restore(slot, contact)
+            }
+        }
+        if seat.contacts.count == 0 {
+            seat.contacts.active.clear()
+        }
+        if seat.contacts.focus == surface {
+            seat.contacts.focus = 0
+            seat.touchWindow = .None
+        }
+    })
+}
+
+fn editWaylandTouchContact(display u32, id i32, remove bool, moved Option<[2]f64>) Option<waylandTouchContact> {
+    editSeatMirror<Option<waylandTouchContact>>(display, fn() Option<waylandTouchContact> { .None }, fn(&seat seatMirror) Option<waylandTouchContact> capture(id, remove, moved) {
+        var index u64 = 0
+        while index < seat.contacts.active.len() {
+            const slot = index
+            index += 1
+            const contact = seat.contacts.active.take(slot) else { continue }
+            if contact.id != id {
+                seat.contacts.active.restore(slot, contact)
+                continue
+            }
+            var updated = contact
+            match moved {
+                Some(position): {
+                    updated.x = position[0]
+                    updated.y = position[1]
+                }
+                None: {}
+            }
+            if remove {
+                seat.contacts.count -= 1
+                if seat.contacts.count == 0 {
+                    seat.contacts.active.clear()
+                }
+            } else {
+                seat.contacts.active.restore(slot, updated)
+            }
+            return .Some(updated)
+        }
+        .None
+    })
+}
+
+fn waylandTouchSequence(id i32) u64 {
+    var slot = i64.From(id)
+    if slot < 0 {
+        slot += 4294967296
+    }
+    const sequence = u64.From(slot) else { return 0 }
+    sequence + 1
+}
+
+fn deliverWaylandTouch(&records arena<own windowRecord>, &globals platformGlobals, contact waylandTouchContact, kind EventType, time u32, serial u32, modifiers u32) void {
+    const slot = recordSlotOfSurface(&records, contact.surface) else { return }
+    var event = newInputEvent(kind, slot, .Touchscreen, time, modifiers)
+    event.x = contact.x
+    event.y = contact.y
+    event.hasPosition = true
+    event.serial = serial
+    if eventIs(event, .EnterNotify) || eventIs(event, .LeaveNotify) {
+        deliverPointing(&records, &globals, event)
+        return
+    }
+    if contact.initial && (eventIs(event, .TouchBegin) || eventIs(event, .TouchUpdate)) {
+        const window = ui.Edit(fn(&state UiState) WidgetId capture(slot) { widgetIdOf(&state, slot) })
+        mirrorTouchPosition(globals.displayHandle, window, contact.x, contact.y)
+    }
+    event.sequence = waylandTouchSequence(contact.id)
+    event.emulatingPointer = contact.initial
+    deliverPointing(&records, &globals, event)
+}
+
+fn handleWaylandTouch(&records arena<own windowRecord>, &globals platformGlobals, modifiers u32, event wlEvent) void {
+    const touch = globals.touch else { return }
+    const display = globals.displayHandle
+    match event {
+        WlTouchDown(down): {
+            if down.proxy != touch.raw return
+            if recordSlotOfSurface(&records, down.surface).IsNone() return
+            var previous u64 = 0
+            const tracked = editSeatMirror<Option<waylandTouchContact>>(display, fn() Option<waylandTouchContact> { .None }, fn(&seat seatMirror) Option<waylandTouchContact> capture(down, &previous) {
+                const contact = waylandTouchContact { id = down.id surface = down.surface x = down.x y = down.y initial = seat.contacts.count == 0 }
+                if contact.initial {
+                    previous = seat.contacts.focus
+                    seat.contacts.focus = down.surface
+                }
+                discard seat.contacts.active.add(contact)
+                seat.contacts.count += 1
+                .Some(contact)
+            })
+            const contact = tracked else { return }
+            if contact.initial && previous != down.surface {
+                var previousContact = contact
+                previousContact.surface = previous
+                deliverWaylandTouch(&records, &globals, previousContact, .LeaveNotify, down.time, 0, modifiers)
+                deliverWaylandTouch(&records, &globals, contact, .EnterNotify, down.time, 0, modifiers)
+            }
+            deliverWaylandTouch(&records, &globals, contact, .TouchBegin, down.time, down.serial, modifiers)
+        }
+        WlTouchMotion(motion): {
+            if motion.proxy != touch.raw return
+            const contact = editWaylandTouchContact(display, motion.id, false, .Some([motion.x, motion.y])) else { return }
+            deliverWaylandTouch(&records, &globals, contact, .TouchUpdate, motion.time, 0, modifiers)
+        }
+        WlTouchUp(up): {
+            if up.proxy != touch.raw return
+            const contact = editWaylandTouchContact(display, up.id, true, .None) else { return }
+            deliverWaylandTouch(&records, &globals, contact, .TouchEnd, up.time, up.serial, modifiers)
+        }
+        WlTouchCancel(cancelled): {
+            if cancelled.proxy != touch.raw return
+            var active = editSeatMirror<own arena<waylandTouchContact>>(display, fn() own arena<waylandTouchContact> { newArena<waylandTouchContact>() }, fn(&seat seatMirror) own arena<waylandTouchContact> {
+                seat.contacts.count = 0
+                replace seat.contacts.active with newArena<waylandTouchContact>()
+            })
+            var index u64 = 0
+            while index < active.len() {
+                const slot = index
+                index += 1
+                const contact = active.take(slot) else { continue }
+                deliverWaylandTouch(&records, &globals, contact, .TouchCancel, 0, 0, modifiers)
+            }
+        }
+        _: {}
+    }
+}

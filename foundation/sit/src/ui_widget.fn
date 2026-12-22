@@ -242,7 +242,7 @@ contract Widget {
 
     /// singularity_snap_button_available: whether the compositor offers snap layouts.
     fn SnapLayoutsAvailable(self) bool {
-        snapLayoutsAvailable()
+        snapLayoutsAvailable(self.Id())
     }
 
     /// singularity_snap_button_enter: opens the compositor's snap layouts over this widget's box.
@@ -267,7 +267,18 @@ contract Widget {
 
     /// gtk_widget_get_display.
     fn GetDisplay(self) Display {
-        Display { handle = 1 }
+        const root = self.GetRoot() else { return Display { handle = currentDisplayHandle() } }
+        const id = root.id
+        const windowDisplay = ui.Edit(fn(&state UiState) Option<u32> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            if !kindIsWindow(widgetKindOf(&state, slot)) return .None
+            const node = takeWidget(&state, slot)
+            const handle = windowDisplayHandle(node, currentDisplayHandle())
+            restoreWidget(&state, slot, $node)
+            .Some(handle)
+        })
+        const handle = windowDisplay else { return Display { handle = nativeDisplayHandle(id) } }
+        Display { handle = handle }
     }
 
     /// gtk_widget_activate_default.
@@ -1064,7 +1075,7 @@ contract Widget {
             if parent == noWidget() || !widgetIsRealizedIn(&state, parent) return .None
             .Some(widgetIdOf(&state, parent))
         }) else {
-            const monitor = displayMonitorAt(0) else { return 1 }
+            const monitor = displayMonitorAt(self.GetDisplay().handle, 0) else { return 1 }
             return monitor.GetScaleFactor()
         }
         ceilInt(nativeSurfaceScale(native))
@@ -1076,6 +1087,21 @@ contract Widget {
 
     fn GetRealized(self) bool {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.realized })
+    }
+
+    /// gtk_widget_realize.
+    fn Realize(self) void {
+        widgetRealize(self.Id())
+    }
+
+    /// gtk_widget_map.
+    fn Map(self) void {
+        widgetMap(self.Id())
+    }
+
+    /// gtk_widget_unmap.
+    fn Unmap(self) void {
+        widgetUnmap(self.Id())
     }
 
     /// gtk_widget_unrealize.
@@ -1600,6 +1626,7 @@ fn widgetTypeName(kind widgetKind) String {
         ModelButton: "SitModelButton"
         Paned: "SitPaned"
         Expander: "SitExpander"
+        TreeExpander: "SitTreeExpander"
         SearchBar: "SitSearchBar"
         CenterBox: "SitCenterBox"
         Frame: "SitFrame"

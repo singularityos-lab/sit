@@ -1,7 +1,7 @@
 package sit
 
 import reals
-import sit.gio as gio
+import foundation.worker
 import std.bytes
 import std.text
 
@@ -104,9 +104,16 @@ struct wlOwnedArray {
     }
 }
 
-struct wlClient {
+struct wlEventBuffer {
+    display u64
+    queue u64
     events own arena<wlEvent>
     head u64
+}
+
+struct wlClient {
+    source [2]u64
+    buffers own arena<wlEventBuffer>
 }
 
 fn wlArguments() [16]WaylandArgument {
@@ -438,35 +445,83 @@ extern c fn wlDispatch(
     const decoded = wlDecode(id, u64.From(pointerAddress(target)), opcode, u64.From(pointerAddress(arguments)))
     wlState.Edit(fn(&state wlClient) void capture(var $decoded) {
         const pending = replace decoded with .None
-        match pending {
-            None: {}
-            Some(event): {
-                discard state.events.add($event)
-            }
+        const event = pending else { return }
+        const display = state.source[0]
+        const queue = state.source[1]
+        if display == 0 return
+        var index = wlEventBufferIndex(&state, display, queue)
+        if index == state.buffers.len() {
+            index = state.buffers.add(wlEventBuffer { display = display queue = queue events = newArena<wlEvent>() head = 0 })
         }
+        var queued Option<wlEvent> = .Some($event)
+        editArena<wlEventBuffer, void>(&state.buffers, index, fn(&buffer wlEventBuffer) void capture(&queued) {
+            const value = replace queued with .None else { return }
+            discard buffer.events.add($value)
+        })
     })
     0
 }
 
-fn wlNextEvent() Option<wlEvent> {
-    wlState.Edit(fn(&state wlClient) Option<wlEvent> {
-        while true {
-            if state.head >= state.events.len() {
-                if state.head > 0 {
-                    state.events.clear()
-                    state.head = 0
-                }
-                return .None
+fn wlEventBufferIndex(&state wlClient, display u64, queue u64) u64 {
+    var index u64 = 0
+    while index < state.buffers.len() {
+        const found = visitArena<wlEventBuffer, bool>(&state.buffers, index, fn(buffer wlEventBuffer) bool capture(display, queue) {
+            buffer.display == display && buffer.queue == queue
+        })
+        if found return index
+        index += 1
+    }
+    index
+}
+
+fn wlSetDispatchSource(display u64, queue u64) [2]u64 {
+    wlState.Edit(fn(&state wlClient) [2]u64 capture(display, queue) {
+        replace state.source with [display, queue]
+    })
+}
+
+fn wlNextEvent(display u64, queue u64) Option<wlEvent> {
+    wlState.Edit(fn(&state wlClient) Option<wlEvent> capture(display, queue) {
+        const index = wlEventBufferIndex(&state, display, queue)
+        if index == state.buffers.len() return .None
+        editArena<wlEventBuffer, Option<wlEvent>>(&state.buffers, index, fn(&buffer wlEventBuffer) Option<wlEvent> {
+            while buffer.head < buffer.events.len() {
+                const head = buffer.head
+                if wlQueuedKind(&buffer, head) != wlQueuedMotion() || !wlLaterMotion(&buffer, head + 1) break
+                discard buffer.events.take(head)
+                buffer.head = head + 1
             }
-            const position = state.head
-            state.head += 1
-            if wlQueuedKind(&state, position) == wlQueuedMotion() && wlLaterMotion(&state, position + 1) {
-                discard state.events.take(position)
+            if buffer.head >= buffer.events.len() return .None
+            const found = buffer.events.take(buffer.head)
+            buffer.head += 1
+            if buffer.head == buffer.events.len() {
+                buffer.events.clear()
+                buffer.head = 0
+            }
+            found
+        })
+    })
+}
+
+fn wlForgetEvents(display u64, queue u64, entireDisplay bool) void {
+    wlState.Edit(fn(&state wlClient) void capture(display, queue, entireDisplay) {
+        var index u64 = 0
+        while index < state.buffers.len() {
+            const matches = visitArena<wlEventBuffer, bool>(&state.buffers, index, fn(buffer wlEventBuffer) bool capture(display, queue, entireDisplay) {
+                buffer.display == display && (entireDisplay || buffer.queue == queue)
+            })
+            if !matches {
+                index += 1
                 continue
             }
-            return state.events.take(position)
+            discard state.buffers.take(index)
+            const last = state.buffers.len() - 1
+            if index != last {
+                const moved = state.buffers.take(last) else { panic("missing Wayland event buffer") }
+                state.buffers.restore(index, $moved)
+            }
+            state.buffers.truncate(last)
         }
-        .None
     })
 }
 
@@ -477,8 +532,8 @@ fn wlQueuedMotion() u8 { 1 }
 fn wlQueuedFrame() u8 { 2 }
 
 /// Whether the queued event at position is a pointer motion, a pointer frame or anything else.
-fn wlQueuedKind(&state wlClient, position u64) u8 {
-    readArena<wlEvent, u8>(state.events, position, fn(event wlEvent) u8 {
+fn wlQueuedKind(&buffer wlEventBuffer, position u64) u8 {
+    readArena<wlEvent, u8>(buffer.events, position, fn(event wlEvent) u8 {
         match event {
             WlPointerMotion(_): wlQueuedMotion()
             WlPointerFrame(_): wlQueuedFrame()
@@ -488,10 +543,10 @@ fn wlQueuedKind(&state wlClient, position u64) u8 {
 }
 
 /// Whether a pointer motion follows position with only pointer frames before it.
-fn wlLaterMotion(&state wlClient, position u64) bool {
+fn wlLaterMotion(&buffer wlEventBuffer, position u64) bool {
     var at = position
-    while at < state.events.len() {
-        const kind = wlQueuedKind(&state, at)
+    while at < buffer.events.len() {
+        const kind = wlQueuedKind(&buffer, at)
         if kind == wlQueuedMotion() return true
         if kind != wlQueuedFrame() return false
         at += 1
@@ -523,12 +578,18 @@ struct wlConnection {
     }
 
     fn Roundtrip(self) i32 {
+        const previous = wlSetDispatchSource(self.display, 0)
         var result i32 = -1
         // SAFETY: display is the live connection; the dispatcher reenters wlState only.
         unsafe {
             result = wlDisplayRoundtripNative(pointerFromAddress<*void>(usize.From(self.display)))
         }
+        discard wlSetDispatchSource(previous[0], previous[1])
         result
+    }
+
+    fn NextEvent(self) Option<wlEvent> {
+        wlNextEvent(self.display, 0)
     }
 
     fn PrepareRead(self) bool {
@@ -557,11 +618,13 @@ struct wlConnection {
     }
 
     fn DispatchPending(self) i32 {
+        const previous = wlSetDispatchSource(self.display, 0)
         var result i32 = -1
         // SAFETY: display is the live connection; the dispatcher reenters wlState only.
         unsafe {
             result = wlDisplayDispatchPendingNative(pointerFromAddress<*void>(usize.From(self.display)))
         }
+        discard wlSetDispatchSource(previous[0], previous[1])
         result
     }
 
@@ -580,6 +643,7 @@ struct wlConnection {
 
     fn drop(&self) void {
         if self.display == 0 return
+        wlForgetEvents(self.display, 0, true)
         // SAFETY: the connection is released once and its proxies are not used afterwards.
         unsafe {
             wlDisplayDisconnectNative(pointerFromAddress<*void>(usize.From(self.display)))
@@ -588,11 +652,20 @@ struct wlConnection {
 }
 
 fn wlConnect() Option<own wlConnection> {
+    wlConnectAddress(0)
+}
+
+fn wlConnectNamed(name String) Option<own wlConnection> {
+    const address = wlCString(name)
+    wlConnectAddress(address.address)
+}
+
+fn wlConnectAddress(name u64) Option<own wlConnection> {
     initWlTables()
     var display usize = 0
-    // SAFETY: a null name selects WAYLAND_DISPLAY or WAYLAND_SOCKET as libwayland documents.
+    // SAFETY: name is either null for the default display or a live NUL-terminated name.
     unsafe {
-        display = pointerAddress(wlDisplayConnectNative(null<*const u8>()))
+        display = pointerAddress(wlDisplayConnectNative(pointerFromAddress<*const u8>(usize.From(name))))
     }
     if display == 0 return .None
     const root = wlDisplay { raw = u64.From(display) }
@@ -617,20 +690,6 @@ struct LoopPollPair {
     WatchedFd i32
     WatchedEvents i16
     WatchedRevents i16
-    StopFd i32
-    StopEvents i16
-    StopRevents i16
-}
-
-/// The pollfds of the Wayland reader: the display socket, the UI pause signal and the loop stop.
-@layout(c)
-struct LoopPollTriple {
-    WatchedFd i32
-    WatchedEvents i16
-    WatchedRevents i16
-    PauseFd i32
-    PauseEvents i16
-    PauseRevents i16
     StopFd i32
     StopEvents i16
     StopRevents i16
@@ -673,17 +732,19 @@ fn loopStopRaised(entries *void) bool {
     raised
 }
 
-/// Reads the socket off the UI task while the UI task waits: the UI task permits one read cycle at
-/// a time so that the display never holds a prepared read while UI code runs.
-task wlReadLoop(display u64, pauseFd i32, stopFd i32, $wake Sender<i32>, $resume Receiver<i32>) void {
-    const entry = nativeZeroed(24)
+extern c fn wlPollBlocking(entries *u8, count u64, waitMilliseconds i32) i32 as poll
+
+/// A separate executor must finish a prepared read even while the UI joins a Vulkan window worker.
+fn startWaylandReader(display u64, handle u32, stopFd i32, $wake Sender<u32>, $resume Receiver<i32>) own worker.Pool {
+    const pool = worker.NewPool(1)
+    pool.Start(spawn wlReadLoop(display, handle, stopFd, $wake, $resume))
+    pool
+}
+
+/// Reads the socket, wakes the UI task and waits for pending events to dispatch before preparing again.
+task wlReadLoop(display u64, handle u32, stopFd i32, $wake Sender<u32>, $resume Receiver<i32>) void {
+    const entry = nativeZeroed(16)
     while true {
-        const command = resume.receive() else error {
-            discard error
-            nativeRelease(entry)
-            return
-        }
-        discard command
         var prepared = false
         var fd i32 = -1
         // SAFETY: display stays connected until the UI task stops answering resume.
@@ -693,86 +754,48 @@ task wlReadLoop(display u64, pauseFd i32, stopFd i32, $wake Sender<i32>, $resume
             if prepared {
                 discard wlDisplayFlushNative(handle)
                 fd = wlDisplayGetFdNative(handle)
-                const polls = pointerCast<*LoopPollTriple>(entry)
+                const polls = pointerCast<*LoopPollPair>(entry)
                 (*polls).WatchedFd = fd
                 (*polls).WatchedEvents = 1
                 (*polls).WatchedRevents = 0
-                (*polls).PauseFd = pauseFd
-                (*polls).PauseEvents = 1
-                (*polls).PauseRevents = 0
                 (*polls).StopFd = stopFd
                 (*polls).StopEvents = 1
                 (*polls).StopRevents = 0
             }
         }
-        if !prepared {
-            wake.send(1) else error {
-                discard error
+        if prepared {
+            var readable = false
+            // SAFETY: entry holds two pollfds for the whole wait.
+            unsafe {
+                const waited = wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
+                const polls = pointerCast<*LoopPollPair>(entry)
+                readable = waited > 0 && (*polls).WatchedRevents != 0
+            }
+            const stopping = loopStopRaised(entry)
+            // SAFETY: exactly one read or cancel follows the successful prepare.
+            unsafe {
+                const handle = pointerFromAddress<*void>(usize.From(display))
+                if readable && !stopping {
+                    discard wlDisplayReadEventsNative(handle)
+                } else {
+                    wlDisplayCancelReadNative(handle)
+                }
+            }
+            if stopping {
                 nativeRelease(entry)
                 return
             }
-            continue
         }
-        var readable = false
-        var pauseRequested = false
-        var stopped = false
-        // SAFETY: entry holds three pollfds for the whole wait.
-        unsafe {
-            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 3, -1)
-            const waited = $polling.wait()
-            const polls = pointerCast<*LoopPollTriple>(entry)
-            readable = waited > 0 && (*polls).WatchedRevents != 0
-            pauseRequested = waited > 0 && (*polls).PauseRevents != 0
-            stopped = waited > 0 && (*polls).StopRevents != 0
-        }
-        if stopped {
-            // SAFETY: the prepared read is cancelled before the display is released.
-            unsafe {
-                const handle = pointerFromAddress<*void>(usize.From(display))
-                wlDisplayCancelReadNative(handle)
-            }
-            nativeRelease(entry)
-            return
-        }
-        if readable {
-            // SAFETY: the events were read off the display into its queue.
-            unsafe {
-                const handle = pointerFromAddress<*void>(usize.From(display))
-                discard wlDisplayReadEventsNative(handle)
-            }
-            if pauseRequested {
-                drainEventFd(pauseFd)
-            }
-            wake.send(1) else error {
-                discard error
-                nativeRelease(entry)
-                return
-            }
-            continue
-        }
-        if pauseRequested {
-            drainEventFd(pauseFd)
-            // SAFETY: cancelling the prepared read releases the display for UI code.
-            unsafe {
-                const handle = pointerFromAddress<*void>(usize.From(display))
-                wlDisplayCancelReadNative(handle)
-            }
-            wake.send(0) else error {
-                discard error
-                nativeRelease(entry)
-                return
-            }
-            continue
-        }
-        // SAFETY: cancel the prepared read when the wait failed.
-        unsafe {
-            const handle = pointerFromAddress<*void>(usize.From(display))
-            wlDisplayCancelReadNative(handle)
-        }
-        wake.send(1) else error {
+        wake.send(handle) else error {
             discard error
             nativeRelease(entry)
             return
         }
+        const answered = resume.receive() else error {
+            discard error
+            nativeRelease(entry)
+            return
+        }
+        discard answered
     }
 }

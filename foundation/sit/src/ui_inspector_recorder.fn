@@ -1,0 +1,355 @@
+package sit
+
+import std.format
+import std.text
+
+enum inspectorRecording {
+    Start
+    Frame(inspectorFrame)
+    Event(inspectorEvent)
+}
+
+struct inspectorFrame {
+    width i32
+    height i32
+    scale f64
+    nodes own arena<GpuNode>
+}
+
+struct inspectorEvent {
+    kind EventType
+    window u32
+    time u32
+    modifiers u32
+    position Option<[2]f64>
+    button u32
+    keyval u32
+    keycode u32
+    deltaX f64
+    deltaY f64
+}
+
+struct inspectorRecordingRow {
+    title String
+    recording inspectorRecording
+}
+
+struct inspectorRecorder {
+    display u32
+    window u32
+    list ListBox
+    details Label
+    recording bool
+    events bool
+    start u64
+    published u64
+    rows own arena<inspectorRecordingRow>
+}
+
+struct inspectorRecorderStore {
+    entries own arena<inspectorRecorder>
+}
+
+@threadlocal
+var inspectorRecorders inspectorRecorderStore = inspectorRecorderStore { entries = newArena<inspectorRecorder>() }
+
+fn inspectorRecorderSlot(&state inspectorRecorderStore, display u32) Option<u64> {
+    var index u64 = 0
+    while index < state.entries.len() {
+        const slot = index
+        index += 1
+        const entry = state.entries.take(slot) else { continue }
+        const matches = entry.display == display
+        state.entries.restore(slot, $entry)
+        if matches return .Some(slot)
+    }
+    .None
+}
+
+fn inspectorRecorderAppend(&entry inspectorRecorder, title String, $recording inspectorRecording) void {
+    const now = monotonicNanoseconds()
+    if entry.start == 0 { entry.start = now }
+    const elapsed = format.U64((now - entry.start) / 1000000) + " ms  "
+    discard entry.rows.add(inspectorRecordingRow { title = elapsed + title recording = recording })
+}
+
+fn inspectorRecordFrame(display u32, window u32, width i32, height i32, scale f64, &nodes arena<GpuNode>) void {
+    if display == 0 return
+    inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display, window, width, height, scale, &nodes) {
+        const slot = inspectorRecorderSlot(&state, display) else { return }
+        const held = state.entries.take(slot) else { return }
+        var entry = held
+        if entry.recording && entry.window != window {
+            var copy = newArena<GpuNode>()
+            var index u64 = 0
+            while index < nodes.len() {
+                const node = visitArena<GpuNode, GpuNode>(&nodes, index, fn(item GpuNode) GpuNode { item })
+                discard copy.add(node)
+                index += 1
+            }
+            inspectorRecorderAppend(&entry, "Frame " + format.I32(width) + " × " + format.I32(height), .Frame(inspectorFrame { width = width height = height scale = scale nodes = copy }))
+        }
+        state.entries.restore(slot, $entry)
+    })
+}
+
+fn inspectorRecordEvent(event InputEvent) void {
+    const display = event.display
+    const window = event.window
+    var position Option<[2]f64> = .None
+    if event.hasPosition { position = .Some([event.x, event.y]) }
+    const detail = inspectorEvent {
+        kind = event.kind window = window time = event.time modifiers = event.modifiers position = position
+        button = event.button keyval = event.keyval keycode = event.keycode deltaX = event.deltaX deltaY = event.deltaY
+    }
+    inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display, window, detail) {
+        const slot = inspectorRecorderSlot(&state, display) else { return }
+        const held = state.entries.take(slot) else { return }
+        var entry = held
+        if entry.recording && entry.events && entry.window != window {
+            inspectorRecorderAppend(&entry, inspectorEventName(detail.kind), .Event(detail))
+        }
+        state.entries.restore(slot, $entry)
+    })
+}
+
+fn inspectorEventName(kind EventType) String {
+    match kind {
+        Delete: "Delete"
+        MotionNotify: "Motion"
+        ButtonPress: "Button Press"
+        ButtonRelease: "Button Release"
+        KeyPress: "Key Press"
+        KeyRelease: "Key Release"
+        EnterNotify: "Enter"
+        LeaveNotify: "Leave"
+        FocusChange: "Focus Change"
+        ProximityIn: "Proximity In"
+        ProximityOut: "Proximity Out"
+        DragEnter: "Drag Enter"
+        DragLeave: "Drag Leave"
+        DragMotion: "Drag Motion"
+        DropStart: "Drop Start"
+        Scroll: "Scroll"
+        GrabBroken: "Grab Broken"
+        TouchBegin: "Touch Begin"
+        TouchUpdate: "Touch Update"
+        TouchEnd: "Touch End"
+        TouchCancel: "Touch Cancel"
+        TouchpadSwipe: "Touchpad Swipe"
+        TouchpadPinch: "Touchpad Pinch"
+        TouchpadHold: "Touchpad Hold"
+        PadButtonPress: "Pad Button Press"
+        PadButtonRelease: "Pad Button Release"
+        PadRing: "Pad Ring"
+        PadStrip: "Pad Strip"
+        PadGroupMode: "Pad Group Mode"
+        PadDial: "Pad Dial"
+    }
+}
+
+fn inspectorNodeName(kind f32) String {
+    if kind == gpuNodeKindColor() return "Color"
+    if kind == gpuNodeKindGlyph() return "Glyph"
+    if kind == gpuNodeKindTexture() return "Texture"
+    if kind == gpuNodeKindBorder() return "Border"
+    if kind == gpuNodeKindOutsetShadow() return "Outset Shadow"
+    if kind == gpuNodeKindInsetShadow() return "Inset Shadow"
+    if kind == gpuNodeKindGroup() return "Group"
+    if kind == gpuNodeKindLinearGradient() return "Linear Gradient"
+    if kind == gpuNodeKindRadialGradient() return "Radial Gradient"
+    if kind == gpuNodeKindShadowMask() return "Shadow Mask"
+    "Conic Gradient"
+}
+
+fn inspectorRecordingDetails(&row inspectorRecordingRow) String {
+    const recording = replace row.recording with .Start
+    match recording {
+        Start: ""
+        Event(event): {
+            row.recording = .Event(event)
+            var fields = inspectorEventName(event.kind) +
+                "\nSurface\t" + format.U32(event.window) +
+                "\nTime\t" + format.U32(event.time) + " ms" +
+                "\nModifiers\t" + format.U32(event.modifiers)
+            match event.position {
+                Some(position): { fields = fields + "\nPosition\t" + format.F64(position[0]) + ", " + format.F64(position[1]) }
+                None: {}
+            }
+            if event.button != 0 { fields = fields + "\nButton\t" + format.U32(event.button) }
+            if event.keycode != 0 {
+                fields = fields + "\nKeycode\t" + format.U32(event.keycode) + "\nKeyval\t" + format.U32(event.keyval)
+            }
+            if eventTypeCode(event.kind) == eventTypeCode(.Scroll) {
+                fields = fields + "\nDelta\t" + format.F64(event.deltaX) + ", " + format.F64(event.deltaY)
+            }
+            fields
+        }
+        Frame(captured): {
+            var frame = captured
+            var fields = text.NewBuilder()
+            discard fields.Write("Surface\t" + format.I32(frame.width) + " × " + format.I32(frame.height) +
+                "\nScale\t" + format.F64(frame.scale) +
+                "\nRender nodes\t" + format.U64(frame.nodes.len()))
+            var index u64 = 0
+            while index < frame.nodes.len() {
+                const line = visitArena<GpuNode, String>(&frame.nodes, index, fn(node GpuNode) String {
+                    const bounds = node.Bounds
+                    inspectorNodeName(node.Params[0]) + "\t" +
+                        format.F64(f64.From(bounds[0])) + ", " + format.F64(f64.From(bounds[1])) + "  " +
+                        format.F64(f64.From(bounds[2])) + " × " + format.F64(f64.From(bounds[3]))
+                })
+                discard fields.Write("\n" + line)
+                index += 1
+            }
+            row.recording = .Frame($frame)
+            const built = fields.Finish() else error {
+                discard error
+                return ""
+            }
+            built
+        }
+    }
+}
+
+struct inspectorPendingRow {
+    list ListBox
+    title String
+}
+
+fn inspectorPublishRecordings() void {
+    var pending = inspectorRecorders.Edit(fn(&state inspectorRecorderStore) own arena<inspectorPendingRow> {
+        var items = newArena<inspectorPendingRow>()
+        var index u64 = 0
+        while index < state.entries.len() {
+            const slot = index
+            index += 1
+            const held = state.entries.take(slot) else { continue }
+            var entry = held
+            while entry.published < entry.rows.len() {
+                const row = entry.published
+                const title = visitArena<inspectorRecordingRow, String>(&entry.rows, row, fn(item inspectorRecordingRow) String {
+                    text.Copy(item.title)
+                })
+                discard items.add(inspectorPendingRow { list = entry.list title = title })
+                entry.published += 1
+            }
+            state.entries.restore(slot, $entry)
+        }
+        items
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const slot = index
+        index += 1
+        const item = pending.take(slot) else { continue }
+        const label = NewLabel(item.title)
+        label.SetXalign(0.0)
+        label.SetMarginStart(8)
+        label.SetMarginEnd(8)
+        label.SetMarginTop(4)
+        label.SetMarginBottom(4)
+        item.list.Append(label)
+    }
+}
+
+fn removeInspectorRecorder(display u32) void {
+    inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display) {
+        const slot = inspectorRecorderSlot(&state, display) else { return }
+        const held = state.entries.take(slot) else { return }
+        discard held
+    })
+}
+
+fn newInspectorRecorder(display u32, window u32) Box {
+    const page = NewBox(.Vertical, 0)
+    const tools = NewBox(.Horizontal, 6)
+    const record = NewToggleButton()
+    record.SetIconName("media-record-symbolic")
+    record.SetTooltipText("Record frames")
+    tools.Append(record)
+    const clear = NewButtonFromIconName("edit-clear-all-symbolic")
+    clear.SetTooltipText("Clear recorded frames")
+    tools.Append(clear)
+    const events = NewCheckButtonWithLabel("Record Events")
+    events.SetActive(true)
+    tools.Append(events)
+    page.Append(tools)
+    const list = NewListBox()
+    const rows = NewScrolledWindow()
+    rows.SetChild(list)
+    const details = NewLabel("")
+    details.SetSelectable(true)
+    details.SetXalign(0.0)
+    details.SetValign(.Start)
+    details.SetMarginStart(12)
+    details.SetMarginTop(12)
+    const properties = NewScrolledWindow()
+    properties.SetChild(details)
+    const panes = NewPaned(.Horizontal)
+    panes.SetStartChild(rows)
+    panes.SetEndChild(properties)
+    panes.SetPosition(280)
+    panes.SetVexpand(true)
+    page.Append(panes)
+    inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display, window, list, details) {
+        discard state.entries.add(inspectorRecorder {
+            display = display window = window list = list details = details recording = false events = true
+            start = 0 published = 0 rows = newArena<inspectorRecordingRow>()
+        })
+    })
+    discard record.OnToggled(fn() void capture(display, record) {
+        const active = record.GetActive()
+        inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display, active) {
+            const slot = inspectorRecorderSlot(&state, display) else { return }
+            const held = state.entries.take(slot) else { return }
+            var entry = held
+            entry.recording = active
+            if active {
+                entry.start = 0
+                discard entry.rows.add(inspectorRecordingRow { title = "Recording Start" recording = .Start })
+            }
+            state.entries.restore(slot, $entry)
+        })
+        inspectorPublishRecordings()
+    })
+    discard events.OnToggled(fn() void capture(display, events) {
+        const active = events.GetActive()
+        inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display, active) {
+            const slot = inspectorRecorderSlot(&state, display) else { return }
+            const held = state.entries.take(slot) else { return }
+            var entry = held
+            entry.events = active
+            state.entries.restore(slot, $entry)
+        })
+    })
+    discard clear.OnClicked(fn() void capture(display, list, details) {
+        inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display) {
+            const slot = inspectorRecorderSlot(&state, display) else { return }
+            const held = state.entries.take(slot) else { return }
+            var entry = held
+            entry.rows = newArena<inspectorRecordingRow>()
+            entry.published = 0
+            state.entries.restore(slot, $entry)
+        })
+        list.RemoveAll()
+        details.SetText("")
+    })
+    discard list.OnRowSelected(fn(row ListBoxRow) void capture(display, details) {
+        const index = row.GetIndex()
+        if index < 0 {
+            details.SetText("")
+            return
+        }
+        const position = u64.From(index) else { return }
+        const fields = inspectorRecorders.Edit(fn(&state inspectorRecorderStore) String capture(display, position) {
+            const slot = inspectorRecorderSlot(&state, display) else { return "" }
+            editArena<inspectorRecorder, String>(&state.entries, slot, fn(&entry inspectorRecorder) String capture(position) {
+                if position >= entry.rows.len() return ""
+                editArena<inspectorRecordingRow, String>(&entry.rows, position, inspectorRecordingDetails)
+            })
+        })
+        details.SetText(fields)
+    })
+    page
+}

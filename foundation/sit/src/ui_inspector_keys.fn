@@ -1,0 +1,142 @@
+package sit
+
+import sit.gio
+
+fn inspectorToggleShortcut() u8 { 3 }
+fn inspectorSelectShortcut() u8 { 4 }
+
+fn inspectorClassShortcut(&state UiState, widget u32, &key KeyEvent) u8 {
+    if !focusSensitive(&state, widget) || !focusMapped(&state, widget) return 0
+    match widgetKindOf(&state, widget) {
+        Window: {}
+        _: { return 0 }
+    }
+    const modifiers = ModifierTypeControlMask() | ModifierTypeShiftMask()
+    const toggle = keyEventMatches(&key, 68, modifiers)
+    const selection = keyEventMatches(&key, 73, modifiers)
+    if toggle == keyMatchNone() && selection == keyMatchNone() return 0
+    if toggle > selection return inspectorToggleShortcut()
+    inspectorSelectShortcut()
+}
+
+fn inspectorDebugSettingsSchema() String { "org.gtk.gtk4.Settings.Debug" }
+
+fn inspectorDebugSetting(key String) bool {
+    const schema = inspectorDebugSettingsSchema()
+    if !gio.SchemaHasKey(schema, key) return true
+    const settings = gio.NewSettings(schema)
+    const value = settings.GetBoolean(key)
+    settings.Close()
+    value
+}
+
+fn inspectorRememberWarning(warn bool) void {
+    const schema = inspectorDebugSettingsSchema()
+    if !gio.SchemaHasKey(schema, "inspector-warning") return
+    const settings = gio.NewSettings(schema)
+    discard settings.SetBoolean("inspector-warning", warn)
+    settings.Close()
+}
+
+fn inspectorSetWarning(inspected Display, warning Option<Window>) void {
+    inspectorWindows.Edit(fn(&state inspectorStore) void capture(inspected, warning) {
+        const slot = inspectorWindowIndex(&state, inspected) else { return }
+        editArena<inspectorWindow, void>(&state.windows, slot, fn(&entry inspectorWindow) void capture(warning) {
+            entry.warning = warning
+        })
+    })
+}
+
+fn inspectorShowWarning(entry inspectorWindow) void {
+    match entry.warning {
+        Some(warning): {
+            warning.Present()
+            return
+        }
+        None: {}
+    }
+    const warning = NewWindow()
+    warning.SetDisplay(entry.screen)
+    warning.SetTransientFor(entry.window)
+    warning.SetModal(true)
+    warning.SetDestroyWithParent(true)
+    warning.SetResizable(false)
+    warning.SetTitle("Do you want to use GTK Inspector?")
+    inspectorSetWarning(entry.inspected, .Some(warning))
+    const body = NewBox(.Vertical, 12)
+    body.SetMarginTop(18)
+    body.SetMarginBottom(18)
+    body.SetMarginStart(18)
+    body.SetMarginEnd(18)
+    const question = NewLabel("Do you want to use GTK Inspector?")
+    question.AddCssClass("title-3")
+    body.Append(question)
+    const explanation = NewLabel("GTK Inspector is an interactive debugger that lets you explore and modify the internals of any GTK application. Using it may cause the application to break or crash.")
+    explanation.SetWrap(true)
+    explanation.SetMaxWidthChars(58)
+    body.Append(explanation)
+    const remember = NewCheckButtonWithLabel("Don't show this message again")
+    remember.SetMarginStart(10)
+    body.Append(remember)
+    const actions = NewBox(.Horizontal, 6)
+    actions.SetHalign(.End)
+    const cancel = NewButtonWithMnemonic("_Cancel")
+    actions.Append(cancel)
+    const accept = NewButtonWithMnemonic("_OK")
+    actions.Append(accept)
+    body.Append(actions)
+    warning.SetChild(body)
+    warning.SetDefaultWidget(accept)
+    const inspected = entry.inspected
+    discard warning.OnDestroy(fn() void capture(inspected) { inspectorSetWarning(inspected, .None) })
+    discard cancel.OnClicked(fn() void capture(inspected) { discard setInspectorWindowEnabled(inspected, false) })
+    discard accept.OnClicked(fn() void capture(warning, remember) {
+        inspectorRememberWarning(!remember.GetActive())
+        warning.Destroy()
+    })
+    warning.Present()
+    inspectorToplevelsChanged()
+}
+
+fn inspectorSelectAtPointer(entry inspectorWindow) void {
+    const panel = entry.window.Id()
+    const display = entry.inspected.handle
+    const pointer = editSeatMirror<seatPointer>(display, newSeatPointer, fn(&seat seatMirror) seatPointer {
+        seatPointer { focus = seat.pointerWindow x = seat.pointerX y = seat.pointerY }
+    })
+    if pointer.focus == noWidget() return
+    const picked = inspectorWidgetAtSurface(panel, pointer.focus, pointer.x, pointer.y) else { return }
+    inspectorSelectWidget(entry, picked)
+}
+
+fn activateInspectorShortcut(window WidgetId, toggle bool) bool {
+    const self = inspectorWindows.Edit(fn(&state inspectorStore) bool capture(window) {
+        var index u64 = 0
+        while index < state.windows.len() {
+            const slot = index
+            index += 1
+            const entry = state.windows.take(slot) else { continue }
+            const matches = sameWidget(entry.window.Id(), window)
+            state.windows.restore(slot, $entry)
+            if matches return true
+        }
+        false
+    })
+    if self || !inspectorDebugSetting("enable-inspector-keybinding") return false
+    const inspected = windowDisplayOf(window)
+    if toggle {
+        match findInspectorWindow(inspected) {
+            Some(entry): {
+                if entry.enabled {
+                    discard setInspectorWindowEnabled(inspected, false)
+                    return true
+                }
+            }
+            None: {}
+        }
+    }
+    const entry = setInspectorWindowEnabled(inspected, true) else { return false }
+    if inspectorDebugSetting("inspector-warning") { inspectorShowWarning(entry) }
+    if !toggle { inspectorSelectAtPointer(entry) }
+    true
+}

@@ -15,6 +15,7 @@ enum ModelItem {
     Text(String)
     Widget(WidgetId)
     StackPage(WidgetId)
+    TreeRow(u64)
     Controller(ControllerId)
     Number(i64)
     Key(u64)
@@ -26,6 +27,7 @@ fn copyModelItem(item ModelItem) ModelItem {
         Text(value): .Text(text.Copy(value))
         Widget(id): .Widget(id)
         StackPage(id): .StackPage(id)
+        TreeRow(id): .TreeRow(id)
         Controller(id): .Controller(id)
         Number(value): .Number(value)
         Key(value): .Key(value)
@@ -56,6 +58,12 @@ fn sameModelItem(first ModelItem, second ModelItem) bool {
         StackPage(id): {
             match second {
                 StackPage(other): sameWidget(id, other)
+                _: false
+            }
+        }
+        TreeRow(id): {
+            match second {
+                TreeRow(other): id == other
                 _: false
             }
         }

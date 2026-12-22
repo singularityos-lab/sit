@@ -333,7 +333,7 @@ fn storePoint(&state UiState, id u32, event InputEvent, target u32, x f64, y f64
     const record = takeController(&state, id) else { return 0 }
     var updated = record
     if add {
-        if updated.device != 0 && updated.device != device {
+        if updated.device != 0 && (updated.device != device || updated.deviceDisplay != event.display) {
             restoreController(&state, id, $updated)
             return 0
         }
@@ -346,7 +346,7 @@ fn storePoint(&state UiState, id u32, event InputEvent, target u32, x f64, y f64
             return 0
         }
     } else {
-        if updated.device == 0 {
+        if updated.device == 0 || updated.deviceDisplay != event.display {
             restoreController(&state, id, $updated)
             return 0
         }
@@ -376,6 +376,7 @@ fn storePoint(&state UiState, id u32, event InputEvent, target u32, x f64, y f64
             }
             if updated.points.len() == 0 {
                 updated.device = device
+                updated.deviceDisplay = event.display
                 updated.touchpad = touchpad
             }
             var point = pointData {
@@ -423,6 +424,7 @@ fn checkEmpty(&state UiState, id u32) void {
     var updated = record
     if updated.points.len() == 0 {
         updated.device = 0
+        updated.deviceDisplay = 0
         updated.touchpad = false
     }
     restoreController(&state, id, $updated)

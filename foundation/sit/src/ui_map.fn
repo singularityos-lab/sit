@@ -281,6 +281,24 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool,
     clearMapMark(&state, slot)
 }
 
+@threadlocal
+var unrealizeSignalWidget WidgetId = noWidgetId()
+
+fn setUnrealizeSignalWidget(widget WidgetId) WidgetId {
+    unrealizeSignalWidget.Edit(fn(&active WidgetId) WidgetId capture(widget) {
+        const previous = WidgetId { Slot = active.Slot Generation = active.Generation }
+        active.Slot = widget.Slot
+        active.Generation = widget.Generation
+        previous
+    })
+}
+
+fn unrealizeSignalHasSurface(widget WidgetId) bool {
+    const active = unrealizeSignalWidget.Edit(fn(&id WidgetId) WidgetId { WidgetId { Slot = id.Slot Generation = id.Generation } })
+    if !sameSurfaceNative(widget, active) return false
+    attachedSurfaceDisplay(widget).IsSome()
+}
+
 /// Brings every widget's mapped state up to date and emits ::map and ::unmap for those that changed.
 fn flushMapChanges() void {
     var realizing = realizeChanges { realized = newArena<WidgetId>() unrealized = newArena<WidgetId>() }
@@ -340,7 +358,9 @@ fn flushMapChanges() void {
     while index < realizing.unrealized.len() {
         const unrealized = visitArena<WidgetId, WidgetId>(&realizing.unrealized, index, fn(item WidgetId) WidgetId { item })
         index += 1
+        const previous = setUnrealizeSignalWidget(unrealized)
         emitEvent(unrealized, eventUnrealize())
+        discard setUnrealizeSignalWidget(previous)
     }
 }
 
@@ -369,6 +389,76 @@ fn realizeChildForEvent(id WidgetId) void {
     if changed { emitEvent(id, eventRealize()) }
 }
 
+/// gtk_widget_realize: realize the ancestors before the widget and leave it unmapped.
+fn widgetRealize(id WidgetId) void {
+    if widgetBool(id, fn(node widgetNode) bool { node.realized }) return
+    const kind = widgetKindOfId(id) else { return }
+    if kindIsWindow(kind) {
+        const display = windowDisplayOf(id)
+        if display.IsClosed() return
+        const native = ensureWindowNativeSurface(id, display.handle) else { return }
+        discard native
+        widgetDo(id, fn(&state UiState, slot u32) void {
+            var node = takeWidget(&state, slot)
+            node.realized = true
+            restoreWidget(&state, slot, $node)
+            widgetRealizeAccessible(&state, slot)
+        })
+        flushMapChanges()
+        return
+    }
+    const parent = widgetRefOfId(id).GetParent() else { return }
+    widgetRealize(parent.Id())
+    realizeChildForEvent(id)
+}
+
+/// gtk_widget_map: clear an explicit unmap and map the shown subtree.
+fn widgetMap(id WidgetId) void {
+    const widget = widgetRefOfId(id)
+    if !widget.GetVisible() || !widget.GetChildVisible() || widget.GetMapped() return
+    const kind = widgetKindOfId(id) else { return }
+    widgetRealize(id)
+    if !widget.GetRealized() return
+    if kindIsWindow(kind) {
+        requestWindowSurface(id)
+    } else {
+        widgetDo(id, fn(&state UiState, slot u32) void {
+            var node = takeWidget(&state, slot)
+            node.mapInhibited = false
+            restoreWidget(&state, slot, $node)
+            markDrawPending(&state)
+        })
+    }
+    flushMapChanges()
+}
+
+/// gtk_widget_unmap: keep realization and visibility while unmapping the widget.
+fn widgetUnmap(id WidgetId) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        var node = takeWidget(&state, slot)
+        const mapped = node.mapped
+        const window = kindIsWindow(node.kind)
+        if mapped {
+            node.mapInhibited = true
+            if window { node.presented = false }
+        }
+        restoreWidget(&state, slot, $node)
+        if mapped {
+            if window {
+                windowSetIsActive(&state, slot, false)
+                layerSetFocus(&state, slot, false)
+            }
+            markDrawPending(&state)
+        }
+        mapped
+    })
+    if changed {
+        flushMapChanges()
+        flushStateChanges()
+    }
+}
+
 /// gtk_widget_unrealize: unmap the subtree and release any native surface it owns.
 fn widgetUnrealize(id WidgetId) void {
     const changed = ui.Edit(fn(&state UiState) bool capture(id) {
@@ -385,7 +475,10 @@ fn widgetUnrealize(id WidgetId) void {
         markDrawPending(&state)
         true
     })
-    if changed { flushMapChanges() }
+    if changed {
+        flushMapChanges()
+        destroyIdleWindowSurface(id)
+    }
 }
 
 /// gtk_widget_get_mapped.

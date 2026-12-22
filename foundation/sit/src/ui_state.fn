@@ -500,9 +500,11 @@ fn unrealizeSubtree(&state UiState, slot u32) void {
     }
     var node = takeWidget(&state, slot)
     const realized = node.realized
+    const activating = node.activateTimeout != 0
     node.realized = false
     restoreWidget(&state, slot, $node)
     if !realized return
+    if activating { discard clearButtonActivation(&state, slot) }
     if isPopoverSlot(&state, slot) { popoverUnmapIn(&state, slot) }
     const unrealized = widgetIdOf(&state, slot)
     a11yUnrealize(&state, unrealized)
@@ -620,7 +622,10 @@ fn destroyWidget(&state UiState, slot u32) void {
     clearWidgetObservedLists(&state, slot)
     clearStackPages(&state, slot)
     detachLayoutManagerIn(&state, slot)
-    if kindIsWindow(widgetKindOf(&state, slot)) { setModalGrabIn(&state, slot, false) }
+    if kindIsWindow(widgetKindOf(&state, slot)) {
+        setModalGrabIn(&state, slot, false)
+        destroyIdleWindowSurface(destroyedId)
+    }
     discard state.destroyed.add(destroyedId)
     tooltipWidgetDestroyed(&state, slot)
     a11yForget(&state, destroyedId)

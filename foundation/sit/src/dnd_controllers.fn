@@ -860,7 +860,7 @@ struct DragSource implements EventController, Gesture, GestureSingle {
     /// gtk_drag_source_set_content: the source holds the provider.
     fn SetContent(self, content Option<ContentProvider>) void {
         const id = self.id.Slot
-        ui.Edit(fn(&state UiState) void capture(id, content) {
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, content) {
             var record = dndControllerOf(&state, id)
             const old = record.content
             var next u64 = 0
@@ -868,7 +868,7 @@ struct DragSource implements EventController, Gesture, GestureSingle {
                 Some(provider): { next = provider.Id }
                 None: {}
             }
-            if old == next return
+            if old == next return false
             if next != 0 {
                 providerRef(&state, next)
             }
@@ -877,7 +877,16 @@ struct DragSource implements EventController, Gesture, GestureSingle {
             if old != 0 {
                 providerUnref(&state, old)
             }
+            true
         })
+        if changed {
+            notifyProperty(objectEventId(objectDragSource(), id, self.id.Generation), "content")
+        }
+    }
+
+    /// gtk_drag_source_set_content with a null provider.
+    fn UnsetContent(self) void {
+        self.SetContent(.None)
     }
 
     /// gtk_drag_source_get_content.
@@ -891,11 +900,16 @@ struct DragSource implements EventController, Gesture, GestureSingle {
     /// gtk_drag_source_set_actions.
     fn SetActions(self, actions u32) void {
         const id = self.id.Slot
-        ui.Edit(fn(&state UiState) void capture(id, actions) {
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, actions) {
             var record = dndControllerOf(&state, id)
+            if record.actions == actions return false
             record.actions = actions
             storeDndController(&state, record)
+            true
         })
+        if changed {
+            notifyProperty(objectEventId(objectDragSource(), id, self.id.Generation), "actions")
+        }
     }
 
     /// gtk_drag_source_get_actions.
@@ -917,6 +931,16 @@ struct DragSource implements EventController, Gesture, GestureSingle {
             record.hotY = hotY
             storeDndController(&state, record)
         })
+    }
+
+    /// gtk_drag_source_set_icon with a null paintable uses the default drag icon.
+    fn UnsetIcon(self) void {
+        self.SetIcon(.None, 0, 0)
+    }
+
+    /// notify::content and notify::actions.
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        subscribeNotify(objectEventId(objectDragSource(), self.id.Slot, self.id.Generation), property, $handler)
     }
 
     /// gtk_drag_source_drag_cancel.

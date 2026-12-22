@@ -2,6 +2,7 @@ package sit
 
 import std.bytes
 import std.format
+import std.text
 
 struct wlProbeGlobals {
     compositor u32
@@ -16,6 +17,531 @@ fn wlProbeSmaller(left u32, right u32) u32 {
     right
 }
 
+fn wlProbeRegistryEvents(display u64, queue u64, registry u64) bool {
+    var count u32 = 0
+    while true {
+        const event = wlNextEvent(display, queue) else { break }
+        match event {
+            WlRegistryGlobal(global): {
+                if global.proxy != registry return false
+                count += 1
+            }
+            _: { return false }
+        }
+    }
+    count > 0
+}
+
+fn wlQueueProbe(firstName String, secondName String) i32 {
+    const first = wlConnectNamed(firstName) else { return 1 }
+    const second = wlConnectNamed(secondName) else { return 2 }
+    if first.Roundtrip() < 0 || second.Roundtrip() < 0 return 3
+    const queue = launchWaylandQueueCreate(first.display)
+    if queue == 0 return 4
+    const root = wlDisplay { raw = first.display }
+    const registry = root.GetRegistry()
+    launchWaylandSetQueue(registry.raw, queue)
+    const status = launchWaylandRoundtripQueue(first.display, queue)
+    const privateMatches = wlProbeRegistryEvents(first.display, queue, registry.raw)
+    wlProxyDestroyRaw(registry.raw)
+    launchWaylandQueueDestroy(first.display, queue)
+    if status < 0 || !privateMatches return 5
+    if !wlProbeRegistryEvents(second.display, 0, second.registry.raw) return 6
+    if !wlProbeRegistryEvents(first.display, 0, first.registry.raw) return 7
+    print("Both Wayland displays and the private protocol queue retained their own registry events")
+    0
+}
+
+fn wlProbeMonitorRegistry(&connection wlConnection, display Display) bool {
+    monitorAttachRegistry(display.handle, connection.registry.raw)
+    if connection.Roundtrip() < 0 return false
+    while true {
+        const event = connection.NextEvent() else { break }
+        match event {
+            WlRegistryGlobal(global): monitorNoteGlobal(global.proxy, global.name, global.interface, global.version)
+            _: {}
+        }
+    }
+    true
+}
+
+fn wlMonitorProbe(firstName String, secondName String) i32 {
+    const firstConnection = wlConnectNamed(firstName) else { return 1 }
+    const secondConnection = wlConnectNamed(secondName) else { return 2 }
+    var first = firstConnection
+    var second = secondConnection
+    const firstDisplay = Display { handle = 1 }
+    const secondDisplay = Display { handle = 2 }
+    if !wlProbeMonitorRegistry(&first, firstDisplay) return 3
+    if !wlProbeMonitorRegistry(&second, secondDisplay) return 4
+    monitorBindPending(second.registry.raw)
+    monitorBindPending(first.registry.raw)
+    if second.Roundtrip() < 0 || first.Roundtrip() < 0 return 5
+    monitorDrainQueued(second.display)
+    monitorDrainQueued(first.display)
+    const firstOutput = firstDisplay.GetMonitor(0) else { return 6 }
+    const secondOutput = secondDisplay.GetMonitor(0) else { return 7 }
+    if firstDisplay.GetMonitorCount() != 1 || secondDisplay.GetMonitorCount() != 2 return 8
+    if firstOutput.Id() == secondOutput.Id() || firstOutput.GetDisplay().handle != firstDisplay.handle return 9
+    if secondOutput.GetDisplay().handle != secondDisplay.handle return 10
+    print("first 1, second 2")
+    forgetMonitors(first.registry.raw)
+    if firstDisplay.GetMonitorCount() != 0 || secondDisplay.GetMonitorCount() != 2 return 11
+    if firstOutput.GetDisplay().handle != firstDisplay.handle return 12
+    print("first 0, second 2")
+    forgetMonitors(second.registry.raw)
+    if secondDisplay.GetMonitorCount() != 0 return 13
+    print("first 0, second 0")
+    0
+}
+
+fn wlProbeSurfacePeer(window WidgetId, display u64, compositor u64) bool {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window, display, compositor) {
+        const peer = surfacePeerForWindow(&table, window) else { return false }
+        peer.display == display && peer.compositor == compositor
+    })
+}
+
+fn wlProbeDisconnect($connection own wlConnection) void {
+    discard connection
+}
+
+fn managedProbeFrame(&displays arena<loopDisplaySource>, displaySlot u64, window Window) u64 {
+    const held = displays.take(displaySlot) else { return 0 }
+    var source = held
+    var sequence u64 = 0
+    match recordIndexOf(&source.display.records, window.Id()) {
+        None: {}
+        Some(index): {
+            match source.display.records.take(index) {
+                None: {}
+                Some(record): {
+                    if record.configured && record.renderReady { sequence = record.sequence }
+                    source.display.records.restore(index, $record)
+                }
+            }
+        }
+    }
+    displays.restore(displaySlot, $source)
+    sequence
+}
+
+fn managedProbeSurfaceDisplay(window Window) u32 {
+    const native = window.GetNative() else { return 0 }
+    const surface = native.GetSurface() else { return 0 }
+    surface.GetDisplay().handle
+}
+
+fn managedProbeWindow(title String, display u32) Window {
+    const window = NewWindow()
+    widgetSet(window.Id(), fn(&node widgetNode) void capture(display) { node.requestedDisplay = display })
+    window.SetTitle(title)
+    window.SetDefaultSize(320, 180)
+    window.SetChild(NewLabel(title))
+    window
+}
+
+fn managedProbeWidgetDisplay(window Window, display u32) bool {
+    const child = window.GetChild() else { return false }
+    window.GetDisplay().handle == display && child.GetDisplay().handle == display
+}
+
+task wlManagedWindowProbe($firstName String, $secondName String) i32 {
+    const firstFound = wlConnectNamed(firstName) else { return 1 }
+    const secondFound = wlConnectNamed(secondName) else { return 2 }
+    var firstConnection = firstFound
+    var secondConnection = secondFound
+    const firstHandle = beginDisplayLifetime()
+    const firstGlobals = bindGlobals(&firstConnection, firstHandle) else {
+        finishDisplayClose(firstHandle)
+        return 3
+    }
+    const secondHandle = beginDisplayLifetime()
+    const secondGlobals = bindGlobals(&secondConnection, secondHandle) else {
+        finishDisplayClose(secondHandle)
+        finishDisplayClose(firstHandle)
+        return 4
+    }
+    const firstDisplay = Display { handle = firstHandle }
+    const secondDisplay = Display { handle = secondHandle }
+    const Channel { sender as wakeSender receiver as wakes } = channel<u32>(4)
+    const Channel { sender as completions receiver as finished } = channel<displayEvent>(24)
+    const firstWake = wakeSender.clone()
+    const firstCompletions = completions.clone()
+    const firstSource = startDisplayLoop(firstHandle, $firstConnection, $firstGlobals, $firstWake, $firstCompletions)
+    const secondSource = startDisplayLoop(secondHandle, $secondConnection, $secondGlobals, $wakeSender, $completions)
+    var displays = newArena<loopDisplaySource>()
+    const firstSlot = displays.add($firstSource)
+    const secondSlot = displays.add($secondSource)
+    const firstWindow = managedProbeWindow("First display", firstHandle)
+    const secondWindow = managedProbeWindow("Second display", secondHandle)
+    const beforeRealize = currentDisplayHandle() == firstHandle && !firstDisplay.IsClosed() && !secondDisplay.IsClosed() &&
+        managedProbeWidgetDisplay(firstWindow, firstHandle) && managedProbeWidgetDisplay(secondWindow, secondHandle)
+    firstWindow.Present()
+    secondWindow.Present()
+    const deadline = monotonicNanoseconds() + 12000000000
+    var firstClosed = false
+    var isolated = false
+    var secondFrame u64 = 0
+    while monotonicNanoseconds() < deadline {
+        const servicing = spawn serviceDisplaySources($displays, "")
+        const pass = $servicing.wait()
+        const displaySourcesPass { displays as updated dispatched resetting tickWait } = pass
+        discard tickWait
+        discard dispatched
+        discard resetting
+        displays = updated
+        flushDisplaySources(&displays)
+        const currentFrame = managedProbeFrame(&displays, secondSlot, secondWindow)
+        if firstClosed && currentFrame > secondFrame {
+            isolated = managedProbeSurfaceDisplay(secondWindow) == secondHandle &&
+                currentDisplayHandle() == secondHandle && firstDisplay.IsClosed() && !secondDisplay.IsClosed()
+            break
+        }
+        if !firstClosed && currentFrame > 0 && managedProbeFrame(&displays, firstSlot, firstWindow) > 0 {
+            const displayed = beforeRealize &&
+                managedProbeWidgetDisplay(firstWindow, firstHandle) && managedProbeWidgetDisplay(secondWindow, secondHandle) &&
+                managedProbeSurfaceDisplay(firstWindow) == firstHandle && managedProbeSurfaceDisplay(secondWindow) == secondHandle
+            if !displayed break
+            print("both managed windows are on their assigned display")
+            firstWindow.Close()
+            const source = displays.take(firstSlot)
+            if source.IsNone() break
+            const closing = spawn closeProbeDisplay($source)
+            $closing.wait()
+            const staleWake = spawn resumeDisplaySource($displays, firstHandle)
+            const rejectedWake = $staleWake.wait()
+            const displayResume { displays as resumed found failed } = rejectedWake
+            displays = resumed
+            if found || failed break
+            firstClosed = true
+            secondFrame = currentFrame
+            ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
+        }
+        select {
+            const origin = wakes.receive(): {
+                const resuming = spawn resumeDisplaySource($displays, origin)
+                const resumedSource = $resuming.wait()
+                const displayResume { displays as resumed found failed } = resumedSource
+                discard found
+                displays = resumed
+                if failed break
+            }
+            const completed = finished.receive(): { routeDisplayCompletion(&displays, completed) }
+            timeout 100000000: {}
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    firstWindow.Close()
+    secondWindow.Close()
+    const first = displays.take(firstSlot)
+    const closeFirst = spawn closeProbeDisplay($first)
+    $closeFirst.wait()
+    const second = displays.take(secondSlot)
+    const closeSecond = spawn closeProbeDisplay($second)
+    $closeSecond.wait()
+    if !isolated || defaultDisplayIsAvailable() || !secondDisplay.IsClosed() return 5
+    print("the second managed window survives the first display closing")
+    0
+}
+
+task closeProbeDisplay($taken Option<loopDisplaySource>) void {
+    const source = taken else { return }
+    const loopDisplaySource { display as endingDisplay resumeSender completionStop completionTask } = source
+    var display = endingDisplay
+    const handle = display.handle
+    discard beginDisplayClose(handle, false)
+    closeDisplayInputs(&display, false)
+    const forwarder = spawn stopDisplayEvents($completionStop, $completionTask)
+    $forwarder.wait()
+    closeDisplayWindows(&display)
+    discard resumeSender
+    stopDisplayLoop($display)
+    finishDisplayClose(handle)
+}
+
+fn hostedDisplayFrame(slot u64, window Window, previous u64) u64 {
+    const deadline = monotonicNanoseconds() + 4000000000
+    while monotonicNanoseconds() < deadline {
+        discard Iterate(false)
+        const held = takeLoopSession() else { return 0 }
+        var session = held
+        const frame = managedProbeFrame(&session.displays, slot, window)
+        hostLoopSession($session)
+        if frame > previous return frame
+        const sleeping = spawn sleepNanoseconds(2000000)
+        $sleeping.wait()
+    }
+    0
+}
+
+fn wlHostedDisplayProbe(name String) i32 {
+    if !InitCheck() return 1
+    const first = DisplayGetDefault() else { return 2 }
+    if openLoopDisplay(.Some("sit-missing-display-probe")).IsSome() return 3
+    const second = openLoopDisplay(.Some(text.Copy(name))) else { return 4 }
+    if currentDisplayHandle() != first.handle return 5
+    const firstWindow = NewWindow()
+    firstWindow.SetDefaultSize(320, 180)
+    firstWindow.SetChild(NewLabel("Default display"))
+    const secondWindow = managedProbeWindow("Additional display", second.handle)
+    firstWindow.Present()
+    secondWindow.Present()
+    if hostedDisplayFrame(0, firstWindow, 0) == 0 return 6
+    const secondFrame = hostedDisplayFrame(1, secondWindow, 0)
+    if secondFrame == 0 || managedProbeSurfaceDisplay(secondWindow) != second.handle return 7
+    print("both managed windows are on their assigned display")
+    first.Close()
+    if !first.IsClosed() || second.IsClosed() || currentDisplayHandle() != second.handle return 8
+    if firstWindow.GetDisplay().handle != first.handle || firstWindow.GetRealized() return 9
+    const inherited = NewWindow()
+    if inherited.GetDisplay().handle != second.handle return 10
+    inherited.Close()
+    secondWindow.SetTitle("Still on the second display")
+    secondWindow.QueueDraw()
+    if hostedDisplayFrame(1, secondWindow, secondFrame) == 0 return 11
+    print("the second managed window survives the first display closing")
+    firstWindow.Close()
+    secondWindow.Close()
+    second.Close()
+    if DisplayGetDefault().IsSome() || !second.IsClosed() return 12
+    0
+}
+
+fn probeDisplayLabel(display u32, initial u32, target u32) String {
+    if display == initial return "initial"
+    if display == target return "target"
+    if display == 0 return "absent"
+    "unknown"
+}
+
+fn writeWindowMoveTrace(window Window, event String, initial u32, target u32) void {
+    print(event)
+    print("  display " + probeDisplayLabel(window.GetDisplay().handle, initial, target))
+    print("  surface " + probeDisplayLabel(managedProbeSurfaceDisplay(window), initial, target))
+}
+
+fn wlWindowMoveProbe(name String) i32 {
+    if !InitCheck() return 1
+    const initial = DisplayGetDefault() else { return 2 }
+    const target = openLoopDisplay(.Some(text.Copy(name))) else { return 3 }
+    const parent = NewWindow()
+    const window = NewWindow()
+    window.SetDefaultSize(320, 180)
+    window.SetChild(NewLabel("Window display transfer"))
+    window.SetTransientFor(parent)
+    window.Present()
+    if hostedDisplayFrame(0, window, 0) == 0 return 4
+    const native = window.GetNative() else { return 5 }
+    const previous = native.GetSurface() else { return 5 }
+    if previous.GetDisplay().handle != initial.handle return 5
+    const unmap = window.OnUnmap(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "unmap", initial.handle, target.handle)
+    })
+    const unrealize = window.OnUnrealize(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "unrealize", initial.handle, target.handle)
+    })
+    const realize = window.OnRealize(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "realize", initial.handle, target.handle)
+    })
+    const mapped = window.OnMap(fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "map", initial.handle, target.handle)
+    })
+    const changed = window.OnNotify("display", fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "display", initial.handle, target.handle)
+    })
+    const transient = window.OnNotify("transient-for", fn() void capture(window, initial, target) {
+        writeWindowMoveTrace(window, "transient-for", initial.handle, target.handle)
+    })
+    window.SetDisplay(target)
+    if hostedDisplayFrame(1, window, 0) == 0 return 6
+    const replacement = native.GetSurface() else { return 7 }
+    if currentDisplayHandle() != initial.handle || window.GetTransientFor().IsSome() || !window.GetMapped() ||
+        replacement.GetDisplay().handle != target.handle || replacement.stamp == previous.stamp ||
+        previous.GetMapped() || previous.GetDisplay().handle != initial.handle return 7
+    print("previous surface replaced and default display preserved")
+    print("set identical display")
+    window.SetDisplay(target)
+    discard Iterate(false)
+    if managedProbeSurfaceDisplay(window) != target.handle return 8
+    print("end display transitions")
+    unmap.Cancel()
+    unrealize.Cancel()
+    realize.Cancel()
+    mapped.Cancel()
+    changed.Cancel()
+    transient.Cancel()
+    window.Close()
+    parent.Close()
+    target.Close()
+    initial.Close()
+    0
+}
+
+fn wlProbeSeatEvents(&connection wlConnection, &globals platformGlobals) void {
+    while true {
+        const event = connection.NextEvent() else { break }
+        match event {
+            WlSeatCapabilities(capabilities): seatCapabilitiesChanged(&globals, capabilities.capabilities)
+            _: {}
+        }
+    }
+}
+
+fn wlSeatPeerProbe(firstName String, secondName String) i32 {
+    const firstConnection = wlConnectNamed(firstName) else { return 1 }
+    const secondConnection = wlConnectNamed(secondName) else { return 2 }
+    var first = firstConnection
+    var second = secondConnection
+    const firstBound = bindGlobals(&first, 1) else { return 3 }
+    const secondBound = bindGlobals(&second, 2) else { return 4 }
+    var firstGlobals = firstBound
+    var secondGlobals = secondBound
+    wlProbeSeatEvents(&first, &firstGlobals)
+    wlProbeSeatEvents(&second, &secondGlobals)
+    const firstDisplay = Display { handle = 1 }
+    const secondDisplay = Display { handle = 2 }
+    const firstSeat = firstDisplay.GetDefaultSeat() else { return 5 }
+    const secondSeat = secondDisplay.GetDefaultSeat() else { return 6 }
+    if firstSeat.GetDisplay().handle != 1 || secondSeat.GetDisplay().handle != 2 return 7
+    const logical = SeatCapabilityPointer() | SeatCapabilityKeyboard()
+    if firstSeat.GetCapabilities() != (logical | SeatCapabilityTouch()) || secondSeat.GetCapabilities() != logical return 8
+    const firstPointer = firstSeat.GetPointer() else { return 9 }
+    const secondPointer = secondSeat.GetPointer() else { return 10 }
+    if firstPointer.GetDisplay().handle != 1 || secondPointer.GetDisplay().handle != 2 return 11
+    print("touch belongs only to the first seat")
+    const previous = swapInputDisplay(1)
+    const firstEvent = newInputEvent(.TouchBegin, noWidget(), .Touchscreen, 17, 0)
+    discard swapInputDisplay(2)
+    const secondEvent = newInputEvent(.TouchBegin, noWidget(), .Touchscreen, 29, 0)
+    discard swapInputDisplay(previous)
+    const firstDevice = firstEvent.GetDevice() else { return 9 }
+    const secondDevice = secondEvent.GetDevice() else { return 10 }
+    if firstDevice.GetDisplay().handle != 1 || secondDevice.GetDisplay().handle != 2 return 11
+    if firstDevice.GetTimestamp() != 17 || secondDevice.GetTimestamp() != 29 return 12
+    updateWaylandTouchCapability(&firstGlobals, false)
+    forgetSeatMirror(1)
+    surfaceExtrasForgetDisplay(first.display)
+    forgetMonitors(first.registry.raw)
+    wlProbeDisconnect($first)
+    if secondSeat.GetCapabilities() != logical || secondDevice.GetTimestamp() != 29 return 13
+    if firstDevice.GetDisplay().handle != 1 || firstDevice.GetTimestamp() != 0 return 14
+    print("second seat remains independent after the first closes")
+    forgetSeatMirror(2)
+    surfaceExtrasForgetDisplay(second.display)
+    forgetMonitors(second.registry.raw)
+    0
+}
+
+task wlReaderProbe($firstName String, $secondName String) i32 {
+    const first = wlConnectNamed(firstName) else { return 1 }
+    const second = wlConnectNamed(secondName) else { return 2 }
+    const firstStop = openLoopStop()
+    const secondStop = openLoopStop()
+    const Channel { sender as wakeSender receiver as wakes } = channel<u32>(4)
+    const Channel { sender as firstResume receiver as firstResumes } = channel<i32>(1)
+    const Channel { sender as secondResume receiver as secondResumes } = channel<i32>(1)
+    const firstWake = wakeSender.clone()
+    const firstReader = startWaylandReader(first.display, 1, firstStop.fd, $firstWake, $firstResumes)
+    const secondReader = startWaylandReader(second.display, 2, secondStop.fd, $wakeSender, $secondResumes)
+    var seenFirst = false
+    var seenSecond = false
+    var pendingRegistry u64 = 0
+    var resumed = false
+    while true {
+        if seenFirst && seenSecond && pendingRegistry == 0 {
+            const registry = wlDisplay { raw = first.display }.GetRegistry()
+            pendingRegistry = registry.raw
+            discard first.Flush()
+            firstResume.send(1) else error {
+                discard error
+                break
+            }
+        }
+        select {
+            const origin = wakes.receive(): {
+                if pendingRegistry != 0 {
+                    resumed = origin == 1 && first.DispatchPending() >= 0 && wlProbeRegistryEvents(first.display, 0, pendingRegistry)
+                    break
+                }
+                if origin == 1 && !seenFirst {
+                    if first.DispatchPending() < 0 || !wlProbeRegistryEvents(first.display, 0, first.registry.raw) break
+                    seenFirst = true
+                    continue
+                }
+                if origin == 2 && !seenSecond {
+                    if second.DispatchPending() < 0 || !wlProbeRegistryEvents(second.display, 0, second.registry.raw) break
+                    seenSecond = true
+                    continue
+                }
+                break
+            }
+            timeout 5000000000: { break }
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    firstStop.Signal()
+    secondStop.Signal()
+    discard firstResume
+    discard secondResume
+    firstReader.Cancel()
+    secondReader.Cancel()
+    firstStop.Close()
+    secondStop.Close()
+    if pendingRegistry != 0 { wlProxyDestroyRaw(pendingRegistry) }
+    if !resumed return 3
+    print("both readers dispatched their own registry on the shared wake channel")
+    0
+}
+
+fn wlSurfacePeerProbe(firstName String, secondName String) i32 {
+    const firstConnection = wlConnectNamed(firstName) else { return 1 }
+    const secondConnection = wlConnectNamed(secondName) else { return 2 }
+    var first = firstConnection
+    var second = secondConnection
+    const firstGlobals = bindGlobals(&first, 1) else { return 3 }
+    const secondGlobals = bindGlobals(&second, 2) else { return 4 }
+    const firstWindow = createHandleId(.Window)
+    const secondWindow = createHandleId(.Window)
+    const firstSurface = firstGlobals.compositor.CreateSurface()
+    const secondSurface = secondGlobals.compositor.CreateSurface()
+    surfaceExtrasAttach(firstWindow, first.display, firstSurface.raw, firstGlobals.viewporter)
+    surfaceExtrasAttach(secondWindow, second.display, secondSurface.raw, secondGlobals.viewporter)
+    const firstHandle = surfaceHandle(firstWindow, currentUiThread())
+    const secondHandle = surfaceHandle(secondWindow, currentUiThread())
+    if firstHandle.GetDisplay().handle != 1 || secondHandle.GetDisplay().handle != 2 return 5
+    if !wlProbeSurfacePeer(firstWindow, first.display, firstGlobals.compositor.raw) return 6
+    if !wlProbeSurfacePeer(secondWindow, second.display, secondGlobals.compositor.raw) return 7
+    print("both surfaces retain their owning display")
+    surfaceExtrasDetach(firstWindow)
+    firstSurface.Destroy()
+    surfaceExtrasForgetDisplay(first.display)
+    forgetMonitors(first.registry.raw)
+    forgetSeatMirror(1)
+    wlProbeDisconnect($first)
+    if firstHandle.GetDisplay().handle != 1 || secondHandle.GetDisplay().handle != 2 return 8
+    if !wlProbeSurfacePeer(secondWindow, second.display, secondGlobals.compositor.raw) return 9
+    const region = secondGlobals.compositor.CreateRegion()
+    region.Add(0, 0, 12, 12)
+    secondSurface.SetInputRegion(.Some(region))
+    region.Destroy()
+    secondSurface.Commit()
+    if second.Roundtrip() < 0 return 10
+    print("second surface remains usable after the first closes")
+    surfaceExtrasDetach(secondWindow)
+    secondSurface.Destroy()
+    surfaceExtrasForgetDisplay(second.display)
+    forgetMonitors(second.registry.raw)
+    forgetSeatMirror(2)
+    0
+}
+
 fn wlProbe() i32 {
     const connection = match wlConnect() {
         None: {
@@ -27,7 +553,7 @@ fn wlProbe() i32 {
     discard connection.Roundtrip()
     var globals = wlProbeGlobals { compositor = 0 compositorVersion = 0 wmBase = 0 wmBaseVersion = 0 count = 0 }
     while true {
-        const next = wlNextEvent()
+        const next = connection.NextEvent()
         match next {
             None: {
                     break
@@ -69,7 +595,7 @@ fn wlProbe() i32 {
     var rounds u32 = 0
     while rounds < 3 {
         while true {
-            const next = wlNextEvent()
+            const next = connection.NextEvent()
             match next {
                 None: {
                     break
@@ -181,7 +707,7 @@ fn vkProbe() i32 {
     discard connection.Roundtrip()
     var globals = wlProbeGlobals { compositor = 0 compositorVersion = 0 wmBase = 0 wmBaseVersion = 0 count = 0 }
     while true {
-        match wlNextEvent() {
+        match connection.NextEvent() {
             None: {
                 break
             }
@@ -222,7 +748,7 @@ fn vkProbe() i32 {
     while !configured {
         discard connection.Roundtrip()
         while true {
-            match wlNextEvent() {
+            match connection.NextEvent() {
                 None: {
                     break
                 }
@@ -301,7 +827,7 @@ fn vkProbe() i32 {
         discard connection.DispatchPending()
         discard connection.Flush()
         while true {
-            match wlNextEvent() {
+            match connection.NextEvent() {
                 None: {
                     break
                 }

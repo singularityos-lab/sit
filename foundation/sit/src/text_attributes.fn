@@ -179,6 +179,11 @@ fn attrKind(value TextAttr) String {
     }
 }
 
+fn attrShiftIndex(index u32, length u32) u32 {
+    const shifted = u32.From(u64.From(index) + u64.From(length)) else { return 4294967295 }
+    shifted
+}
+
 struct AttrList {
     entries own arena<TextAttribute>
 
@@ -206,6 +211,38 @@ struct AttrList {
             self.entries.restore(index, $previous)
             self.entries.restore(index - 1, $current)
             index -= 1
+        }
+    }
+
+    /// pango_attr_list_splice.
+    fn Splice(&self, &other AttrList, position u32, length u32) void {
+        var index u64 = 0
+        while index < self.entries.len() {
+            const taken = self.entries.take(index) else { panic("missing attribute") }
+            var item = taken
+            if item.Start > position {
+                item.Start = attrShiftIndex(item.Start, length)
+                item.End = attrShiftIndex(item.End, length)
+            } else {
+                if item.End > position {
+                    item.End = attrShiftIndex(item.End, length)
+                }
+            }
+            self.entries.restore(index, $item)
+            index += 1
+        }
+        const end = attrShiftIndex(position, length)
+        index = 0
+        while index < other.Count() {
+            var item = other.At(index)
+            item.Start = attrShiftIndex(item.Start, position)
+            item.End = attrShiftIndex(item.End, position)
+            if length > 0 {
+                if item.Start > end { item.Start = end }
+                if item.End > end { item.End = end }
+            }
+            self.Change(item)
+            index += 1
         }
     }
 

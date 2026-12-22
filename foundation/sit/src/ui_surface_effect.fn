@@ -21,6 +21,9 @@ fn backgroundEffectCode(mode BackgroundEffect) u32 {
 struct surfaceEffect {
     window WidgetId
     surface u64
+    display u64
+    stamp u64
+    roleActive bool
     configured bool
     mode u32
     strength u32
@@ -41,28 +44,125 @@ struct snapEntered {
     surface u64
 }
 
-/// The singularity surface globals of the connection and the effect state of every native surface.
-struct surfaceExtraTable {
+/// The extension globals advertised by one Wayland display.
+struct surfaceExtraPeer {
     display u64
+    handle u32
     compositor u64
     blurManager u64
     snapManager u64
+}
+
+struct surfaceExtraTable {
+    peers own arena<surfaceExtraPeer>
     surfaces own arena<surfaceEffect>
     entered own arena<snapEntered>
 }
 
 @threadlocal
 var surfaceExtras surfaceExtraTable = surfaceExtraTable {
-    display = 0 compositor = 0 blurManager = 0 snapManager = 0 surfaces = newArena<surfaceEffect>() entered = newArena<snapEntered>()
+    peers = newArena<surfaceExtraPeer>() surfaces = newArena<surfaceEffect>() entered = newArena<snapEntered>()
 }
 
 /// registry_handle_global for zsingularity_blur_manager_v1 and zsingularity_snap_manager_v1.
-fn surfaceExtrasSetGlobals(display u64, compositor u64, blurManager u64, snapManager u64) void {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(display, compositor, blurManager, snapManager) {
-        table.display = display
-        table.compositor = compositor
-        table.blurManager = blurManager
-        table.snapManager = snapManager
+fn surfaceExtrasSetGlobals(display u64, handle u32, compositor u64, blurManager u64, snapManager u64) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(display, handle, compositor, blurManager, snapManager) {
+        discard table.peers.add(surfaceExtraPeer { display = display handle = handle compositor = compositor blurManager = blurManager snapManager = snapManager })
+    })
+}
+
+fn surfacePeerIndex(&table surfaceExtraTable, display u64, handle u32) Option<u64> {
+    var index u64 = 0
+    while index < table.peers.len() {
+        const found = table.peers.take(index) else {
+            index += 1
+            continue
+        }
+        var matches = found.handle == handle
+        if display != 0 { matches = found.display == display }
+        table.peers.restore(index, $found)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn idleRealizedWindows(display u64) own arena<WidgetId> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) own arena<WidgetId> capture(display) {
+        var windows = newArena<WidgetId>()
+        var index u64 = 0
+        while index < table.surfaces.len() {
+            const id = visitArena<surfaceEffect, WidgetId>(&table.surfaces, index, fn(item surfaceEffect) WidgetId capture(display) {
+                if item.surface == 0 || item.display != display || item.roleActive return noWidgetId()
+                item.window
+            })
+            if id.Slot != noWidget() { discard windows.add(id) }
+            index += 1
+        }
+        windows
+    })
+}
+
+fn surfaceExtrasForgetDisplay(display u64) void {
+    const removed = surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<surfaceExtraPeer> capture(display) {
+        var position u64 = 0
+        while position < table.surfaces.len() {
+            const slot = position
+            position += 1
+            editArena<surfaceEffect, void>(&table.surfaces, slot, fn(&item surfaceEffect) void capture(display) {
+                if item.display == display && !item.roleActive {
+                    destroyIdleSurface(&item)
+                }
+            })
+        }
+        const index = surfacePeerIndex(&table, display, 0) else { return .None }
+        table.peers.take(index)
+    }) else { return }
+    if removed.blurManager != 0 {
+        zsingularityBlurManagerV1 { raw = removed.blurManager }.Destroy()
+    }
+    if removed.snapManager != 0 { wlProxyDestroyRaw(removed.snapManager) }
+}
+
+fn surfacePeerForWindow(&table surfaceExtraTable, window WidgetId) Option<surfaceExtraPeer> {
+    var display u64 = 0
+    match surfaceEffectIndex(&table, window) {
+        None: {}
+        Some(index): {
+            display = visitArena<surfaceEffect, u64>(&table.surfaces, index, fn(item surfaceEffect) u64 { item.display })
+        }
+    }
+    const index = surfacePeerIndex(&table, display, currentDisplayHandle()) else { return .None }
+    .Some(visitArena<surfaceExtraPeer, surfaceExtraPeer>(&table.peers, index, fn(peer surfaceExtraPeer) surfaceExtraPeer { peer }))
+}
+
+fn attachedSurfaceDisplay(native WidgetId) Option<u32> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<u32> capture(native) {
+        const index = surfaceEffectIndex(&table, native) else { return .None }
+        const display = visitArena<surfaceEffect, u64>(&table.surfaces, index, fn(item surfaceEffect) u64 {
+            if item.surface == 0 return 0
+            item.display
+        })
+        if display == 0 return .None
+        const peer = surfacePeerIndex(&table, display, 0) else { return .None }
+        .Some(visitArena<surfaceExtraPeer, u32>(&table.peers, peer, fn(item surfaceExtraPeer) u32 { item.handle }))
+    })
+}
+
+fn attachedSurfaceStamp(native WidgetId) u64 {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) u64 capture(native) {
+        const index = surfaceEffectIndex(&table, native) else { return 0 }
+        visitArena<surfaceEffect, u64>(&table.surfaces, index, fn(item surfaceEffect) u64 {
+            if item.surface == 0 return 0
+            item.stamp
+        })
+    })
+}
+
+fn nativeDisplayHandle(native WidgetId) u32 {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) u32 capture(native) {
+        const peer = surfacePeerForWindow(&table, native) else { return currentDisplayHandle() }
+        peer.handle
     })
 }
 
@@ -84,17 +184,62 @@ fn surfaceEffectEntry(&table surfaceExtraTable, window WidgetId) u64 {
         None: {}
     }
     table.surfaces.add(surfaceEffect {
-        window = window surface = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
+        window = window surface = 0 display = 0 stamp = 0 roleActive = false configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
         cornerRadius = 0 dirty = false proxy = 0 fractionalProxy = 0 fractionalScale = 0.0 fractionalHas = false viewportProxy = 0
     })
 }
 
-/// The wl_surface of a native was created.
-fn surfaceExtrasAttach(window WidgetId, surface u64, viewporter Option<wpViewporter>) void {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, surface, viewporter) {
+/// A realized GDK toplevel has a wl_surface before a shell role is assigned.
+fn ensureWindowNativeSurface(window WidgetId, display u32) Option<wlSurface> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<wlSurface> capture(window, display) {
+        const peerIndex = surfacePeerIndex(&table, 0, display) else { return .None }
+        const peer = visitArena<surfaceExtraPeer, surfaceExtraPeer>(&table.peers, peerIndex, fn(value surfaceExtraPeer) surfaceExtraPeer { value })
+        if peer.compositor == 0 return .None
         const index = surfaceEffectEntry(&table, window)
-        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(surface, viewporter) {
+        editArena<surfaceEffect, Option<wlSurface>>(&table.surfaces, index, fn(&item surfaceEffect) Option<wlSurface> capture(peer) {
+            if item.surface != 0 {
+                if item.display != peer.display return .None
+                return .Some(wlSurface { raw = item.surface })
+            }
+            const surface = wlCompositor { raw = peer.compositor }.CreateSurface()
+            if surface.raw == 0 return .None
+            item.surface = surface.raw
+            item.display = peer.display
+            item.stamp += 1
+            .Some(surface)
+        })
+    })
+}
+
+fn destroyIdleSurface(&item surfaceEffect) void {
+    if item.roleActive || item.surface == 0 return
+    wlSurface { raw = item.surface }.Destroy()
+    item.surface = 0
+    item.display = 0
+    item.dirty = true
+}
+
+fn destroyIdleWindowSurface(window WidgetId) void {
+    const destroyed = surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window) {
+        const index = surfaceEffectIndex(&table, window) else { return false }
+        editArena<surfaceEffect, bool>(&table.surfaces, index, fn(&item surfaceEffect) bool {
+            if item.roleActive || item.surface == 0 return false
+            destroyIdleSurface(&item)
+            true
+        })
+    })
+    if destroyed { surfaceInputShapeDetach(window) }
+}
+
+/// The wl_surface has a shell role and a renderer.
+fn surfaceExtrasAttach(window WidgetId, display u64, surface u64, viewporter Option<wpViewporter>) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, display, surface, viewporter) {
+        const index = surfaceEffectEntry(&table, window)
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(display, surface, viewporter) {
+            if item.surface != surface { item.stamp += 1 }
             item.surface = surface
+            item.display = display
+            item.roleActive = true
             item.dirty = item.configured
             match viewporter {
                 None: {}
@@ -198,9 +343,14 @@ fn windowFractionalScale(window WidgetId) Option<f64> {
 }
 
 fn surfaceExtrasDetach(window WidgetId) void {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window) {
+    surfaceExtrasReleaseRole(window, false)
+}
+
+fn surfaceExtrasReleaseRole(window WidgetId, retainSurface bool) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, retainSurface) {
         const index = surfaceEffectIndex(&table, window) else { return }
-        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void {
+        dropSnapEntries(&table, 0, window)
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(retainSurface) {
             if item.proxy != 0 {
                 zsingularityBlurV1 { raw = item.proxy }.Destroy()
                 item.proxy = 0
@@ -213,12 +363,16 @@ fn surfaceExtrasDetach(window WidgetId) void {
                 wpViewport { raw = item.viewportProxy }.Destroy()
                 item.viewportProxy = 0
             }
-            item.surface = 0
+            item.roleActive = false
+            if !retainSurface {
+                item.surface = 0
+                item.display = 0
+            }
+            item.fractionalHas = false
             item.dirty = true
         })
-        dropSnapEntries(&table, 0, window)
     })
-    surfaceInputShapeDetach(window)
+    if !retainSurface { surfaceInputShapeDetach(window) }
 }
 
 fn surfaceOfWindow(&table surfaceExtraTable, window WidgetId) u64 {
@@ -247,8 +401,9 @@ fn queueBackgroundEffect(window WidgetId, mode BackgroundEffect, hasRegion bool,
     }
     var pending Option<own arena<RectangleInt>> = .Some(rects)
     const queued = surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window, code, clamped, hasRegion, &pending) {
-        if table.blurManager == 0 return false
-        if hasRegion && wlProxyVersionOf(table.blurManager) < 2 return false
+        const peer = surfacePeerForWindow(&table, window) else { return false }
+        if peer.blurManager == 0 return false
+        if hasRegion && wlProxyVersionOf(peer.blurManager) < 2 return false
         const index = surfaceEffectEntry(&table, window)
         const taken = replace pending with .None else { return false }
         var wanted = taken
@@ -299,7 +454,8 @@ fn requestWindowUpdate(window WidgetId) void {
 /// sit_wayland_surface_set_background_effect_corner_radius.
 fn queueBackgroundCornerRadius(window WidgetId, radius u32) bool {
     const queued = surfaceExtras.Edit(fn(&table surfaceExtraTable) i32 capture(window, radius) {
-        if table.blurManager == 0 return 0
+        const peer = surfacePeerForWindow(&table, window) else { return 0 }
+        if peer.blurManager == 0 return 0
         const index = surfaceEffectEntry(&table, window)
         editArena<surfaceEffect, i32>(&table.surfaces, index, fn(&item surfaceEffect) i32 capture(radius) {
             if item.cornerRadius == radius return 1
@@ -318,8 +474,9 @@ fn queueBackgroundCornerRadius(window WidgetId, radius u32) bool {
 fn syncBackgroundEffect(window WidgetId) void {
     surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window) {
         const index = surfaceEffectIndex(&table, window) else { return }
-        const manager = table.blurManager
-        const compositor = table.compositor
+        const peer = surfacePeerForWindow(&table, window) else { return }
+        const manager = peer.blurManager
+        const compositor = peer.compositor
         editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(manager, compositor) {
             if !item.configured || !item.dirty || item.surface == 0 return
             if item.proxy == 0 {
@@ -398,8 +555,12 @@ methods Native {
 }
 
 /// singularity_snap_button_available: whether the compositor offers snap layouts.
-fn snapLayoutsAvailable() bool {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) bool { table.snapManager != 0 })
+fn snapLayoutsAvailable(widget WidgetId) bool {
+    const window = windowNativeOf(widget) else { noWidgetId() }
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window) {
+        const peer = surfacePeerForWindow(&table, window) else { return false }
+        peer.snapManager != 0
+    })
 }
 
 fn windowNativeOf(widget WidgetId) Option<WidgetId> {
@@ -444,13 +605,14 @@ fn snapLayoutEnter(widget Widget) void {
     if width < 1 || height < 1 return
     const id = widget.Id()
     surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, id, x, y, width, height) {
-        if table.snapManager == 0 return
+        const peer = surfacePeerForWindow(&table, window) else { return }
+        if peer.snapManager == 0 return
         const surface = surfaceOfWindow(&table, window)
         if surface == 0 return
-        zsingularitySnapManagerV1 { raw = table.snapManager }.ButtonEnter(wlSurface { raw = surface }, x, y, width, height)
+        zsingularitySnapManagerV1 { raw = peer.snapManager }.ButtonEnter(wlSurface { raw = surface }, x, y, width, height)
         dropSnapEntries(&table, id.Slot, window)
         discard table.entered.add(snapEntered { widget = id surface = surface })
-        discard wlConnection { display = table.display registry = wlRegistry { raw = 0 } }.Flush()
+        discard wlConnection { display = peer.display registry = wlRegistry { raw = 0 } }.Flush()
     })
 }
 
@@ -470,10 +632,11 @@ fn snapLayoutLeave(widget Widget) void {
         }
         if entered == 0 return
         dropSnapEntries(&table, id.Slot, noWidgetId())
-        if table.snapManager == 0 return
         const found = window else { return }
         if surfaceOfWindow(&table, found) != entered return
-        zsingularitySnapManagerV1 { raw = table.snapManager }.ButtonLeave(wlSurface { raw = entered })
-        discard wlConnection { display = table.display registry = wlRegistry { raw = 0 } }.Flush()
+        const peer = surfacePeerForWindow(&table, found) else { return }
+        if peer.snapManager == 0 return
+        zsingularitySnapManagerV1 { raw = peer.snapManager }.ButtonLeave(wlSurface { raw = entered })
+        discard wlConnection { display = peer.display registry = wlRegistry { raw = 0 } }.Flush()
     })
 }
