@@ -133,6 +133,12 @@ fn defaultSitThemeName() String {
     "Singularity"
 }
 
+/// The theme of first-party surfaces: it contributes nothing, so the Singularity sheets alone
+/// style them. It is built in because an installed copy is not guaranteed to be found.
+fn bareSitThemeName() String {
+    "SingularityShell"
+}
+
 struct lookSheet {
     source String
     base String
@@ -213,6 +219,7 @@ fn toolkitThemeSheet(&state UiState, dark bool, contrast bool) lookSheet {
             }
         }
     }
+    if name == bareSitThemeName() return lookSheet { source = "" base = "" origin = bareSitThemeName() }
     if name != "" && name != defaultSitThemeName() {
         match toolkitThemePath(name, variant) {
             Some(path): { return readLookSheet(path) }
