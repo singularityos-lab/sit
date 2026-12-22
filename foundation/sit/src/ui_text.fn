@@ -190,13 +190,15 @@ fn newTextState() textState {
 }
 
 fn textOf(&state UiState, slot u32) textState {
-    const value = readWidget<textState>(&state, slot, fn(node widgetNode) textState { node.textEdit })
+    const value = readWidget<textState>(&state, slot, fn(node widgetNode) textState {
+        nodePart<textState>(node.textEdit, $newTextState(), fn(held textState) textState { held })
+    })
     value
 }
 
 fn storeTextState(&state UiState, slot u32, value textState) void {
     var node = takeWidget(&state, slot)
-    node.textEdit = value
+    node.textEdit = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

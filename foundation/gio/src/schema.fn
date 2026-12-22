@@ -4,6 +4,7 @@ import gvariant
 import gvdb
 import sinty.collections
 import std.env
+import std.shared
 import std.text
 import texts
 
@@ -170,31 +171,12 @@ fn openSchemaSourceFromDirectory(directory String) Option<SettingsSchemaSource> 
 struct SettingsSchema {
     Id String
     path String
-    keys texts.List
-    children texts.List
-    listed texts.List
-    records collections.Vec<schemaKeyRecord>
     listOf String
+    tables shared.Shared<schemaTables>
 
-    /// A deep copy, as g_settings_schema_ref hands out the one schema the source keeps.
+    /// g_settings_schema_ref: another handle on the tables the source keeps.
     fn Copy(self) SettingsSchema {
-        var records = collections.NewVec<schemaKeyRecord>()
-        var index = 0
-        while index < self.records.Len() {
-            self.records.Visit(index, fn(record schemaKeyRecord) void capture(&records) {
-                records.Push(schemaKeyRecord { name = text.Copy(record.name) data = variantCopy(record.data) })
-            })
-            index += 1
-        }
-        SettingsSchema {
-            Id = text.Copy(self.Id)
-            path = text.Copy(self.path)
-            keys = self.keys.Copy()
-            children = self.children.Copy()
-            listed = self.listed.Copy()
-            records = records
-            listOf = text.Copy(self.listOf)
-        }
+        SettingsSchema { Id = text.Copy(self.Id) path = text.Copy(self.path) listOf = text.Copy(self.listOf) tables = self.tables.Clone() }
     }
 
     /// g_settings_schema_get_id.
@@ -209,65 +191,93 @@ struct SettingsSchema {
 
     /// g_settings_schema_has_key.
     fn HasKey(self, name String) bool {
-        self.keys.Contains(name)
+        var present = false
+        self.tables.With(fn(tables schemaTables) void capture(name, &present) { present = tables.keys.Contains(name) })
+        present
     }
 
     /// g_settings_schema_list_keys.
     fn ListKeys(self) texts.List {
         var keys = texts.NewList()
-        const ordered = glibHashOrder(self.listed)
-        var index = 0
-        while index < ordered.Len() {
-            if !text.EndsWith(ordered.At(index), "/") {
-                keys.Append(ordered.At(index))
+        self.tables.With(fn(tables schemaTables) void capture(&keys) {
+            const ordered = glibHashOrder(tables.listed)
+            var index = 0
+            while index < ordered.Len() {
+                if !text.EndsWith(ordered.At(index), "/") {
+                    keys.Append(ordered.At(index))
+                }
+                index += 1
             }
-            index += 1
-        }
+        })
         keys
     }
 
     /// g_settings_schema_list_children: the child names, without their trailing slash.
     fn ListChildren(self) texts.List {
         var names = texts.NewList()
-        const ordered = glibHashOrder(self.listed)
-        var index = 0
-        while index < ordered.Len() {
-            const name = ordered.At(index)
-            if text.EndsWith(name, "/") {
-                names.Append(texts.Slice(name, 0, text.ByteLen(name) - 1))
+        self.tables.With(fn(tables schemaTables) void capture(&names) {
+            const ordered = glibHashOrder(tables.listed)
+            var index = 0
+            while index < ordered.Len() {
+                const name = ordered.At(index)
+                if text.EndsWith(name, "/") {
+                    names.Append(texts.Slice(name, 0, text.ByteLen(name) - 1))
+                }
+                index += 1
             }
-            index += 1
-        }
+        })
         names
     }
 
     fn childSchema(self, name String) String {
-        var index = 0
-        while index < self.children.Len() {
-            const record = texts.Cut(self.children.At(index), "=")
-            if record.Before == name return text.Copy(record.After)
-            index += 1
-        }
-        ""
+        var schema = ""
+        self.tables.With(fn(tables schemaTables) void capture(name, &schema) {
+            var index = 0
+            while index < tables.children.Len() {
+                const record = texts.Cut(tables.children.At(index), "=")
+                if text.Equal(record.Before, name) {
+                    schema = text.Copy(record.After)
+                    return
+                }
+                index += 1
+            }
+        })
+        schema
     }
 
     /// g_settings_schema_get_key.
     fn GetKey(self, name String) Option<SettingsSchemaKey> {
-        var index = 0
-        while index < self.records.Len() {
-            var found Option<SettingsSchemaKey> = .None
-            self.records.Visit(index, fn(record schemaKeyRecord) void capture(name, &found) {
-                if text.Equal(record.name, name) {
-                    found = .Some(keyOfRecord(record))
-                }
-            })
-            match replace found with .None {
-                None: {}
-                Some(key): { return .Some(key) }
+        var found Option<SettingsSchemaKey> = .None
+        self.tables.With(fn(tables schemaTables) void capture(name, &found) {
+            var index = 0
+            while index < tables.records.Len() {
+                tables.records.Visit(index, fn(record schemaKeyRecord) void capture(name, &found) {
+                    if text.Equal(record.name, name) {
+                        found = .Some(keyOfRecord(record))
+                    }
+                })
+                if found.IsSome() return
+                index += 1
             }
-            index += 1
-        }
-        .None
+        })
+        found
+    }
+}
+
+/// The key names, children and compiled keys of a schema, filled once and then only read.
+struct schemaTables {
+    keys texts.List
+    children texts.List
+    listed texts.List
+    records collections.Vec<schemaKeyRecord>
+}
+
+fn emptySchemaTables() schemaTables {
+    schemaTables {
+        keys = texts.NewList()
+        children = texts.NewList()
+        listed = texts.NewList()
+        records = collections.NewVec<schemaKeyRecord>()
     }
 }
 
@@ -517,15 +527,16 @@ fn schemaFileIndexOf(files collections.Vec<schemaFile>, from i32, id String) Opt
 /// own; each extends is looked up from the source that holds the extending schema.
 fn schemaLookupInFiles(files collections.Vec<schemaFile>, from i32, id String) Option<SettingsSchema> {
     var schema = emptySchema(id)
+    var tables = emptySchemaTables()
     var found = false
     var fromIndex = from
     var current = text.Copy(id)
     while true {
         const at = schemaFileIndexOf(files, fromIndex, current) else { break }
         var extendsId = ""
-        files.Visit(at, fn(entry schemaFile) void capture(current, &schema, &extendsId, found) {
+        files.Visit(at, fn(entry schemaFile) void capture(current, &schema, &tables, &extendsId, found) {
             const table = entry.file.Table(entry.file.Root(), current) else { return }
-            extendsId = collectSchema(entry.file, &schema, table, !found)
+            extendsId = collectSchema(entry.file, &schema, &tables, table, !found)
         })
         found = true
         if extendsId == "" break
@@ -533,11 +544,12 @@ fn schemaLookupInFiles(files collections.Vec<schemaFile>, from i32, id String) O
         fromIndex = at
     }
     if !found return .None
+    schema.tables = shared.New<schemaTables>($tables)
     .Some(schema)
 }
 
 /// Appends one compiled schema table to schema, with the id of the schema it extends or empty.
-fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, primary bool) String {
+fn collectSchema(file gvdb.File, &schema SettingsSchema, &tables schemaTables, table gvdb.Table, primary bool) String {
     const names = file.Names(table)
     var listed = file.Children(table, "")
     if listed.Len() == 0 {
@@ -551,7 +563,7 @@ fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, prima
     }
     var entry = 0
     while entry < listed.Len() {
-        schema.listed.Append(listed.At(entry))
+        tables.listed.Append(listed.At(entry))
         entry += 1
     }
     var index = 0
@@ -569,11 +581,11 @@ fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, prima
         }
         if text.EndsWith(name, "/") && !text.StartsWith(name, ".") {
             const child = texts.Slice(name, 0, text.ByteLen(name) - 1)
-            schema.children.Append(child + "=" + value.Text())
+            tables.children.Append(child + "=" + value.Text())
         }
-        if !text.StartsWith(name, ".") && !text.EndsWith(name, "/") && !schema.keys.Contains(name) {
-            schema.keys.Append(text.Copy(name))
-            schema.records.Push(schemaKeyRecord { name = text.Copy(name) data = value })
+        if !text.StartsWith(name, ".") && !text.EndsWith(name, "/") && !tables.keys.Contains(name) {
+            tables.keys.Append(text.Copy(name))
+            tables.records.Push(schemaKeyRecord { name = text.Copy(name) data = value })
         }
         index += 1
     }
@@ -585,11 +597,8 @@ fn emptySchema(id String) SettingsSchema {
     SettingsSchema {
         Id = text.Copy(id)
         path = ""
-        keys = texts.NewList()
-        children = texts.NewList()
-        listed = texts.NewList()
-        records = collections.NewVec<schemaKeyRecord>()
         listOf = ""
+        tables = shared.New<schemaTables>($emptySchemaTables())
     }
 }
 

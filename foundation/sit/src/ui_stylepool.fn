@@ -1,0 +1,313 @@
+package sit
+
+import reals
+import std.text
+
+/// The computed styles in use. As a GtkCssStyle is one object its nodes hold references to, a style
+/// is stored once and named by its index; widgets and the style caches of their parents count the
+/// references, and an equal style computed again finds the one already here.
+struct stylePool {
+    styles own table<cssStyle>
+    references own arena<u32>
+    hashes own arena<u64>
+    following own arena<u32>
+    buckets own arena<u32>
+    free own arena<u32>
+}
+
+fn noStyle() u32 {
+    4294967295
+}
+
+fn styleBucketCount() u64 {
+    512
+}
+
+fn newStylePool() stylePool {
+    var buckets = newArena<u32>()
+    var index u64 = 0
+    while index < styleBucketCount() {
+        discard buckets.add(noStyle())
+        index += 1
+    }
+    stylePool {
+        styles = newTable<cssStyle>()
+        references = newArena<u32>()
+        hashes = newArena<u64>()
+        following = newArena<u32>()
+        buckets = buckets
+        free = newArena<u32>()
+    }
+}
+
+fn styleWordAt(&values arena<u32>, index u32) u32 {
+    readArena<u32, u32>(values, u64.From(index), fn(item u32) u32 { item })
+}
+
+fn mixStyleHash(hash u64, value f64) u64 {
+    const bounded = reals.Clamped(value * 256.0, -1000000000.0, 1000000000.0)
+    const whole = u64.From(reals.Whole(bounded) + 1000000000) else { 0 }
+    (hash * 31 + whole) & 4294967295
+}
+
+fn mixStyleColor(hash u64, color Rgba) u64 {
+    mixStyleHash(mixStyleHash(mixStyleHash(mixStyleHash(hash, color.Red), color.Green), color.Blue), color.Alpha)
+}
+
+fn mixStyleSides(hash u64, sides cssBoxSides) u64 {
+    mixStyleHash(mixStyleHash(mixStyleHash(mixStyleHash(hash, sides.top), sides.right), sides.bottom), sides.left)
+}
+
+/// A hash over the values that usually tell two styles apart; equal styles always hash alike.
+fn cssStyleHash(style cssStyle) u64 {
+    var hash = mixStyleColor(7, style.color)
+    hash = mixStyleColor(hash, style.backgroundColor)
+    hash = mixStyleSides(hash, style.margin)
+    hash = mixStyleSides(hash, style.padding)
+    hash = mixStyleSides(hash, style.borderWidth)
+    hash = mixStyleHash(hash, style.borderTopLeft.horizontal.px)
+    hash = mixStyleHash(hash, style.borderBottomRight.horizontal.px)
+    hash = mixStyleHash(hash, style.minWidth)
+    hash = mixStyleHash(hash, style.minHeight)
+    hash = mixStyleHash(hash, style.opacity)
+    hash = mixStyleHash(hash, style.fontSize)
+    hash = mixStyleHash(hash, style.iconSize)
+    hash = mixStyleHash(hash, reals.Of(i64.From(style.fontWeight)))
+    (hash * 31 + style.boxShadows.len()) & 4294967295
+}
+
+fn cssListsEqual<T>(left arena<T>, right arena<T>, same fn(T, T) bool) bool {
+    if left.len() != right.len() return false
+    var index u64 = 0
+    while index < left.len() {
+        const equal = readArena<T, bool>(left, index, fn(one T) bool capture(right, index, same) {
+            readArena<T, bool>(right, index, fn(two T) bool capture(one, same) { same(one, two) })
+        })
+        if !equal return false
+        index += 1
+    }
+    true
+}
+
+fn cssU8sEqual(left arena<u8>, right arena<u8>) bool {
+    cssListsEqual<u8>(left, right, fn(one u8, two u8) bool { one == two })
+}
+
+fn cssF64sEqual(left arena<f64>, right arena<f64>) bool {
+    cssListsEqual<f64>(left, right, fn(one f64, two f64) bool { one == two })
+}
+
+fn cssStringsEqual(left arena<String>, right arena<String>) bool {
+    cssListsEqual<String>(left, right, fn(one String, two String) bool { text.Equal(one, two) })
+}
+
+fn cssPositionEqual(left cssPosition, right cssPosition) bool {
+    cssLengthEqual(left.x, right.x) && cssLengthEqual(left.y, right.y)
+}
+
+fn cssBackgroundSizeEqual(left cssBackgroundSize, right cssBackgroundSize) bool {
+    left.kind == right.kind && cssLengthEqual(left.width, right.width) && cssLengthEqual(left.height, right.height) &&
+        left.autoWidth == right.autoWidth && left.autoHeight == right.autoHeight
+}
+
+fn cssTimingEqual(left cssTiming, right cssTiming) bool {
+    left.kind == right.kind && left.x1 == right.x1 && left.y1 == right.y1 && left.x2 == right.x2 && left.y2 == right.y2 &&
+        left.steps == right.steps && left.jumpStart == right.jumpStart
+}
+
+fn cssTimingsEqual(left arena<cssTiming>, right arena<cssTiming>) bool {
+    cssListsEqual<cssTiming>(left, right, fn(one cssTiming, two cssTiming) bool { cssTimingEqual(one, two) })
+}
+
+fn cssShadowEqual(left cssShadow, right cssShadow) bool {
+    left.x == right.x && left.y == right.y && left.blur == right.blur && left.spread == right.spread &&
+        left.inset == right.inset && cssRgbaEqual(left.color, right.color)
+}
+
+fn cssFiltersEqual(left arena<cssFilterOp>, right arena<cssFilterOp>) bool {
+    cssListsEqual<cssFilterOp>(left, right, fn(one cssFilterOp, two cssFilterOp) bool {
+        one.kind == two.kind && one.amount == two.amount && cssShadowEqual(one.shadow, two.shadow)
+    })
+}
+
+fn cssCornerEqual(left cssCorner, right cssCorner) bool {
+    cssLengthEqual(left.horizontal, right.horizontal) && cssLengthEqual(left.vertical, right.vertical)
+}
+
+fn cssColorStopEqual(left cssColorStop, right cssColorStop) bool {
+    cssRgbaEqual(left.color, right.color) && cssLengthEqual(left.position, right.position) && left.hasPosition == right.hasPosition &&
+        cssLengthEqual(left.hint, right.hint) && left.hasHint == right.hasHint
+}
+
+fn cssImageEqual(left cssImage, right cssImage) bool {
+    if left.kind != right.kind || !text.Equal(left.path, right.path) || left.angle != right.angle return false
+    if left.sideX != right.sideX || left.sideY != right.sideY || left.repeating != right.repeating return false
+    if left.circle != right.circle || left.extent != right.extent return false
+    if !cssLengthEqual(left.radiusX, right.radiusX) || !cssLengthEqual(left.radiusY, right.radiusY) return false
+    if !cssPositionEqual(left.center, right.center) || !cssRgbaEqual(left.color, right.color) return false
+    if !cssF64sEqual(left.weights, right.weights) return false
+    const stops = cssListsEqual<cssColorStop>(left.stops, right.stops, fn(one cssColorStop, two cssColorStop) bool { cssColorStopEqual(one, two) })
+    if !stops return false
+    cssImagesEqual(left.parts, right.parts)
+}
+
+fn cssImagesEqual(left arena<cssImage>, right arena<cssImage>) bool {
+    cssListsEqual<cssImage>(left, right, fn(one cssImage, two cssImage) bool { cssImageEqual(one, two) })
+}
+
+fn cssPaintEqual(left cssStyle, right cssStyle) bool {
+    if !cssRgbaEqual(left.color, right.color) || !cssRgbaEqual(left.backgroundColor, right.backgroundColor) return false
+    if !cssRgbaEqual(left.borderTopColor, right.borderTopColor) || !cssRgbaEqual(left.borderRightColor, right.borderRightColor) return false
+    if !cssRgbaEqual(left.borderBottomColor, right.borderBottomColor) || !cssRgbaEqual(left.borderLeftColor, right.borderLeftColor) return false
+    var side usize = 0
+    while side < 4 {
+        if left.borderColorCurrent[side] != right.borderColorCurrent[side] return false
+        side += 1
+    }
+    if !cssRgbaEqual(left.outlineColor, right.outlineColor) || left.outlineColorCurrent != right.outlineColorCurrent return false
+    if left.outlineWidth != right.outlineWidth || left.outlineStyle != right.outlineStyle || left.outlineOffset != right.outlineOffset return false
+    if left.opacity != right.opacity || !cssShadowsEqual(left.boxShadows, right.boxShadows) return false
+    if !cssFiltersEqual(left.filters, right.filters) || !cssFiltersEqual(left.backdropFilters, right.backdropFilters) return false
+    if !cssU8sEqual(left.backgroundRepeats, right.backgroundRepeats) || !cssU8sEqual(left.backgroundClips, right.backgroundClips) return false
+    if !cssU8sEqual(left.backgroundOrigins, right.backgroundOrigins) return false
+    const positions = cssListsEqual<cssPosition>(left.backgroundPositions, right.backgroundPositions, fn(one cssPosition, two cssPosition) bool {
+        cssPositionEqual(one, two)
+    })
+    if !positions return false
+    const sizes = cssListsEqual<cssBackgroundSize>(left.backgroundSizes, right.backgroundSizes, fn(one cssBackgroundSize, two cssBackgroundSize) bool {
+        cssBackgroundSizeEqual(one, two)
+    })
+    sizes && cssImagesEqual(left.backgroundImages, right.backgroundImages)
+}
+
+fn cssBoxEqual(left cssStyle, right cssStyle) bool {
+    if !cssSidesEqual(left.borderWidth, right.borderWidth) || !cssBorderStylesEqual(left.borderStyles, right.borderStyles) return false
+    if !cssCornerEqual(left.borderTopLeft, right.borderTopLeft) || !cssCornerEqual(left.borderTopRight, right.borderTopRight) return false
+    if !cssCornerEqual(left.borderBottomRight, right.borderBottomRight) || !cssCornerEqual(left.borderBottomLeft, right.borderBottomLeft) return false
+    if left.borderSpacingX != right.borderSpacingX || left.borderSpacingY != right.borderSpacingY return false
+    if !cssSidesEqual(left.margin, right.margin) || !cssSidesEqual(left.padding, right.padding) return false
+    left.minWidth == right.minWidth && left.minHeight == right.minHeight && cssTransformsEqual(left.transforms, right.transforms)
+}
+
+fn cssFontEqual(left cssStyle, right cssStyle) bool {
+    if !text.Equal(left.fontFamily, right.fontFamily) || left.fontSize != right.fontSize || left.fontStyle != right.fontStyle return false
+    if left.fontWeight != right.fontWeight || !text.Equal(left.fontFeatures, right.fontFeatures) return false
+    if left.letterSpacing != right.letterSpacing || left.textTransform != right.textTransform return false
+    if left.textDecorationLine != right.textDecorationLine || left.textDecorationStyle != right.textDecorationStyle return false
+    if left.textDecorationCurrent != right.textDecorationCurrent || !cssRgbaEqual(left.textDecorationColor, right.textDecorationColor) return false
+    if left.caretCurrent != right.caretCurrent || !cssRgbaEqual(left.caretColor, right.caretColor) return false
+    cssShadowsEqual(left.textShadows, right.textShadows)
+}
+
+fn cssIconEqual(left cssStyle, right cssStyle) bool {
+    if left.iconSize != right.iconSize || left.iconBuiltin != right.iconBuiltin || !cssImageEqual(left.iconSource, right.iconSource) return false
+    cssFiltersEqual(left.iconFilters, right.iconFilters) && cssShadowsEqual(left.iconShadows, right.iconShadows) &&
+        cssTransformsEqual(left.iconTransforms, right.iconTransforms)
+}
+
+fn cssMotionEqual(left cssStyle, right cssStyle) bool {
+    if !cssStringsEqual(left.transitionProperties, right.transitionProperties) || !cssStringsEqual(left.animationNames, right.animationNames) return false
+    if !cssF64sEqual(left.transitionDurations, right.transitionDurations) || !cssF64sEqual(left.transitionDelays, right.transitionDelays) return false
+    if !cssF64sEqual(left.animationDurations, right.animationDurations) || !cssF64sEqual(left.animationDelays, right.animationDelays) return false
+    if !cssF64sEqual(left.animationIterations, right.animationIterations) return false
+    if !cssTimingsEqual(left.transitionTimings, right.transitionTimings) || !cssTimingsEqual(left.animationTimings, right.animationTimings) return false
+    if !cssU8sEqual(left.animationDirections, right.animationDirections) || !cssU8sEqual(left.animationFills, right.animationFills) return false
+    cssU8sEqual(left.animationPlayStates, right.animationPlayStates)
+}
+
+/// gtk_css_style_equal: every property and custom property holds the same value.
+fn cssStylesEqual(left cssStyle, right cssStyle) bool {
+    cssPaintEqual(left, right) && cssBoxEqual(left, right) && cssFontEqual(left, right) && cssIconEqual(left, right) &&
+        cssMotionEqual(left, right) && cssCustomSetsEqual(left.customs, right.customs)
+}
+
+/// Stores style, or finds the equal one already stored; the caller owns one reference.
+fn holdStyle(&pool stylePool, $style own cssStyle) u32 {
+    const hash = cssStyleHash(style)
+    const bucket = u32.From(hash % styleBucketCount()) else { 0 }
+    var at = styleWordAt(&pool.buckets, bucket)
+    while at != noStyle() {
+        const alike = readArena<u64, bool>(pool.hashes, u64.From(at), fn(item u64) bool capture(hash) { item == hash })
+        if alike {
+            var stored = lendStyle(&pool, at)
+            const same = cssStylesEqual(stored, style)
+            returnStyle(&pool, at, $stored)
+            if same {
+                shareStyle(&pool, at)
+                return at
+            }
+        }
+        at = styleWordAt(&pool.following, at)
+    }
+    const head = styleWordAt(&pool.buckets, bucket)
+    const count = pool.free.len()
+    if count > 0 {
+        const reused = pool.free.take(count - 1) else { panic("free style slot is empty") }
+        pool.free.truncate(count - 1)
+        pool.styles.restore(u64.From(reused), $style)
+        setArenaValue(&pool.references, u64.From(reused), 1)
+        setArenaValue(&pool.hashes, u64.From(reused), hash)
+        setArenaValue(&pool.following, u64.From(reused), head)
+        setArenaValue(&pool.buckets, u64.From(bucket), reused)
+        return reused
+    }
+    const added = u32.From(pool.styles.add($style)) else { panic("style pool is full") }
+    discard pool.references.add(1)
+    discard pool.hashes.add(hash)
+    discard pool.following.add(head)
+    setArenaValue(&pool.buckets, u64.From(bucket), added)
+    added
+}
+
+/// Takes one more reference on a stored style.
+fn shareStyle(&pool stylePool, style u32) void {
+    const held = styleWordAt(&pool.references, style)
+    setArenaValue(&pool.references, u64.From(style), held + 1)
+}
+
+/// Gives one reference back; the last one frees the style.
+fn dropStyle(&pool stylePool, style u32) void {
+    if style == noStyle() return
+    const left = styleWordAt(&pool.references, style) - 1
+    setArenaValue(&pool.references, u64.From(style), left)
+    if left > 0 return
+    const hash = readArena<u64, u64>(pool.hashes, u64.From(style), fn(item u64) u64 { item })
+    const next = styleWordAt(&pool.following, style)
+    const bucket = u32.From(hash % styleBucketCount()) else { 0 }
+    var at = styleWordAt(&pool.buckets, bucket)
+    if at == style {
+        setArenaValue(&pool.buckets, u64.From(bucket), next)
+    }
+    while at != noStyle() && at != style {
+        const after = styleWordAt(&pool.following, at)
+        if after == style {
+            setArenaValue(&pool.following, u64.From(at), next)
+        }
+        at = after
+    }
+    discard pool.styles.take(u64.From(style))
+    discard pool.free.add(style)
+}
+
+/// Moves a stored style out for reading; returnStyle must follow before it is lent again.
+fn lendStyle(&pool stylePool, style u32) own cssStyle {
+    match pool.styles.take(u64.From(style)) {
+        None: panic("widget style slot is empty")
+        Some(found): found
+    }
+}
+
+fn returnStyle(&pool stylePool, style u32, $value own cssStyle) void {
+    pool.styles.restore(u64.From(style), $value)
+}
+
+fn styleOfWidget(&state UiState, slot u32) u32 {
+    styleWordAt(&state.styles, slot)
+}
+
+/// Gives slot a style whose reference the caller hands over.
+fn setStyleOfWidget(&state UiState, slot u32, style u32) void {
+    const old = styleOfWidget(&state, slot)
+    setArenaValue(&state.styles, u64.From(slot), style)
+    dropStyle(&state.stylePool, old)
+}

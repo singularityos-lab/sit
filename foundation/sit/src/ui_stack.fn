@@ -236,13 +236,15 @@ fn effectiveStackTransition(&state UiState, slot u32, transition StackTransition
 }
 
 fn stackOf(&state UiState, slot u32) stackState {
-    const value = readWidget<stackState>(&state, slot, fn(node widgetNode) stackState { node.stack })
+    const value = readWidget<stackState>(&state, slot, fn(node widgetNode) stackState {
+        nodePart<stackState>(node.stack, $newStackState(), fn(held stackState) stackState { held })
+    })
     value
 }
 
 fn storeStack(&state UiState, slot u32, value stackState) void {
     var node = takeWidget(&state, slot)
-    node.stack = value
+    node.stack = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

@@ -228,7 +228,7 @@ struct widgetNode {
     controllers own arena<u32>
     /// gtk_css_node_style_cache: the styles computed for children of this widget, by declaration.
     styleCacheKeys own arena<String>
-    styleCacheStyles own arena<own cssStyle>
+    styleCacheStyles own arena<u32>
     styleCacheChanges own arena<u64>
     kind widgetKind
     parent u32
@@ -385,15 +385,15 @@ struct widgetNode {
     cascade u32
     glassSet bool
     glass Glass
-    revealer revealerState
-    toggle switchState
+    revealer Option<own revealerState>
+    toggle Option<own switchState>
     gizmoRole u8
     extra u32
     fixedTransform [16]f64
-    stack stackState
+    stack Option<own stackState>
     page stackPageInfo
-    range rangeState
-    meter meterState
+    range Option<own rangeState>
+    meter Option<own meterState>
     mapped bool
     realized bool
     realizeSignaled bool
@@ -422,9 +422,9 @@ struct widgetNode {
     receivesDefault bool
     isActive bool
     activateTimeout u32
-    textEdit textState
-    entry entryState
-    spin spinState
+    textEdit Option<own textState>
+    entry Option<own entryState>
+    spin Option<own spinState>
     toggleActive bool
     groupPrevious u32
     groupNext u32
@@ -452,7 +452,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         live = true
         controllers = newArena<u32>()
         styleCacheKeys = newArena<String>()
-        styleCacheStyles = newArena<own cssStyle>()
+        styleCacheStyles = newArena<u32>()
         styleCacheChanges = newArena<u64>()
         kind = kind
         parent = noWidget()
@@ -624,15 +624,15 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         cascade = 0
         glassSet = false
         glass = zeroGlass()
-        revealer = newRevealerState()
-        toggle = newSwitchState()
+        revealer = .None
+        toggle = .None
         gizmoRole = 0
         extra = noWidget()
         fixedTransform = transformIdentity()
-        stack = newStackState()
+        stack = .None
         page = newStackPageInfo()
-        range = newRangeState()
-        meter = newMeterState()
+        range = .None
+        meter = .None
         mapped = false
         realized = false
         realizeSignaled = false
@@ -654,9 +654,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         windowGroup = 0
         windowGroupSet = false
         transientParentGroup = false
-        textEdit = newTextState()
-        entry = newEntryState()
-        spin = newSpinState()
+        textEdit = .None
+        entry = .None
+        spin = .None
     }
 }
 

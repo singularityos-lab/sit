@@ -94,13 +94,15 @@ fn newSpinState() spinState {
 }
 
 fn spinOf(&state UiState, slot u32) spinState {
-    const value = readWidget<spinState>(&state, slot, fn(node widgetNode) spinState { node.spin })
+    const value = readWidget<spinState>(&state, slot, fn(node widgetNode) spinState {
+        nodePart<spinState>(node.spin, $newSpinState(), fn(held spinState) spinState { held })
+    })
     value
 }
 
 fn storeSpinState(&state UiState, slot u32, value spinState) void {
     var node = takeWidget(&state, slot)
-    node.spin = value
+    node.spin = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

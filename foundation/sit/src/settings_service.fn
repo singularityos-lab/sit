@@ -76,8 +76,8 @@ fn refreshDefaultFont(&state UiState) void {
     const font = defaultFont(propertyText(&state, "sit-font-name"), propertyNumber(&state, "sit-xft-dpi"))
     state.initial = .Some(own initialCssStyle(font.family, font.size))
     state.textGeneration += 1
-    discard state.styles.take(0)
-    state.styles.restore(0, own initialCssStyle(font.family, font.size))
+    const root = holdStyle(&state.stylePool, own initialCssStyle(font.family, font.size))
+    setStyleOfWidget(&state, 0, root)
     restyleAll(&state)
 }
 

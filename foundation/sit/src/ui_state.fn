@@ -7,7 +7,11 @@ struct UiState {
     nodes own table<widgetNode>
     /// A widget's map inputs changed since the last map sweep.
     mapDirty bool = true
-    styles own table<cssStyle>
+    /// The computed style of each widget, by its index in stylePool.
+    styles own arena<u32>
+    stylePool stylePool
+    // The style a widget starts with, held here for good.
+    freshStyle u32
     free own arena<u32>
     names interner
     css cssTree
@@ -21,6 +25,8 @@ struct UiState {
     // Natives with a pending redraw (gtk_widget_queue_draw reaches only the widget's own surface);
     // drawPending stays for changes that cannot name a widget and redraw every surface.
     drawNatives own arena<u32>
+    // Windows given a new allocation whose size_allocate handlers have not run yet.
+    allocatedWindows own arena<u32>
     loopParked bool
     frameWakeQueued bool
     frameWake Option<Sender<i32>>
@@ -109,8 +115,10 @@ fn newUiState() UiState {
     }
     reserved.live = false
     nodes.restore(0, $reserved)
-    var styles = newTable<cssStyle>()
-    discard styles.add(own initialCssStyle("Sans", 13.333333333333334))
+    var pool = newStylePool()
+    const freshStyle = holdStyle(&pool, own initialCssStyle("Inter", 14.6667))
+    var styles = newArena<u32>()
+    discard styles.add(holdStyle(&pool, own initialCssStyle("Sans", 13.333333333333334)))
     var sheet = newCssSheet()
     var measures = newArena<own arena<measureEntry>>()
     discard measures.add(newArena<measureEntry>())
@@ -119,6 +127,8 @@ fn newUiState() UiState {
     UiState {
         nodes = nodes
         styles = styles
+        stylePool = pool
+        freshStyle = freshStyle
         free = newArena<u32>()
         names = newInterner()
         css = newCssTree()
@@ -128,6 +138,7 @@ fn newUiState() UiState {
         layoutValid = false
         drawPending = true
         drawNatives = newArena<u32>()
+        allocatedWindows = newArena<u32>()
         loopParked = false
         frameWakeQueued = false
         frameWake = .None
@@ -201,6 +212,14 @@ fn newUiState() UiState {
         pressSerial = 0
         launch = newLaunchRecord()
         launchers = newArena<launcherRecord>()
+    }
+}
+
+/// The state a widget kind keeps apart from its node, or missing for a node that never stored one.
+fn nodePart<T>(held Option<own T>, $missing T, read fn(T) T) T {
+    match held {
+        Some(found): read(found)
+        None: missing
     }
 }
 
@@ -278,14 +297,13 @@ fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
         state.free.truncate(count - 1)
         const old = takeWidget(&state, slot)
         const generation = old.generation + 1
+        discard old
         var renewed = newWidgetNode(kind, generation, css)
         renewed.flags = directionFlag(state.defaultDirection)
         restoreWidget(&state, slot, $own renewed)
         setCssOwner(&state.css, css, slot)
         const startFlags = directionFlag(state.defaultDirection)
         setCssStates(&state.css, css, cssStatesFromFlags(startFlags))
-        discard state.styles.take(u64.From(slot))
-        state.styles.restore(u64.From(slot), own initialCssStyle("Inter", 14.6667))
         discard state.measures.take(u64.From(slot))
         state.measures.restore(u64.From(slot), $newArena<measureEntry>())
         notePopupCandidate(&state, kind, slot)
@@ -297,7 +315,9 @@ fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
     setCssStates(&state.css, css, cssStatesFromFlags(fresh.flags))
     const added = state.nodes.add(own fresh)
     state.mapDirty = true
-    discard state.styles.add(own initialCssStyle("Inter", 14.6667))
+    const freshStyle = state.freshStyle
+    shareStyle(&state.stylePool, freshStyle)
+    discard state.styles.add(freshStyle)
     discard state.measures.add(newArena<measureEntry>())
     const slot = u32.From(added) else { panic("widget tree is full") }
     setCssOwner(&state.css, css, slot)
@@ -603,6 +623,10 @@ fn destroyWidget(&state UiState, slot u32) void {
     node.title = ""
     restoreWidget(&state, slot, $node)
     dropRowBaselines(&state, slot)
+    clearStyleCache(&state, slot)
+    const freshStyle = state.freshStyle
+    shareStyle(&state.stylePool, freshStyle)
+    setStyleOfWidget(&state, slot, freshStyle)
     discard state.free.add(slot)
 }
 
@@ -617,18 +641,14 @@ fn ensureStyle(&state UiState, slot u32) void {
     node.styleValid = true
     node.styleComputed = true
     if !valid {
-        clearNodeStyleCache(&node)
+        clearNodeStyleCache(&state.stylePool, &node)
     }
     restoreWidget(&state, slot, $node)
     if valid return
-    var computed = computeFreshStyle(&state, parent, css)
-    var old = match state.styles.take(u64.From(slot)) {
-        None: panic("widget style slot is empty")
-        Some(found): found
-    }
-    const change = cssChangeAffectsOf(&old, &computed)
-    discard old
-    state.styles.restore(u64.From(slot), own computed)
+    const computed = computeFreshStyle(&state, parent, css)
+    const old = styleOfWidget(&state, slot)
+    const change = heldStyleChange(&state.stylePool, old, computed)
+    setStyleOfWidget(&state, slot, computed)
     var bumped = takeWidget(&state, slot)
     bumped.styleGeneration += 1
     restoreWidget(&state, slot, $bumped)
@@ -642,7 +662,19 @@ fn ensureStyle(&state UiState, slot u32) void {
     widgetCssChanged(&state, slot, first, change)
 }
 
-fn computeFreshStyle(&state UiState, parent u32, css u32) cssStyle {
+/// What moving from one stored style to another touches; the same style touches nothing.
+fn heldStyleChange(&pool stylePool, old u32, now u32) cssChangeAffects {
+    if old == now return cssChangeAffects { size = false textSize = false transform = false inherited = false }
+    var before = lendStyle(&pool, old)
+    var after = lendStyle(&pool, now)
+    const change = cssChangeAffectsOf(&before, &after)
+    returnStyle(&pool, old, $before)
+    returnStyle(&pool, now, $after)
+    change
+}
+
+/// The style of css below parent; the caller owns the reference.
+fn computeFreshStyle(&state UiState, parent u32, css u32) u32 {
     if parent != noWidget() {
         ensureStyle(&state, parent)
         const key = siblingStyleKey(&state, parent, css)
@@ -652,22 +684,22 @@ fn computeFreshStyle(&state UiState, parent u32, css u32) cssStyle {
                 None: {}
             }
         }
-        var parentStyle = match state.styles.take(u64.From(parent)) {
-            None: panic("widget style slot is empty")
-            Some(found): found
-        }
-        var computed = computeUiStyle(&state, css, &parentStyle)
-        state.styles.restore(u64.From(parent), $parentStyle)
+        const above = styleOfWidget(&state, parent)
+        var parentStyle = lendStyle(&state.stylePool, above)
+        const fresh = computeUiStyle(&state, css, &parentStyle)
+        returnStyle(&state.stylePool, above, $parentStyle)
+        const computed = holdStyle(&state.stylePool, own fresh)
         if key != "" && cssNodeCacheable(&state.css, css) {
             const change = cssNodeChange(&state.css, css)
-            storeSiblingStyle(&state, parent, key, &computed, change)
+            storeSiblingStyle(&state, parent, key, computed, change)
         }
         return computed
     }
     var initial = takeInitialStyle(&state)
     var rootStyle = initialCssStyle(initial.fontFamily, initial.fontSize)
     state.initial = .Some(initial)
-    computeUiStyle(&state, css, &rootStyle)
+    const top = computeUiStyle(&state, css, &rootStyle)
+    holdStyle(&state.stylePool, own top)
 }
 
 /// Lends the sheet, index, tree and initial style to computeCssStyle, which needs them as separate bindings.
@@ -696,12 +728,10 @@ fn takeInitialStyle(&state UiState) own cssStyle {
 /// Lends the current computed style of slot to visitor.
 fn withStyle<R>(&state UiState, slot u32, visitor fn(&cssStyle) R) R {
     ensureStyle(&state, slot)
-    var style = match state.styles.take(u64.From(slot)) {
-        None: panic("widget style slot is empty")
-        Some(found): found
-    }
+    const held = styleOfWidget(&state, slot)
+    var style = lendStyle(&state.stylePool, held)
     const result = visitor(&style)
-    state.styles.restore(u64.From(slot), $style)
+    returnStyle(&state.stylePool, held, $style)
     result
 }
 
@@ -831,20 +861,17 @@ fn siblingStyleKey(&state UiState, parent u32, css u32) String {
     cssDeclarationKey(&state.css, css)
 }
 
-fn cachedSiblingStyle(&state UiState, parent u32, css u32, key String) Option<cssStyle> {
+fn cachedSiblingStyle(&state UiState, parent u32, css u32, key String) Option<u32> {
     var node = takeWidget(&state, parent)
-    var found Option<cssStyle> = .None
+    var found Option<u32> = .None
     var change [4]u32 = [0, 0, 0, 0]
     var index u64 = 0
     while index < node.styleCacheKeys.len() {
         const same = visitArena<String, bool>(&node.styleCacheKeys, index, fn(item String) bool capture(key) { text.Equal(item, key) })
         if same {
-            var style = match node.styleCacheStyles.take(index) {
-                None: panic("style cache slot is empty")
-                Some(item): item
-            }
-            found = .Some(copyCssStyle(&style))
-            node.styleCacheStyles.restore(index, $style)
+            const style = visitArena<u32, u32>(&node.styleCacheStyles, index, fn(item u32) u32 { item })
+            shareStyle(&state.stylePool, style)
+            found = .Some(style)
             const low = visitArena<u64, u64>(&node.styleCacheChanges, index * 2, fn(item u64) u64 { item })
             const high = visitArena<u64, u64>(&node.styleCacheChanges, index * 2 + 1, fn(item u64) u64 { item })
             const c0 = u32.From(low & 4294967295) else { 0 }
@@ -864,11 +891,11 @@ fn cachedSiblingStyle(&state UiState, parent u32, css u32, key String) Option<cs
     found
 }
 
-fn storeSiblingStyle(&state UiState, parent u32, key String, &style cssStyle, change [4]u32) void {
-    const stored = copyCssStyle(&style)
+fn storeSiblingStyle(&state UiState, parent u32, key String, style u32, change [4]u32) void {
+    shareStyle(&state.stylePool, style)
     var node = takeWidget(&state, parent)
     discard node.styleCacheKeys.add(text.Copy(key))
-    discard node.styleCacheStyles.add(own stored)
+    discard node.styleCacheStyles.add(style)
     discard node.styleCacheChanges.add(u64.From(change[0]) | (u64.From(change[1]) << 32))
     discard node.styleCacheChanges.add(u64.From(change[2]) | (u64.From(change[3]) << 32))
     restoreWidget(&state, parent, $node)
@@ -877,12 +904,17 @@ fn storeSiblingStyle(&state UiState, parent u32, key String, &style cssStyle, ch
 fn clearStyleCache(&state UiState, slot u32) void {
     if slot == noWidget() return
     var node = takeWidget(&state, slot)
-    clearNodeStyleCache(&node)
+    clearNodeStyleCache(&state.stylePool, &node)
     restoreWidget(&state, slot, $node)
 }
 
-fn clearNodeStyleCache(&node widgetNode) void {
+fn clearNodeStyleCache(&pool stylePool, &node widgetNode) void {
     if node.styleCacheKeys.len() == 0 return
+    var index u64 = 0
+    while index < node.styleCacheStyles.len() {
+        dropStyle(&pool, visitArena<u32, u32>(&node.styleCacheStyles, index, fn(item u32) u32 { item }))
+        index += 1
+    }
     node.styleCacheKeys.clear()
     node.styleCacheStyles.clear()
     node.styleCacheChanges.clear()
@@ -935,7 +967,7 @@ fn restyleAll(&state UiState) void {
         }
         node.styleValid = false
         node.styleChildInvalid = true
-        clearNodeStyleCache(&node)
+        clearNodeStyleCache(&state.stylePool, &node)
         state.nodes.restore(slot, $node)
         slot += 1
     }

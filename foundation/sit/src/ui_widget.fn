@@ -1099,6 +1099,12 @@ contract Widget {
         subscribe(self.Id(), eventRealize(), $handler)
     }
 
+    /// The size_allocate of a window: runs once the window and everything in it have their new places,
+    /// before the frame that shows them is sent.
+    fn OnAllocated(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventAllocated(), $handler)
+    }
+
     /// ::unrealize.
     fn OnUnrealize(self, $handler fn() void) Subscription {
         subscribe(self.Id(), eventUnrealize(), $handler)

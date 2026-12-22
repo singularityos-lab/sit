@@ -6,6 +6,26 @@ fn eventRealize() u8 { 242 }
 
 fn eventUnrealize() u8 { 243 }
 
+fn eventAllocated() u8 { 252 }
+
+/// Runs the size_allocate handlers of window when it got a new allocation since they last ran.
+fn emitWindowAllocated(window WidgetId) void {
+    const slot = window.Slot
+    const due = ui.Edit(fn(&state UiState) bool capture(slot) {
+        if !slotListed(&state.allocatedWindows, slot) return false
+        var kept = newArena<u32>()
+        var index u64 = 0
+        while index < state.allocatedWindows.len() {
+            const listed = visitArena<u32, u32>(&state.allocatedWindows, index, fn(item u32) u32 { item })
+            if listed != slot { discard kept.add(listed) }
+            index += 1
+        }
+        state.allocatedWindows = kept
+        true
+    })
+    if due { emitEvent(window, eventAllocated()) }
+}
+
 /// A g_object_notify raised while the UI state was borrowed.
 struct pendingNotify {
     widget WidgetId

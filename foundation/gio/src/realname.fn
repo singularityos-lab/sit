@@ -60,35 +60,8 @@ methods Settings {
         const handle = self.handle
         hub.Edit(fn(&state settingsHub) SettingsSchema capture(handle) {
             var copied = emptySchema("")
-            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&copied) { copied = settingsSchemaCopy(record.schema) })
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&copied) { copied = record.schema.Copy() })
             copied
         })
-    }
-}
-
-fn settingsSchemaListCopy(items texts.List) texts.List {
-    var copied = texts.NewList()
-    var index = 0
-    while index < items.Len() {
-        copied.Append(text.Copy(items.At(index)))
-        index += 1
-    }
-    copied
-}
-
-fn settingsSchemaCopy(schema SettingsSchema) SettingsSchema {
-    var records = collections.NewVec<schemaKeyRecord>()
-    schema.records.Each(fn(index i32, record schemaKeyRecord) void capture(&records) {
-        discard index
-        records.Push(schemaKeyRecord { name = text.Copy(record.name) data = variantCopy(record.data) })
-    })
-    SettingsSchema {
-        Id = text.Copy(schema.Id)
-        path = text.Copy(schema.path)
-        keys = settingsSchemaListCopy(schema.keys)
-        children = settingsSchemaListCopy(schema.children)
-        listed = settingsSchemaListCopy(schema.listed)
-        records = records
-        listOf = text.Copy(schema.listOf)
     }
 }

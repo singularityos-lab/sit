@@ -5,8 +5,11 @@ import std.bytes
 import std.text
 import sinty.collections
 
+struct mimeCacheBytes {
+    data own bytes.Bytes
+}
+
 struct mimeCacheInfo {
-    start i32
     size i32
     minor i32
 }
@@ -36,7 +39,7 @@ struct mimeIconEntry {
 struct MimeDbState {
     needReread bool
     useCache bool
-    cacheData collections.Vec<u8>
+    cacheData collections.Vec<mimeCacheBytes>
     caches collections.Vec<mimeCacheInfo>
     globs MimeGlobHash
     magic MimeMagic
@@ -66,7 +69,7 @@ struct MimeDbState {
 var mimeDb MimeDbState = MimeDbState {
     needReread = true
     useCache = false
-    cacheData = collections.NewVec<u8>()
+    cacheData = collections.NewVec<mimeCacheBytes>()
     caches = collections.NewVec<mimeCacheInfo>()
     globs = NewMimeGlobHash()
     magic = NewMimeMagic()
@@ -164,17 +167,10 @@ fn mimeInitFromDirectory(&state MimeDbState, directory String) void {
                         const major = (mimeBytesAt(data, 0) << 8) | mimeBytesAt(data, 1)
                         const minor = (mimeBytesAt(data, 2) << 8) | mimeBytesAt(data, 3)
                         if major == 1 && minor >= 1 && minor <= 2 {
-                            const start = state.cacheData.Len()
-                            var index u64 = 0
-                            while index < size {
-                                const byte = mimeBytesAt(data, index)
-                                const converted = u8.From(byte) else { 0 }
-                                state.cacheData.Push(converted)
-                                index += 1
-                            }
                             const sizeI32 = i32.From(size) else { 0 }
                             const minorI32 = i32.From(minor) else { 0 }
-                            state.caches.Push(mimeCacheInfo { start = start size = sizeI32 minor = minorI32 })
+                            state.cacheData.Push(mimeCacheBytes { data = data })
+                            state.caches.Push(mimeCacheInfo { size = sizeI32 minor = minorI32 })
                             mimeDirTimeAdd(&state, cachePath, cacheMtime)
                             return
                         }

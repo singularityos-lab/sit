@@ -1785,6 +1785,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             recordCustomDraws(record.slot)
             const renderScale = windowRenderScale(clockWindow)
             var frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
+            emitWindowAllocated(clockWindow)
             surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
             if !record.popup.active && record.toplevel.raw != 0 {
                 const wantedHints = windowHintsOf(record.slot, record.bounds)

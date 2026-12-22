@@ -154,13 +154,15 @@ fn newRangeState() rangeState {
 }
 
 fn rangeOf(&state UiState, slot u32) rangeState {
-    const value = readWidget<rangeState>(&state, slot, fn(node widgetNode) rangeState { node.range })
+    const value = readWidget<rangeState>(&state, slot, fn(node widgetNode) rangeState {
+        nodePart<rangeState>(node.range, $newRangeState(), fn(held rangeState) rangeState { held })
+    })
     value
 }
 
 fn storeRange(&state UiState, slot u32, value rangeState) void {
     var node = takeWidget(&state, slot)
-    node.range = value
+    node.range = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

@@ -153,13 +153,15 @@ fn newMeterState() meterState {
 }
 
 fn meterOf(&state UiState, slot u32) meterState {
-    const value = readWidget<meterState>(&state, slot, fn(node widgetNode) meterState { node.meter })
+    const value = readWidget<meterState>(&state, slot, fn(node widgetNode) meterState {
+        nodePart<meterState>(node.meter, $newMeterState(), fn(held meterState) meterState { held })
+    })
     value
 }
 
 fn storeMeter(&state UiState, slot u32, value meterState) void {
     var node = takeWidget(&state, slot)
-    node.meter = value
+    node.meter = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

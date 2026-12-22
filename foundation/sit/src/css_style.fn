@@ -568,20 +568,6 @@ fn cssAllProperties() own arena<cssProperty> {
     list
 }
 
-/// A full copy of a computed style.
-fn copyCssStyle(&source cssStyle) cssStyle {
-    var style = initialCssStyle(source.fontFamily, source.fontSize)
-    var all = cssAllProperties()
-    var slot u64 = 0
-    while slot < all.len() {
-        const property = visitArena<cssProperty, cssProperty>(&all, slot, fn(item cssProperty) cssProperty { item })
-        copyCssProperty(&style, &source, property)
-        slot += 1
-    }
-    style.customs = shareCssCustoms(source.customs)
-    style
-}
-
 /// Starts a child style: inherited properties come from parent, the rest take initial values.
 fn inheritCssStyle(&parent cssStyle) cssStyle {
     var style = initialCssStyle(parent.fontFamily, parent.fontSize)

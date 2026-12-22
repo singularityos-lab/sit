@@ -119,13 +119,15 @@ struct entryStrings {
 }
 
 fn entryOf(&state UiState, slot u32) entryState {
-    const value = readWidget<entryState>(&state, slot, fn(node widgetNode) entryState { node.entry })
+    const value = readWidget<entryState>(&state, slot, fn(node widgetNode) entryState {
+        nodePart<entryState>(node.entry, $newEntryState(), fn(held entryState) entryState { held })
+    })
     value
 }
 
 fn storeEntryState(&state UiState, slot u32, value entryState) void {
     var node = takeWidget(&state, slot)
-    node.entry = value
+    node.entry = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

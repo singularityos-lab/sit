@@ -251,7 +251,7 @@ fn mimeStateShutdown(&state MimeDbState) void {
     state.icons = collections.NewVec<mimeIconEntry>()
     state.genericIcons = collections.NewVec<mimeIconEntry>()
     state.caches = collections.NewVec<mimeCacheInfo>()
-    state.cacheData = collections.NewVec<u8>()
+    state.cacheData = collections.NewVec<mimeCacheBytes>()
     state.dirTimes = collections.NewVec<mimeDirTime>()
     state.useCache = false
     state.needReread = true

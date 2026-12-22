@@ -5,14 +5,13 @@ import std.text
 
 fn takeStyle(&state UiState, slot u32) own cssStyle {
     ensureStyle(&state, slot)
-    match state.styles.take(u64.From(slot)) {
-        None: panic("widget style slot is empty")
-        Some(found): found
-    }
+    const style = styleOfWidget(&state, slot)
+    lendStyle(&state.stylePool, style)
 }
 
 fn restoreStyle(&state UiState, slot u32, $style own cssStyle) void {
-    state.styles.restore(u64.From(slot), $style)
+    const held = styleOfWidget(&state, slot)
+    returnStyle(&state.stylePool, held, $style)
 }
 
 fn realOf(value i32) f64 {

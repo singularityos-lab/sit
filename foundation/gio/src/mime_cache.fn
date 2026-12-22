@@ -11,17 +11,15 @@ struct cacheMagicMatch {
 }
 
 fn cacheInfoAt(&db MimeDbState, ci i32) mimeCacheInfo {
-    var info = mimeCacheInfo { start = 0 size = 0 minor = 0 }
+    var info = mimeCacheInfo { size = 0 minor = 0 }
     db.caches.Visit(ci, fn(item mimeCacheInfo) void capture(&info) { info = item })
     return info
 }
 
 fn cacheByte(&db MimeDbState, ci i32, offset u64) u64 {
-    const info = cacheInfoAt(&db, ci)
-    const sizeWide = u64.From(info.size) else { return 0 }
-    if offset >= sizeWide return 0
-    const startWide = u64.From(info.start) else { return 0 }
-    return mimeVecByte(&db.cacheData, startWide + offset)
+    var found u64 = 0
+    db.cacheData.Visit(ci, fn(held mimeCacheBytes) void capture(offset, &found) { found = mimeBytesAt(held.data, offset) })
+    found
 }
 
 fn cacheU16(&db MimeDbState, ci i32, offset u64) u64 {

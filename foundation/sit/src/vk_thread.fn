@@ -103,6 +103,13 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>
     CloseVulkan(&finished)
 }
 
+/// Draws the frame that opened the surface and lets go of its atlas and texture pixels.
+fn drawFirstFrame(&renderer VulkanRenderer, &stats FrameStats, $first RenderFrame) void {
+    const drawStart = monotonicNanoseconds()
+    const waited = DrawVulkan(&renderer, first)
+    recordFrame(&stats, "vulkan", first.BuiltAt, drawStart, waited)
+}
+
 /// The frames of one surface drawn by its open renderer, until the UI thread closes the surface;
 /// the renderer comes back so the caller can close it.
 task vulkanServe($owned VulkanRenderer, key i32, $first RenderFrame, $readyLater Sender<i32>, $ready Sender<i32>, $frames Receiver<RenderFrame>, $readback Receiver<ReadbackRequest>) VulkanRenderer {
@@ -116,9 +123,7 @@ task vulkanServe($owned VulkanRenderer, key i32, $first RenderFrame, $readyLater
         return renderer
     }
     var stats = newStats()
-    var drawStart = monotonicNanoseconds()
-    var waited = DrawVulkan(&renderer, first)
-    recordFrame(&stats, "vulkan", first.BuiltAt, drawStart, waited)
+    drawFirstFrame(&renderer, &stats, $first)
     while true {
         ready.send(key) else error {
             discard error
@@ -149,8 +154,8 @@ task vulkanServe($owned VulkanRenderer, key i32, $first RenderFrame, $readyLater
         if frame.Width == 0 && frame.Height == 0 {
             return renderer
         }
-        drawStart = monotonicNanoseconds()
-        waited = DrawVulkan(&renderer, frame)
+        const drawStart = monotonicNanoseconds()
+        const waited = DrawVulkan(&renderer, frame)
         recordFrame(&stats, "vulkan", frame.BuiltAt, drawStart, waited)
     }
     renderer

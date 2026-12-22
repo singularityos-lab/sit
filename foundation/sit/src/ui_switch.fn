@@ -52,13 +52,15 @@ fn newSwitchState() switchState {
 }
 
 fn switchOf(&state UiState, slot u32) switchState {
-    const value = readWidget<switchState>(&state, slot, fn(node widgetNode) switchState { node.toggle })
+    const value = readWidget<switchState>(&state, slot, fn(node widgetNode) switchState {
+        nodePart<switchState>(node.toggle, $newSwitchState(), fn(held switchState) switchState { held })
+    })
     value
 }
 
 fn storeSwitch(&state UiState, slot u32, value switchState) void {
     var node = takeWidget(&state, slot)
-    node.toggle = value
+    node.toggle = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

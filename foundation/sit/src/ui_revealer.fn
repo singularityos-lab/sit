@@ -51,13 +51,15 @@ fn newRevealerState() revealerState {
 }
 
 fn revealerOf(&state UiState, slot u32) revealerState {
-    const value = readWidget<revealerState>(&state, slot, fn(node widgetNode) revealerState { node.revealer })
+    const value = readWidget<revealerState>(&state, slot, fn(node widgetNode) revealerState {
+        nodePart<revealerState>(node.revealer, $newRevealerState(), fn(held revealerState) revealerState { held })
+    })
     value
 }
 
 fn storeRevealer(&state UiState, slot u32, value revealerState) void {
     var node = takeWidget(&state, slot)
-    node.revealer = value
+    node.revealer = .Some(own value)
     restoreWidget(&state, slot, $node)
 }
 

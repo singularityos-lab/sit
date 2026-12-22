@@ -1828,6 +1828,9 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     finished.resizeQueued = false
     finished.allocNeeded = false
     restoreWidget(&state, slot, $finished)
+    if kindIsWindow(node.kind) && !slotListed(&state.allocatedWindows, slot) {
+        discard state.allocatedWindows.add(slot)
+    }
     if sizeChanged {
         a11yBoundsChanged(&state, slot)
     }
