@@ -723,7 +723,7 @@ fn textToggleOverwrite(&state UiState, slot u32) void {
     }
     storeTextState(&state, slot, value)
     textPendCursorBlink(&state, slot)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_text_real_activate.
@@ -1167,7 +1167,7 @@ fn textMotion(id WidgetId) void {
 fn textFocusChanged(id WidgetId, focusIn bool) void {
     var preeditCleared = false
     textWithVoid(id, fn(&state UiState, slot u32) void capture(focusIn, &preeditCleared) {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         if focusIn {
             textImSetFocusIn(&state, slot)
             textResetBlinkTime(&state, slot)
@@ -2084,7 +2084,7 @@ fn textEditState(id WidgetId, change fn(&textState) void) void {
         var value = textOf(&state, slot)
         change(&value)
         storeTextState(&state, slot, value)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
     flushStateChanges()
 }

@@ -1,0 +1,107 @@
+package sit
+
+import reals
+import std.text
+
+/// The identity of a drawn image in the atlas: everything the pixels depend on, folded into two
+/// 32-bit lanes as it is named.
+struct drawKey {
+    first u64
+    second u64
+
+    fn word(&self, value u64) void {
+        const first = ((self.first ^ value) * 16777619) & 4294967295
+        const second = ((self.second ^ value) * 2654435761) & 4294967295
+        self.first = first ^ (first >> 15)
+        self.second = second ^ (second >> 13)
+    }
+
+    fn whole(&self, value u64) void {
+        self.word(value & 4294967295)
+        self.word(value >> 32)
+    }
+
+    fn real(&self, value f64) void { self.whole(reals.Bits(value)) }
+
+    fn words(&self, value String) void {
+        const length = text.ByteLen(value)
+        self.word(length & 4294967295)
+        var index u64 = 0
+        while index < length {
+            self.word(xmlByte(value, index))
+            index += 1
+        }
+    }
+
+    fn color(&self, value Rgba) void {
+        self.real(value.Red)
+        self.real(value.Green)
+        self.real(value.Blue)
+        self.real(value.Alpha)
+    }
+
+    fn colors(&self, values [4]Rgba) void {
+        var index usize = 0
+        while index < 4 {
+            self.color(values[index])
+            index += 1
+        }
+    }
+
+    fn box(&self, values [4]f64) void {
+        var index usize = 0
+        while index < 4 {
+            self.real(values[index])
+            index += 1
+        }
+    }
+
+    /// The key the atlas stores the image under; the top bit keeps it apart from the glyphs.
+    fn atlas(self) u64 {
+        9223372036854775808 | ((self.first & 2147483647) << 31) | (self.second & 2147483647)
+    }
+}
+
+/// Starts a key for one kind of image.
+fn drawKeyOf(kind u64) drawKey {
+    var key = drawKey { first = 2166136261 second = 5381 }
+    key.word(kind)
+    key
+}
+
+/// The atlas key of one part of an image drawn in parts.
+fn drawKeyPart(whole drawKey, part u64) u64 {
+    var key = whole
+    key.whole(part)
+    key.atlas()
+}
+
+/// Numbers found again by name.
+struct nameIndex {
+    names interner
+    values own arena<u64>
+}
+
+fn newNameIndex() nameIndex {
+    nameIndex { names = newInterner() values = newArena<u64>() }
+}
+
+fn nameIndexFind(&index nameIndex, name String) Option<u64> {
+    const id = u64.From(findName(&index.names, name))
+    if id == 0 || id >= index.values.len() return .None
+    const stored = visitArena<u64, u64>(&index.values, id, fn(value u64) u64 { value })
+    if stored == 0 return .None
+    .Some(stored - 1)
+}
+
+fn nameIndexSet(&index nameIndex, name String, value u64) void {
+    const id = u64.From(internName(&index.names, name))
+    while index.values.len() <= id { discard index.values.add(0) }
+    setArenaValue<u64>(&index.values, id, $(value + 1))
+}
+
+fn nameIndexForget(&index nameIndex, name String) void {
+    const id = u64.From(findName(&index.names, name))
+    if id == 0 || id >= index.values.len() return
+    setArenaValue<u64>(&index.values, id, $0)
+}

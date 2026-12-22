@@ -460,7 +460,12 @@ fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &node
     const y = wholeInt(top)
     const width = wholeInt(right - left)
     const height = wholeInt(bottom - top)
-    const key = imageAtlasKey("texture|" + formatReal(reals.OfUnsigned(u64.From(id.Slot))) + "|" + formatReal(reals.OfUnsigned(u64.From(id.Generation))) + "|" + formatReal(bounds[0]) + "," + formatReal(bounds[1]) + "," + formatReal(bounds[2]) + "," + formatReal(bounds[3]) + "|" + formatReal(left) + "," + formatReal(top) + "," + formatReal(right) + "," + formatReal(bottom))
+    var drawn = drawKeyOf(3)
+    drawn.word(u64.From(id.Slot))
+    drawn.word(u64.From(id.Generation))
+    drawn.box(bounds)
+    drawn.box([left, top, right, bottom])
+    const key = drawn.atlas()
     match canvasIndexOf(&state, key) {
         Some(found): {
             discard found
@@ -497,7 +502,13 @@ fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes arena<GpuNode>, 
     const width = wholeInt(right - left)
     const height = wholeInt(bottom - top)
     const mode = textureScaleMode(filter)
-    const key = imageAtlasKey("scaled|" + formatReal(reals.OfUnsigned(u64.From(id.Slot))) + "|" + formatReal(reals.OfUnsigned(u64.From(id.Generation))) + "|" + formatReal(reals.OfUnsigned(u64.From(filter))) + "|" + formatReal(bounds[0]) + "," + formatReal(bounds[1]) + "," + formatReal(bounds[2]) + "," + formatReal(bounds[3]) + "|" + formatReal(left) + "," + formatReal(top) + "," + formatReal(right) + "," + formatReal(bottom))
+    var drawn = drawKeyOf(4)
+    drawn.word(u64.From(id.Slot))
+    drawn.word(u64.From(id.Generation))
+    drawn.word(u64.From(filter))
+    drawn.box(bounds)
+    drawn.box([left, top, right, bottom])
+    const key = drawn.atlas()
     match canvasIndexOf(&state, key) {
         Some(found): {
             discard found

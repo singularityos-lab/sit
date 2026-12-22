@@ -246,7 +246,7 @@ fn pictureSetPaintable(&state UiState, slot u32, paintable PaintableId, &notes a
     if sizeChanged {
         queueResize(&state, slot)
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
     discard notes.add(eventPictureNotifyPaintable())
 }
 
@@ -326,7 +326,7 @@ fn pictureSetContentFit(&state UiState, slot u32, fit ContentFit, &notes arena<u
     if resize {
         queueResize(&state, slot)
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
     discard notes.add(eventPictureNotifyContentFit())
     if notifyKeep {
         discard notes.add(eventPictureNotifyKeepAspectRatio())

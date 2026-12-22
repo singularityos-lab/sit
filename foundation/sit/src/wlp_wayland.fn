@@ -729,6 +729,7 @@ fn wlCallbackId() u32 {
 
 struct wlCallbackDoneEvent {
     proxy u64
+    tag u64
     callbackData u32
 }
 
@@ -737,6 +738,7 @@ fn decodeWlCallback(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
         const callbackData = wlArgumentUint(arguments, 0)
         return .Some(wlEvent.WlCallbackDone(wlCallbackDoneEvent {
             proxy = proxy
+            tag = wlProxyData(proxy)
             callbackData = callbackData
         }))
     }
@@ -1424,6 +1426,14 @@ struct wlSurface {
         wlSetObject(&arguments, 0, 0)
         const created = wlMarshal(self.raw, 3, wlCallbackId(), wlProxyVersionOf(self.raw), 0, &arguments)
         wlAttach(created, wlCallbackId())
+        wlCallback { raw = created }
+    }
+
+    fn FrameTagged(self, tag usize) wlCallback {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 3, wlCallbackId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttachData(created, wlCallbackId(), tag)
         wlCallback { raw = created }
     }
 

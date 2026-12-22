@@ -618,7 +618,7 @@ fn dropIdleInhibitor(&inhibitors arena<idleInhibitorRecord>, window WidgetId) vo
 }
 
 /// gdk_wayland_toplevel_inhibit_idle and uninhibit_idle: each toplevel an inhibit names holds one inhibitor.
-fn syncIdleInhibitors(&records arena<windowRecord>, &globals platformGlobals, &inhibitors arena<idleInhibitorRecord>) void {
+fn syncIdleInhibitors(&records arena<own windowRecord>, &globals platformGlobals, &inhibitors arena<idleInhibitorRecord>) void {
     const manager = match globals.idleInhibitManager {
         None: { return }
         Some(found): found
@@ -649,7 +649,7 @@ fn syncIdleInhibitors(&records arena<windowRecord>, &globals platformGlobals, &i
             probe += 1
         }
         if wanted && !held {
-            const surface = visitArena<windowRecord, wlSurface>(&records, index - 1, fn(entry windowRecord) wlSurface { entry.surface })
+            const surface = readArenaOwned<windowRecord, wlSurface>(records, index - 1, fn(entry windowRecord) wlSurface { entry.surface })
             discard inhibitors.add(idleInhibitorRecord { window = window inhibitor = manager.CreateInhibitor(surface) })
         }
         if !wanted && held {

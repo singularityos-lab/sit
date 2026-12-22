@@ -755,7 +755,7 @@ fn modelButtonSetActiveIn(&state UiState, slot u32, active bool) void {
     storeModelButton(&state, slot, button)
     modelButtonUpdateAccessible(&state, slot)
     modelButtonUpdateState(&state, slot)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_model_button_set_menu_name.

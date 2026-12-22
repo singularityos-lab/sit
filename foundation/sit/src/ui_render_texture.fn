@@ -99,7 +99,7 @@ fn readbackFrame(width i32, height i32, scale f64, rootScale f64, originX f64, o
     var scene = sourceScene
     filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
     maskSceneShapes(&scene, &nodes, &state.atlas)
-    const atlasBytes = state.atlas.Snapshot()
+    const atlasBytes = state.atlas.Snapshot(0)
     const textures = frameTextureTables(&state, noWidget(), true, &scene)
     const frameTextures { table as textureTable pixels as texturePixels } = textures
     var passes = framePasses(&scene, $nodes)

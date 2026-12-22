@@ -136,9 +136,9 @@ fn readbackSenderFor(window WidgetId) Option<Sender<ReadbackRequest>> {
     })
 }
 
-task RenderLoopWithReadback(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
+task RenderLoopWithReadback(shared u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
     const finished = ready.clone()
-    const running = spawn vulkanLoop(display, surface, key, $frames, $ready, $readback)
+    const running = spawn vulkanLoop(shared, display, surface, key, $frames, $ready, $readback)
     $running.wait()
     finished.send(renderFinishedCode(key)) else error {
         discard error
@@ -255,6 +255,7 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
     const quadBytes = u64.From(MaxNodes() * NodeStride()) else { return readbackFailure() }
     const stopBytes = u64.From(MaxStops() * StopStride()) else { return readbackFailure() }
     const atlasBytes = u64.From(AtlasBytes()) else { return readbackFailure() }
+    const atlasSide = u32.From(AtlasSize()) else { return readbackFailure() }
     const pixelWidth = u64.From(request.Width) else { return readbackFailure() }
     const pixelHeight = u64.From(request.Height) else { return readbackFailure() }
     const outputSize = pixelWidth * pixelHeight * 4
@@ -372,7 +373,7 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
     if ok {
         // SAFETY: every Vulkan object belongs to this renderer or this readback and the tables hold the counted records.
         unsafe {
-            recordAtlasUpload(&renderer)
+            recordAtlasUpload(&renderer, 0, atlasSide)
             prepareFrameTextures(&renderer, request.Textures, request.TexturePixels)
             const groupCount = usize.From(groupLength / u64.From(sizeOf<GpuGroup>()))
             const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
@@ -464,7 +465,10 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
                 SignalSemaphoreCount = 0
                 PSignalSemaphores = null<*const u64>()
             }
-            if !vkOk(vkQueueSubmit(renderer.queue, 1, addressOf(submit), fence), "readback submit") {
+            lockVulkan(renderer.shared)
+            const queued = vkQueueSubmit(renderer.queue, 1, addressOf(submit), fence)
+            unlockVulkan(renderer.shared)
+            if !vkOk(queued, "readback submit") {
                 ok = false
             }
             if ok {

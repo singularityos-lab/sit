@@ -251,6 +251,8 @@ struct eventTable {
     byWidget handlerIndex
     ticks own arena<tickHandler>
     tickSequence u32
+    // The tick callback being called, 0 once it was removed from inside its own call.
+    runningTick u32
     clocks own arena<clockRecord>
     timeouts own arena<timeoutSource>
     timeoutSequence u32
@@ -266,6 +268,7 @@ fn newEventTable() eventTable {
         byWidget = newHandlerIndex()
         ticks = newArena<tickHandler>()
         tickSequence = 0
+        runningTick = 0
         clocks = newArena<clockRecord>()
         timeouts = newArena<timeoutSource>()
         timeoutSequence = 0

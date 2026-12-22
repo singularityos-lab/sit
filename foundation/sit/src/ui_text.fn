@@ -800,7 +800,7 @@ fn addTextCssNode(&state UiState, slot u32, name String) u32 {
 
 /// gtk_text_recompute.
 fn textRecompute(&state UiState, slot u32) void {
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
     if !widgetMapped(&state, slot) return
     textCheckCursorBlink(&state, slot)
     textAdjustScroll(&state, slot)
@@ -951,7 +951,7 @@ fn textBlinkTick(id WidgetId) bool {
             value.cursorAlpha = 1.0
             value.blinkTick = 0
             storeTextState(&state, slot, value)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
             return false
         }
         const span = value.blinkDataEnd - value.blinkDataStart
@@ -966,7 +966,7 @@ fn textBlinkTick(id WidgetId) bool {
         const alpha = gpuRealRound(textBlinkAlpha(gpuRealRound(phase)))
         if value.cursorAlpha != alpha {
             value.cursorAlpha = alpha
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         storeTextState(&state, slot, value)
         true
@@ -1306,7 +1306,7 @@ fn textStateFlagsChanged(&state UiState, slot u32, flags u32) void {
         textRemoveBlinkTimeout(&state, slot)
     }
     textUpdateCachedStyleValues(&state, slot)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// find_invisible_char: the first of the bullet characters the font has a glyph for.

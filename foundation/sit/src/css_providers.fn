@@ -134,6 +134,7 @@ fn rebuildCascade(&state UiState) void {
     var sheet = sheetOfProviders(&state, &order)
     state.index = buildCssIndex(&sheet)
     state.sheet = sheet
+    state.iconPalettes.clear()
     rebuildStyleCascades(&state)
     restyleAll(&state)
 }

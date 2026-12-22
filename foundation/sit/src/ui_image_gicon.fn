@@ -1,6 +1,7 @@
 package sit
 
 import sit.gio as gio
+import std.format
 import std.text
 
 fn giconPixelsLayer(&pixels texturePixels) own rgbaLayer {
@@ -42,7 +43,7 @@ fn giconThemedNames(themed gio.ThemedIcon) own arena<String> {
 
 fn resolveGiconIcon(&state UiState, gicon String, size i32, scale i32) Option<u64> {
     ensureDisplayIconThemesIn(&state)
-    const key = "gicon|" + gicon + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
+    const key = "gicon|" + gicon + "|" + format.I32(size) + "|" + format.I32(scale)
     match cachedIconIndex(&state, key) {
         Some(found): {
             return .Some(found)
@@ -50,7 +51,7 @@ fn resolveGiconIcon(&state UiState, gicon String, size i32, scale i32) Option<u6
         None: {}
     }
     const clock = state.iconClock
-    var entry = resolvedIcon {
+    var entry = own resolvedIcon {
         key = key
         path = ""
         symbolic = false

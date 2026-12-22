@@ -40,6 +40,9 @@ struct clockRecord {
     inFrame bool
     updating i32
     history own arena<clockTiming>
+    // Microseconds between two frames of the monitor, and when a clock that drew nothing ticks again.
+    interval i64 = 16667
+    nextTick i64 = 0
 }
 
 /// GdkFrameClock of a window, reached through any widget the window holds.
@@ -202,7 +205,8 @@ fn completeFrameTiming(window WidgetId, counter i64, presented i64, refresh u32)
                 timing.complete = true
             })
         }
-        table.clocks.restore(index, $record)
+        if refresh > 0 { record.interval = i64.From(refresh) }
+            table.clocks.restore(index, $record)
     })
 }
 
@@ -301,6 +305,7 @@ fn addTickCallbackIn(&state UiState, widget WidgetId, $callback fn(FrameClock) b
 /// gtk_widget_remove_tick_callback.
 fn removeTickCallback(id u32) void {
     events.Edit(fn(&table eventTable) void capture(id) {
+        if table.runningTick == id { table.runningTick = 0 }
         var index u64 = 0
         while index < table.ticks.len() {
             const found = table.ticks.take(index) else {
@@ -323,7 +328,7 @@ fn stopTicking(clock FrameClock) bool {
     false
 }
 
-/// The tick slots of live handlers whose widget is still inside window.
+/// The tick slots of live handlers whose widget is realized inside window.
 fn ticksOfWindow(window WidgetId) own arena<u64> {
     var candidates = events.Edit(fn(&table eventTable) own arena<tickHandler> {
         var listed = newArena<tickHandler>()
@@ -349,9 +354,14 @@ fn ticksOfWindow(window WidgetId) own arena<u64> {
             continue
         }
         index += 1
+        if !widgetIsAlive(candidate.widget) {
+            removeTickCallback(candidate.id)
+            continue
+        }
+        if !widgetTicks(candidate.widget) continue
         const owner = windowIdOf(candidate.widget)
         match owner {
-            None: removeTickCallback(candidate.id)
+            None: {}
             Some(found): {
                 if found.Slot == window.Slot && found.Generation == window.Generation {
                     const slot = tickSlotOf(candidate.id)
@@ -364,6 +374,14 @@ fn ticksOfWindow(window WidgetId) own arena<u64> {
         }
     }
     slots
+}
+
+/// Whether the frame clock reaches widget: only realized widgets are connected to one.
+fn widgetTicks(widget WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(widget) {
+        const slot = liveSlot(&state, widget) else { return false }
+        widgetIsRealizedIn(&state, slot)
+    })
 }
 
 fn tickSlotOf(id u32) Option<u64> {
@@ -398,6 +416,33 @@ fn windowUpdating(window WidgetId) bool {
         const held = record.updating > 0
         table.clocks.restore(index, $record)
         held
+    })
+}
+
+/// Microseconds until window ticks again after a frame that drew nothing; 0 when it is due.
+fn windowTickRest(window WidgetId) u64 {
+    const now = nowMicroseconds()
+    events.Edit(fn(&table eventTable) u64 capture(window, now) {
+        const index = clockIndex(&table, window) else { return 0 }
+        const record = table.clocks.take(index) else { return 0 }
+        const rest = record.nextTick - now
+        table.clocks.restore(index, $record)
+        const left = u64.From(rest) else { 0 }
+        left
+    })
+}
+
+/// Paces a clock whose tick callbacks changed nothing by the refresh of the monitor.
+fn restWindowTick(window WidgetId) u64 {
+    events.Edit(fn(&table eventTable) u64 capture(window) {
+        const index = clockIndex(&table, window) else { return 0 }
+        const found = table.clocks.take(index) else { return 0 }
+        var record = found
+        const interval = record.interval
+        record.nextTick = record.frameTime + interval
+        table.clocks.restore(index, $record)
+        const rest = u64.From(interval) else { 0 }
+        rest
     })
 }
 
@@ -438,7 +483,11 @@ fn beginWindowFrame(window WidgetId) void {
             Some(handler): {
                 var keep = false
                 if handler.live {
+                    const id = handler.id
+                    const outer = events.Edit(fn(&table eventTable) u32 capture(id) { replace table.runningTick with id })
                     keep = runTick(handler.callback, clock)
+                    const removed = events.Edit(fn(&table eventTable) bool capture(outer) { (replace table.runningTick with outer) == 0 })
+                    if removed { keep = false }
                 }
                 var back Option<tickHandler> = .Some(handler)
                 events.Edit(fn(&table eventTable) void capture(slot, keep, &back) {
@@ -478,4 +527,8 @@ fn endWindowFrame(window WidgetId, expectsPresentation bool) void {
         }
         table.clocks.restore(index, $record)
     })
+}
+
+fn widgetIsAlive(widget WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(widget) { liveSlot(&state, widget).IsSome() })
 }

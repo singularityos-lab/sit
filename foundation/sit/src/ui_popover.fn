@@ -413,7 +413,7 @@ fn popoverUpdateLayout(&state UiState, slot u32, layout popupLayout, width i32, 
     if changed {
         queueAllocate(&state, slot)
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// The side a popover ends on after the compositor flipped it.
@@ -1301,7 +1301,7 @@ fn popoverSetDefaultWidgetIn(&state UiState, slot u32, widget u32) void {
     if popover.defaultWidget == widget return
     popover.defaultWidget = widget
     storePopover(&state, slot, popover)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_popover_show: the surface is realized and presented; it maps once the compositor configures it.

@@ -169,7 +169,7 @@ fn setWidgetOverflow(&state UiState, slot u32, overflow Overflow) void {
     var node = takeWidget(&state, slot)
     node.overflow = overflow
     restoreWidget(&state, slot, $node)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_revealer_set_position; the notifications it raises are returned for after the borrow.
@@ -186,10 +186,10 @@ fn revealerSetPosition(&state UiState, slot u32, position f64) bool {
     const transition = effectiveTransition(&state, slot)
     match transition {
         None: {
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         Crossfade: {
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         SlideRight: {
             queueResize(&state, slot)

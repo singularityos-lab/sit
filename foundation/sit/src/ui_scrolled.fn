@@ -1255,7 +1255,7 @@ fn hasOvershoot(value [2]f64) bool {
 
 /// gtk_scrolled_window_invalidate_overshoot: the next frame redraws the overshoot edges.
 fn scrolledInvalidateOvershoot(id WidgetId) void {
-    ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
+    queueWidgetDraw(id)
 }
 
 /// _gtk_scrolled_window_set_adjustment_value.

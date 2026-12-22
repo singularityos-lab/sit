@@ -564,7 +564,7 @@ fn divideBy255(value i32) i32 {
 /// gtk_icon_paintable_snapshot_with_weight for an icon converted to paths: the recolored paths, or the
 /// foreground through their mask, rasterized under the whole device transform. False when GTK's result
 /// needs the texture path instead (color-matrix icons, a clip that cuts a path, perspective).
-fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &icon symbolicIcon, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
+fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &icon symbolicIcon, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
     var style = takeStyle(&state, slot)
     var userTransform = transformIdentity()
     if style.iconTransforms.len() > 0 {
@@ -601,7 +601,11 @@ fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
         restoreStyle(&state, slot, $style)
         return true
     }
-    const key = cacheKey + "|node|" + formatReal(matrix.a) + "," + formatReal(matrix.b) + "," + formatReal(matrix.c) + "," + formatReal(matrix.d) + "," + formatReal(matrix.e - left) + "," + formatReal(matrix.f - top)
+    var key = cacheKey
+    key.word(2)
+    key.box([matrix.a, matrix.b, matrix.c, matrix.d])
+    key.real(matrix.e - left)
+    key.real(matrix.f - top)
     const x = gpuReal(left / device)
     const y = gpuReal(top / device)
     const width = gpuReal(realOf(canvasWidth) / device)
@@ -621,7 +625,7 @@ fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
     var layers = found
     if masked {
         var levels = symbolicMaskLevels(&layers, canvasWidth, canvasHeight)
-        const atlasKey = imageAtlasKey(key + "|mask")
+        const atlasKey = drawKeyPart(key, 0)
         match storeArrowMask(&state, atlasKey, &levels, canvasWidth, canvasHeight) {
             None: {}
             Some(stored): {
@@ -637,7 +641,7 @@ fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
                 continue
             }
             var layer = taken
-            const atlasKey = imageAtlasKey(key + "|" + formatReal(reals.OfUnsigned(index)))
+            const atlasKey = drawKeyPart(key, index + 1)
             const color = symbolicPaletteColor(palette, layer.color, layer.alpha)
             match storeArrowMask(&state, atlasKey, &layer.levels, canvasWidth, canvasHeight) {
                 None: {}
@@ -656,9 +660,9 @@ fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
 
 /// The glyph nodes of an icon whose masks the atlas already holds under key; false when any is missing.
 /// A layer is one fill or one stroke of each shape, in shape order, as symbolicLayers makes them.
-fn symbolicCachedNodes(&state UiState, &icon symbolicIcon, key String, masked bool, palette [4]Rgba, box [4]f32, &icons arena<GpuNode>) bool {
+fn symbolicCachedNodes(&state UiState, &icon symbolicIcon, key drawKey, masked bool, palette [4]Rgba, box [4]f32, &icons arena<GpuNode>) bool {
     if masked {
-        const stored = state.atlas.Cached(imageAtlasKey(key + "|mask")) else { return false }
+        const stored = state.atlas.Cached(drawKeyPart(key, 0)) else { return false }
         discard icons.add(GlyphNode(box[0], box[1], box[2], box[3], atlasUv(&state.atlas, stored), palette[0], .Unclipped))
         return true
     }
@@ -677,7 +681,7 @@ fn symbolicCachedNodes(&state UiState, &icon symbolicIcon, key String, masked bo
             const alpha = if part == 0 { parts[2] } else { parts[5] }
             part += 1
             if present == 0.0 continue
-            const stored = state.atlas.Cached(imageAtlasKey(key + "|" + formatReal(reals.OfUnsigned(layer)))) else { return false }
+            const stored = state.atlas.Cached(drawKeyPart(key, layer + 1)) else { return false }
             layer += 1
             const code = u8.From(reals.Whole(colorIndex)) else { 0 }
             discard found.add(GlyphNode(box[0], box[1], box[2], box[3], atlasUv(&state.atlas, stored), symbolicPaletteColor(palette, code, alpha), .Unclipped))

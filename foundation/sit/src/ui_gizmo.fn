@@ -209,7 +209,9 @@ fn recolorIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene s
     }
     const x = realOf(geometry[0])
     const y = realOf(geometry[1])
-    const key = text.Copy(facts.path) + "|" + colorKey(palette[0]) + "|" + colorKey(palette[1]) + "|" + colorKey(palette[2]) + "|" + colorKey(palette[3])
+    var key = drawKeyOf(5)
+    key.words(facts.path)
+    key.colors(palette)
     placeCachedIcon(&state, slot, &nodes, &scene, clip, cached, key, palette, [x + (width - renderWidth) / 2.0, y + (height - renderHeight) / 2.0, renderWidth, renderHeight], [x, y, width, height])
 }
 

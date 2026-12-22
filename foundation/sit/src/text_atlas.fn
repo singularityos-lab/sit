@@ -20,6 +20,8 @@ struct GlyphAtlas {
     shelfY i32
     shelfHeight i32
     version u32
+    base u32
+    shelves own arena<i32>
     keys own arena<u64>
     entries own arena<u64>
     slots own arena<GlyphSlot>
@@ -59,6 +61,29 @@ struct GlyphAtlas {
             setMemory(pointerFromAddress<*u8>(usize.From(self.memory)), 0, usize.From(length))
         }
         self.version += 1
+        self.base = self.version
+        self.shelves.clear()
+    }
+
+    /// Counts a stored image; images fill the shelves downwards, so the row it was stored at is the
+    /// first one a reader of the previous version misses.
+    fn stored(&self, slot GlyphSlot) void {
+        self.version += 1
+        discard self.shelves.add(slot.Y)
+    }
+
+    /// The first row that changed after version.
+    fn RowSince(&self, version u32) i32 {
+        if version < self.base return 0
+        const index = u64.From(version - self.base)
+        if index >= self.shelves.len() return self.usedRows()
+        visitArena<i32, i32>(&self.shelves, index, fn(row i32) i32 { row })
+    }
+
+    fn usedRows(self) i32 {
+        const rows = self.shelfY + self.shelfHeight + 1
+        if rows > self.size return self.size
+        rows
     }
 
     fn Size(self) i32 {
@@ -91,7 +116,7 @@ struct GlyphAtlas {
         if (self.slots.len() + 1) * 2 > self.mask {
             self.grow()
         }
-        self.version += 1
+        self.stored(slot)
         .Some(slot)
     }
 
@@ -131,7 +156,7 @@ struct GlyphAtlas {
         if (self.slots.len() + 1) * 2 > self.mask {
             self.grow()
         }
-        self.version += 1
+        self.stored(slot)
         .Some(slot)
     }
 
@@ -156,7 +181,7 @@ struct GlyphAtlas {
         if (self.slots.len() + 1) * 2 > self.mask {
             self.grow()
         }
-        self.version += 1
+        self.stored(slot)
         .Some(slot)
     }
 
@@ -205,13 +230,16 @@ struct GlyphAtlas {
         }
     }
 
-    /// Copies the whole atlas for the render thread.
-    fn Snapshot(self) own bytes.Bytes {
-        const length = atlasWide(self.size) * atlasWide(self.size) * 4
+    /// Copies the rows in use from first on for the render thread.
+    fn Snapshot(self, first i32) own bytes.Bytes {
+        const rows = self.usedRows() - first
+        if rows <= 0 return bytes.FromText("")
+        const start = self.memory + atlasWide(first) * atlasWide(self.size) * 4
+        const length = atlasWide(rows) * atlasWide(self.size) * 4
         var copied = bytes.FromText("")
         // SAFETY: memory holds size * size * 4 bytes owned by this atlas.
         unsafe {
-            copied = match bytes.CopyFromRaw(pointerFromAddress<*const u8>(usize.From(self.memory)), length) {
+            copied = match bytes.CopyFromRaw(pointerFromAddress<*const u8>(usize.From(start)), length) {
                 Ok(found): found
                 Err(error): {
                     discard error
@@ -328,6 +356,8 @@ fn NewGlyphAtlas(size i32) own GlyphAtlas {
         shelfY = 0
         shelfHeight = 0
         version = 1
+        base = 1
+        shelves = newArena<i32>()
         keys = keys
         entries = entries
         slots = newArena<GlyphSlot>()

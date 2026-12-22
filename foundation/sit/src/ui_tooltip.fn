@@ -386,7 +386,7 @@ fn tooltipWindowRelayoutIn(&state UiState, slot u32) void {
     window.surface.requestHeight = largerInt(size[3], 1)
     window.surface.requestLayout = tooltipWindowPopupLayout(window)
     storeTooltipWindow(&state, slot, window)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_tooltip_window_present: a window that keeps its allocation only finishes it, one that needs

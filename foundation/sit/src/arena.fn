@@ -4,16 +4,40 @@ fn arenaFailure(message String) never {
     panic(message)
 }
 
-/// One node of an arena: eight values and up to eight child nodes. Node k (counted from zero in
-/// breadth order) holds ids 8k to 8k+7 and its children are nodes 8k+1 to 8k+8, so an arena of n
-/// values is log8(n / 8) levels deep.
-struct arenaNode<T> {
-    values [8]Option<T>
-    kids [8]Option<own arenaNode<T>>
+/// Sixteen neighbouring values.
+struct arenaPage<T> {
+    cells [16]Option<T>
 }
 
+/// The pages of 1024 neighbouring values.
+struct arenaBlock<T> {
+    pages [64]Option<own arenaPage<T>>
+}
+
+/// The blocks of 65536 neighbouring values.
+struct arenaTop<T> {
+    blocks [64]Option<own arenaBlock<T>>
+}
+
+/// The tops of 4194304 neighbouring values, and the values after them.
+struct arenaVast<T> {
+    tops [64]Option<own arenaTop<T>>
+    next Option<own arena<T>>
+}
+
+/// The first values of an arena, together so a short one is a single allocation.
+struct arenaHead<T> {
+    cells [8]Option<T>
+}
+
+/// A growing sequence of values with stable ids. Ids 0 to 7 are in the head, the next 1024 in the
+/// block, the next 65536 under the top and the others under the vast, so a value is a few steps away
+/// however many there are, and it is moved only when it is lent.
 struct arena<T> {
-    root Option<own arenaNode<T>>
+    head Option<own arenaHead<T>>
+    block Option<own arenaBlock<T>>
+    top Option<own arenaTop<T>>
+    vast Option<own arenaVast<T>>
     length u64
 
     fn len(self) u64 {
@@ -22,17 +46,12 @@ struct arena<T> {
 
     fn add(&self, $value T) u64 {
         const id = self.length
-        const root = replace self.root with .None
-        match root {
-            None: {
-                if id != 0 {
-                    arenaFailure("arena root invariant failed")
-                }
-                self.root = .Some(newArenaNode($value))
-            }
-            Some(node): {
-                const route = arenaRoute(id / 8)
-                self.root = .Some(insertArenaNode($node, route.path, route.depth, usize.From(id % 8), $value))
+        self.grow(id)
+        match self.swap(id, .Some(value)) {
+            None: {}
+            Some(existing): {
+                discard existing
+                arenaFailure("arena slot is occupied")
             }
         }
         self.length += 1
@@ -58,47 +77,150 @@ struct arena<T> {
         }
     }
 
-    /// Exchanges the slot of id with incoming, descending through the node owners so the stored
-    /// value is touched once, at its leaf.
+    /// Exchanges the slot of id with incoming.
     fn swap(&self, id u64, $incoming Option<T>) Option<T> {
-        const taken = replace self.root with .None
-        const node = match taken {
-            None: arenaFailure("arena root invariant failed")
+        if id < 8 {
+            var head = match replace self.head with .None {
+                None: arenaFailure("arena head is missing")
+                Some(found): found
+            }
+            const outgoing = replace head.cells[usize.From(id)] with incoming
+            self.head = .Some(head)
+            return outgoing
+        }
+        const at = id - 8
+        if at < 1024 {
+            var block = match replace self.block with .None {
+                None: arenaFailure("arena block is missing")
+                Some(found): found
+            }
+            const outgoing = swapArenaBlock<T>(&block, at, $incoming)
+            self.block = .Some(block)
+            return outgoing
+        }
+        if at < 66560 {
+            var top = match replace self.top with .None {
+                None: arenaFailure("arena top is missing")
+                Some(found): found
+            }
+            const outgoing = swapArenaTop<T>(&top, at - 1024, $incoming)
+            self.top = .Some(top)
+            return outgoing
+        }
+        var vast = match replace self.vast with .None {
+            None: arenaFailure("arena vast is missing")
             Some(found): found
         }
-        const route = arenaRoute(id / 8)
-        const arenaSwap { node as restored value as outgoing } = swapArenaNode($node, route.path, route.depth, usize.From(id % 8), $incoming)
-        self.root = .Some(restored)
+        const outgoing = swapArenaVast<T>(&vast, at - 66560, $incoming)
+        self.vast = .Some(vast)
         outgoing
     }
 
+    /// Makes room for id, the next value.
+    fn grow(&self, id u64) void {
+        if id == 0 {
+            self.head = .Some(newArenaHead<T>())
+            return
+        }
+        if id < 8 return
+        const at = id - 8
+        if at < 4260864 && at % 16 != 0 return
+        if at < 1024 {
+            var block = match replace self.block with .None {
+                None: newArenaBlock<T>()
+                Some(found): found
+            }
+            block.pages[usize.From(at / 16)] = .Some(newArenaPage<T>())
+            self.block = .Some(block)
+            return
+        }
+        if at < 66560 {
+            var top = match replace self.top with .None {
+                None: newArenaTop<T>()
+                Some(found): found
+            }
+            growArenaTop<T>(&top, at - 1024)
+            self.top = .Some(top)
+            return
+        }
+        var vast = match replace self.vast with .None {
+            None: newArenaVast<T>()
+            Some(found): found
+        }
+        growArenaVast<T>(&vast, at - 66560)
+        self.vast = .Some(vast)
+    }
+
+    /// Frees the storage that only held id, the last value.
+    fn shrink(&self, id u64) void {
+        if id == 0 {
+            self.head = .None
+            return
+        }
+        if id < 8 return
+        const at = id - 8
+        if at < 4260864 && at % 16 != 0 return
+        if at == 0 {
+            self.block = .None
+            return
+        }
+        if at < 1024 {
+            var block = match replace self.block with .None {
+                None: arenaFailure("arena block is missing")
+                Some(found): found
+            }
+            block.pages[usize.From(at / 16)] = .None
+            self.block = .Some(block)
+            return
+        }
+        if at == 1024 {
+            self.top = .None
+            return
+        }
+        if at < 66560 {
+            var top = match replace self.top with .None {
+                None: arenaFailure("arena top is missing")
+                Some(found): found
+            }
+            shrinkArenaTop<T>(&top, at - 1024)
+            self.top = .Some(top)
+            return
+        }
+        if at == 66560 {
+            self.vast = .None
+            return
+        }
+        var vast = match replace self.vast with .None {
+            None: arenaFailure("arena vast is missing")
+            Some(found): found
+        }
+        shrinkArenaVast<T>(&vast, at - 66560)
+        self.vast = .Some(vast)
+    }
+
     fn truncate(&self, length u64) void {
+        if length == 0 {
+            self.clear()
+            return
+        }
         while self.length > length {
             const id = self.length - 1
-            if id % 8 != 0 {
-                discard self.take(id)
-            } else {
-                const root = replace self.root with .None
-                match root {
-                    None: arenaFailure("arena root invariant failed")
-                    Some(node): {
-                        if id == 0 {
-                            discard node
-                        } else {
-                            const route = arenaRoute(id / 8)
-                            self.root = .Some(removeArenaNode($node, route.path, route.depth))
-                        }
-                    }
-                }
-            }
+            discard self.take(id)
+            self.shrink(id)
             self.length = id
         }
     }
 
     fn clear(&self) void {
-        const root = replace self.root with .None
-        discard root
+        const head = replace self.head with .None
+        const block = replace self.block with .None
+        const top = replace self.top with .None
+        const vast = replace self.vast with .None
         self.length = 0
+        discard head
+        discard block
+        discard top
+        discard vast
     }
 
     fn drop(&self) void {
@@ -106,52 +228,158 @@ struct arena<T> {
     }
 }
 
-/// The child digits from the root to node index, three bits each with the first step lowest, and
-/// how many steps there are.
-struct arenaPath {
-    path u64
-    depth u32
-}
-
-fn arenaRoute(index u64) arenaPath {
-    var path u64 = 0
-    var depth u32 = 0
-    var at = index
-    while at > 0 {
-        path = (path << 3) | ((at - 1) % 8)
-        at = (at - 1) / 8
-        depth += 1
-    }
-    arenaPath { path = path depth = depth }
-}
-
-fn arenaDigit(path u64) usize {
-    usize.From(path & 7)
-}
-
-struct arenaSwap<T> {
-    node own arenaNode<T>
-    value Option<T>
-}
-
-fn swapArenaNode<T>($node own arenaNode<T>, path u64, depth u32, slot usize, $incoming Option<T>) arenaSwap<T> {
-    var current = node
-    if depth == 0 {
-        const outgoing = replace current.values[slot] with incoming
-        return arenaSwap<T> { node = current value = outgoing }
-    }
-    const digit = arenaDigit(path)
-    const child = match replace current.kids[digit] with .None {
-        None: arenaFailure("arena branch invariant failed")
+fn swapArenaBlock<T>(&block arenaBlock<T>, at u64, $incoming Option<T>) Option<T> {
+    const index = usize.From(at / 16)
+    var page = match replace block.pages[index] with .None {
+        None: arenaFailure("arena page is missing")
         Some(found): found
     }
-    const arenaSwap { node as below value } = swapArenaNode($child, path >> 3, depth - 1, slot, $incoming)
-    current.kids[digit] = .Some(below)
-    arenaSwap<T> { node = current value = value }
+    const outgoing = replace page.cells[usize.From(at % 16)] with incoming
+    block.pages[index] = .Some(page)
+    outgoing
+}
+
+fn swapArenaTop<T>(&top arenaTop<T>, at u64, $incoming Option<T>) Option<T> {
+    const index = usize.From(at / 1024)
+    var block = match replace top.blocks[index] with .None {
+        None: arenaFailure("arena block is missing")
+        Some(found): found
+    }
+    const outgoing = swapArenaBlock<T>(&block, at % 1024, $incoming)
+    top.blocks[index] = .Some(block)
+    outgoing
+}
+
+fn growArenaTop<T>(&top arenaTop<T>, at u64) void {
+    const index = usize.From(at / 1024)
+    var block = match replace top.blocks[index] with .None {
+        None: newArenaBlock<T>()
+        Some(found): found
+    }
+    block.pages[usize.From(at % 1024 / 16)] = .Some(newArenaPage<T>())
+    top.blocks[index] = .Some(block)
+}
+
+fn shrinkArenaTop<T>(&top arenaTop<T>, at u64) void {
+    const index = usize.From(at / 1024)
+    if at % 1024 == 0 {
+        top.blocks[index] = .None
+        return
+    }
+    var block = match replace top.blocks[index] with .None {
+        None: arenaFailure("arena block is missing")
+        Some(found): found
+    }
+    block.pages[usize.From(at % 1024 / 16)] = .None
+    top.blocks[index] = .Some(block)
+}
+
+fn swapArenaVast<T>(&vast arenaVast<T>, at u64, $incoming Option<T>) Option<T> {
+    if at >= 4194304 {
+        var next = match replace vast.next with .None {
+            None: arenaFailure("arena continuation is missing")
+            Some(found): found
+        }
+        const outgoing = next.swap(at - 4194304, $incoming)
+        vast.next = .Some(next)
+        return outgoing
+    }
+    const index = usize.From(at / 65536)
+    var top = match replace vast.tops[index] with .None {
+        None: arenaFailure("arena top is missing")
+        Some(found): found
+    }
+    const outgoing = swapArenaTop<T>(&top, at % 65536, $incoming)
+    vast.tops[index] = .Some(top)
+    outgoing
+}
+
+fn growArenaVast<T>(&vast arenaVast<T>, at u64) void {
+    if at >= 4194304 {
+        var next = match replace vast.next with .None {
+            None: newArena<T>()
+            Some(found): found
+        }
+        next.grow(at - 4194304)
+        vast.next = .Some(next)
+        return
+    }
+    const index = usize.From(at / 65536)
+    var top = match replace vast.tops[index] with .None {
+        None: newArenaTop<T>()
+        Some(found): found
+    }
+    growArenaTop<T>(&top, at % 65536)
+    vast.tops[index] = .Some(top)
+}
+
+fn shrinkArenaVast<T>(&vast arenaVast<T>, at u64) void {
+    if at >= 4194304 {
+        var next = match replace vast.next with .None {
+            None: arenaFailure("arena continuation is missing")
+            Some(found): found
+        }
+        next.shrink(at - 4194304)
+        vast.next = .Some(next)
+        return
+    }
+    const index = usize.From(at / 65536)
+    if at % 65536 == 0 {
+        vast.tops[index] = .None
+        return
+    }
+    var top = match replace vast.tops[index] with .None {
+        None: arenaFailure("arena top is missing")
+        Some(found): found
+    }
+    shrinkArenaTop<T>(&top, at % 65536)
+    vast.tops[index] = .Some(top)
 }
 
 fn newArena<T>() own arena<T> {
-    own arena<T> { root = .None length = 0 }
+    own arena<T> { head = .None block = .None top = .None vast = .None length = 0 }
+}
+
+fn newArenaHead<T>() own arenaHead<T> {
+    own arenaHead<T> { cells = [.None, .None, .None, .None, .None, .None, .None, .None] }
+}
+
+fn newArenaPage<T>() own arenaPage<T> {
+    own arenaPage<T> { cells = [.None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None] }
+}
+
+fn newArenaBlock<T>() own arenaBlock<T> {
+    own arenaBlock<T> {
+        pages = [
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None
+        ]
+    }
+}
+
+fn newArenaTop<T>() own arenaTop<T> {
+    own arenaTop<T> {
+        blocks = [
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None
+        ]
+    }
+}
+
+fn newArenaVast<T>() own arenaVast<T> {
+    own arenaVast<T> {
+        tops = [
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None,
+            .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None, .None
+        ]
+        next = .None
+    }
 }
 
 fn setArenaValue<T>(&values arena<T>, id u64, $value T) void {
@@ -161,61 +389,6 @@ fn setArenaValue<T>(&values arena<T>, id u64, $value T) void {
         Some(previous): { discard previous }
     }
     values.restore(id, $value)
-}
-
-fn newArenaNode<T>($value T) own arenaNode<T> {
-    own arenaNode<T> {
-        values = [.Some(value), .None, .None, .None, .None, .None, .None, .None]
-        kids = [.None, .None, .None, .None, .None, .None, .None, .None]
-    }
-}
-
-fn insertArenaNode<T>($node own arenaNode<T>, path u64, depth u32, slot usize, $value T) own arenaNode<T> {
-    var current = node
-    if depth == 0 {
-        match replace current.values[slot] with .None {
-            None: {
-                current.values[slot] = .Some(value)
-                return current
-            }
-            Some(existing): {
-                current.values[slot] = .Some(existing)
-                arenaFailure("arena slot is occupied")
-            }
-        }
-    }
-    const digit = arenaDigit(path)
-    match replace current.kids[digit] with .None {
-        None: {
-            if depth != 1 || slot != 0 {
-                arenaFailure("arena branch invariant failed")
-            }
-            current.kids[digit] = .Some(newArenaNode($value))
-        }
-        Some(child): {
-            current.kids[digit] = .Some(insertArenaNode($child, path >> 3, depth - 1, slot, $value))
-        }
-    }
-    current
-}
-
-/// Drops the last node, which has no children: every child index is larger than its parent's.
-fn removeArenaNode<T>($node own arenaNode<T>, path u64, depth u32) own arenaNode<T> {
-    var current = node
-    const digit = arenaDigit(path)
-    if depth == 1 {
-        match replace current.kids[digit] with .None {
-            None: arenaFailure("arena branch invariant failed")
-            Some(child): { discard child }
-        }
-        return current
-    }
-    const child = match replace current.kids[digit] with .None {
-        None: arenaFailure("arena branch invariant failed")
-        Some(found): found
-    }
-    current.kids[digit] = .Some(removeArenaNode($child, path >> 3, depth - 1))
-    current
 }
 
 fn visitArena<T, R>(&values arena<T>, id u64, visitor fn(T) R) R {
@@ -232,28 +405,129 @@ fn editArena<T, R>(&values arena<T>, id u64, visitor fn(&T) R) R {
     result
 }
 
-/// Reads the value of id in place through read borrows, without moving it or any node.
+/// Reads the value of id in place through read borrows, without moving it.
 fn readArena<T, R>(values arena<T>, id u64, visitor fn(T) R) R {
     if id >= values.length {
         arenaFailure("arena slot is empty")
     }
-    const route = arenaRoute(id / 8)
-    readArenaBranch<T, R>(values.root, route.path, route.depth, usize.From(id % 8), visitor)
+    readArenaAt<T, R>(values, id, visitor)
+}
+
+fn readArenaAt<T, R>(values arena<T>, id u64, visitor fn(T) R) R {
+    if id < 8 return readArenaHead<T, R>(values.head, usize.From(id), visitor)
+    const at = id - 8
+    if at < 1024 return readArenaBlock<T, R>(values.block, at, visitor)
+    if at < 66560 return readArenaTop<T, R>(values.top, at - 1024, visitor)
+    readArenaVast<T, R>(values.vast, at - 66560, visitor)
+}
+
+fn readArenaHead<T, R>(head Option<own arenaHead<T>>, slot usize, visitor fn(T) R) R {
+    match head {
+        Some(found): readArenaSlot<T, R>(found.cells[slot], visitor)
+        None: arenaFailure("arena head is missing")
+    }
+}
+
+fn readArenaTop<T, R>(top Option<own arenaTop<T>>, at u64, visitor fn(T) R) R {
+    match top {
+        Some(found): readArenaBlock<T, R>(found.blocks[usize.From(at / 1024)], at % 1024, visitor)
+        None: arenaFailure("arena top is missing")
+    }
+}
+
+fn readArenaVast<T, R>(vast Option<own arenaVast<T>>, at u64, visitor fn(T) R) R {
+    match vast {
+        Some(found): {
+            if at >= 4194304 return readArenaNext<T, R>(found.next, at - 4194304, visitor)
+            readArenaTop<T, R>(found.tops[usize.From(at / 65536)], at % 65536, visitor)
+        }
+        None: arenaFailure("arena vast is missing")
+    }
+}
+
+fn readArenaNext<T, R>(next Option<own arena<T>>, id u64, visitor fn(T) R) R {
+    match next {
+        Some(found): readArenaAt<T, R>(found, id, visitor)
+        None: arenaFailure("arena continuation is missing")
+    }
+}
+
+fn readArenaBlock<T, R>(block Option<own arenaBlock<T>>, at u64, visitor fn(T) R) R {
+    match block {
+        Some(found): readArenaPage<T, R>(found.pages[usize.From(at / 16)], usize.From(at % 16), visitor)
+        None: arenaFailure("arena block is missing")
+    }
+}
+
+fn readArenaPage<T, R>(page Option<own arenaPage<T>>, slot usize, visitor fn(T) R) R {
+    match page {
+        Some(found): readArenaSlot<T, R>(found.cells[slot], visitor)
+        None: arenaFailure("arena page is missing")
+    }
+}
+
+fn readArenaSlot<T, R>(value Option<T>, visitor fn(T) R) R {
+    match value {
+        Some(found): visitor(found)
+        None: arenaFailure("arena slot is empty")
+    }
 }
 
 /// Reads the value of id in place like readArena, answering missing for an empty or lent slot.
 fn readArenaOr<T, R>(values arena<T>, id u64, $missing R, visitor fn(T) R) R {
     if id >= values.length return missing
-    const route = arenaRoute(id / 8)
-    readArenaBranchOr<T, R>(values.root, route.path, route.depth, usize.From(id % 8), $missing, visitor)
+    readArenaAtOr<T, R>(values, id, $missing, visitor)
 }
 
-fn readArenaBranchOr<T, R>(branch Option<own arenaNode<T>>, path u64, depth u32, slot usize, $missing R, visitor fn(T) R) R {
-    match branch {
-        Some(node): {
-            if depth == 0 return readArenaSlotOr<T, R>(node.values[slot], $missing, visitor)
-            readArenaBranchOr<T, R>(node.kids[arenaDigit(path)], path >> 3, depth - 1, slot, $missing, visitor)
+fn readArenaAtOr<T, R>(values arena<T>, id u64, $missing R, visitor fn(T) R) R {
+    if id < 8 return readArenaHeadOr<T, R>(values.head, usize.From(id), $missing, visitor)
+    const at = id - 8
+    if at < 1024 return readArenaBlockOr<T, R>(values.block, at, $missing, visitor)
+    if at < 66560 return readArenaTopOr<T, R>(values.top, at - 1024, $missing, visitor)
+    readArenaVastOr<T, R>(values.vast, at - 66560, $missing, visitor)
+}
+
+fn readArenaHeadOr<T, R>(head Option<own arenaHead<T>>, slot usize, $missing R, visitor fn(T) R) R {
+    match head {
+        Some(found): readArenaSlotOr<T, R>(found.cells[slot], $missing, visitor)
+        None: missing
+    }
+}
+
+fn readArenaTopOr<T, R>(top Option<own arenaTop<T>>, at u64, $missing R, visitor fn(T) R) R {
+    match top {
+        Some(found): readArenaBlockOr<T, R>(found.blocks[usize.From(at / 1024)], at % 1024, $missing, visitor)
+        None: missing
+    }
+}
+
+fn readArenaVastOr<T, R>(vast Option<own arenaVast<T>>, at u64, $missing R, visitor fn(T) R) R {
+    match vast {
+        Some(found): {
+            if at >= 4194304 return readArenaNextOr<T, R>(found.next, at - 4194304, $missing, visitor)
+            readArenaTopOr<T, R>(found.tops[usize.From(at / 65536)], at % 65536, $missing, visitor)
         }
+        None: missing
+    }
+}
+
+fn readArenaNextOr<T, R>(next Option<own arena<T>>, id u64, $missing R, visitor fn(T) R) R {
+    match next {
+        Some(found): readArenaAtOr<T, R>(found, id, $missing, visitor)
+        None: missing
+    }
+}
+
+fn readArenaBlockOr<T, R>(block Option<own arenaBlock<T>>, at u64, $missing R, visitor fn(T) R) R {
+    match block {
+        Some(found): readArenaPageOr<T, R>(found.pages[usize.From(at / 16)], usize.From(at % 16), $missing, visitor)
+        None: missing
+    }
+}
+
+fn readArenaPageOr<T, R>(page Option<own arenaPage<T>>, slot usize, $missing R, visitor fn(T) R) R {
+    match page {
+        Some(found): readArenaSlotOr<T, R>(found.cells[slot], $missing, visitor)
         None: missing
     }
 }
@@ -265,44 +539,65 @@ fn readArenaSlotOr<T, R>(value Option<T>, $missing R, visitor fn(T) R) R {
     }
 }
 
-fn readArenaBranch<T, R>(branch Option<own arenaNode<T>>, path u64, depth u32, slot usize, visitor fn(T) R) R {
-    match branch {
-        Some(node): readArenaNode<T, R>(node, path, depth, slot, visitor)
-        None: arenaFailure("arena branch invariant failed")
-    }
-}
-
-fn readArenaNode<T, R>(node arenaNode<T>, path u64, depth u32, slot usize, visitor fn(T) R) R {
-    if depth == 0 return readArenaSlot<T, R>(node.values[slot], visitor)
-    readArenaBranch<T, R>(node.kids[arenaDigit(path)], path >> 3, depth - 1, slot, visitor)
-}
-
-fn readArenaSlot<T, R>(value Option<T>, visitor fn(T) R) R {
-    match value {
-        Some(found): visitor(found)
-        None: arenaFailure("arena slot is empty")
-    }
-}
-
 /// Reads a boxed value in place: the visitor gets a read borrow of the boxed value itself.
 fn readArenaOwned<T, R>(values arena<own T>, id u64, visitor fn(T) R) R {
     if id >= values.length {
         arenaFailure("arena slot is empty")
     }
-    const route = arenaRoute(id / 8)
-    readOwnedBranch<T, R>(values.root, route.path, route.depth, usize.From(id % 8), visitor)
+    readOwnedAt<T, R>(values, id, visitor)
 }
 
-fn readOwnedBranch<T, R>(branch Option<own arenaNode<own T>>, path u64, depth u32, slot usize, visitor fn(T) R) R {
-    match branch {
-        Some(node): readOwnedNode<T, R>(node, path, depth, slot, visitor)
-        None: arenaFailure("arena branch invariant failed")
+fn readOwnedAt<T, R>(values arena<own T>, id u64, visitor fn(T) R) R {
+    if id < 8 return readOwnedHead<T, R>(values.head, usize.From(id), visitor)
+    const at = id - 8
+    if at < 1024 return readOwnedBlock<T, R>(values.block, at, visitor)
+    if at < 66560 return readOwnedTop<T, R>(values.top, at - 1024, visitor)
+    readOwnedVast<T, R>(values.vast, at - 66560, visitor)
+}
+
+fn readOwnedHead<T, R>(head Option<own arenaHead<own T>>, slot usize, visitor fn(T) R) R {
+    match head {
+        Some(found): readOwnedSlot<T, R>(found.cells[slot], visitor)
+        None: arenaFailure("arena head is missing")
     }
 }
 
-fn readOwnedNode<T, R>(node arenaNode<own T>, path u64, depth u32, slot usize, visitor fn(T) R) R {
-    if depth == 0 return readOwnedSlot<T, R>(node.values[slot], visitor)
-    readOwnedBranch<T, R>(node.kids[arenaDigit(path)], path >> 3, depth - 1, slot, visitor)
+fn readOwnedTop<T, R>(top Option<own arenaTop<own T>>, at u64, visitor fn(T) R) R {
+    match top {
+        Some(found): readOwnedBlock<T, R>(found.blocks[usize.From(at / 1024)], at % 1024, visitor)
+        None: arenaFailure("arena top is missing")
+    }
+}
+
+fn readOwnedVast<T, R>(vast Option<own arenaVast<own T>>, at u64, visitor fn(T) R) R {
+    match vast {
+        Some(found): {
+            if at >= 4194304 return readOwnedNext<T, R>(found.next, at - 4194304, visitor)
+            readOwnedTop<T, R>(found.tops[usize.From(at / 65536)], at % 65536, visitor)
+        }
+        None: arenaFailure("arena vast is missing")
+    }
+}
+
+fn readOwnedNext<T, R>(next Option<own arena<own T>>, id u64, visitor fn(T) R) R {
+    match next {
+        Some(found): readOwnedAt<T, R>(found, id, visitor)
+        None: arenaFailure("arena continuation is missing")
+    }
+}
+
+fn readOwnedBlock<T, R>(block Option<own arenaBlock<own T>>, at u64, visitor fn(T) R) R {
+    match block {
+        Some(found): readOwnedPage<T, R>(found.pages[usize.From(at / 16)], usize.From(at % 16), visitor)
+        None: arenaFailure("arena block is missing")
+    }
+}
+
+fn readOwnedPage<T, R>(page Option<own arenaPage<own T>>, slot usize, visitor fn(T) R) R {
+    match page {
+        Some(found): readOwnedSlot<T, R>(found.cells[slot], visitor)
+        None: arenaFailure("arena page is missing")
+    }
 }
 
 fn readOwnedSlot<T, R>(value Option<own T>, visitor fn(T) R) R {

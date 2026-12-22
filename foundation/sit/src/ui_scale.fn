@@ -906,7 +906,7 @@ contract IsScale {
             const had = rangeOf(&state, slot).highlight != noWidget()
             if had == hasOrigin return
             rangeSetHasOrigin(&state, slot, hasOrigin)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         })
         flushDestroyedWidgets()
     }

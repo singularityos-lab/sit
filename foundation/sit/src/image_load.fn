@@ -3,6 +3,7 @@ package sit
 import reals
 import sinty.iride
 import std.bytes
+import std.format
 import std.fs
 import std.text
 
@@ -137,26 +138,6 @@ fn loadIconTexture(path String, pixels i32, dark bool, accent u32) Option<own rg
     .None
 }
 
-/// A key for the atlas made of two independent 31-bit digests of value with the top bit set, so
-/// image keys never meet glyph keys, which stay below bit 48.
-fn imageAtlasKey(value String) u64 {
-    var first u64 = 2166136261
-    var second u64 = 5381
-    var index u64 = 0
-    const length = text.ByteLen(value)
-    while index < length {
-        const byte = xmlByte(value, index)
-        first = ((first ^ byte) * 16777619) & 4294967295
-        second = (second * 33 + byte) & 4294967295
-        index += 1
-    }
-    9223372036854775808 | ((first & 2147483647) << 31) | (second & 2147483647)
-}
-
-fn colorKey(color Rgba) String {
-    formatReal(color.Red) + "," + formatReal(color.Green) + "," + formatReal(color.Blue) + "," + formatReal(color.Alpha)
-}
-
 fn formatReal(value f64) String {
     reals.Shortest(value)
 }
@@ -220,7 +201,16 @@ fn floorInt(value f64) i32 {
 /// The CSS palette symbolic icons recolor with: foreground, success, warning, error, where the
 /// default -gtk-icon-palette resolves @success_color, @warning_color and @error_color.
 fn symbolicPalette(&state UiState, foreground Rgba) [4]Rgba {
-    [foreground, themeNamedColor(&state, "success_color", foreground), themeNamedColor(&state, "warning_color", foreground), themeNamedColor(&state, "error_color", foreground)]
+    var index u64 = 0
+    while index < state.iconPalettes.len() {
+        const known = visitArena< [4]Rgba, [4]Rgba>(&state.iconPalettes, index, fn(item [4]Rgba) [4]Rgba { item })
+        if sameRgba(known[0], foreground) return known
+        index += 1
+    }
+    const palette = [foreground, themeNamedColor(&state, "success_color", foreground), themeNamedColor(&state, "warning_color", foreground), themeNamedColor(&state, "error_color", foreground)]
+    if state.iconPalettes.len() >= 16 { state.iconPalettes.clear() }
+    discard state.iconPalettes.add(palette)
+    palette
 }
 
 fn themeNamedColor(&state UiState, name String, fallback Rgba) Rgba {
@@ -279,12 +269,14 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     const symbolic = facts.symbolic
     var palette = symbolicPalette(&state, color)
     if symbolic && color.Alpha <= 0.0 return
-    var key = text.Copy(facts.path) + "|" + formatReal(realOf(size * scale))
-    if !symbolic {
-        key = key + "|" + formatReal(reals.OfUnsigned(u64.From(state.iconAccent))) + if state.iconDark { "|dark" } else { "|light" }
-    }
+    var key = drawKeyOf(1)
+    key.words(facts.path)
+    key.real(realOf(size * scale))
     if symbolic {
-        key = key + "|" + colorKey(palette[0]) + "|" + colorKey(palette[1]) + "|" + colorKey(palette[2]) + "|" + colorKey(palette[3])
+        key.colors(palette)
+    } else {
+        key.whole(u64.From(state.iconAccent))
+        key.word(if state.iconDark { 1 } else { 0 })
     }
     const intrinsic = [facts.width, facts.height]
     var renderWidth = iconSide
@@ -300,7 +292,7 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
 
 /// gtk_icon_paintable_ensure_node and the node branch of snapshot_with_weight: a symbolic SVG GTK
 /// converts to paths draws them under the device transform; false when the icon takes the texture path.
-fn placeIconNode(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
+fn placeIconNode(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
     const taken = state.iconCache.take(cached) else { return false }
     var entry = taken
     if !entry.symbolic {
@@ -328,7 +320,7 @@ fn placeIconNode(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
 
 /// The cached icon at index rasterized at place, in window coordinates, through the glyph atlas,
 /// then the style's icon transform, filter and shadows around iconBox.
-fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
+fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
     if placeIconNode(&state, slot, &nodes, &scene, clip, cached, cacheKey, palette, place, iconBox) return
     const device = realOf(state.scale)
     const originX = place[0] * device
@@ -339,8 +331,9 @@ fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snaps
     const canvasWidth = ceilInt(box[0] + box[2])
     const canvasHeight = ceilInt(box[1] + box[3])
     if canvasWidth <= 0 || canvasHeight <= 0 return
-    const key = cacheKey + "|" + formatReal(box[0]) + "," + formatReal(box[1]) + "," + formatReal(box[2]) + "," + formatReal(box[3])
-    const atlasKey = imageAtlasKey(key)
+    var key = cacheKey
+    key.box(box)
+    const atlasKey = key.atlas()
     var placed = state.atlas.Cached(atlasKey)
     match placed {
         Some(existing): {
@@ -402,7 +395,7 @@ fn iconCacheSize() u64 {
 /// that resolves to nothing is cached too, with an empty path.
 fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64> {
     ensureDisplayIconThemesIn(&state)
-    const key = iconName + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
+    const key = iconName + "|" + format.I32(size) + "|" + format.I32(scale)
     match cachedIconIndex(&state, key) {
         Some(found): {
             return .Some(found)
@@ -411,7 +404,7 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
     }
     const clock = state.iconClock
     var names = themedIconNames(iconName)
-    var entry = resolvedIcon {
+    var entry = own resolvedIcon {
         key = key
         path = ""
         symbolic = false
@@ -461,24 +454,22 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
 fn cachedIconIndex(&state UiState, key String) Option<u64> {
     state.iconClock += 1
     const clock = state.iconClock
-    var index u64 = 0
-    while index < state.iconCache.len() {
-        const taken = state.iconCache.take(index) else { return .None }
-        var entry = taken
-        const hit = entry.key == key
-        if hit {
-            entry.used = clock
-        }
-        state.iconCache.restore(index, $entry)
-        if hit return .Some(index)
-        index += 1
-    }
-    .None
+    const index = nameIndexFind(&state.iconKeys, key) else { return .None }
+    const taken = state.iconCache.take(index) else { return .None }
+    var entry = taken
+    entry.used = clock
+    state.iconCache.restore(index, $entry)
+    .Some(index)
 }
 
 /// Keeps entry in the cache, in place of the least recently used one once the cache is full.
-fn storeResolvedIcon(&state UiState, $entry resolvedIcon) u64 {
-    if state.iconCache.len() < iconCacheSize() return state.iconCache.add($entry)
+fn storeResolvedIcon(&state UiState, $entry own resolvedIcon) u64 {
+    const key = text.Copy(entry.key)
+    if state.iconCache.len() < iconCacheSize() {
+        const added = state.iconCache.add($entry)
+        nameIndexSet(&state.iconKeys, key, added)
+        return added
+    }
     var victim u64 = 0
     var oldest u64 = 18446744073709551615
     var index u64 = 0
@@ -491,8 +482,12 @@ fn storeResolvedIcon(&state UiState, $entry resolvedIcon) u64 {
         state.iconCache.restore(index, $taken)
         index += 1
     }
-    discard state.iconCache.take(victim)
+    match state.iconCache.take(victim) {
+        Some(gone): { nameIndexForget(&state.iconKeys, gone.key) }
+        None: {}
+    }
     state.iconCache.restore(victim, $entry)
+    nameIndexSet(&state.iconKeys, key, victim)
     victim
 }
 
@@ -506,7 +501,7 @@ fn resolveSymbolicLocation(&state UiState, location String) Option<u64> {
         }
         None: {}
     }
-    var entry = resolvedIcon {
+    var entry = own resolvedIcon {
         key = key
         path = ""
         symbolic = false

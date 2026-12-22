@@ -239,6 +239,6 @@ fn labelSelectRegion(&state UiState, slot u32, start i32, end i32) bool {
     restoreWidget(&state, slot, $updated)
     atspiTextCaretChanged(&state, id)
     atspiTextSelectionBoundChanged(&state, id)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
     true
 }

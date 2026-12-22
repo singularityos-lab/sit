@@ -344,7 +344,7 @@ fn tvSetProperty(id WidgetId, property String, restyle bool, change fn(textViewS
         if restyle {
             tvDefaultStyleChanged(&state, slot)
         }
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         true
     })
     flushAdjustmentSignals()

@@ -78,6 +78,75 @@ fn mapInputsChanged(node widgetNode) bool {
     !sameMapInputs(node.sweptMap, mapInputsOf(node))
 }
 
+/// Puts back a widget the map sweep has to visit and marks the way down to it from its root.
+fn restoreForSweep(&state UiState, slot u32, $node own widgetNode) void {
+    var stored = node
+    if stored.mapMark == 0 { stored.mapMark = 1 }
+    const parent = stored.parent
+    const left = !stored.live && stored.mapped
+    state.nodes.restore(u64.From(slot), $stored)
+    if left { discard state.mapRoots.add(slot) }
+    var root = slot
+    var above = parent
+    while above != noWidget() {
+        if !tableHolds<widgetNode>(state.nodes, u64.From(above)) {
+            state.mapSweepAll = true
+            return
+        }
+        if mapMarkOf(&state, above) == 0 { setMapMark(&state, above, 1) }
+        root = above
+        above = widgetLink(&state, above, 0)
+    }
+    if mapMarkOf(&state, root) == 2 return
+    setMapMark(&state, root, 2)
+    discard state.mapRoots.add(root)
+}
+
+fn mapMarkOf(&state UiState, slot u32) u8 {
+    readWidget<u8>(&state, slot, fn(node widgetNode) u8 { node.mapMark })
+}
+
+fn setMapMark(&state UiState, slot u32, mark u8) void {
+    var node = takeWidget(&state, slot)
+    node.mapMark = mark
+    state.nodes.restore(u64.From(slot), $node)
+}
+
+fn clearMapMark(&state UiState, slot u32) void {
+    if mapMarkOf(&state, slot) != 0 { setMapMark(&state, slot, 0) }
+}
+
+/// The slots a sweep starts from, lowest first; past a handful, every slot.
+fn takeMapRoots(&state UiState) own arena<u32> {
+    var listed = replace state.mapRoots with newArena<u32>()
+    const total = listed.len()
+    var ordered = newArena<u32>()
+    if state.mapSweepAll || total > 64 {
+        state.mapSweepAll = true
+        var slot u64 = 0
+        while slot < state.nodes.len() {
+            const index = u32.From(slot) else { break }
+            discard ordered.add(index)
+            slot += 1
+        }
+        return ordered
+    }
+    var floor u64 = 0
+    while ordered.len() < total {
+        var least = noWidget()
+        var index u64 = 0
+        while index < total {
+            const slot = visitArena<u32, u32>(&listed, index, fn(item u32) u32 { item })
+            if u64.From(slot) >= floor && (least == noWidget() || slot < least) { least = slot }
+            index += 1
+        }
+        if least == noWidget() return ordered
+        discard ordered.add(least)
+        floor = u64.From(least) + 1
+    }
+    ordered
+}
+
 /// Records the current map inputs of slot as seen by this sweep.
 fn noteSwept(&state UiState, slot u32) void {
     if !readWidget<bool>(&state, slot, fn(node widgetNode) bool { mapInputsChanged(node) }) return
@@ -140,7 +209,7 @@ fn mapViewOf(&state UiState, slot u32) mapView {
 
 /// gtk_widget_map and gtk_widget_unmap over a subtree: a widget is mapped when it is shown and its
 /// parent is; the class handler maps the children first, so the changes are recorded children first.
-fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool, &changes arena<mapChange>, &realizing realizeChanges) void {
+fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool, every bool, &changes arena<mapChange>, &realizing realizeChanges) void {
     const seen = mapViewOf(&state, slot)
     var inhibited = seen.mapInhibited
     if parentRemapped && inhibited {
@@ -173,15 +242,21 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool,
         }
     }
     if mapped { noteRealizeChange(&state, slot, &realizing) }
+    const below = every || seen.mapped != mapped
     var child = seen.firstChild
     while child != noWidget() {
-        sweepMapped(&state, child, mapped, fresh, &changes, &realizing)
+        if below || mapMarkOf(&state, child) != 0 {
+            sweepMapped(&state, child, mapped, fresh, every, &changes, &realizing)
+        }
         child = widgetLink(&state, child, 2)
     }
     if !mapped { noteRealizeChange(&state, slot, &realizing) }
     const was = seen.mapped
     const modal = seen.modal
-    if was == mapped return
+    if was == mapped {
+        clearMapMark(&state, slot)
+        return
+    }
     var node = takeWidget(&state, slot)
     node.mapped = mapped
     const transientParent = node.transientFor
@@ -203,6 +278,7 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool,
         a11yUnrealize(&state, changed)
     }
     discard changes.add(mapChange { widget = changed mapped = mapped })
+    clearMapMark(&state, slot)
 }
 
 /// Brings every widget's mapped state up to date and emits ::map and ::unmap for those that changed.
@@ -212,10 +288,13 @@ fn flushMapChanges() void {
         var found = newArena<mapChange>()
         if !state.mapDirty return found
         state.mapDirty = false
-        var slot u64 = 0
-        while slot < state.nodes.len() {
-            const index = u32.From(slot) else { break }
-            slot += 1
+        var roots = takeMapRoots(&state)
+        const every = state.mapSweepAll
+        state.mapSweepAll = false
+        var at u64 = 0
+        while at < roots.len() {
+            const index = visitArena<u32, u32>(&roots, at, fn(item u32) u32 { item })
+            at += 1
             const nodeState = readWidget< [2]bool>(&state, index, fn(node widgetNode) [2]bool {
                     [node.live, node.mapped]
                 })
@@ -225,10 +304,19 @@ fn flushMapChanges() void {
                 node.mapped = false
                 restoreWidget(&state, index, $node)
             }
-            if !live continue
-            if widgetLink(&state, index, 0) != noWidget() continue
-            sweepMapped(&state, index, false, false, &found, &realizing)
+            const mark = mapMarkOf(&state, index)
+            if !live {
+                if mark != 0 { setMapMark(&state, index, 0) }
+                continue
+            }
+            if widgetLink(&state, index, 0) != noWidget() {
+                if mark == 2 { setMapMark(&state, index, 1) }
+                continue
+            }
+            if !every && mark == 0 continue
+            sweepMapped(&state, index, false, false, every, &found, &realizing)
         }
+        if state.mapDirty { state.mapSweepAll = true }
         found
     })
     var index u64 = 0

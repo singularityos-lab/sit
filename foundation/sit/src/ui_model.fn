@@ -224,6 +224,8 @@ struct widgetNode {
     live bool
     /// The map inputs of this widget as the last map sweep saw them.
     sweptMap mapInputs = staleMapInputs()
+    // 0 when the map sweep has nothing to do here or below, 2 when mapRoots lists the widget, else 1.
+    mapMark u8 = 0
     /// widget->priv->event_controllers: attached controller ids, oldest first.
     controllers own arena<u32>
     /// gtk_css_node_style_cache: the styles computed for children of this widget, by declaration.

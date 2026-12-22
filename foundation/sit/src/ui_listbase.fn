@@ -682,7 +682,7 @@ fn listBaseSelectionChanged(id WidgetId, position u32, count u32) void {
             }
             at += 1
         }
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         atspiEmitSelectionChanged(&state, id)
     })
 }

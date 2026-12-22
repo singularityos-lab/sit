@@ -88,7 +88,7 @@ fn windowSetMnemonicVisibility(&state UiState, slot u32, visible bool) void {
     restoreWidget(&state, slot, $node)
     if pending != 0 { removeTimeout(pending) }
     if changed {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         queueNotifyIn(&state, slot, "mnemonics-visible")
     }
 }

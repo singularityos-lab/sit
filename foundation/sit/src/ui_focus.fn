@@ -737,7 +737,7 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
     if focus != noWidget() {
         setHasFocus(&state, focus, active)
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, window)
     var updated = takeWidget(&state, window)
     updated.focusWidget = focus
     if updated.moveFocus && focus != noWidget() && focusVisibleFlag(&state, focus) {
@@ -954,7 +954,7 @@ fn setWindowFocusVisible(&state UiState, window u32, setting bool) void {
     const focus = node.focusWidget
     restoreWidget(&state, window, $node)
     if !changed return
-    markDrawPending(&state)
+    queueDrawOf(&state, window)
     var current = focus
     while current != noWidget() {
         const widget = takeWidget(&state, current)

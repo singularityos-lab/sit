@@ -31,7 +31,7 @@ fn labelUpdateHover(&state UiState, slot u32, hit labelHit) i32 {
     if node.selectable { node.cursor = "text" }
     if hover >= 0 { node.cursor = "pointer" }
     restoreWidget(&state, slot, $node)
-    if changed { markDrawPending(&state) }
+    if changed { queueDrawOf(&state, slot) }
     hover
 }
 
@@ -87,7 +87,7 @@ fn labelActivateLink(id WidgetId, number i32) bool {
             })
         }
         restoreWidget(&state, slot, $node)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
     true
 }
@@ -119,7 +119,7 @@ fn labelClick(id WidgetId, click u32, count i32, x f64, y f64) void {
         node.labelClicks = count
         restoreWidget(&state, slot, $node)
         if !selectable && hover < 0 return false
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         if button == 3 || !selectable return true
         discard grabFocusSelf(&state, slot)
         if count >= 3 return labelSelectRegion(&state, slot, hit.first, hit.last)
@@ -150,7 +150,7 @@ fn labelRelease(id WidgetId, x f64, y f64) void {
         const pressed = node.labelPressed
         node.labelPressed = -1
         restoreWidget(&state, slot, $node)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         if hover == pressed return hover
         -1
     })
@@ -297,7 +297,7 @@ fn labelFocusLink(&state UiState, slot u32, first i32, step i32) bool {
         break
     }
     restoreWidget(&state, slot, $updated)
-    if found { markDrawPending(&state) }
+    if found { queueDrawOf(&state, slot) }
     found
 }
 

@@ -213,7 +213,7 @@ fn setFlagsOn(slot u32, toSet u32, toUnset u32) void {
         const live = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
         if !live return
         updateStateFlags(&state, slot, toSet, toUnset)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
 }
 

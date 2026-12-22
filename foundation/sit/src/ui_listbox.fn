@@ -660,7 +660,7 @@ fn listBoxUpdateCursor(&state UiState, box u32, row u32, takeFocus bool) void {
             discard grabFocus(&state, row)
         }
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, box)
 }
 
 /// gtk_list_box_update_selection_full.
@@ -2179,7 +2179,7 @@ fn listBoxClickStopped(id WidgetId) void {
         if value.activeRow == noWidget() return
         value.activeRow = noWidget()
         storeListBox(&state, box, value)
-        markDrawPending(&state)
+        queueDrawOf(&state, box)
     })
 }
 

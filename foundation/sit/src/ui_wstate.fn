@@ -180,7 +180,7 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
     if (changed & layoutStates) == 0 return
     updateWindowStyleClasses(&state, window)
     windowUpdateActions(&state, window)
-    markDrawPending(&state)
+    queueDrawOf(&state, window)
 }
 
 /// update_window_style_classes.

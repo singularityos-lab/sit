@@ -231,7 +231,10 @@ fn windowInputRegion(slot u32, width i32, height i32) own arena<regionRect> {
         const shaped = node.clientDecorated && node.useClientShadow
         restoreWidget(&state, slot, $node)
         if !shaped {
-            const custom = surfaceCustomInputRegion(widgetIdOf(&state, slot)) else { return rects }
+            const taken = surfaceCustomInputRegion(widgetIdOf(&state, slot)) else { return rects }
+            var custom = taken
+            // No rectangle stands for the whole surface, so a region without input keeps an empty one.
+            if custom.len() == 0 { discard custom.add(regionRect { X = 0 Y = 0 Width = 0 Height = 0 }) }
             return custom
         }
         const box = cssBorderBox(&state, slot)

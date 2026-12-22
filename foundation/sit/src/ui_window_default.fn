@@ -48,7 +48,7 @@ fn setWindowDefaultWidget(&state UiState, window u32, target WidgetId) void {
         }
         None: {}
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, window)
     queueNotifyIn(&state, window, "default-widget")
 }
 

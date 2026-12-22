@@ -32,7 +32,7 @@ fn currentSeatDrop() u64 {
 
 /// data_device_enter: the pending offer becomes the drop of the seat, with the local drag when this
 /// client is dragging, and the drop sees an enter event at the origin of the surface.
-fn dndDeviceEnter(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, entered wlDataDeviceEnterEvent) void {
+fn dndDeviceEnter(&records arena<own windowRecord>, &globals platformGlobals, &selections waylandSelections, entered wlDataDeviceEnterEvent) void {
     if entered.surface == 0 return
     const window = recordSlotOfSurface(&records, entered.surface) else { return }
     if entered.id != selections.pendingOffer return
@@ -64,7 +64,7 @@ fn dndDeviceEnter(&records arena<windowRecord>, &globals platformGlobals, &selec
 }
 
 /// data_device_leave: a leave event, then the seat lets go of its drop.
-fn dndDeviceLeave(&records arena<windowRecord>, &globals platformGlobals) void {
+fn dndDeviceLeave(&records arena<own windowRecord>, &globals platformGlobals) void {
     const drop = currentSeatDrop()
     if drop == 0 return
     const window = seatDropWindow(drop)
@@ -80,7 +80,7 @@ fn dndDeviceLeave(&records arena<windowRecord>, &globals platformGlobals) void {
 }
 
 /// data_device_motion.
-fn dndDeviceMotion(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, moved wlDataDeviceMotionEvent) void {
+fn dndDeviceMotion(&records arena<own windowRecord>, &globals platformGlobals, &selections waylandSelections, moved wlDataDeviceMotionEvent) void {
     const drop = currentSeatDrop()
     if drop == 0 return
     selections.dndX = moved.x
@@ -91,7 +91,7 @@ fn dndDeviceMotion(&records arena<windowRecord>, &globals platformGlobals, &sele
 }
 
 /// data_device_drop: the drop starts at the last position, and is dropping until finished.
-fn dndDeviceDrop(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections) void {
+fn dndDeviceDrop(&records arena<own windowRecord>, &globals platformGlobals, &selections waylandSelections) void {
     const drop = currentSeatDrop()
     if drop == 0 return
     const window = seatDropWindow(drop)
@@ -106,7 +106,7 @@ fn dndDeviceDrop(&records arena<windowRecord>, &globals platformGlobals, &select
 }
 
 /// data_offer_source_actions: kept for the pending offer, or given to the drop with a motion event.
-fn dndOfferSourceActions(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, proxy u64, actions u32) void {
+fn dndOfferSourceActions(&records arena<own windowRecord>, &globals platformGlobals, &selections waylandSelections, proxy u64, actions u32) void {
     if proxy == selections.pendingOffer {
         selections.pendingSourceActions = wlToGdkActions(actions)
         return
@@ -120,7 +120,7 @@ fn dndOfferSourceActions(&records arena<windowRecord>, &globals platformGlobals,
 }
 
 /// data_offer_action.
-fn dndOfferAction(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, proxy u64, chosen u32) void {
+fn dndOfferAction(&records arena<own windowRecord>, &globals platformGlobals, &selections waylandSelections, proxy u64, chosen u32) void {
     if proxy == selections.pendingOffer {
         selections.pendingAction = wlToGdkActions(chosen)
         return
@@ -136,7 +136,7 @@ fn dndOfferAction(&records arena<windowRecord>, &globals platformGlobals, &selec
 /// _gdk_wayland_surface_drag_begin on the display: the data source offers the local mime type
 /// first, then every mime type the content serializes to; the drag surface has no role until
 /// wl_data_device.start_drag makes it the icon.
-fn startPendingDrags(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, serial u32) void {
+fn startPendingDrags(&records arena<own windowRecord>, &globals platformGlobals, &selections waylandSelections, serial u32) void {
     var starts = takeDragStarts()
     var index u64 = 0
     while index < starts.len() {
@@ -203,7 +203,7 @@ fn dragSurfaceWishes() own arena<dragSurfaceWish> {
     })
 }
 
-fn isDragSurfaceRecord(&records arena<windowRecord>, index u64) bool {
+fn isDragSurfaceRecord(&records arena<own windowRecord>, index u64) bool {
     const record = records.take(index) else { return false }
     const drag = record.shell.raw == 0 && record.toplevel.raw == 0 && record.layerSurface.raw == 0 && !record.popup.active
     records.restore(index, $record)
@@ -212,7 +212,7 @@ fn isDragSurfaceRecord(&records arena<windowRecord>, index u64) bool {
 
 /// The drag surfaces as the icons want them: a surface whose icon went away is destroyed, a new
 /// icon gets a renderer on its drag surface, and a resized icon draws again at its new size.
-fn syncDragSurfaces(&connection wlConnection, &records arena<windowRecord>, &nextKey i32, readySender Sender<i32>) void {
+fn syncDragSurfaces(&connection wlConnection, &records arena<own windowRecord>, &nextKey i32, readySender Sender<i32>) void {
     var wishes = dragSurfaceWishes()
     var index u64 = 0
     while index < records.len() {
@@ -282,16 +282,16 @@ fn syncDragSurfaces(&connection wlConnection, &records arena<windowRecord>, &nex
 }
 
 /// The renderer of a drag surface: it has no shell role and is configured at the icon size.
-fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32, $ready Sender<i32>) windowRecord {
+fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32, $ready Sender<i32>) own windowRecord {
     const surface = wlSurface { raw = wish.surface }
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
     const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoopWithReadback(connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
+    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     const id = WidgetId { Slot = wish.slot Generation = wish.generation }
     registerReadbackChannel(id, $readbackSender)
     launchStateWindowAdd(id, surface.raw)
-    windowRecord {
+    own windowRecord {
         slot = wish.slot
         generation = wish.generation
         key = key
@@ -302,6 +302,7 @@ fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32
         width = wish.width
         height = wish.height
         renderReady = false
+        presenting = false
         dirty = true
         sentAtlas = 0
         sequence = 0

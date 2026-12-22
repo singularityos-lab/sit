@@ -140,6 +140,34 @@ fn newTablePage<T>() own tablePage<T> {
     }
 }
 
+/// Reports whether the value of id is in the table rather than taken out by a caller.
+fn tableHolds<T>(values table<T>, id u64) bool {
+    if id >= values.length return false
+    if id >= tableReach() return tableNextHolds<T>(values.next, id - tableReach())
+    tablePageHolds<T>(values.pages[usize.From(id / 256)], usize.From(id % 256))
+}
+
+fn tableNextHolds<T>(next Option<own table<T>>, id u64) bool {
+    match next {
+        Some(further): tableHolds<T>(further, id)
+        None: false
+    }
+}
+
+fn tablePageHolds<T>(page Option<own tablePage<T>>, cell usize) bool {
+    match page {
+        Some(found): tableCellHolds<T>(found.cells[cell])
+        None: false
+    }
+}
+
+fn tableCellHolds<T>(cell Option<own T>) bool {
+    match cell {
+        Some(_): true
+        None: false
+    }
+}
+
 /// Reads the value of id in place: the visitor gets a read borrow of the boxed value itself.
 fn readTable<T, R>(values table<T>, id u64, visitor fn(T) R) R {
     if id >= values.length {

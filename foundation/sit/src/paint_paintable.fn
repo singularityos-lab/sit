@@ -619,7 +619,7 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
             if size {
                 queueResize(&state, widgetSlot)
             }
-            markDrawPending(&state)
+            queueDrawOf(&state, widgetSlot)
         }
         index += 1
     }

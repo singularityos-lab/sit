@@ -248,7 +248,7 @@ fn vkProbe() i32 {
     print("configured " + format.I32(width) + "x" + format.I32(height))
     const surfaceWidth = u32.From(width) else { return 1 }
     const surfaceHeight = u32.From(height) else { return 1 }
-    var renderer = match OpenVulkan(connection.display, surface.raw, surfaceWidth, surfaceHeight) {
+    var renderer = match OpenVulkan(connection.display, surface.raw, surfaceWidth, surfaceHeight, vulkanSharedAddress()) {
         None: {
             print("vulkan: cannot open")
             return 2
@@ -275,7 +275,7 @@ fn vkProbe() i32 {
         const count = i32.From(nodes.len()) else { return 3 }
         var atlasBytes = bytes.FromText("")
         if atlas.Version() != sentAtlas {
-            atlasBytes = atlas.Snapshot()
+            atlasBytes = atlas.Snapshot(0)
             sentAtlas = atlas.Version()
         }
         const frame = RenderFrame {
@@ -288,6 +288,7 @@ fn vkProbe() i32 {
             Groups = bytes.FromText("")
             Draws = windowDraws(count)
             AtlasVersion = sentAtlas
+            AtlasRow = 0
             Atlas = atlasBytes
             BuiltAt = monotonicNanoseconds()
             Sequence = frames

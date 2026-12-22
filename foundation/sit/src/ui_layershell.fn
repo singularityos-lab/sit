@@ -665,7 +665,7 @@ fn layerWindowActive(slot u32) bool {
     })
 }
 
-fn layerApplyPushRequest(&records arena<windowRecord>, position u64, slot u32) void {
+fn layerApplyPushRequest(&records arena<own windowRecord>, position u64, slot u32) void {
     const record = records.take(position) else { return }
     var current = record
     const id = WidgetId { Slot = current.slot Generation = current.generation }
@@ -715,7 +715,7 @@ fn layerApplyPushRequest(&records arena<windowRecord>, position u64, slot u32) v
     layerSyncSize(id, &current, config)
     current.dirty = true
     ui.Edit(fn(&state UiState) void capture(slot) {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         queueAllocate(&state, slot)
     })
     if current.configured {
@@ -724,7 +724,7 @@ fn layerApplyPushRequest(&records arena<windowRecord>, position u64, slot u32) v
     records.restore(position, $current)
 }
 
-fn layerHandleConfigure(&records arena<windowRecord>, index u64, width u32, height u32, serial u32) void {
+fn layerHandleConfigure(&records arena<own windowRecord>, index u64, width u32, height u32, serial u32) void {
     const record = records.take(index) else { return }
     var current = record
     const pendingWidth = i32.From(width) else { 0 }
@@ -763,7 +763,7 @@ fn layerSetFocus(&state UiState, slot u32, focused bool) void {
     applyToplevelState(&state, slot, wanted)
 }
 
-fn layerHandleClosed(&records arena<windowRecord>, proxy u64) void {
+fn layerHandleClosed(&records arena<own windowRecord>, proxy u64) void {
     const index = recordIndexOfSurface(&records, proxy) else { return }
     const record = records.take(index) else { return }
     const id = WidgetId { Slot = record.slot Generation = record.generation }

@@ -27,11 +27,16 @@ fn iconThemeEdit<T>(index u32, fallback fn() T, call fn(&iconThemeState) T) T {
     })
 }
 
+fn forgetResolvedIcons(&state UiState) void {
+    state.iconCache = newArena<own resolvedIcon>()
+    state.iconKeys = newNameIndex()
+}
+
 /// do_theme_change inside a UI borrow: the lookup cache goes, and loaded themes are blown and a
 /// changed signal is queued.
 fn iconThemeChangeIn(&state UiState, index u32) void {
     if index == 0 {
-        state.iconCache = newArena<resolvedIcon>()
+        forgetResolvedIcons(&state)
         if !state.icons.valid return
         blowIconThemes(&state.icons)
         queueIconThemeChangedIn(&state, index)
@@ -86,7 +91,7 @@ fn iconThemeChangedIdle(index u32) bool {
 /// ensure_valid_themes for the display theme, before its lookup cache is read.
 fn ensureDisplayIconThemesIn(&state UiState) void {
     if !iconThemesStale(&state.icons) return
-    state.iconCache = newArena<resolvedIcon>()
+    forgetResolvedIcons(&state)
     ensureIconThemes(&state.icons)
     queueIconThemeChangedIn(&state, 0)
 }

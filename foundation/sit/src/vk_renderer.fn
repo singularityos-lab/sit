@@ -11,6 +11,12 @@ fn vkOk(result i32, step String) bool {
     false
 }
 
+/// Stands for a device that is not open yet.
+fn noVulkanHandle() *void {
+    // SAFETY: the null handle is replaced before any use.
+    unsafe { return null<*void>() }
+}
+
 fn eightHandles() [8]u64 {
     [0, 0, 0, 0, 0, 0, 0, 0]
 }
@@ -29,6 +35,11 @@ fn wholeColor() VkImageSubresourceRange {
 
 /// Every Vulkan object one panel window needs; it lives on the render thread only.
 struct VulkanRenderer {
+    shared u64
+    ownsDevice bool
+    ownsPipelines bool
+    // Whether the last frame reached the compositor, which then answers its frame callback.
+    committed bool
     instance *void
     physical *void
     device *void
@@ -62,6 +73,8 @@ struct VulkanRenderer {
     atlasMemory u64
     atlasView u64
     atlasFresh bool
+    atlasFirst u32
+    atlasEnd u32
     staging u64
     stagingMemory u64
     stagingMap *void
@@ -301,6 +314,7 @@ fn createSwapchain(&renderer VulkanRenderer, width u32, height u32) bool {
         discard vkGetPhysicalDeviceSurfaceCapabilitiesKHR(renderer.physical, renderer.surface, capabilities)
         const supported = (*capabilities).SupportedCompositeAlpha
         var images = (*capabilities).MinImageCount + 1
+        if renderer.presentMode == 1 { images = (*capabilities).MinImageCount }
         if (*capabilities).MaxImageCount > 0 && images > (*capabilities).MaxImageCount {
             images = (*capabilities).MaxImageCount
         }
@@ -335,7 +349,7 @@ fn createSwapchain(&renderer VulkanRenderer, width u32, height u32) bool {
             return false
         }
         if old != 0 {
-            discard vkDeviceWaitIdle(renderer.device)
+            waitVulkan(&renderer)
             var index usize = 0
             while index < 8 {
                 if renderer.views[index] != 0 {
@@ -756,12 +770,17 @@ fn createPipeline(&renderer VulkanRenderer) bool {
         renderer.additive = additiveHandle
         vkDestroyShaderModule(renderer.device, vertex, null<*const VkAllocationCallbacks>())
         vkDestroyShaderModule(renderer.device, fragment, null<*const VkAllocationCallbacks>())
-        const set = allocateSet(&renderer)
-        if set == 0 return false
-        renderer.descriptorSet = set
-        writeSet(renderer.device, set, renderer.sampler, renderer.atlasView, renderer.groupSampler, renderer.atlasView, renderer.stops)
         return true
     }
+}
+
+/// The descriptor set the window itself draws with.
+fn createSet(&renderer VulkanRenderer) bool {
+    const set = allocateSet(&renderer)
+    if set == 0 return false
+    renderer.descriptorSet = set
+    writeSet(renderer.device, set, renderer.sampler, renderer.atlasView, renderer.groupSampler, renderer.atlasView, renderer.stops)
+    true
 }
 
 /// The fullscreen pipeline that runs one box pass of a shadow blur from a group into its scratch image.
@@ -1071,14 +1090,14 @@ extern c fn vkCloseDestroySemaphore(device *void, semaphore u64, allocator *cons
 extern c fn vkCloseDestroyFence(device *void, fence u64, allocator *const VkAllocationCallbacks) void as vkDestroyFence
 
 /// gdk_vulkan_context_dispose with the display's device: a closed surface gives back everything its
-/// renderer made, then the device and instance it opened.
+/// renderer made; the device and the pipelines of the process stay.
 fn CloseVulkan(&renderer VulkanRenderer) void {
     if isNull(renderer.device) return
     // SAFETY: the device is idle after vkDeviceWaitIdle, so nothing submitted still uses these objects.
     unsafe {
         const device = renderer.device
         const none = null<*const VkAllocationCallbacks>()
-        discard vkDeviceWaitIdle(device)
+        waitVulkan(&renderer)
         var targetIndex u64 = 0
         while targetIndex < renderer.targets.len() {
             match renderer.targets.take(targetIndex) {
@@ -1132,11 +1151,13 @@ fn CloseVulkan(&renderer VulkanRenderer) void {
         if renderer.sampler != 0 { vkCloseDestroySampler(device, renderer.sampler, none) }
         if renderer.groupSampler != 0 { vkCloseDestroySampler(device, renderer.groupSampler, none) }
         if renderer.mapSampler != 0 { vkCloseDestroySampler(device, renderer.mapSampler, none) }
+        if renderer.ownsPipelines {
         if renderer.graphics != 0 { vkCloseDestroyPipeline(device, renderer.graphics, none) }
         if renderer.additive != 0 { vkCloseDestroyPipeline(device, renderer.additive, none) }
         if renderer.post != 0 { vkCloseDestroyPipeline(device, renderer.post, none) }
         if renderer.pipelineLayout != 0 { vkCloseDestroyPipelineLayout(device, renderer.pipelineLayout, none) }
         if renderer.postLayout != 0 { vkCloseDestroyPipelineLayout(device, renderer.postLayout, none) }
+        }
         var poolIndex u64 = 0
         while poolIndex < renderer.setPools.len() {
             match renderer.setPools.take(poolIndex) {
@@ -1147,7 +1168,7 @@ fn CloseVulkan(&renderer VulkanRenderer) void {
             }
             poolIndex += 1
         }
-        if renderer.setLayout != 0 { vkCloseDestroyDescriptorSetLayout(device, renderer.setLayout, none) }
+        if renderer.ownsPipelines && renderer.setLayout != 0 { vkCloseDestroyDescriptorSetLayout(device, renderer.setLayout, none) }
         if renderer.commandPool != 0 { vkCloseDestroyCommandPool(device, renderer.commandPool, none) }
         if renderer.acquired != 0 { vkCloseDestroySemaphore(device, renderer.acquired, none) }
         var index usize = 0
@@ -1158,21 +1179,23 @@ fn CloseVulkan(&renderer VulkanRenderer) void {
         }
         if renderer.fence != 0 { vkCloseDestroyFence(device, renderer.fence, none) }
         if renderer.swapchain != 0 { vkDestroySwapchainKHR(device, renderer.swapchain, none) }
-        vkDestroyDevice(device, none)
+        if renderer.ownsDevice { vkDestroyDevice(device, none) }
         if renderer.surface != 0 { vkDestroySurfaceKHR(renderer.instance, renderer.surface, none) }
-        vkDestroyInstance(renderer.instance, none)
+        if renderer.ownsDevice { vkDestroyInstance(renderer.instance, none) }
         renderer.device = null<*void>()
     }
 }
 
-fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Option<VulkanRenderer> {
+fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32, shared u64) Option<VulkanRenderer> {
     const timed = frameTimingsWanted()
     var last = monotonicNanoseconds()
     var steps = "sit-open-steps"
-    const instance = createInstance()
-    openStep(timed, &last, &steps, "instance")
-    if isNull(instance) return .None
+    const instance = noVulkanHandle()
     var renderer = VulkanRenderer {
+        shared = shared
+        ownsDevice = false
+        ownsPipelines = false
+        committed = false
         instance = instance
         physical = instance
         device = instance
@@ -1206,6 +1229,8 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         atlasMemory = 0
         atlasView = 0
         atlasFresh = true
+        atlasFirst = 0
+        atlasEnd = 0
         staging = 0
         stagingMemory = 0
         stagingMap = instance
@@ -1222,30 +1247,15 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         setPools = newArena<u64>()
         textures = newRendererTextures()
     }
-    // SAFETY: the Wayland display and surface stay alive for the whole process.
-    unsafe {
-        const displayValue = sizeFrom(displayAddress)
-        const surfaceValue = sizeFrom(surfaceAddress)
-        const display = pointerFromAddress<*void>(displayValue)
-        const surface = pointerFromAddress<*void>(surfaceValue)
-        const info = VkWaylandSurfaceCreateInfoKHR { SType = 1000006000 PNext = null<*const void>() Flags = 0 Display = display Surface = surface }
-        var handle u64 = 0
-        if !vkOk(vkCreateWaylandSurfaceKHR(instance, addressOf(info), null<*const VkAllocationCallbacks>(), addressOf(handle)), "wayland surface") {
-            return .None
-        }
-        renderer.surface = handle
-    }
-    openStep(timed, &last, &steps, "surface")
-    if !pickDevice(&renderer) return .None
-    if !createDevice(&renderer) return .None
+    if !openDevice(&renderer, displayAddress, surfaceAddress) return .None
     openStep(timed, &last, &steps, "device")
     pickSurfaceFormat(&renderer)
     if !createSwapchain(&renderer, width, height) return .None
     openStep(timed, &last, &steps, "swapchain")
     if !createAtlas(&renderer) return .None
     openStep(timed, &last, &steps, "atlas")
-    if !createPipeline(&renderer) return .None
-    if !createPostPipeline(&renderer) return .None
+    if !openPipelines(&renderer) return .None
+    if !createSet(&renderer) return .None
     openStep(timed, &last, &steps, "pipelines")
     if !createCommands(&renderer) return .None
     openStep(timed, &last, &steps, "commands")
@@ -1273,10 +1283,47 @@ fn imageBarrier(command *void, image u64, oldLayout u32, newLayout u32, sourceAc
     }
 }
 
-fn recordAtlasUpload(&renderer VulkanRenderer) void {
+/// Copies the rows of a frame's atlas into the staging buffer, which mirrors the atlas image; the
+/// rows wait there until a command buffer uploads them, so a frame that is not drawn loses none.
+fn stageAtlas(&renderer VulkanRenderer, pixels bytes.Bytes, row i32) void {
+    const length = pixels.Len() else { return }
+    if length == 0 return
+    const stride = u64.From(AtlasSize() * 4) else { return }
+    const capacity = u64.From(AtlasBytes()) else { return }
+    const first = u64.From(row) else { return }
+    const start = first * stride
+    if start + length > capacity return
+    // SAFETY: the rows end inside the staging buffer, which holds the whole atlas.
+    unsafe {
+        discard pixels.CopyToRaw(pointerCast<*u8>(renderer.stagingMap) + usize.From(start), capacity - start)
+    }
+    const top = u32.From(first) else { return }
+    const end = u32.From(first + length / stride) else { return }
+    if renderer.atlasEnd == 0 || top < renderer.atlasFirst {
+        renderer.atlasFirst = top
+    }
+    if end > renderer.atlasEnd {
+        renderer.atlasEnd = end
+    }
+}
+
+/// Uploads the staged rows.
+fn recordStagedAtlas(&renderer VulkanRenderer) void {
+    if renderer.atlasEnd == 0 return
+    const first = renderer.atlasFirst
+    const count = renderer.atlasEnd - first
+    recordAtlasUpload(&renderer, first, count)
+    renderer.atlasFresh = false
+    renderer.atlasFirst = 0
+    renderer.atlasEnd = 0
+}
+
+/// Uploads count rows of the atlas from first on.
+fn recordAtlasUpload(&renderer VulkanRenderer, first u32, count u32) void {
     // SAFETY: the copy region is a local and the staging buffer already holds the atlas pixels.
     unsafe {
         const side = u32.From(AtlasSize()) else { return }
+        const offset = i32.From(first) else { return }
         var previous u32 = 5
         var previousAccess u32 = 32
         var previousStage u32 = 128
@@ -1287,12 +1334,12 @@ fn recordAtlasUpload(&renderer VulkanRenderer) void {
         }
         imageBarrier(renderer.command, renderer.atlasImage, previous, 7, previousAccess, 4096, previousStage, 4096)
         const region = VkBufferImageCopy {
-            BufferOffset = 0
+            BufferOffset = u64.From(first) * u64.From(side) * 4
             BufferRowLength = 0
             BufferImageHeight = 0
             ImageSubresource = VkImageSubresourceLayers { AspectMask = 1 MipLevel = 0 BaseArrayLayer = 0 LayerCount = 1 }
-            ImageOffset = VkOffset3D { X = 0 Y = 0 Z = 0 }
-            ImageExtent = VkExtent3D { Width = side Height = side Depth = 1 }
+            ImageOffset = VkOffset3D { X = 0 Y = offset Z = 0 }
+            ImageExtent = VkExtent3D { Width = side Height = count Depth = 1 }
         }
         vkCmdCopyBufferToImage(renderer.command, renderer.staging, renderer.atlasImage, 7, 1, addressOf(region))
         imageBarrier(renderer.command, renderer.atlasImage, 7, 5, 4096, 32, 4096, 128)
@@ -1965,6 +2012,7 @@ fn tableMemory(table bytes.Bytes) *void {
 
 /// Draws one frame and presents it; returns microseconds spent waiting for the swapchain.
 fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
+    renderer.committed = false
     const width = u32.From(frame.Width) else { return 0 }
     const height = u32.From(frame.Height) else { return 0 }
     if width == 0 || height == 0 return 0
@@ -1976,12 +2024,12 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         const waitStart = monotonicNanoseconds()
         discard vkWaitForFences(renderer.device, 1, addressOf(renderer.fence), 1, 18446744073709551615)
         var index u32 = 0
-        const acquired = vkAcquireNextImageKHR(renderer.device, renderer.swapchain, 18446744073709551615, renderer.acquired, 0, addressOf(index))
-        const waited = (monotonicNanoseconds() - waitStart) / 1000
-        if acquired == -1000001004 {
-            discard createSwapchain(&renderer, width, height)
-            return waited
+        stageAtlas(&renderer, frame.Atlas, frame.AtlasRow)
+        var acquired = vkAcquireNextImageKHR(renderer.device, renderer.swapchain, 18446744073709551615, renderer.acquired, 0, addressOf(index))
+        if acquired == -1000001004 && createSwapchain(&renderer, width, height) {
+            acquired = vkAcquireNextImageKHR(renderer.device, renderer.swapchain, 18446744073709551615, renderer.acquired, 0, addressOf(index))
         }
+        const waited = (monotonicNanoseconds() - waitStart) / 1000
         if acquired != 0 && acquired != 1000001003 {
             discard vkOk(acquired, "acquire")
             return waited
@@ -1991,19 +2039,10 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         discard frame.Quads.CopyToRaw(pointerCast<*u8>(renderer.instanceMap), quadCapacity)
         const stopCapacity = u64.From(MaxStops() * StopStride()) else { return waited }
         discard frame.Stops.CopyToRaw(pointerCast<*u8>(renderer.stopMap), stopCapacity)
-        const atlasLength = frame.Atlas.Len() else { return 0 }
-        const uploadAtlas = atlasLength > 0
-        if uploadAtlas {
-            const atlasCapacity = u64.From(AtlasBytes()) else { return waited }
-            discard frame.Atlas.CopyToRaw(pointerCast<*u8>(renderer.stagingMap), atlasCapacity)
-        }
         discard vkResetCommandBuffer(renderer.command, 0)
         const begin = VkCommandBufferBeginInfo { SType = 42 PNext = null<*const void>() Flags = 1 PInheritanceInfo = null<*const VkCommandBufferInheritanceInfo>() }
         discard vkBeginCommandBuffer(renderer.command, addressOf(begin))
-        if uploadAtlas {
-            recordAtlasUpload(&renderer)
-            renderer.atlasFresh = false
-        }
+        recordStagedAtlas(&renderer)
         prepareFrameTextures(&renderer, frame.Textures, frame.TexturePixels)
         const slot = sizeFromWord(index)
         const image = renderer.images[slot]
@@ -2082,7 +2121,11 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             SignalSemaphoreCount = 1
             PSignalSemaphores = addressOf(renderer.renderDone[slot])
         }
-        discard vkOk(vkQueueSubmit(renderer.queue, 1, addressOf(submit), renderer.fence), "submit")
+        lockVulkan(renderer.shared)
+        const submitted = vkQueueSubmit(renderer.queue, 1, addressOf(submit), renderer.fence)
+        unlockVulkan(renderer.shared)
+        noteVulkanResult(&renderer, submitted)
+        discard vkOk(submitted, "submit")
         const present = VkPresentInfoKHR {
             SType = 1000001001
             PNext = null<*const void>()
@@ -2098,10 +2141,18 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             const manager = wpPresentation { raw = frame.presentation }
             feedback = manager.FrameFeedback(wlSurface { raw = frame.presentationSurface }, frame.presentationTag)
         }
+        var callback = wlCallback { raw = 0 }
+        if frame.callbackTag != 0 {
+            callback = wlSurface { raw = frame.presentationSurface }.FrameTagged(frame.callbackTag)
+        }
         const presentStart = monotonicNanoseconds()
+        lockVulkan(renderer.shared)
         const presented = vkQueuePresentKHR(renderer.queue, addressOf(present))
+        unlockVulkan(renderer.shared)
+        renderer.committed = presented == 0 || presented == 1000001003
         const presentWait = (monotonicNanoseconds() - presentStart) / 1000
-        if feedback.raw != 0 && presented != 0 && presented != 1000001003 { feedback.Release() }
+        if feedback.raw != 0 && !renderer.committed { feedback.Release() }
+        if callback.raw != 0 && !renderer.committed { callback.Release() }
         if presented == -1000001004 {
             discard createSwapchain(&renderer, width, height)
         }

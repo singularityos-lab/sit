@@ -915,7 +915,7 @@ contract IsWindow extends Widget {
             var node = takeWidget(&state, slot)
             node.borderWidget = borderSlot
             restoreWidget(&state, slot, $node)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
             true
         })
     }
@@ -927,7 +927,7 @@ contract IsWindow extends Widget {
             var node = takeWidget(&state, slot)
             node.borderWidget = noWidget()
             restoreWidget(&state, slot, $node)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
             true
         })
     }

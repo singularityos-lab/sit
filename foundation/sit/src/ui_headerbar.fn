@@ -1064,7 +1064,7 @@ fn windowRealizeDefaultTitlebar(id WidgetId) void {
         restoreWidget(&state, slot, $node)
         appendWidget(&state, slot, barSlot)
         windowUpdateActions(&state, slot)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
     flushStateChanges()
 }

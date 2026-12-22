@@ -790,7 +790,7 @@ contract Widget {
             if changed { node.cursor = text.Copy(name) }
             restoreWidget(&state, slot, $node)
             if changed {
-                markDrawPending(&state)
+                queueDrawOf(&state, slot)
                 queueNotifyIn(&state, slot, "cursor")
             }
         })
@@ -968,7 +968,7 @@ contract Widget {
         ui.Edit(fn(&state UiState) void capture(id) {
             const slot = liveSlot(&state, id) else { return }
             customQueueDraw(&state, slot)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         })
     }
 

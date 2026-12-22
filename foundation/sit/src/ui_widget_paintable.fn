@@ -503,11 +503,11 @@ fn iconPaintableSnapshot(&state UiState, record paintableRecord, &nodes arena<Gp
     const canvasWidth = ceilInt(box[0] + box[2])
     const canvasHeight = ceilInt(box[1] + box[3])
     if canvasWidth <= 0 || canvasHeight <= 0 return
-    var key = "icon|" + text.Copy(facts.path) + "|" + formatReal(box[0]) + "," + formatReal(box[1]) + "," + formatReal(box[2]) + "," + formatReal(box[3])
-    if facts.symbolic {
-        key = key + "|" + colorKey(palette[0]) + "|" + colorKey(palette[1]) + "|" + colorKey(palette[2]) + "|" + colorKey(palette[3])
-    }
-    const canvasKey = imageAtlasKey(key)
+    var key = drawKeyOf(6)
+    key.words(facts.path)
+    key.box(box)
+    if facts.symbolic { key.colors(palette) }
+    const canvasKey = key.atlas()
     match canvasIndexOf(&state, canvasKey) {
         Some(found): {
             discard found

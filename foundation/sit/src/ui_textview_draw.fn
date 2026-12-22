@@ -519,7 +519,7 @@ fn tvValueChanged(id WidgetId, vertical bool) void {
         after.firstValidatePending = false
         storeTextView(&state, slot, after)
         queueAllocate(&state, slot)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
     tvDragScrolled(id)
 }

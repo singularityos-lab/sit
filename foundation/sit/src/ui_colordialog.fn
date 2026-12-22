@@ -176,7 +176,7 @@ fn colorSwatchSetRgbaIn(&state UiState, slot u32, color Rgba) void {
         addWidgetClass(&state, slot, "dark")
         removeWidgetClass(&state, slot, "light")
     }
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_color_swatch_measure: the overlay, at least the size request or 48 by 32.

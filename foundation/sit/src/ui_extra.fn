@@ -171,7 +171,7 @@ fn setChildVisibleIn(&state UiState, slot u32, visible bool) void {
         unsetFocusFor(&state, slot)
     }
     if changed {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     }
 }
 
@@ -190,7 +190,7 @@ fn setOpacityIn(&state UiState, slot u32, opacity f64) void {
     var node = takeWidget(&state, slot)
     node.opacity = reals.Clamped(opacity, 0.0, 1.0)
     restoreWidget(&state, slot, $node)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 fn setFocusableIn(&state UiState, slot u32, focusable bool) void {

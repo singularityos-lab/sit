@@ -359,7 +359,7 @@ fn textViewInvalidate(&state UiState, slot u32) void {
     tv.firstValidatePending = true
     storeTextView(&state, slot, tv)
     queueResize(&state, slot)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_text_layout_default_style_changed: every paragraph is laid out again.
@@ -372,7 +372,7 @@ fn tvInvalidateCursors(&state UiState, slot u32) void {
     var tv = tvOf(&state, slot)
     tv.cursorsStale = true
     storeTextView(&state, slot, tv)
-    markDrawPending(&state)
+    queueDrawOf(&state, slot)
 }
 
 /// gtk_text_layout_validate over the whole buffer: the stale layout is rebuilt, else only its cursors move;
@@ -940,7 +940,7 @@ fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
         }
     }
     tvWithVoid(id, fn(&state UiState, slot u32) void {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         textViewInvalidate(&state, slot)
     })
     if tv.hasBuffer {
@@ -1081,7 +1081,7 @@ fn tvBlinkTick(id WidgetId) bool {
             tv.cursorAlpha = 1.0
             tv.blinkTick = 0
             storeTextView(&state, slot, tv)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
             return false
         }
         const span = tv.blinkDataEnd - tv.blinkDataStart
@@ -1096,7 +1096,7 @@ fn tvBlinkTick(id WidgetId) bool {
         const alpha = gpuRealRound(textBlinkAlpha(gpuRealRound(phase)))
         if tv.cursorAlpha != alpha {
             tv.cursorAlpha = alpha
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         storeTextView(&state, slot, tv)
         true
@@ -1144,7 +1144,7 @@ fn tvSetLayoutCursorVisible(&state UiState, slot u32, visible bool) void {
 /// gtk_text_view_focus_in.
 fn tvFocusIn(id WidgetId) void {
     tvWithVoid(id, fn(&state UiState, slot u32) void {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         tvResetBlinkTime(&state, slot)
         const lookup493444 = tvOf(&state, slot)
         if tvCursorVisible(&state, lookup493444) {
@@ -1166,7 +1166,7 @@ fn tvFocusOut(id WidgetId) void {
     tvEndSelectionDrag(id)
     var preeditCleared = false
     tvWithVoid(id, fn(&state UiState, slot u32) void capture(&preeditCleared) {
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         const lookup493443 = tvOf(&state, slot)
         if tvCursorVisible(&state, lookup493443) {
             tvCheckCursorBlink(&state, slot)

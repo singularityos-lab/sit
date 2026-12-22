@@ -208,7 +208,7 @@ fn textDragMotion(id WidgetId, target DropTarget, x f64, y f64) u32 {
         const dragging = value.dndDrag != 0
         storeTextState(&state, slot, value)
         if changed {
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         if dragging return DragActionMove()
         DragActionCopy()
@@ -221,7 +221,7 @@ fn textDragLeave(id WidgetId) void {
         var value = textOf(&state, slot)
         value.dndPosition = -1
         storeTextState(&state, slot, value)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
 }
 

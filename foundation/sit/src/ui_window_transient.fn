@@ -40,7 +40,7 @@ fn queueTransientParent(window WidgetId, parent WidgetId) void {
 }
 
 /// The set_parent request of a window record: the parent's toplevel when it has one, else none.
-fn sendParentRequest(&records arena<windowRecord>, position u64, parent u32) void {
+fn sendParentRequest(&records arena<own windowRecord>, position u64, parent u32) void {
     var parentToplevel Option<xdgToplevel> = .None
     if parent != noWidget() {
         match recordIndexOfSlot(&records, parent) {

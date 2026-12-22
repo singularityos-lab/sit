@@ -156,7 +156,7 @@ fn showTabletCursor(&globals platformGlobals, &tool waylandTabletTool, slot u32)
     tool.shown = wanted
 }
 
-fn deliverTabletFrameEvent(&globals platformGlobals, &records arena<windowRecord>, &tool waylandTabletTool, pending tabletFrameEvent, modifiers u32) void {
+fn deliverTabletFrameEvent(&globals platformGlobals, &records arena<own windowRecord>, &tool waylandTabletTool, pending tabletFrameEvent, modifiers u32) void {
     const slot = recordSlotOfSurface(&records, tool.surface) else { return }
     const state = modifiers | tool.buttons
     var event = tabletPositionEvent(tool, pending.kind, slot, state)
@@ -193,7 +193,7 @@ fn deliverTabletFrameEvent(&globals platformGlobals, &records arena<windowRecord
     }
 }
 
-fn flushTabletFrame(&globals platformGlobals, &records arena<windowRecord>, proxy u64, time u32, modifiers u32) void {
+fn flushTabletFrame(&globals platformGlobals, &records arena<own windowRecord>, proxy u64, time u32, modifiers u32) void {
     const index = tabletToolIndex(&globals.tabletTools, proxy) else { return }
     const tool = globals.tabletTools.take(index) else { return }
     var updated = tool
@@ -215,7 +215,7 @@ fn flushTabletFrame(&globals platformGlobals, &records arena<windowRecord>, prox
     globals.tabletTools.restore(index, $updated)
 }
 
-fn deliverTabletWheel(&globals platformGlobals, &records arena<windowRecord>, proxy u64, clicks i32, modifiers u32) void {
+fn deliverTabletWheel(&globals platformGlobals, &records arena<own windowRecord>, proxy u64, clicks i32, modifiers u32) void {
     if clicks == 0 return
     const index = tabletToolIndex(&globals.tabletTools, proxy) else { return }
     const tool = globals.tabletTools.take(index) else { return }
@@ -235,7 +235,7 @@ fn deliverTabletWheel(&globals platformGlobals, &records arena<windowRecord>, pr
     globals.tabletTools.restore(index, $tool)
 }
 
-fn handleTabletWaylandEvent(&globals platformGlobals, &records arena<windowRecord>, modifiers u32, event wlEvent) void {
+fn handleTabletWaylandEvent(&globals platformGlobals, &records arena<own windowRecord>, modifiers u32, event wlEvent) void {
     match event {
         ZwpTabletSeatV2TabletAdded(added): {
             discard globals.tabletDevices.add(added.id)

@@ -680,7 +680,7 @@ fn calendarMoveFocus(id WidgetId, direction i32, updown i32) void {
         value.focusCol = focusCol
         storeCalendar(&state, slot, value)
         calendarChildFlags(&state, value.dayNumberLabels[calendarCell(focusRow, focusCol)], StateFlagsFocused(), true)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
     flushStateChanges()
 }
@@ -825,7 +825,7 @@ struct Calendar implements Widget {
             value.numMarkedDates += 1
             storeCalendar(&state, slot, value)
             calendarUpdateMarkState(&state, value, whole, true)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         })
     }
 
@@ -841,7 +841,7 @@ struct Calendar implements Widget {
             value.numMarkedDates -= 1
             storeCalendar(&state, slot, value)
             calendarUpdateMarkState(&state, value, whole, false)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         })
     }
 

@@ -94,7 +94,7 @@ fn widgetSetVisualOpacity(id WidgetId, opacity f64) bool {
         const alpha = roundReal(clamped * 255.0) / 255.0
         node.opacity = alpha
         restoreWidget(&state, slot, $node)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         true
     })
 }
@@ -184,7 +184,7 @@ fn widgetSetVisualClip(id WidgetId, clip Option<RoundedBox>) bool {
         node.visualClipSet = present
         node.visualClip = normalized
         restoreWidget(&state, slot, $node)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
         true
     })
 }

@@ -25,7 +25,7 @@ struct DragIcon implements Widget {
             }
             appendWidget(&state, slot, replacement)
             widgetSetVisibleIn(&state, slot, true)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         })
     }
 

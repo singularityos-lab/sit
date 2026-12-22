@@ -175,7 +175,7 @@ fn colorScaleSetRgba(scale WidgetId, color Rgba) void {
         var value = found
         value.color = color
         storeColorScale(&state, slot, value)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
 }
 
@@ -340,7 +340,7 @@ fn colorPlaneHueChanged(plane WidgetId) void {
     ui.Edit(fn(&state UiState) void capture(plane) {
         const slot = liveSlot(&state, plane) else { return }
         colorPlaneCreateTexture(&state, slot)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
 }
 

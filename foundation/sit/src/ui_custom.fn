@@ -1333,7 +1333,7 @@ fn editCustomState(id WidgetId, $change fn(&customState) void) void {
         change(&record)
         storeCustom(&state, slot, $record)
         queueResize(&state, slot)
-        markDrawPending(&state)
+        queueDrawOf(&state, slot)
     })
 }
 

@@ -290,7 +290,8 @@ task atspiBusLoop($connection Option<own dbus.Connection>, $requests Sender<busE
     discard requests
 }
 
-/// The index of the context paths: open addressing over slot + 1, keyed by the path hash.
+/// The index of the context paths: open addressing over slot + 1, keyed by the path hash. An entry whose
+/// context lost its path matches no lookup and leaves with the next rebuild.
 fn atspiPathHash(path String) u64 {
     var hash u64 = 2166136261
     var index u64 = 0
@@ -302,7 +303,20 @@ fn atspiPathHash(path String) u64 {
     hash
 }
 
-fn atspiIndexRebuild(&atspi atspiState, size u64) void {
+fn atspiIndexRebuild(&atspi atspiState) void {
+    var live u64 = 0
+    var context u64 = 0
+    while context < atspi.contexts.len() {
+        const named = visitArena<atspiContext, bool>(&atspi.contexts, context, fn(item atspiContext) bool {
+            item.used && text.ByteLen(item.path) > 0
+        })
+        if named { live += 1 }
+        context += 1
+    }
+    var size u64 = 64
+    while size < (live + 1) * 4 {
+        size = size * 2
+    }
     atspi.pathKeys.clear()
     var bucket u64 = 0
     while bucket < size {
@@ -341,11 +355,7 @@ fn atspiIndexPlace(&atspi atspiState, path String, slot u64) void {
 /// Adds a context path to the index, growing it to keep it at most half full.
 fn atspiIndexAdd(&atspi atspiState, path String, slot u64) void {
     if atspi.pathKeys.len() == 0 || (atspi.pathCount + 1) * 2 > atspi.pathKeys.len() {
-        var size u64 = 64
-        while size < (atspi.pathCount + 1) * 4 {
-            size = size * 2
-        }
-        atspiIndexRebuild(&atspi, size)
+        atspiIndexRebuild(&atspi)
     }
     atspiIndexPlace(&atspi, path, slot)
 }
@@ -373,13 +383,6 @@ fn atspiContextAt(&state UiState, path String) Option<WidgetId> {
         probes += 1
     }
     .None
-}
-
-/// Drops a context from the index; the index is rebuilt so probing stays correct.
-fn atspiIndexRemove(&atspi atspiState) void {
-    const size = atspi.pathKeys.len()
-    if size == 0 return
-    atspiIndexRebuild(&atspi, size)
 }
 
 /// Queues a message for the accessibility bus.

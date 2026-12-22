@@ -646,7 +646,7 @@ fn widgetSetGlass(id WidgetId, glass Option<Glass>) bool {
         }
         restoreWidget(&state, slot, $node)
         if accepted && changed {
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
         accepted
     })

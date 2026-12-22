@@ -394,7 +394,7 @@ fn stackProgressUpdated(&state UiState, slot u32) void {
         if isWindowMovingTransition(stack.activeTransition) {
             queueAllocate(&state, slot)
         } else {
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         }
     }
     if progressState(stack.tracker) != .After return

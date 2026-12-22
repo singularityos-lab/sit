@@ -61,7 +61,7 @@ fn recordFrame(&stats FrameStats, name String, builtAt u64, drawStart u64, waite
     stats = newStats()
 }
 
-task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
+task vulkanLoop(shared u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
     const readyLater = ready.clone()
     ready.send(key) else error {
         discard error
@@ -89,7 +89,7 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>
     const width = u32.From(first.Width) else { return }
     const height = u32.From(first.Height) else { return }
     const opening = monotonicNanoseconds()
-    var renderer = match OpenVulkan(display, surface, width, height) {
+    var renderer = match OpenVulkan(display, surface, width, height, shared) {
         Some(opened): opened
         None: {
             return
@@ -102,6 +102,9 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>
     var finished = $serving.wait()
     CloseVulkan(&finished)
 }
+
+/// Added to a window key when its last frame never reached the compositor.
+fn frameDropped() i32 { 268435456 }
 
 /// Draws the frame that opened the surface and lets go of its atlas and texture pixels.
 fn drawFirstFrame(&renderer VulkanRenderer, &stats FrameStats, $first RenderFrame) void {
@@ -125,7 +128,8 @@ task vulkanServe($owned VulkanRenderer, key i32, $first RenderFrame, $readyLater
     var stats = newStats()
     drawFirstFrame(&renderer, &stats, $first)
     while true {
-        ready.send(key) else error {
+        const answer = if renderer.committed { readyCode } else { readyCode + frameDropped() }
+        ready.send(answer) else error {
             discard error
             return renderer
         }
@@ -162,9 +166,9 @@ task vulkanServe($owned VulkanRenderer, key i32, $first RenderFrame, $readyLater
 }
 
 /// The render thread: asks the UI thread for a frame whenever the GPU can take one.
-task RenderLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
+task RenderLoop(shared u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
     const Channel { sender as unusedReadback receiver as readback } = channel<ReadbackRequest>(0)
-    const running = spawn vulkanLoop(display, surface, key, $frames, $ready, $readback)
+    const running = spawn vulkanLoop(shared, display, surface, key, $frames, $ready, $readback)
     $running.wait()
     discard unusedReadback
 }

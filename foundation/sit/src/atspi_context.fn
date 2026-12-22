@@ -150,7 +150,6 @@ fn atspiContextUnrealize(&state UiState, widget WidgetId) void {
         item.interfaces.clear()
         item.path = ""
     })
-    atspiIndexRemove(&state.a11y.atspi)
 }
 
 /// The context of a destroyed accessible is dropped for good.
@@ -159,7 +158,6 @@ fn atspiForget(&state UiState, widget WidgetId) void {
     atspiRootUnregister(&state, widget)
     discard state.a11y.atspi.contexts.take(index)
     state.a11y.atspi.contexts.restore(index, unusedAtspiContext())
-    atspiIndexRemove(&state.a11y.atspi)
 }
 
 /// gtk_at_spi_root_queue_register: registers at once when the cache exists, else waits for the root.

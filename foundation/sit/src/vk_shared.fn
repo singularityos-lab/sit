@@ -1,0 +1,198 @@
+package sit
+
+/// The Vulkan device of the process with the pipelines every surface draws with, as GDK keeps one
+/// device for a display. Render threads reach it through its lock.
+@layout(c)
+struct VulkanShared {
+    Lock [8]u64
+    Instance *void
+    Physical *void
+    Device *void
+    Queue *void
+    Family u32
+    Accelerated u32
+    Lost u32
+    Format u32
+    SetLayout u64
+    PipelineLayout u64
+    Graphics u64
+    Additive u64
+    PostLayout u64
+    Post u64
+}
+
+extern c fn vulkanLockNative(lock *void) i32 as pthread_mutex_lock
+extern c fn vulkanUnlockNative(lock *void) i32 as pthread_mutex_unlock
+extern c fn vkSharedPresentModes(physical *void, surface u64, count *u32, modes *u32) i32 as vkGetPhysicalDeviceSurfacePresentModesKHR
+
+@threadlocal
+var vulkanSharedBlock u64 = 0
+
+/// The shared device record of the process, handed to each render thread by the UI thread.
+fn vulkanSharedAddress() u64 {
+    vulkanSharedBlock.Edit(fn(&address u64) u64 {
+        if address == 0 {
+            // SAFETY: a zeroed block is an unlocked mutex and an empty record; it lives as long as the process.
+            unsafe { address = u64.From(pointerAddress(nativeZeroed(sizeOf<VulkanShared>()))) }
+        }
+        address + 0
+    })
+}
+
+fn lockVulkan(shared u64) void {
+    // SAFETY: the lock is the first field of the record.
+    unsafe { discard vulkanLockNative(pointerFromAddress<*void>(usize.From(shared))) }
+}
+
+fn unlockVulkan(shared u64) void {
+    // SAFETY: the lock is the first field of the record and this thread holds it.
+    unsafe { discard vulkanUnlockNative(pointerFromAddress<*void>(usize.From(shared))) }
+}
+
+/// Waits until the queue has consumed everything this renderer gave it.
+fn waitVulkan(&renderer VulkanRenderer) void {
+    lockVulkan(renderer.shared)
+    // SAFETY: the lock keeps the other render threads off the queue.
+    unsafe { discard vkDeviceWaitIdle(renderer.device) }
+    unlockVulkan(renderer.shared)
+}
+
+/// A lost device stays lost: surfaces opened from now on get a new one.
+fn noteVulkanResult(&renderer VulkanRenderer, result i32) void {
+    if result != -4 || renderer.ownsDevice return
+    lockVulkan(renderer.shared)
+    // SAFETY: the record is only written while its lock is held.
+    unsafe {
+        const record = pointerCast<*VulkanShared>(pointerFromAddress<*void>(usize.From(renderer.shared)))
+        if u64.From(pointerAddress((*record).Device)) == u64.From(pointerAddress(renderer.device)) {
+            (*record).Lost = 1
+        }
+    }
+    unlockVulkan(renderer.shared)
+}
+
+/// Whether the surface takes a frame at any time, replacing one that was not shown yet. A device
+/// that can only queue frames blocks its queue until the compositor shows them.
+fn surfaceTakesMailbox(&renderer VulkanRenderer) bool {
+    var modes [8]u32 = [0, 0, 0, 0, 0, 0, 0, 0]
+    var count u32 = 8
+    // SAFETY: modes holds count entries.
+    unsafe {
+        const listed = vkSharedPresentModes(renderer.physical, renderer.surface, addressOf(count), addressOf(modes[0]))
+        if listed != 0 && listed != 5 return false
+        var index u32 = 0
+        while index < count && index < 8 {
+            if modes[sizeFromWord(index)] == 1 return true
+            index += 1
+        }
+    }
+    false
+}
+
+/// Creates the Vulkan surface of a Wayland surface on the renderer's instance.
+fn createWaylandSurface(&renderer VulkanRenderer, displayAddress u64, surfaceAddress u64) bool {
+    // SAFETY: the Wayland display and surface stay alive for the whole process.
+    unsafe {
+        const display = pointerFromAddress<*void>(sizeFrom(displayAddress))
+        const surface = pointerFromAddress<*void>(sizeFrom(surfaceAddress))
+        const info = VkWaylandSurfaceCreateInfoKHR { SType = 1000006000 PNext = null<*const void>() Flags = 0 Display = display Surface = surface }
+        var handle u64 = 0
+        if !vkOk(vkCreateWaylandSurfaceKHR(renderer.instance, addressOf(info), null<*const VkAllocationCallbacks>(), addressOf(handle)), "wayland surface") {
+            return false
+        }
+        renderer.surface = handle
+    }
+    true
+}
+
+/// Takes the device of the process, or opens it for the first surface.
+fn openDevice(&renderer VulkanRenderer, displayAddress u64, surfaceAddress u64) bool {
+    lockVulkan(renderer.shared)
+    const opened = openDeviceLocked(&renderer, displayAddress, surfaceAddress)
+    unlockVulkan(renderer.shared)
+    opened
+}
+
+fn openDeviceLocked(&renderer VulkanRenderer, displayAddress u64, surfaceAddress u64) bool {
+    // SAFETY: the record is only read and written while its lock is held.
+    unsafe {
+        const record = pointerCast<*VulkanShared>(pointerFromAddress<*void>(usize.From(renderer.shared)))
+        if !isNull((*record).Device) && (*record).Lost == 0 {
+            renderer.instance = (*record).Instance
+            renderer.physical = (*record).Physical
+            renderer.device = (*record).Device
+            renderer.queue = (*record).Queue
+            renderer.family = (*record).Family
+            renderer.accelerated = (*record).Accelerated != 0
+            if !createWaylandSurface(&renderer, displayAddress, surfaceAddress) return false
+            var presents u32 = 0
+            discard vkGetPhysicalDeviceSurfaceSupportKHR(renderer.physical, renderer.family, renderer.surface, addressOf(presents))
+            if presents == 1 && surfaceTakesMailbox(&renderer) {
+                renderer.presentMode = 1
+                return true
+            }
+            vkDestroySurfaceKHR(renderer.instance, renderer.surface, null<*const VkAllocationCallbacks>())
+            renderer.surface = 0
+        }
+        renderer.instance = createInstance()
+        if isNull(renderer.instance) return false
+        if !createWaylandSurface(&renderer, displayAddress, surfaceAddress) return false
+        if !pickDevice(&renderer) return false
+        if !createDevice(&renderer) return false
+        if !surfaceTakesMailbox(&renderer) {
+            renderer.ownsDevice = true
+            return true
+        }
+        renderer.presentMode = 1
+        (*record).Instance = renderer.instance
+        (*record).Physical = renderer.physical
+        (*record).Device = renderer.device
+        (*record).Queue = renderer.queue
+        (*record).Family = renderer.family
+        (*record).Accelerated = if renderer.accelerated { 1 } else { 0 }
+        (*record).Lost = 0
+        (*record).Graphics = 0
+        return true
+    }
+}
+
+/// Takes the pipelines of the process, or builds them for the first surface of a pixel format.
+fn openPipelines(&renderer VulkanRenderer) bool {
+    if renderer.ownsDevice {
+        renderer.ownsPipelines = true
+        return createPipeline(&renderer) && createPostPipeline(&renderer)
+    }
+    lockVulkan(renderer.shared)
+    const opened = openPipelinesLocked(&renderer)
+    unlockVulkan(renderer.shared)
+    opened
+}
+
+fn openPipelinesLocked(&renderer VulkanRenderer) bool {
+    // SAFETY: the record is only read and written while its lock is held.
+    unsafe {
+        const record = pointerCast<*VulkanShared>(pointerFromAddress<*void>(usize.From(renderer.shared)))
+        const same = u64.From(pointerAddress((*record).Device)) == u64.From(pointerAddress(renderer.device))
+        if same && (*record).Graphics != 0 && (*record).Format == renderer.format {
+            renderer.setLayout = (*record).SetLayout
+            renderer.pipelineLayout = (*record).PipelineLayout
+            renderer.graphics = (*record).Graphics
+            renderer.additive = (*record).Additive
+            renderer.postLayout = (*record).PostLayout
+            renderer.post = (*record).Post
+            return true
+        }
+        renderer.ownsPipelines = true
+        if !createPipeline(&renderer) || !createPostPipeline(&renderer) return false
+        if !same || (*record).Graphics != 0 return true
+        renderer.ownsPipelines = false
+        (*record).Format = renderer.format
+        (*record).SetLayout = renderer.setLayout
+        (*record).PipelineLayout = renderer.pipelineLayout
+        (*record).Graphics = renderer.graphics
+        (*record).Additive = renderer.additive
+        (*record).PostLayout = renderer.postLayout
+        (*record).Post = renderer.post
+        return true
+    }
+}
