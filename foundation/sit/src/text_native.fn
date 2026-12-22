@@ -145,7 +145,7 @@ struct HarfBuzzFeature {
 }
 
 extern c fn ftInitNative(library **void) i32 as FT_Init_FreeType
-extern c fn ftNewFaceNative(library *void, path *const u8, index i64, face **FreeTypeFace) i32 as FT_New_Face
+extern c fn ftNewMemoryFaceNative(library *void, data *const u8, size i64, index i64, face **FreeTypeFace) i32 as FT_New_Memory_Face
 extern c fn ftDoneFaceNative(face *FreeTypeFace) i32 as FT_Done_Face
 extern c fn ftSetCharSizeNative(face *FreeTypeFace, width i64, height i64, horizontal u32, vertical u32) i32 as FT_Set_Char_Size
 extern c fn ftLoadGlyphNative(face *FreeTypeFace, glyph u32, flags i32) i32 as FT_Load_Glyph
@@ -184,9 +184,9 @@ extern c fn fcFontMatchNative(config *void, pattern *void, result *i32) *void as
 extern c fn fcWeightFromOpenTypeNative(weight f64) f64 as FcWeightFromOpenTypeDouble
 
 extern c fn hbBlobFromFileNative(path *const u8) *void as hb_blob_create_from_file
+extern c fn hbBlobDataNative(blob *void, length *u32) *const u8 as hb_blob_get_data
 extern c fn hbBlobDestroyNative(blob *void) void as hb_blob_destroy
 extern c fn hbFaceCreateNative(blob *void, index u32) *void as hb_face_create
-extern c fn hbFaceDestroyNative(face *void) void as hb_face_destroy
 extern c fn hbFontCreateNative(face *void) *void as hb_font_create
 extern c fn hbFontDestroyNative(font *void) void as hb_font_destroy
 extern c fn hbFontSetScaleNative(font *void, x i32, y i32) void as hb_font_set_scale
@@ -229,8 +229,9 @@ struct outlinePoint {
     last bool
 }
 
-/// A coverage bitmap of one glyph rendered at a quarter-pixel phase.
+/// A bitmap of one glyph: coverage at a quarter-pixel phase, or premultiplied red, green, blue and alpha.
 struct glyphBitmap {
+    color bool
     width u32
     rows u32
     left i32
@@ -246,12 +247,12 @@ struct textFace {
     hinting bool
     embolden bool
     oblique bool
-    library u64
     face u64
     font u64
     buffer u64
     gravity u8
     language u64
+    strike f64
     pixelSize f64
     features u64
     featureCount u32
@@ -355,6 +356,12 @@ struct textFace {
         // SAFETY: face is the live FT_Face owned by this value; its glyph slot is read right after loading.
         unsafe {
             const face = pointerFromAddress<*FreeTypeFace>(usize.From(self.face))
+            if self.strike > 0.0 {
+                if ftLoadGlyphNative(face, glyph, 1048576) != 0 return .None
+                const metrics = (*(*face).Glyph).Metrics
+                const factor = self.strike / 64.0
+                return .Some([reals.Of(metrics.HoriBearingX) * factor, 0.0 - reals.Of(metrics.HoriBearingY) * factor, reals.Of(metrics.Width) * factor, reals.Of(metrics.Height) * factor])
+            }
             if unscaled && (*face).UnitsPerEm > 0 {
                 if ftLoadGlyphNative(face, glyph, 1) != 0 return .None
                 const metrics = (*(*face).Glyph).Metrics
@@ -375,6 +382,10 @@ struct textFace {
     /// Renders glyph with FreeType light hinting, shifted right by phaseX quarters of a pixel
     /// and down by phaseY quarters, as cairo 1.18 does for subpixel positions.
     fn Rasterize(self, glyph u32, phaseX u32, phaseY u32) Option<own glyphBitmap> {
+        if self.strike > 0.0 {
+            const drawn = colorGlyph(self.face, glyph, self.strike)
+            if drawn.IsSome() return drawn
+        }
         var width u32 = 0
         var rows u32 = 0
         var pitch i32 = 0
@@ -430,7 +441,7 @@ struct textFace {
             row += 1
         }
         const pixels = builder.Finish() else { return .None }
-        .Some(own glyphBitmap { width = width rows = rows left = left top = top pixels = pixels })
+        .Some(own glyphBitmap { color = false width = width rows = rows left = left top = top pixels = pixels })
     }
 
     /// The unhinted outline of glyph in pixels, y growing up, as FT_Outline_Decompose walks it: on-curve points,
@@ -501,6 +512,8 @@ struct textFace {
 struct fontFile {
     family String
     bold bool
+    /// FC_EMBOLDEN of the match: fontconfig found no bold face and asks for a synthetic one.
+    embolden bool
     slant i32
     hinting bool
     path String
@@ -522,6 +535,7 @@ fn matchFontPatternIn(family String, weight f64, italic bool, stretch i32, langu
     var matchedFamily = text.Copy(family)
     var hinting i32 = 1
     var matchedWeight i32 = 0
+    var embolden i32 = 0
     var slant i32 = 0
     var path = ""
     var index i32 = 0
@@ -586,12 +600,13 @@ fn matchFontPatternIn(family String, weight f64, italic bool, stretch i32, langu
         }
         discard fcPatternGetBoolNative(matched, cString("hinting"), 0, addressOf(hinting))
         discard fcPatternGetIntegerNative(matched, cString("weight"), 0, addressOf(matchedWeight))
+        discard fcPatternGetBoolNative(matched, cString("embolden"), 0, addressOf(embolden))
         discard fcPatternGetIntegerNative(matched, cString("slant"), 0, addressOf(slant))
         discard fcPatternGetIntegerNative(matched, cString("index"), 0, addressOf(index))
         fcPatternDestroyNative(matched)
     }
     if !found return .None
-    .Some(fontFile { path = path index = index family = matchedFamily bold = matchedWeight >= 200 slant = slant hinting = hinting != 0 })
+    .Some(fontFile { path = path index = index family = matchedFamily bold = matchedWeight >= 200 embolden = embolden != 0 slant = slant hinting = hinting != 0 })
 }
 
 fn openTextFace(family String, weight f64, italic bool, pixelSize f64) Option<own textFace> {
@@ -650,41 +665,104 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
     openMatchedFace(file, pixelSize, pixelWidth, features, language, gravity)
 }
 
+/// A font file mapped once, with the HarfBuzz face every size of it shares.
+struct fontSource {
+    path String
+    index i32
+    data u64
+    length u32
+    face u64
+}
+
+struct fontSourceTable {
+    library u64
+    sources own arena<fontSource>
+}
+
+@threadlocal
+var fontSources fontSourceTable = fontSourceTable { library = 0 sources = newArena<fontSource>() }
+
+/// What opening one size of a font source needs.
+struct fontSourceView {
+    library u64
+    data u64
+    length u32
+    face u64
+}
+
+/// The FreeType library of this thread and the shared source of one face of a font file, opened on first use.
+fn fontSourceFor(path String, index i32) Option<fontSourceView> {
+    fontSources.Edit(fn(&table fontSourceTable) Option<fontSourceView> capture(path, index) {
+        if table.library == 0 {
+            // SAFETY: library is a local out parameter; the thread keeps the library for all its faces.
+            unsafe {
+                var library = null<*void>()
+                if ftInitNative(addressOf(library)) != 0 return .None
+                table.library = u64.From(pointerAddress(library))
+            }
+        }
+        const library = table.library
+        var at u64 = 0
+        while at < table.sources.len() {
+            const found = visitArena<fontSource, Option<fontSourceView>>(&table.sources, at, fn(source fontSource) Option<fontSourceView> capture(path, index, library) {
+                if source.index != index || !text.Equal(source.path, path) return .None
+                .Some(fontSourceView { library = library data = source.data length = source.length face = source.face })
+            })
+            if found.IsSome() return found
+            at += 1
+        }
+        const opened = openFontSource(path, index) else { return .None }
+        const shared = fontSourceView { library = library data = opened.data length = opened.length face = opened.face }
+        discard table.sources.add($opened)
+        .Some(shared)
+    })
+}
+
+fn openFontSource(path String, index i32) Option<fontSource> {
+    const name = wlCString(path)
+    const position = u32.From(index) else { return .None }
+    var length u32 = 0
+    var data u64 = 0
+    var face u64 = 0
+    // SAFETY: the face keeps the blob, and with it the mapped bytes, for as long as the thread keeps the source.
+    unsafe {
+        const blob = hbBlobFromFileNative(pointerFromAddress<*const u8>(usize.From(name.address)))
+        data = u64.From(pointerAddress(hbBlobDataNative(blob, addressOf(length))))
+        face = u64.From(pointerAddress(hbFaceCreateNative(blob, position)))
+        hbBlobDestroyNative(blob)
+    }
+    if length == 0 || data == 0 return .None
+    .Some(fontSource { path = text.Copy(path) index = index data = data length = length face = face })
+}
+
 fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String, language String, gravity u8) Option<own textFace> {
-    const path = wlCString(file.path)
+    const source = fontSourceFor(file.path, file.index) else { return .None }
     const charSize = reals.Whole(reals.Rounded(pixelSize * 64.0))
     const charWidth = if pixelWidth > 0.0 { reals.Whole(reals.Rounded(pixelWidth * 64.0)) } else { 0 }
     const scale = i32.From(reals.Whole(reals.Rounded(pixelSize * 1024.0))) else { return .None }
     var syntheticBold = false
     var syntheticItalic = false
-    var library usize = 0
+    var strike = 0.0
     var face usize = 0
     var font usize = 0
     var buffer usize = 0
     var languageId usize = 0
     const name = wlCString(language)
-    // SAFETY: the FreeType library, face, HarfBuzz blob, face, font and buffer are created here
-    // and handed to the returned textFace, which releases them in drop.
+    // SAFETY: the FreeType face and the HarfBuzz font and buffer are created here and handed to the
+    // returned textFace, which releases them in drop; the source outlives them on this thread.
     unsafe {
-        var libraryPointer = null<*void>()
-        if ftInitNative(addressOf(libraryPointer)) != 0 return .None
         var facePointer = null<*FreeTypeFace>()
-        if ftNewFaceNative(libraryPointer, pointerFromAddress<*const u8>(usize.From(path.address)), i64.From(file.index), addressOf(facePointer)) != 0 {
+        if ftNewMemoryFaceNative(pointerFromAddress<*void>(usize.From(source.library)), pointerFromAddress<*const u8>(usize.From(source.data)), i64.From(source.length), i64.From(file.index), addressOf(facePointer)) != 0 {
             return .None
         }
-        syntheticBold = file.bold && ((*facePointer).StyleFlags & 2) == 0
+        syntheticBold = file.embolden && ((*facePointer).StyleFlags & 2) == 0
         syntheticItalic = file.slant != 0 && ((*facePointer).StyleFlags & 1) == 0
-        discard ftSetCharSizeNative(facePointer, charWidth, charSize, 72, 72)
-        const blob = hbBlobFromFileNative(pointerFromAddress<*const u8>(usize.From(path.address)))
-        const index = u32.From(file.index) else { return .None }
-        const hbFace = hbFaceCreateNative(blob, index)
-        hbBlobDestroyNative(blob)
-        const hbFont = hbFontCreateNative(hbFace)
-        hbFaceDestroyNative(hbFace)
+        strike = selectFaceStrike(facePointer, pixelSize)
+        if strike == 0.0 { discard ftSetCharSizeNative(facePointer, charWidth, charSize, 72, 72) }
+        const hbFont = hbFontCreateNative(pointerFromAddress<*void>(usize.From(source.face)))
         const signedScale = if gravity >= 2 { 0 - scale } else { scale }
         hbFontSetScaleNative(hbFont, signedScale, signedScale)
         hbFontSetPtemNative(hbFont, nearestF32(pixelSize))
-        library = pointerAddress(libraryPointer)
         face = pointerAddress(facePointer)
         font = pointerAddress(hbFont)
         buffer = pointerAddress(hbBufferCreateNative())
@@ -696,11 +774,11 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
     .Some(own textFace {
         family = text.Copy(file.family) bold = file.bold slant = file.slant hinting = file.hinting
         embolden = syntheticBold oblique = syntheticItalic
-        library = u64.From(library)
         face = u64.From(face)
         font = u64.From(font)
         buffer = u64.From(buffer)
         gravity = gravity language = u64.From(languageId)
+        strike = strike
         pixelSize = pixelSize
         features = parsed.address
         featureCount = parsed.count

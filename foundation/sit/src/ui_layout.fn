@@ -1345,13 +1345,21 @@ fn labelCachedLayout(&state UiState, slot u32, key String) Option<textLayout> {
     result
 }
 
-/// get_char_pixels: the larger of the approximate char and digit widths.
+/// get_char_pixels: the larger of the approximate widths pango_font_get_metrics gives, a character of its sample
+/// sentence and the widest digit rounded to whole pixels.
 fn labelCharPixels(&state UiState, slot u32) i64 {
     withFace<i64>(&state, slot, fn(&face textFace) i64 {
-        var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        var sample = textClusters(&face, "The quick brown fox jumps over the lazy dog.")
         var digits = textClusters(&face, "0123456789")
-        const charWidth = fullWidth(&sample) / 52
-        const digitWidth = fullWidth(&digits) / 10
+        const charWidth = fullWidth(&sample) / 44
+        var digitWidth i64 = 0
+        var index u64 = 0
+        while index < digits.len() {
+            const advance = clusterAt(&digits, index).advance
+            const rounded = (advance + pangoScale() / 2) / pangoScale() * pangoScale()
+            if rounded > digitWidth { digitWidth = rounded }
+            index += 1
+        }
         if charWidth > digitWidth return charWidth
         digitWidth
     })
@@ -1537,7 +1545,7 @@ fn cachedTextFace(&state UiState, family String, weight u32, fontStyle u8, size 
 fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64, hinting bool, stretch i32, language String, gravity u8, privatePath String, code Option<u32>) Option<u64> {
     const prefix = if hinting { "" } else { "unhinted|" }
     const base = prefix + format.U8(gravity) + "|" + format.I32(stretch) + "|" + language + "|" + family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + format.U64(reals.Bits(size)) + "|" + features
-    var key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + format.U64(reals.Bits(factorX)) + "x" + format.U64(reals.Bits(factorY)) }
+    var key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + format.U64(reals.Bits(reals.Rounded(size * factorX * 64.0))) + "x" + format.U64(reals.Bits(reals.Rounded(size * factorY * 64.0))) }
     if privatePath != "" {
         const glyph = code else { 0 }
         key = "private|" + format.U64(text.ByteLen(privatePath)) + "|" + privatePath + "|" + format.U32(glyph) + "|" + key

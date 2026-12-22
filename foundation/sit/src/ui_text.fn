@@ -757,13 +757,17 @@ fn textLayoutPosition(&state UiState, slot u32, &run textRun) [2]i32 {
 fn textSetPositions(&state UiState, slot u32, currentPos i32, selectionBound i32) void {
     var value = textOf(&state, slot)
     var changed = false
+    var moved = false
+    var rebound = false
     if currentPos != -1 && value.currentPos != currentPos {
         value.currentPos = currentPos
         changed = true
+        moved = true
     }
     if selectionBound != -1 && value.selectionBound != selectionBound {
         value.selectionBound = selectionBound
         changed = true
+        rebound = true
     }
     if value.currentPos != value.selectionBound {
         if !value.hasSelectionNode {
@@ -785,6 +789,15 @@ fn textSetPositions(&state UiState, slot u32, currentPos i32, selectionBound i32
         atspiTextCaretChanged(&state, widget)
         atspiTextSelectionBoundChanged(&state, widget)
     }
+    if moved { queueTextNotify(&state, slot, value.owner, "cursor-position") }
+    if rebound { queueTextNotify(&state, slot, value.owner, "selection-bound") }
+}
+
+/// gtk_editable_delegate_notify: a property of the text, also notified on the widget that delegates to it.
+fn queueTextNotify(&state UiState, slot u32, owner WidgetId, property String) void {
+    queueNotifyIn(&state, slot, property)
+    const outer = liveSlot(&state, owner) else { return }
+    if outer != slot { queueNotifyIn(&state, outer, property) }
 }
 
 /// A CSS node that is not a widget, under the node of slot, with its state.

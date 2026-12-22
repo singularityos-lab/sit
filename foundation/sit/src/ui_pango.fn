@@ -809,6 +809,7 @@ fn ShowLayout(canvas Canvas, &layout Layout) void {
                 var mask = newNativeGrid(size[0], size[1])
                 addGlyphCoverage(&mask, &images, size[0], size[1])
                 compositeCoverage(&store, &context, &state, &mask, 1.0)
+                compositeColorGlyphs(&store, &context, &state, &images)
             })
         }
     }
@@ -823,6 +824,11 @@ fn addGlyphCoverage(&mask nativeGrid, &images arena<placedBitmap>, width i32, he
             continue
         }
         var image = taken
+        if image.bitmap.color {
+            images.restore(index, $image)
+            index += 1
+            continue
+        }
         const rows = i32.From(image.bitmap.rows) else { 0 }
         const columns = i32.From(image.bitmap.width) else { 0 }
         var row i32 = 0
@@ -848,4 +854,55 @@ fn addGlyphCoverage(&mask nativeGrid, &images arena<placedBitmap>, width i32, he
         images.restore(index, $image)
         index += 1
     }
+}
+
+/// The color glyphs over the surface with the context's operator and clip, as cairo composites them one by one.
+fn compositeColorGlyphs(&store canvasStore, &context canvasContext, &state canvasGstate, &images arena<placedBitmap>) void {
+    var colored = false
+    var index u64 = 0
+    while index < images.len() {
+        const taken = images.take(index) else {
+            index += 1
+            continue
+        }
+        colored = colored || taken.bitmap.color
+        images.restore(index, $taken)
+        index += 1
+    }
+    if !colored return
+    const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+    var clip = match clipMaskOf(&state, size[0], size[1]) {
+        None: fullCoverage(size[0], size[1])
+        Some(grid): grid
+    }
+    const slot = u64.From(context.surface)
+    const held = store.surfaces.take(slot) else { return }
+    var surface = held
+    index = 0
+    while index < images.len() {
+        const taken = images.take(index) else {
+            index += 1
+            continue
+        }
+        const image = taken
+        index += 1
+        if !image.bitmap.color continue
+        const rows = i32.From(image.bitmap.rows) else { 0 }
+        const columns = i32.From(image.bitmap.width) else { 0 }
+        var row i32 = 0
+        while row < rows {
+            const y = image.y + row
+            var column i32 = 0
+            while column < columns && y >= 0 && y < size[1] {
+                const x = image.x + column
+                const at = (wideOfInt(row) * wideOfInt(columns) + wideOfInt(column)) * 4
+                column += 1
+                if x < 0 || x >= size[0] continue
+                const pixel = [byteUnit(memoryByte(image.bitmap.pixels, at)), byteUnit(memoryByte(image.bitmap.pixels, at + 1)), byteUnit(memoryByte(image.bitmap.pixels, at + 2)), byteUnit(memoryByte(image.bitmap.pixels, at + 3))]
+                compositePixel(&surface.pixels, x, y, pixel, maskCoverage(&clip, x, y), state.operator)
+            }
+            row += 1
+        }
+    }
+    store.surfaces.restore(slot, $surface)
 }

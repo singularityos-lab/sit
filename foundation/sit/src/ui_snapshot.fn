@@ -220,7 +220,7 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     }
     var childClip = clip
     if hidesOverflow(&state, slot) {
-        childClip = .Rounded(boxes.padding)
+        childClip = intersectRoundedClip(clip, boxes.padding)
     }
     var child = widgetLink(&state, slot, 3)
     if kindIsStack(node.kind) {

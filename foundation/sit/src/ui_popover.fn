@@ -412,8 +412,8 @@ fn popoverUpdateLayout(&state UiState, slot u32, layout popupLayout, width i32, 
     storePopover(&state, slot, popover)
     if changed {
         queueAllocate(&state, slot)
+        queueDrawOf(&state, slot)
     }
-    queueDrawOf(&state, slot)
 }
 
 /// The side a popover ends on after the compositor flipped it.
@@ -450,6 +450,7 @@ fn popoverPresentPopup(&state UiState, slot u32) bool {
     storePopover(&state, slot, popover)
     if !popover.surface.mapped return false
     popoverUpdateLayout(&state, slot, layout, size[2], size[3])
+    queueDrawOf(&state, slot)
     true
 }
 
@@ -1318,11 +1319,13 @@ fn popoverShow(id WidgetId) void {
         discard popoverPresentPopup(&state, slot)
         popoverTrackParent(&state, slot)
     })
+    popoverGrabAdd(id)
     widgetDo(id, fn(&state UiState, slot u32) void { popoverMenuAfterShow(&state, slot) })
 }
 
 /// gtk_popover_hide: mnemonics off, unmapped, then ::closed.
 fn popoverHide(id WidgetId) void {
+    popoverGrabRemove(id)
     const hidden = ui.Edit(fn(&state UiState) bool capture(id) {
         const slot = liveSlot(&state, id) else { return false }
         if !isPopoverSlot(&state, slot) return false
@@ -1365,6 +1368,7 @@ fn nativeVisibilityChanged(id WidgetId) void {
         true
     })
     if tooltipWindow return
+    if windowVisibilityChanged(id) return
     const change = ui.Edit(fn(&state UiState) u8 capture(id) {
         const slot = liveSlot(&state, id) else { return 0 }
         if !isPopoverSlot(&state, slot) return 0
@@ -1453,6 +1457,7 @@ fn popoverSurfaceMapped(id WidgetId) void {
         node.presented = true
         restoreWidget(&state, slot, $node)
         popoverUpdateLayout(&state, slot, popover.surface.requestLayout, popover.surface.requestWidth, popover.surface.requestHeight)
+        queueDrawOf(&state, slot)
     })
     flushMapChanges()
     widgetDo(id, fn(&state UiState, slot u32) void {

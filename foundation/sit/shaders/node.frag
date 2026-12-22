@@ -431,7 +431,8 @@ void main() {
         color0 = gradientAt(t);
         alpha = cover * shapeCoverage(shape, position);
     } else if (kind > 5.5) {
-        vec4 sampled = textureLod(group, uv, 0.0);
+        vec2 inside = clamp(uv, min(uvRect.xy, uvRect.zw) + 0.5, max(uvRect.xy, uvRect.zw) - 0.5);
+        vec4 sampled = textureLod(group, inside, 0.0);
         if (mod(floor(params.z / 4.0), 2.0) > 0.5) {
             color0 = colorMatrixOf(sampled);
         } else if (mod(floor(params.z / 8.0), 2.0) > 0.5) {

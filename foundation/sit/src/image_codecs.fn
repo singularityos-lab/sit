@@ -119,6 +119,8 @@ fn premultiplyStraight(&pixels texturePixels) void {
         while index < count {
             const at = usize.From(index * 4)
             const alpha = u32.From(*(base + at + 3))
+            index += 1
+            if alpha == 255 continue
             var channel usize = 0
             while channel < 3 {
                 const product = u32.From(*(base + at + channel)) * alpha + 127
@@ -126,7 +128,6 @@ fn premultiplyStraight(&pixels texturePixels) void {
                 *(base + at + channel) = byteOf(scaled)
                 channel += 1
             }
-            index += 1
         }
     }
 }

@@ -1,0 +1,164 @@
+package sit
+
+/// The live widget holding the last grab a popover took, or noWidget.
+fn currentPopoverGrab(&state UiState) u32 {
+    var index = state.popoverGrabs.len()
+    while index > 0 {
+        index -= 1
+        const id = visitArena<WidgetId, WidgetId>(&state.popoverGrabs, index, fn(value WidgetId) WidgetId { value })
+        const slot = liveSlot(&state, id) else { continue }
+        return slot
+    }
+    noWidget()
+}
+
+/// Whether id holds a grab; takes it off the stack when drop is set, with the grabs of dead widgets.
+fn popoverGrabHeld(&state UiState, id WidgetId, drop bool) bool {
+    var kept = newArena<WidgetId>()
+    var held = false
+    var index u64 = 0
+    while index < state.popoverGrabs.len() {
+        const entry = visitArena<WidgetId, WidgetId>(&state.popoverGrabs, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if sameWidget(entry, id) {
+            held = true
+            if drop { continue }
+        }
+        if liveSlot(&state, entry).IsNone() { continue }
+        discard kept.add(entry)
+    }
+    state.popoverGrabs = $kept
+    held
+}
+
+/// gtk_grab_add of a popover that hides itself.
+fn popoverGrabAdd(id WidgetId) void {
+    const grabs = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const none = [noWidget(), noWidget()]
+        const slot = liveSlot(&state, id) else { return none }
+        if !popoverOf(&state, slot).autohide || !widgetIsSensitive(&state, slot) return none
+        if popoverGrabHeld(&state, id, false) return none
+        const old = currentPopoverGrab(&state)
+        discard state.popoverGrabs.add(id)
+        [old, slot]
+    })
+    grabNotify(grabs[0], grabs[1], true)
+}
+
+/// gtk_grab_remove of a popover.
+fn popoverGrabRemove(id WidgetId) void {
+    const grabs = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const none = [noWidget(), noWidget()]
+        if !popoverGrabHeld(&state, id, true) return none
+        const slot = liveSlot(&state, id) else { return none }
+        [slot, currentPopoverGrab(&state)]
+    })
+    grabNotify(grabs[0], grabs[1], false)
+}
+
+/// gtk_grab_notify: every pointer inside a window learns which widgets the new grab shadows.
+fn grabNotify(old u32, next u32, fromGrab bool) void {
+    if old == next return
+    var foci = ui.Edit(fn(&state UiState) own arena<pointerFocus> {
+        var copied = newArena<pointerFocus>()
+        var index u64 = 0
+        while index < state.pointerFoci.len() {
+            discard copied.add(pointerFocusAt(&state, index))
+            index += 1
+        }
+        copied
+    })
+    var index u64 = 0
+    while index < foci.len() {
+        const focus = visitArena<pointerFocus, pointerFocus>(&foci, index, fn(value pointerFocus) pointerFocus { value })
+        index += 1
+        grabNotifyFocus(focus, old, next, fromGrab)
+    }
+}
+
+/// gtk_window_propagate_grab_notify.
+fn grabNotifyFocus(focus pointerFocus, old u32, next u32, fromGrab bool) void {
+    const target = lookupEffectiveTarget(focus.window, focus.device, focus.sequence)
+    var wasGrabbed = grabHolds(old, target)
+    var isGrabbed = grabHolds(next, target)
+    var widget = target
+    while widget != noWidget() {
+        const parent = widgetParent(widget)
+        const wasShadowed = old != noWidget() && !wasGrabbed
+        const isShadowed = next != noWidget() && !isGrabbed
+        if widget == old { wasGrabbed = false }
+        if widget == next { isGrabbed = false }
+        if wasShadowed == isShadowed return
+        const sensitive = ui.Edit(fn(&state UiState) bool capture(widget) { widgetIsSensitive(&state, widget) })
+        if sensitive {
+            if isShadowed {
+                grabCrossing(widget, old, focus, .GtkGrab)
+            } else {
+                grabCrossing(next, widget, focus, if fromGrab { CrossingMode.GtkGrab } else { CrossingMode.GtkUngrab })
+            }
+        }
+        widgetResetControllers(widget)
+        widget = parent
+    }
+}
+
+fn grabHolds(grab u32, target u32) bool {
+    if grab == noWidget() return false
+    ui.Edit(fn(&state UiState) bool capture(grab, target) { isAncestorOrSelf(&state, grab, target) })
+}
+
+/// _gtk_widget_synthesize_crossing.
+fn grabCrossing(from u32, to u32, focus pointerFocus, mode CrossingMode) void {
+    var crossing = CrossingData {
+        Type = .Pointer
+        Direction = .Out
+        Mode = mode
+        OldTarget = from
+        OldDescendent = noWidget()
+        NewTarget = to
+        NewDescendent = noWidget()
+        Drop = 0
+    }
+    if from != noWidget() {
+        const point = widgetPoint(from, focus.x, focus.y)
+        widgetHandleCrossing(from, crossing, point[0], point[1])
+    }
+    if to == noWidget() return
+    crossing.Direction = .In
+    const point = widgetPoint(to, focus.x, focus.y)
+    widgetHandleCrossing(to, crossing, point[0], point[1])
+}
+
+/// The native a popover or a tooltip window hangs from, or noWidget.
+fn popupParentNative(&state UiState, slot u32) u32 {
+    var parent = noWidget()
+    if isPopoverSlot(&state, slot) { parent = widgetLink(&state, slot, 0) }
+    if isTooltipWindowSlot(&state, slot) { parent = tooltipWindowOf(&state, slot).relativeTo }
+    if parent == noWidget() return noWidget()
+    nativeOf(&state, parent)
+}
+
+/// check_autohide: a press outside the popover holding the grab hides it, with the popovers it hangs
+/// from up to the pressed surface, and goes no further.
+fn pressDismissesPopovers(event InputEvent) bool {
+    if !eventIs(event, .ButtonPress) && !eventIs(event, .TouchBegin) return false
+    const window = event.window
+    var hidden = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(window) {
+        var found = newArena<WidgetId>()
+        var surface = currentPopoverGrab(&state)
+        if surface == noWidget() || surface == window || surface == popupParentNative(&state, window) return found
+        while surface != noWidget() && surface != window && isPopoverSlot(&state, surface) {
+            const popover = popoverOf(&state, surface)
+            if !popover.autohide break
+            if popover.surface.wanted { discard found.add(widgetIdOf(&state, surface)) }
+            surface = popupParentNative(&state, surface)
+        }
+        found
+    })
+    var index u64 = 0
+    while index < hidden.len() {
+        popoverSurfaceUnmapped(visitArena<WidgetId, WidgetId>(&hidden, index, fn(value WidgetId) WidgetId { value }))
+        index += 1
+    }
+    hidden.len() > 0
+}

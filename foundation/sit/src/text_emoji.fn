@@ -1,0 +1,138 @@
+package sit
+
+import reals
+
+@layout(c)
+struct FreeTypeStrike {
+    Height i16
+    Width i16
+    Size i64
+    XPpem i64
+    YPpem i64
+}
+
+extern c fn ftSelectSizeNative(face *FreeTypeFace, strike i32) i32 as FT_Select_Size
+
+/// Selects the embedded strike of a face without outlines that suits pixelSize, the smallest one at least
+/// as large or else the largest, and returns the factor from its pixels to the wanted size; zero for a
+/// scalable face.
+fn selectFaceStrike(face *FreeTypeFace, pixelSize f64) f64 {
+    // SAFETY: AvailableSizes holds NumFixedSizes strikes as long as the face lives.
+    unsafe {
+        if ((*face).FaceFlags & 1) != 0 || (*face).NumFixedSizes <= 0 return 0.0
+        const strikes = pointerCast<*FreeTypeStrike>((*face).AvailableSizes)
+        var chosen i32 = 0
+        var chosenSize = 0.0
+        var index i32 = 0
+        while index < (*face).NumFixedSizes {
+            const offset = usize.From(index) else { return 0.0 }
+            const size = reals.Of((*(strikes + offset)).YPpem) / 64.0
+            const larger = chosenSize < pixelSize && size > chosenSize
+            const closer = size >= pixelSize && size < chosenSize
+            if larger || closer {
+                chosen = index
+                chosenSize = size
+            }
+            index += 1
+        }
+        if chosenSize <= 0.0 || ftSelectSizeNative(face, chosen) != 0 return 0.0
+        return pixelSize / chosenSize
+    }
+}
+
+/// Whether the character at pos is drawn from the emoji font: it has emoji presentation or a variation
+/// selector asks for it, unless one asks for text.
+fn emojiAt(value String, pos u64, end u64) bool {
+    const code = utf8DecodeAt(value, pos)
+    if code < 35 return false
+    const next = pos + utf8SequenceLength(utf8Byte(value, pos))
+    if next < end {
+        const selector = utf8DecodeAt(value, next)
+        if selector == 65039 return true
+        if selector == 65038 return false
+    }
+    hasEmojiPresentation(code)
+}
+
+/// The Emoji_Presentation property.
+fn hasEmojiPresentation(code u32) bool {
+    if code < 0x231A || code > 0x1FAF8 return false
+    if code < 0x1F000 {
+        const spans [68]u32 = [
+            0x231A, 0x231B, 0x23E9, 0x23EC, 0x23F0, 0x23F0, 0x23F3, 0x23F3, 0x25FD, 0x25FE, 0x2614, 0x2615,
+            0x2648, 0x2653, 0x267F, 0x267F, 0x2693, 0x2693, 0x26A1, 0x26A1, 0x26AA, 0x26AB, 0x26BD, 0x26BE,
+            0x26C4, 0x26C5, 0x26CE, 0x26CE, 0x26D4, 0x26D4, 0x26EA, 0x26EA, 0x26F2, 0x26F3, 0x26F5, 0x26F5,
+            0x26FA, 0x26FA, 0x26FD, 0x26FD, 0x2705, 0x2705, 0x270A, 0x270B, 0x2728, 0x2728, 0x274C, 0x274C,
+            0x274E, 0x274E, 0x2753, 0x2755, 0x2757, 0x2757, 0x2795, 0x2797, 0x27B0, 0x27B0, 0x27BF, 0x27BF,
+            0x2B1B, 0x2B1C, 0x2B50, 0x2B50, 0x2B55, 0x2B55, 0x2B55, 0x2B55
+        ]
+        var index usize = 0
+        while index < 68 {
+            if code >= spans[index] && code <= spans[index + 1] return true
+            index += 2
+        }
+        return false
+    }
+    const spans [94]u32 = [
+        0x1F004, 0x1F004, 0x1F0CF, 0x1F0CF, 0x1F18E, 0x1F18E, 0x1F191, 0x1F19A, 0x1F1E6, 0x1F1FF, 0x1F201, 0x1F201,
+        0x1F21A, 0x1F21A, 0x1F22F, 0x1F22F, 0x1F232, 0x1F236, 0x1F238, 0x1F23A, 0x1F250, 0x1F251, 0x1F300, 0x1F320,
+        0x1F32D, 0x1F335, 0x1F337, 0x1F37C, 0x1F37E, 0x1F393, 0x1F3A0, 0x1F3CA, 0x1F3CF, 0x1F3D3, 0x1F3E0, 0x1F3F0,
+        0x1F3F4, 0x1F3F4, 0x1F3F8, 0x1F43E, 0x1F440, 0x1F440, 0x1F442, 0x1F4FC, 0x1F4FF, 0x1F53D, 0x1F54B, 0x1F54E,
+        0x1F550, 0x1F567, 0x1F57A, 0x1F57A, 0x1F595, 0x1F596, 0x1F5A4, 0x1F5A4, 0x1F5FB, 0x1F64F, 0x1F680, 0x1F6C5,
+        0x1F6CC, 0x1F6CC, 0x1F6D0, 0x1F6D2, 0x1F6D5, 0x1F6D7, 0x1F6DC, 0x1F6DF, 0x1F6EB, 0x1F6EC, 0x1F6F4, 0x1F6FC,
+        0x1F7E0, 0x1F7EB, 0x1F7F0, 0x1F7F0, 0x1F90C, 0x1F93A, 0x1F93C, 0x1F945, 0x1F947, 0x1F9FF, 0x1FA70, 0x1FA7C,
+        0x1FA80, 0x1FA89, 0x1FA8F, 0x1FAC6, 0x1FACE, 0x1FADC, 0x1FADF, 0x1FAE9, 0x1FAF0, 0x1FAF8
+    ]
+    var index usize = 0
+    while index < 94 {
+        if code >= spans[index] && code <= spans[index + 1] return true
+        index += 2
+    }
+    false
+}
+
+/// The color bitmap of glyph from the selected strike, scaled by factor; None when the glyph has none.
+fn colorGlyph(address u64, glyph u32, factor f64) Option<own glyphBitmap> {
+    var pixels = emptyTexturePixels()
+    var left i32 = 0
+    var top i32 = 0
+    // SAFETY: address is a live FT_Face; its slot is read right after loading and each row holds width BGRA pixels.
+    unsafe {
+        const face = pointerFromAddress<*FreeTypeFace>(usize.From(address))
+        if ftLoadGlyphNative(face, glyph, 1048576) != 0 return .None
+        const slot = (*face).Glyph
+        const bitmap = (*slot).Bitmap
+        if bitmap.PixelMode != 7 || bitmap.Pitch <= 0 return .None
+        const width = i32.From(bitmap.Width) else { return .None }
+        const height = i32.From(bitmap.Rows) else { return .None }
+        if width == 0 || height == 0 return .None
+        pixels = newTexturePixels(width, height)
+        const target = texturePixelsBase(&pixels)
+        const pitch = usize.From(wideOfInt(bitmap.Pitch))
+        const columns = usize.From(bitmap.Width)
+        var y usize = 0
+        while y < usize.From(bitmap.Rows) {
+            var from = bitmap.Buffer + y * pitch
+            var to = target + y * columns * 4
+            var x usize = 0
+            while x < columns {
+                *to = *(from + 2)
+                *(to + 1) = *(from + 1)
+                *(to + 2) = *from
+                *(to + 3) = *(from + 3)
+                from = from + 4
+                to = to + 4
+                x += 1
+            }
+            y += 1
+        }
+        left = wholeInt(reals.Rounded(realOf((*slot).BitmapLeft) * factor))
+        top = wholeInt(reals.Rounded(realOf((*slot).BitmapTop) * factor))
+    }
+    const width = largerInt(wholeInt(reals.Rounded(realOf(pixels.width) * factor)), 1)
+    const height = largerInt(wholeInt(reals.Rounded(realOf(pixels.height) * factor)), 1)
+    var scaled = scaledPixels(&pixels, width, height)
+    const across = u32.From(width) else { return .None }
+    const rows = u32.From(height) else { return .None }
+    .Some(own glyphBitmap { color = true width = across rows = rows left = left top = top pixels = texturePixelsBytes(&scaled) })
+}

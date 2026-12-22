@@ -898,7 +898,7 @@ task fileChooserPortal($request portalRequest, parent WidgetId, $cancellation Op
     var asked = request
     var exported Option<exportedWindow> = .None
     if parent.Slot != noWidget() {
-        const surface = launchSurfaceOfWindow(parent)
+        const surface = launchExportableSurface(parent)
         match launchExportToplevel(surface) {
             Some(window): {
                 asked.parentWindow = text.Copy(window.handle)

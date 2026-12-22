@@ -296,16 +296,22 @@ fn layoutCoverage(&state UiState, id u64, code u32) bool {
     covered
 }
 
-fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, &iter AttrIterator) u32 {
+fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, emoji bool, &iter AttrIterator) u32 {
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
     var family = text.Copy(font.family)
+    const language = if emoji { "und-zsye" } else { text.Copy(font.language) }
     var id u64 = 0
     var glyph Option<u32> = .None
-    if font.fontPath == "" {
+    if emoji {
+        family = "emoji"
+        id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, language, font.gravity)
+    }
+    if !emoji && font.fontPath == "" {
         family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
         if family == "" || family == font.family return primary
         id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity)
-    } else {
+    }
+    if !emoji && font.fontPath != "" {
         glyph = .Some(code)
         const privateFace = cachedTextFaceIn(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity, font.fontPath, glyph) else { return primary }
         id = privateFace
@@ -328,8 +334,8 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     layoutLineHeight(&style, relative, absolute)
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
-        stretch = font.stretch language = text.Copy(font.language)
-        fontPath = text.Copy(font.fontPath) fontGlyph = glyph
+        stretch = font.stretch language = text.Copy(language)
+        fontPath = if emoji { "" } else { text.Copy(font.fontPath) } fontGlyph = glyph
         primary = primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
     })
     tvU32OfWide(display.styles.add(style))
@@ -354,6 +360,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
     var pos = start
     var rtl = false
     var emoji = false
+    var emojiStyle = primary
     while pos < end {
         const code = utf8DecodeAt(display.layoutText, pos)
         const step = utf8SequenceLength(utf8Byte(display.layoutText, pos))
@@ -369,10 +376,18 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
                 if next == 40 || next == 91 || next == 123 { selected = primary }
             }
         }
-        if fallback && probe >= 128 && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
+        const drawnColored = fallback && emojiAt(display.layoutText, pos, end)
+        if drawnColored {
+            if emojiStyle == primary || !layoutCoverage(&state, tvStyleAt(&display.styles, u64.From(emojiStyle)).face, code) {
+                emojiStyle = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, true, &iter)
+            }
+            selected = emojiStyle
+        }
+        const colored = drawnColored && selected != primary
+        if fallback && !colored && probe >= 128 && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
             selected = current
             if current == primary || !layoutCoverage(&state, style.face, probe) {
-                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, &iter)
+                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, false, &iter)
             }
         }
         const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
@@ -404,7 +419,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
             rtl = direction
             first = pos
         }
-        emoji = code >= 127744 && code <= 129791
+        emoji = colored || (code >= 127744 && code <= 129791)
         pos += step
     }
     if end > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, end) }

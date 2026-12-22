@@ -103,9 +103,19 @@ fn editProvider(&state UiState, slot u32, visitor fn(&styleProvider) void) void 
     state.providers.restore(index, $provider)
 }
 
-/// Rebuilds the display's stylesheet from every attached provider, lowest priority first and,
-/// at equal priority, in the order they were added, then restyles every widget.
+/// Marks the display's stylesheet stale and restyles every widget; the providers are parsed once, by the first style
+/// that needs them, however many changed before it.
 fn rebuildCascade(&state UiState) void {
+    state.cascadeStale = true
+    state.iconPalettes.clear()
+    restyleAll(&state)
+}
+
+/// Rebuilds a stale stylesheet from every attached provider, lowest priority first and, at equal priority, in the
+/// order they were added.
+fn ensureCascade(&state UiState) void {
+    if !state.cascadeStale return
+    state.cascadeStale = false
     var order = newArena<u64>()
     var index u64 = 0
     while index < state.providers.len() {
@@ -134,9 +144,7 @@ fn rebuildCascade(&state UiState) void {
     var sheet = sheetOfProviders(&state, &order)
     state.index = buildCssIndex(&sheet)
     state.sheet = sheet
-    state.iconPalettes.clear()
     rebuildStyleCascades(&state)
-    restyleAll(&state)
 }
 
 fn insertArenaAt(&values arena<u64>, position u64, value u64) void {

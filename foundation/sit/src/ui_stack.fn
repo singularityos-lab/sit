@@ -79,7 +79,7 @@ fn newStackState() stackState {
         duration = 200
         hhomogeneous = true
         vhomogeneous = true
-        interpolateSize = false
+        interpolateSize = true
         tick = 0
         firstFrameSkipped = false
         tracker = newProgressTracker()
@@ -717,6 +717,25 @@ fn namedPage(name String, title String, named bool) stackPageInfo {
     page
 }
 
+/// The most of a stack the scrolled windows around it ever show; a size transition runs up to there, since what
+/// lies beyond is never seen to move.
+fn stackVisibleLimit(&state UiState, slot u32, orientation Orientation) i32 {
+    var limit i32 = 2147483647
+    var ancestor = widgetLink(&state, slot, 0)
+    while ancestor != noWidget() {
+        if widgetKindOf(&state, ancestor) == .ScrolledWindow {
+            const scrolled = scrolledOf(&state, ancestor)
+            const most = match orientation {
+                Horizontal: scrolled.maxContentWidth
+                Vertical: scrolled.maxContentHeight
+            }
+            if most >= 0 { limit = smallerInt(limit, most) }
+        }
+        ancestor = widgetLink(&state, ancestor, 0)
+    }
+    limit
+}
+
 /// gtk_stack_measure.
 fn stackMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
     const stack = stackOf(&state, slot)
@@ -778,6 +797,10 @@ fn stackMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) 
         child = next
     }
     if interpolating && !stackHomogeneous(stack, orientation) {
+        const limit = stackVisibleLimit(&state, slot, orientation)
+        lastSize = smallerInt(lastSize, limit)
+        minimum = smallerInt(minimum, limit)
+        natural = smallerInt(natural, limit)
         minimum = clampedInt(reals.Ceil(realOf(lastSize) * (1.0 - t) + realOf(minimum) * t))
         natural = clampedInt(reals.Ceil(realOf(lastSize) * (1.0 - t) + realOf(natural) * t))
     }
@@ -1497,6 +1520,7 @@ struct Stack implements Widget {
         stackValue(self.id).vhomogeneous
     }
 
+    /// gtk_stack_set_interpolate_size; on by default, so a stack sized by its page moves smoothly between sizes.
     fn SetInterpolateSize(self, interpolateSize bool) void {
         const stack = self.id
         ui.Edit(fn(&state UiState) void capture(stack, interpolateSize) {

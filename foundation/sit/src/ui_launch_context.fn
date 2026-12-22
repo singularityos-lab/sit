@@ -14,6 +14,7 @@ struct windowLaunchSurface {
     slot u32
     generation u32
     surface u64
+    toplevel bool
 }
 
 /// The Wayland state launch contexts and portals read: the display, activation, seat focus and serials.
@@ -117,12 +118,13 @@ fn launchStatePointerSerial(serial u32) void {
     })
 }
 
-fn updateLaunchSurface(&state UiState, id WidgetId, surface u64) bool {
+fn updateLaunchSurface(&state UiState, id WidgetId, surface u64, toplevel bool) bool {
     var index u64 = 0
     while index < state.launch.windows.len() {
-        const updated = editArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(&entry windowLaunchSurface) bool capture(id, surface) {
+        const updated = editArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(&entry windowLaunchSurface) bool capture(id, surface, toplevel) {
             if entry.slot != id.Slot || entry.generation != id.Generation return false
             entry.surface = surface
+            entry.toplevel = toplevel
             true
         })
         if updated return true
@@ -131,11 +133,11 @@ fn updateLaunchSurface(&state UiState, id WidgetId, surface u64) bool {
     false
 }
 
-/// Records the surface of a presented toplevel for handle export.
-fn launchStateWindowAdd(id WidgetId, surface u64) void {
-    ui.Edit(fn(&state UiState) void capture(id, surface) {
-        if updateLaunchSurface(&state, id, surface) return
-        discard state.launch.windows.add(windowLaunchSurface { slot = id.Slot generation = id.Generation surface = surface })
+/// Records the surface of a presented window; only an xdg toplevel has a handle to export.
+fn launchStateWindowAdd(id WidgetId, surface u64, toplevel bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, surface, toplevel) {
+        if updateLaunchSurface(&state, id, surface, toplevel) return
+        discard state.launch.windows.add(windowLaunchSurface { slot = id.Slot generation = id.Generation surface = surface toplevel = toplevel })
     })
 }
 
@@ -143,7 +145,7 @@ fn launchStateWindowAdd(id WidgetId, surface u64) void {
 fn launchStateWindowRemove(slot u32, generation u32) void {
     const id = WidgetId { Slot = slot Generation = generation }
     ui.Edit(fn(&state UiState) void capture(id) {
-        discard updateLaunchSurface(&state, id, 0)
+        discard updateLaunchSurface(&state, id, 0, false)
     })
 }
 
@@ -156,6 +158,23 @@ fn launchSurfaceOfWindow(id WidgetId) u64 {
                 if item.slot == id.Slot && item.generation == id.Generation {
                     return item.surface
                 }
+                0
+            })
+            if surface != 0 return surface
+            index += 1
+        }
+        0
+    })
+}
+
+/// The raw wl_surface of a window whose handle can be exported, 0 for layer surfaces, popups and drag icons,
+/// which the exporter rejects with a protocol error.
+fn launchExportableSurface(id WidgetId) u64 {
+    ui.Edit(fn(&state UiState) u64 capture(id) {
+        var index u64 = 0
+        while index < state.launch.windows.len() {
+            const surface = visitArena<windowLaunchSurface, u64>(&state.launch.windows, index, fn(item windowLaunchSurface) u64 capture(id) {
+                if item.toplevel && item.slot == id.Slot && item.generation == id.Generation return item.surface
                 0
             })
             if surface != 0 return surface
@@ -290,7 +309,7 @@ fn launchExportToplevel(surfaceRaw u64) Option<exportedWindow> {
 
 /// gtk_window_export_handle for a presented sit window.
 fn launchExportWindow(window Window) Option<exportedWindow> {
-    const surface = launchSurfaceOfWindow(window.Id())
+    const surface = launchExportableSurface(window.Id())
     if surface == 0 return .None
     launchExportToplevel(surface)
 }

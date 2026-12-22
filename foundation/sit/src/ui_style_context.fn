@@ -228,6 +228,7 @@ fn lookupNamedColorIn(&colors arena<cssColorDefinition>, name String, &scope css
 fn widgetLookupColor(id WidgetId, name String) Option<Rgba> {
     ui.Edit(fn(&state UiState) Option<Rgba> capture(id, name) {
         const slot = liveSlot(&state, id) else { return .None }
+        ensureCascade(&state)
         const current = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
         const cascade = readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.cascade })
         var scope = cssScope(current, false)

@@ -708,7 +708,7 @@ fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid>
         const aliased = clip.antialias == 1
         var coverage = fillFixedPath(&clip.path, width, height, evenOdd)
         if aliased {
-            thresholdCoverage(&coverage, width, height)
+            thresholdCoverage(&coverage)
         }
         state.clips.restore(index, $clip)
         index += 1
@@ -716,7 +716,7 @@ fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid>
             None: { mask = .Some($coverage) }
             Some(previous): {
                 var combined = previous
-                multiplyCoverage(&combined, &coverage, width, height)
+                multiplyCoverage(&combined, &coverage)
                 mask = .Some($combined)
             }
         }
@@ -724,11 +724,12 @@ fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid>
     mask
 }
 
-fn multiplyCoverage(&target nativeGrid, &other nativeGrid, width i32, height i32) void {
-    var y i32 = 0
-    while y < height {
-        var x i32 = 0
-        while x < width {
+fn multiplyCoverage(&target nativeGrid, &other nativeGrid) void {
+    const box = target.touched
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
             const index = gridIndex(&target, x, y)
             const product = maskCoverage(&target, x, y) * maskCoverage(&other, x, y)
             setMaskCoverage(&target, index, product)
@@ -739,11 +740,12 @@ fn multiplyCoverage(&target nativeGrid, &other nativeGrid, width i32, height i32
 }
 
 /// CAIRO_ANTIALIAS_NONE: a pixel is in when its sample point is.
-fn thresholdCoverage(&mask nativeGrid, width i32, height i32) void {
-    var y i32 = 0
-    while y < height {
-        var x i32 = 0
-        while x < width {
+fn thresholdCoverage(&mask nativeGrid) void {
+    const box = mask.touched
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
             const index = gridIndex(&mask, x, y)
             var value = 0.0
             if maskCoverage(&mask, x, y) >= 0.5 {
@@ -854,11 +856,12 @@ fn wrapCoordinate(value i32, size i32, extend u8) Option<i32> {
     .Some(folded)
 }
 
+/// One BGRA surface texel as premultiplied RGBA.
 fn sampleSurfaceTexel(&pixels texturePixels, x i32, y i32, extend u8) [4]f64 {
     const sx = wrapCoordinate(x, pixels.width, extend) else { return [0.0, 0.0, 0.0, 0.0] }
     const sy = wrapCoordinate(y, pixels.height, extend) else { return [0.0, 0.0, 0.0, 0.0] }
     const value = surfacePixelAt(&pixels, sx, sy)
-    [byteUnit(value[0]), byteUnit(value[1]), byteUnit(value[2]), byteUnit(value[3])]
+    [byteUnit(value[2]), byteUnit(value[1]), byteUnit(value[0]), byteUnit(value[3])]
 }
 
 /// A surface pattern sampled at a point of pattern space: nearest for the fast filters, else bilinear.
@@ -889,19 +892,14 @@ fn sampleSurfacePattern(&pixels texturePixels, point [2]f64, extend u8, filter u
     out
 }
 
-/// The premultiplied colour the source gives the device pixel x, y.
-fn sourceColorAt(&store canvasStore, &state canvasGstate, x i32, y i32) [4]f64 {
-    const index = u64.From(state.source)
-    const taken = store.patterns.take(index) else { return [0.0, 0.0, 0.0, 0.0] }
-    var pattern = taken
-    var color = [0.0, 0.0, 0.0, 0.0]
+/// The premultiplied colour pattern gives the device pixel x, y.
+fn sourceColorAt(&store canvasStore, &pattern canvasPattern, inverse svgMatrix, x i32, y i32) [4]f64 {
     if pattern.kind == patternSolid() {
         const alpha = pattern.color[3]
-        color = [pattern.color[0] * alpha, pattern.color[1] * alpha, pattern.color[2] * alpha, alpha]
-        store.patterns.restore(index, $pattern)
-        return color
+        return [pattern.color[0] * alpha, pattern.color[1] * alpha, pattern.color[2] * alpha, alpha]
     }
-    const user = applyMatrix(state.sourceInverse, realOf(x) + 0.5, realOf(y) + 0.5)
+    var color = [0.0, 0.0, 0.0, 0.0]
+    const user = applyMatrix(inverse, realOf(x) + 0.5, realOf(y) + 0.5)
     const space = applyMatrix(pattern.matrix, user[0], user[1])
     if pattern.kind == patternLinear() {
         const dx = pattern.geometry[2] - pattern.geometry[0]
@@ -929,18 +927,37 @@ fn sourceColorAt(&store canvasStore, &state canvasGstate, x i32, y i32) [4]f64 {
     }
     if pattern.kind == patternSurface() {
         const surfaceIndex = u64.From(pattern.surface)
-        const found = store.surfaces.take(surfaceIndex) else {
-            store.patterns.restore(index, $pattern)
-            return color
-        }
+        const found = store.surfaces.take(surfaceIndex) else { return color }
         var surface = found
         if surface.live && surface.generation == pattern.surfaceGeneration {
             color = sampleSurfacePattern(&surface.pixels, space, pattern.extend, pattern.filter)
         }
         store.surfaces.restore(surfaceIndex, $surface)
     }
-    store.patterns.restore(index, $pattern)
     color
+}
+
+/// The colour as one ARGB word, eight bits a channel, as pixman stores a premultiplied pixel.
+fn packedColor(color [4]f64) u32 {
+    (colorByte(color[3]) << 24) | (colorByte(color[0]) << 16) | (colorByte(color[1]) << 8) | colorByte(color[2])
+}
+
+/// UN8x4_MUL_UN8: every channel of pixel times factor, as mulUn8 rounds it.
+fn packedScale(pixel u32, factor u32) u32 {
+    const even = (pixel & 16711935) * factor + 8388736
+    const odd = ((pixel >> 8) & 16711935) * factor + 8388736
+    const low = ((even + ((even >> 8) & 16711935)) >> 8) & 16711935
+    const high = ((odd + ((odd >> 8) & 16711935)) >> 8) & 16711935
+    low | (high << 8)
+}
+
+/// UN8x4_ADD_UN8x4: the sum of every channel, saturating at 255.
+fn packedAdd(first u32, second u32) u32 {
+    const even = (first & 16711935) + (second & 16711935)
+    const odd = ((first >> 8) & 16711935) + ((second >> 8) & 16711935)
+    const low = (even | (16777472 - ((even >> 8) & 16711935))) & 16711935
+    const high = (odd | (16777472 - ((odd >> 8) & 16711935))) & 16711935
+    low | (high << 8)
 }
 
 /// Composites the source through coverage, the clip and alpha onto the context's surface with its operator.
@@ -949,43 +966,103 @@ fn compositeCoverage(&store canvasStore, &context canvasContext, &state canvasGs
     const width = size[0]
     const height = size[1]
     if width <= 0 || height <= 0 return
+    var box = cover.touched
+    if box[2] <= box[0] || box[3] <= box[1] return
+    var clipped = true
     var clip = match clipMaskOf(&state, width, height) {
-        None: fullCoverage(width, height)
+        None: {
+            clipped = false
+            newNativeGrid(1, 1)
+        }
         Some(grid): grid
     }
+    if clipped {
+        const inner = clip.touched
+        box = [largerInt(box[0], inner[0]), largerInt(box[1], inner[1]), smallerInt(box[2], inner[2]), smallerInt(box[3], inner[3])]
+        if box[2] <= box[0] || box[3] <= box[1] return
+    }
+    const source = u64.From(state.source)
+    const held = store.patterns.take(source) else { return }
+    var pattern = held
+    const inverse = state.sourceInverse
+    const sampled = pattern.kind == patternSurface()
+    const solid = pattern.kind == patternSolid()
     var colors = newArena<[4]f64>()
-    var y i32 = 0
-    while y < height {
-        var x i32 = 0
-        while x < width {
-            if maskCoverage(&cover, x, y) > 0.0 {
-                discard colors.add(sourceColorAt(&store, &state, x, y))
-            } else {
-                discard colors.add([0.0, 0.0, 0.0, 0.0])
+    var y = box[1]
+    while sampled && y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            if gridF32(&cover, cellIndex(width, x, y)) > 0.0 {
+                discard colors.add(sourceColorAt(&store, &pattern, inverse, x, y))
             }
             x += 1
         }
         y += 1
     }
     const index = u64.From(context.surface)
-    const taken = store.surfaces.take(index) else { return }
+    const taken = store.surfaces.take(index) else {
+        store.patterns.restore(source, $pattern)
+        return
+    }
     var surface = taken
+    var color = [0.0, 0.0, 0.0, 0.0]
+    if solid { color = sourceColorAt(&store, &pattern, inverse, 0, 0) }
+    var packed = packedColor(color)
+    const wholeMask = colorByte(alpha)
+    const over = state.operator == 2
     var cell u64 = 0
-    y = 0
-    while y < height {
-        var x i32 = 0
-        while x < width {
-            const amount = alpha * maskCoverage(&cover, x, y) * maskCoverage(&clip, x, y)
-            const color = visitArena<[4]f64, [4]f64>(&colors, cell, fn(value [4]f64) [4]f64 { value })
-            cell += 1
-            if amount > 0.0 {
-                compositePixel(&surface.pixels, x, y, color, amount, state.operator)
+    y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            const at = cellIndex(width, x, y)
+            const level = gridF32(&cover, at)
+            if level > 0.0 {
+                if sampled {
+                    color = visitArena<[4]f64, [4]f64>(&colors, cell, fn(value [4]f64) [4]f64 { value })
+                    cell += 1
+                }
+                const window = if clipped { gridF32(&clip, at) } else { 255.0 }
+                var mask = wholeMask
+                var amount = alpha
+                if level != 255.0 || window != 255.0 {
+                    amount = alpha * (f64.From(level) / 255.0) * (f64.From(window) / 255.0)
+                    mask = colorByte(amount)
+                }
+                if mask > 0 {
+                    if !solid {
+                        if !sampled { color = sourceColorAt(&store, &pattern, inverse, x, y) }
+                        packed = packedColor(color)
+                    }
+                    if over {
+                        compositeOver(&surface.pixels, at, packed, mask)
+                    } else {
+                        compositePixel(&surface.pixels, x, y, color, amount, state.operator)
+                    }
+                }
             }
             x += 1
         }
         y += 1
     }
     store.surfaces.restore(index, $surface)
+    store.patterns.restore(source, $pattern)
+}
+
+/// pixman's OVER of one premultiplied word through a mask byte.
+fn compositeOver(&pixels texturePixels, index usize, source u32, mask u32) void {
+    var masked = source
+    if mask != 255 { masked = packedScale(source, mask) }
+    const through u32 = 255 - (masked >> 24)
+    // SAFETY: callers index pixels below width * height, stored four bytes each from an aligned allocation.
+    unsafe {
+        const at = pointerFromAddress<*u32>(usize.From(pixels.memory)) + index
+        if through == 0 {
+            *at = masked
+        } else {
+            *at = packedAdd(masked, packedScale(*at, through))
+        }
+    }
 }
 
 /// One pixel of pixman's OVER, SRC or CLEAR with a mask byte, on BGRA premultiplied storage.
@@ -1024,7 +1101,7 @@ fn fillCoverageOf(&context canvasContext, &state canvasGstate, &store canvasStor
     if size[0] <= 0 || size[1] <= 0 return newNativeGrid(1, 1)
     var coverage = fillFixedPath(&context.path, size[0], size[1], state.evenOdd)
     if state.antialias == 1 {
-        thresholdCoverage(&coverage, size[0], size[1])
+        thresholdCoverage(&coverage)
     }
     coverage
 }
@@ -1042,7 +1119,7 @@ fn strokeCoverageOf(&context canvasContext, &state canvasGstate, &store canvasSt
     var polygons = strokeContours(&contours, style)
     var coverage = rasterizeContours(&polygons, size[0], size[1], false)
     if state.antialias == 1 {
-        thresholdCoverage(&coverage, size[0], size[1])
+        thresholdCoverage(&coverage)
     }
     coverage
 }
@@ -1933,15 +2010,11 @@ fn inverseOrIdentity(matrix svgMatrix) svgMatrix {
 
 fn fullCoverage(width i32, height i32) own nativeGrid {
     var grid = newNativeGrid(width, height)
-    var y i32 = 0
-    while y < height {
-        var x i32 = 0
-        while x < width {
-            const index = gridIndex(&grid, x, y)
-            setMaskCoverage(&grid, index, 1.0)
-            x += 1
-        }
-        y += 1
+    const count = cellIndex(width, 0, height)
+    var index usize = 0
+    while index < count {
+        setGridF32(&grid, index, 255.0)
+        index += 1
     }
     grid
 }

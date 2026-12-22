@@ -108,6 +108,10 @@ fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId
             gpuReal(reals.Of(i64.From(slot.X + slot.Width)) / size),
             gpuReal(reals.Of(i64.From(slot.Y + slot.Height)) / size)
         ]
+        if slot.Color {
+            discard nodes.add(TextureNode(left, upper, width, height, uv, gpuReal(color.Alpha), clip))
+            continue
+        }
         var node = GlyphNode(left, upper, width, height, uv, color, clip)
         if mask.overlaps {
             linkGlyphOverlap(&trail, &node, whole + i64.From(slot.Left), top - i64.From(slot.Top), slot)
@@ -191,6 +195,10 @@ fn TextRunNodesMapped(&nodes arena<GpuNode>, &atlas GlyphAtlas, $shaped own aren
             gpuReal(reals.Of(i64.From(slot.X + slot.Width)) / size),
             gpuReal(reals.Of(i64.From(slot.Y + slot.Height)) / size)
         ]
+        if slot.Color {
+            discard nodes.add(TextureNode(gpuReal(left), gpuReal(upper), gpuReal(width), gpuReal(height), uv, gpuReal(color.Alpha), bounds))
+            continue
+        }
         var node = GlyphNode(gpuReal(left), gpuReal(upper), gpuReal(width), gpuReal(height), uv, color, bounds)
         if mask.overlaps {
             linkGlyphOverlap(&trail, &node, whole + i64.From(slot.Left), top - i64.From(slot.Top), slot)

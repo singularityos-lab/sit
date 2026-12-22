@@ -2543,8 +2543,18 @@ fn setCssCustom(&style cssStyle, name String, $value own arena<cssToken>) void {
     style.customs = newCssCustomSet(cssCustomList { items = items })
 }
 
+/// The styles a parser tries its declarations on, made once for a whole stylesheet.
+struct cssProbe {
+    style Option<own cssStyle>
+    parent Option<own cssStyle>
+}
+
+fn newCssProbe() cssProbe {
+    cssProbe { style = .Some(own initialCssStyle("", 16.0)) parent = .Some(own initialCssStyle("", 16.0)) }
+}
+
 /// Checks a declaration at parse time, the way GTK drops invalid declarations before the cascade.
-fn cssDeclarationValid(property cssProperty, &tokens arena<cssToken>, &colors arena<cssColorDefinition>) bool {
+fn cssDeclarationValid(&probe cssProbe, property cssProperty, &tokens arena<cssToken>, &colors arena<cssColorDefinition>) bool {
     match property {
         Unknown: { return false }
         Custom: { return true }
@@ -2557,9 +2567,18 @@ fn cssDeclarationValid(property cssProperty, &tokens arena<cssToken>, &colors ar
         All: { return false }
         _: {}
     }
-    var scratch = initialCssStyle("", 16.0)
-    var parent = initialCssStyle("", 16.0)
-    applyCssDeclaration(&scratch, &parent, property, &tokens, &colors, true)
+    var scratch = match replace probe.style with .None {
+        None: panic("css probe is lent out")
+        Some(found): found
+    }
+    var parent = match replace probe.parent with .None {
+        None: panic("css probe is lent out")
+        Some(found): found
+    }
+    const valid = applyCssDeclaration(&scratch, &parent, property, &tokens, &colors, true)
+    probe.style = .Some(scratch)
+    probe.parent = .Some(parent)
+    valid
 }
 
 fn cssPass(property cssProperty) u8 {

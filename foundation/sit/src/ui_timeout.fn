@@ -138,15 +138,26 @@ fn nextTimeoutDeadline() u64 {
 /// g_main_context_dispatch of the sources: of those ready, the ones at the most urgent priority run, each outside
 /// any borrow, and the finished ones are dropped.
 fn dispatchTimeouts() bool {
+    dispatchTimeoutsAbove(sourceNeverPriority())
+}
+
+/// The sources more urgent than an idle one: idle work waits until no event is left to handle.
+fn dispatchUrgentTimeouts() bool {
+    dispatchTimeoutsAbove(PriorityDefaultIdle())
+}
+
+fn sourceNeverPriority() i32 { 2147483647 }
+
+fn dispatchTimeoutsAbove(limit i32) bool {
     const previous = swapInputDispatch(false)
-    const ran = dispatchDueSources()
+    const ran = dispatchDueSources(limit)
     discard swapInputDispatch(previous)
     ran
 }
 
-fn dispatchDueSources() bool {
+fn dispatchDueSources(limit i32) bool {
     const now = monotonicNanoseconds()
-    var due = events.Edit(fn(&table eventTable) own arena<u32> capture(now) {
+    var due = events.Edit(fn(&table eventTable) own arena<u32> capture(now, limit) {
         var ids = newArena<u32>()
         var best i32 = 0
         var any = false
@@ -156,7 +167,7 @@ fn dispatchDueSources() bool {
                 index += 1
                 continue
             }
-            if found.live && found.due <= now && (!any || found.priority < best) {
+            if found.live && found.due <= now && found.priority < limit && (!any || found.priority < best) {
                 best = found.priority
                 any = true
             }

@@ -290,7 +290,7 @@ fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32
     pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     const id = WidgetId { Slot = wish.slot Generation = wish.generation }
     registerReadbackChannel(id, $readbackSender)
-    launchStateWindowAdd(id, surface.raw)
+    launchStateWindowAdd(id, surface.raw, false)
     own windowRecord {
         slot = wish.slot
         generation = wish.generation

@@ -177,7 +177,7 @@ fn pictureSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snaps
         var style = takeStyle(&state, slot)
         const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
         restoreStyle(&state, slot, $style)
-        contentClip = .Rounded(boxes.padding)
+        contentClip = intersectRoundedClip(clip, boxes.padding)
     }
     const width = geometry[2]
     const height = geometry[3]

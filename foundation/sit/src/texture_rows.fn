@@ -1,0 +1,287 @@
+package sit
+
+import reals
+import std.bytes
+
+/// The zeroed memory a conversion or a scale works in, released with its owner.
+struct pixelScratch {
+    memory u64
+
+    fn drop(&self) void {
+        if self.memory == 0 return
+        // SAFETY: memory came from nativeZeroed and is released once here.
+        unsafe { nativeRelease(pointerFromAddress<*void>(usize.From(self.memory))) }
+    }
+}
+
+fn newPixelScratch(size u64) own pixelScratch {
+    const memory = nativeZeroed(usize.From(size))
+    own pixelScratch { memory = u64.From(pointerAddress(memory)) }
+}
+
+fn scratchBytes(&scratch pixelScratch) *u8 {
+    // SAFETY: memory is a live allocation owned by scratch.
+    unsafe { return pointerFromAddress<*u8>(usize.From(scratch.memory)) }
+}
+
+fn scratchWords(&scratch pixelScratch) *u32 {
+    // SAFETY: memory is a live allocation owned by scratch, aligned for any scalar.
+    unsafe { return pointerFromAddress<*u32>(usize.From(scratch.memory)) }
+}
+
+/// Fills pixels from rows of a packed 8-bit format, premultiplying straight alpha; None when the data is
+/// shorter than the rows, else whether every pixel is opaque.
+fn loadPackedPixels(&pixels texturePixels, data bytes.Bytes, stride u64, layout [6]i32) Option<bool> {
+    const width = wideOfInt(pixels.width)
+    const height = wideOfInt(pixels.height)
+    const size = wideOfInt(layout[4])
+    if width == 0 || height == 0 || size < 3 return .None
+    const length = data.Len() else { return .None }
+    if stride < width * size || length < stride * (height - 1) + width * size return .None
+    var held = newPixelScratch(length)
+    const redAt = usize.From(wideOfInt(layout[0]))
+    const greenAt = usize.From(wideOfInt(layout[1]))
+    const blueAt = usize.From(wideOfInt(layout[2]))
+    const hasAlpha = layout[5] != 2
+    const alphaAt = if hasAlpha { usize.From(wideOfInt(layout[3])) } else { redAt }
+    const straight = layout[5] == 0
+    const step = usize.From(size)
+    var opaque = true
+    // SAFETY: held keeps length bytes and every row lies inside them; pixels keeps width * height * 4.
+    unsafe {
+        const source = scratchBytes(&held)
+        match data.CopyToRaw(source, length) {
+            Ok: {}
+            Err(_): { return .None }
+        }
+        const target = texturePixelsBase(&pixels)
+        var y u64 = 0
+        while y < height {
+            var from = source + usize.From(y * stride)
+            var to = target + usize.From(y * width * 4)
+            var x u64 = 0
+            while x < width {
+                var alpha u8 = 255
+                if hasAlpha { alpha = *(from + alphaAt) }
+                if alpha != 255 { opaque = false }
+                if straight && alpha != 255 {
+                    const amount = u32.From(alpha)
+                    *to = premultipliedByte(u32.From(*(from + redAt)), amount)
+                    *(to + 1) = premultipliedByte(u32.From(*(from + greenAt)), amount)
+                    *(to + 2) = premultipliedByte(u32.From(*(from + blueAt)), amount)
+                } else {
+                    *to = *(from + redAt)
+                    *(to + 1) = *(from + greenAt)
+                    *(to + 2) = *(from + blueAt)
+                }
+                *(to + 3) = alpha
+                from = from + step
+                to = to + 4
+                x += 1
+            }
+            y += 1
+        }
+    }
+    .Some(opaque)
+}
+
+/// The pixels as tight rows of a packed 8-bit format, unpremultiplied for straight alpha.
+fn storePackedPixels(&pixels texturePixels, layout [6]i32) Option<own bytes.Bytes> {
+    const count = texturePixelsLength(&pixels) / 4
+    const size = wideOfInt(layout[4])
+    if count == 0 || size < 3 return .None
+    var held = newPixelScratch(count * size)
+    const redAt = usize.From(wideOfInt(layout[0]))
+    const greenAt = usize.From(wideOfInt(layout[1]))
+    const blueAt = usize.From(wideOfInt(layout[2]))
+    const hasAlpha = layout[5] != 2
+    const alphaAt = if hasAlpha { usize.From(wideOfInt(layout[3])) } else { redAt }
+    const straight = layout[5] == 0
+    const step = usize.From(size)
+    var stored Option<own bytes.Bytes> = .None
+    // SAFETY: pixels keeps count pixels of four bytes and held count of size bytes.
+    unsafe {
+        var from = texturePixelsBase(&pixels)
+        var to = scratchBytes(&held)
+        var index u64 = 0
+        while index < count {
+            const alpha = *(from + 3)
+            if straight && alpha != 255 {
+                *(to + redAt) = textureUnpremultiply(*from, alpha)
+                *(to + greenAt) = textureUnpremultiply(*(from + 1), alpha)
+                *(to + blueAt) = textureUnpremultiply(*(from + 2), alpha)
+            } else {
+                *(to + redAt) = *from
+                *(to + greenAt) = *(from + 1)
+                *(to + blueAt) = *(from + 2)
+            }
+            if hasAlpha { *(to + alphaAt) = alpha }
+            from = from + 4
+            to = to + step
+            index += 1
+        }
+        match bytes.CopyFromRaw(pointerCast<*const u8>(scratchBytes(&held)), count * size) {
+            Ok(copied): { stored = .Some(copied) }
+            Err(_): {}
+        }
+    }
+    stored
+}
+
+/// How each pixel of a scaled side covers the source: its first source pixel, then taps weights that add
+/// up to 65536.
+struct scaleAxis {
+    taps u64
+    table own pixelScratch
+}
+
+/// The box filter cairo's GOOD filter shrinks with; it interpolates between two pixels when it grows.
+fn newScaleAxis(source i32, target i32) own scaleAxis {
+    const step = realOf(source) / realOf(target)
+    const span = reals.Larger(step, 1.0)
+    const taps = u64.From(reals.Whole(reals.Ceil(span)) + 1) else { 2 }
+    const count = wideOfInt(target)
+    var table = newPixelScratch(count * (taps + 1) * 4)
+    const last = source - 1
+    // SAFETY: the table holds taps + 1 words for every target pixel and slots stay below taps.
+    unsafe {
+        const words = scratchWords(&table)
+        var x i32 = 0
+        while x < target {
+            const row = words + usize.From(wideOfInt(x) * (taps + 1))
+            const low = (realOf(x) + 0.5) * step - span * 0.5
+            const high = low + span
+            const start = wholeInt(reals.Floor(low))
+            const first = clampedPixel(start, last)
+            const origin = u32.From(first) else { 0 }
+            *row = origin
+            var left u32 = 65536
+            var strongest usize = 1
+            var tap i32 = 0
+            while wideOfInt(tap) < taps {
+                const at = realOf(start + tap)
+                const cover = reals.Smaller(high, at + 1.0) - reals.Larger(low, at)
+                if cover > 0.0 {
+                    const slot = usize.From(wideOfInt(clampedPixel(start + tap, last) - first)) + 1
+                    const share = u32.From(reals.Whole(cover / span * 65536.0)) else { 0 }
+                    const weight = if share > left { left } else { share }
+                    *(row + slot) = *(row + slot) + weight
+                    left -= weight
+                    if *(row + slot) > *(row + strongest) { strongest = slot }
+                }
+                tap += 1
+            }
+            *(row + strongest) = *(row + strongest) + left
+            x += 1
+        }
+    }
+    own scaleAxis { taps = taps table = $table }
+}
+
+fn clampedPixel(value i32, last i32) i32 {
+    if value < 0 return 0
+    if value > last return last
+    value
+}
+
+/// Premultiplied pixels scaled to a size, columns first and then rows.
+fn scaledPixels(&pixels texturePixels, width i32, height i32) own texturePixels {
+    var out = newTexturePixels(width, height)
+    if width <= 0 || height <= 0 || pixels.width <= 0 || pixels.height <= 0 return out
+    var across = newScaleAxis(pixels.width, width)
+    var down = newScaleAxis(pixels.height, height)
+    const sourceWidth = usize.From(wideOfInt(pixels.width))
+    const sourceHeight = usize.From(wideOfInt(pixels.height))
+    const targetWidth = usize.From(wideOfInt(width))
+    const targetHeight = usize.From(wideOfInt(height))
+    var rows = newPixelScratch(wideOfInt(width) * wideOfInt(pixels.height) * 4)
+    // SAFETY: rows holds the source rows at the target width, the axes keep first + taps inside the source
+    // wherever a weight is not zero, and out holds the target size.
+    unsafe {
+        const source = texturePixelsBase(&pixels)
+        const middle = scratchBytes(&rows)
+        const columns = scratchWords(&across.table)
+        const columnTaps = usize.From(across.taps)
+        var y usize = 0
+        while y < sourceHeight {
+            const from = source + y * sourceWidth * 4
+            var to = middle + y * targetWidth * 4
+            var x usize = 0
+            while x < targetWidth {
+                const entry = columns + x * (columnTaps + 1)
+                blendTaps(from + usize.From(*entry) * 4, 4, entry + 1, columnTaps, to)
+                to = to + 4
+                x += 1
+            }
+            y += 1
+        }
+        const lines = scratchWords(&down.table)
+        const lineTaps = usize.From(down.taps)
+        const target = texturePixelsBase(&out)
+        y = 0
+        while y < targetHeight {
+            const entry = lines + y * (lineTaps + 1)
+            var from = middle + usize.From(*entry) * targetWidth * 4
+            var to = target + y * targetWidth * 4
+            var x usize = 0
+            while x < targetWidth {
+                blendTaps(from, targetWidth * 4, entry + 1, lineTaps, to)
+                from = from + 4
+                to = to + 4
+                x += 1
+            }
+            y += 1
+        }
+    }
+    out
+}
+
+/// The weighted sum of the pixels step bytes apart.
+fn blendTaps(from *u8, step usize, weights *u32, taps usize, to *u8) void {
+    var red u32 = 32768
+    var green u32 = 32768
+    var blue u32 = 32768
+    var alpha u32 = 32768
+    var tap usize = 0
+    // SAFETY: from holds a pixel wherever weights is not zero, and to holds one.
+    unsafe {
+        while tap < taps {
+            const weight = *(weights + tap)
+            if weight != 0 {
+                const at = from + tap * step
+                red += u32.From(*at) * weight
+                green += u32.From(*(at + 1)) * weight
+                blue += u32.From(*(at + 2)) * weight
+                alpha += u32.From(*(at + 3)) * weight
+            }
+            tap += 1
+        }
+        *to = byteOf(red >> 16)
+        *(to + 1) = byteOf(green >> 16)
+        *(to + 2) = byteOf(blue >> 16)
+        *(to + 3) = byteOf(alpha >> 16)
+    }
+}
+
+methods Texture {
+    /// The texture drawn at another size as an 8-bit texture, as cairo paints a scaled surface; None when it
+    /// has no pixels or the size is empty.
+    fn Scaled(self, width i32, height i32) Option<Texture> {
+        if width <= 0 || height <= 0 return .None
+        const id = self.id
+        var made = ui.Edit(fn(&state UiState) own texturePixels capture(id, width, height) {
+            const record = paintableRecordOf(&state, id) else { return emptyTexturePixels() }
+            if record.kind != paintableKindTexture() return emptyTexturePixels()
+            withTexturePixels<own texturePixels>(&state, record.pixels, emptyTexturePixels(), fn(&found texturePixels) own texturePixels capture(width, height) {
+                if found.memory == 0 || found.width <= 0 || found.height <= 0 return emptyTexturePixels()
+                scaledPixels(&found, width, height)
+            })
+        })
+        if made.memory == 0 return .None
+        const created = ui.Edit(fn(&state UiState) PaintableId capture(&made) {
+            const moved = replace made with emptyTexturePixels()
+            createTexture(&state, $moved, true)
+        })
+        .Some(Texture { id = created thread = currentUiThread() })
+    }
+}

@@ -384,6 +384,51 @@ fn menuRemoveAllIn(&state UiState, menu u32) menuChange {
     menuChange { emitted = true position = 0 removed = count added = 0 }
 }
 
+/// Replaces removed items at position with copies of the items of staged, as one change.
+fn menuSpliceIn(&state UiState, menu u32, position i32, removed i32, staged u32) menuChange {
+    const count = menuItemCount(&state, menu)
+    if menu == staged || position < 0 || removed < 0 || position > count || removed > count - position return noMenuChange()
+    const mutable = editArena<menuRecord, bool>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) bool { record.mutable })
+    if !mutable return noMenuChange()
+    const added = menuItemCount(&state, staged)
+    if removed == 0 && added == 0 return noMenuChange()
+    var items = editArena<menuRecord, own arena<menuItemData>>(&state.objects.menus, u64.From(staged), fn(&record menuRecord) own arena<menuItemData> {
+        var copies = newArena<menuItemData>()
+        var index u64 = 0
+        while index < record.items.len() {
+            discard copies.add(editArena<menuItemData, menuItemData>(&record.items, index, fn(&data menuItemData) menuItemData { copyMenuItemData(&data) }))
+            index += 1
+        }
+        copies
+    })
+    const first = u64.From(position) else { 0 }
+    const past = u64.From(position + removed) else { 0 }
+    editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void capture(&items, first, past) {
+        var kept = newArena<menuItemData>()
+        var index u64 = 0
+        while index < first {
+            const item = record.items.take(index) else { return }
+            discard kept.add($item)
+            index += 1
+        }
+        index = 0
+        while index < items.len() {
+            const item = items.take(index) else { return }
+            discard kept.add($item)
+            index += 1
+        }
+        index = past
+        while index < record.items.len() {
+            const item = record.items.take(index) else { return }
+            discard kept.add($item)
+            index += 1
+        }
+        record.items = kept
+    })
+    menuItemsChangedIn(&state, menu, position, removed, added)
+    menuChange { emitted = true position = position removed = removed added = added }
+}
+
 /// Emits ::items-changed to the user handlers once the state is released.
 fn emitMenuChange(menu WidgetId, change menuChange) void {
     flushMenuEffects()
@@ -601,6 +646,15 @@ struct Menu implements IsMenuModel {
     /// g_menu_remove_all.
     fn RemoveAll(self) void {
         menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange { menuRemoveAllIn(&state, menu) })
+    }
+
+    /// Replaces removed items at position with the items of staged and emits items-changed once.
+    fn Splice(self, position i32, removed i32, staged Menu) void {
+        const source = staged.handle
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange capture(position, removed, source) {
+            const found = liveMenu(&state, source) else { return noMenuChange() }
+            menuSpliceIn(&state, menu, position, removed, found)
+        })
     }
 }
 

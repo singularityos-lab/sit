@@ -215,6 +215,7 @@ struct cssParser {
     skip u32
     base String
     depth u32
+    probe cssProbe
 
     fn code(self) u8 {
         cssKindCode(self.token.kind)
@@ -247,6 +248,7 @@ fn newCssParser(source String, order u32, priority u32, $features cssFeatures, b
         skip = 0
         base = text.Copy(base)
         depth = depth
+        probe = newCssProbe()
     }
 }
 
@@ -672,7 +674,7 @@ fn parseCssDeclarations(&parser cssParser, &names interner, &sheet cssSheet) own
         resolveCssUrls(&value, parser.base)
         const canonical = canonicalCssPropertyName(property)
         const propertyCode = cssPropertyCode(canonical)
-        if !cssDeclarationValid(propertyCode, &value, &sheet.colors) {
+        if !cssDeclarationValid(&parser.probe, propertyCode, &value, &sheet.colors) {
             if sheet.reportInvalid {
                 print("invalid " + canonical + ": " + cssTokensText(&value))
             }

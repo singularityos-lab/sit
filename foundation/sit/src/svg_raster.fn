@@ -5,6 +5,8 @@ struct nativeGrid {
     memory u64
     width i32
     height i32
+    /// The cells that may be set: left, top, right and bottom, the last two past the end.
+    touched [4]i32
 
     fn drop(&self) void {
         if self.memory == 0 return
@@ -18,7 +20,7 @@ struct nativeGrid {
 fn newNativeGrid(width i32, height i32) own nativeGrid {
     const cells = usize.From(largerInt(width, 1) * largerInt(height, 1)) else { panic("grid too large") }
     const memory = nativeZeroed(cells * 4)
-    own nativeGrid { memory = u64.From(pointerAddress(memory)) width = width height = height }
+    own nativeGrid { memory = u64.From(pointerAddress(memory)) width = width height = height touched = [0, 0, width, height] }
 }
 
 fn gridIndex(&grid nativeGrid, x i32, y i32) usize {

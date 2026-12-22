@@ -4,6 +4,7 @@ import std.bytes
 
 /// Where one rasterized glyph sits in the atlas, with its bearing from the pen position.
 struct GlyphSlot {
+    Color bool
     X i32
     Y i32
     Width i32
@@ -108,7 +109,7 @@ struct GlyphAtlas {
         const width = i32.From(bitmap.width) else { return .None }
         const height = i32.From(bitmap.rows) else { return .None }
         const placed = self.place(width, height) else { return .None }
-        const slot = GlyphSlot { X = placed.X Y = placed.Y Width = width Height = height Left = bitmap.left Top = bitmap.top }
+        const slot = GlyphSlot { Color = bitmap.color X = placed.X Y = placed.Y Width = width Height = height Left = bitmap.left Top = bitmap.top }
         self.write(slot, &bitmap.pixels)
         const index = self.slots.add(slot)
         setGlyphAtlasWord(&self.keys, position, key)
@@ -148,7 +149,7 @@ struct GlyphAtlas {
             position = (position + 1) & self.mask
         }
         const placed = self.place(layer.width, layer.height) else { return .None }
-        const slot = GlyphSlot { X = placed.X Y = placed.Y Width = layer.width Height = layer.height Left = 0 Top = 0 }
+        const slot = GlyphSlot { Color = true X = placed.X Y = placed.Y Width = layer.width Height = layer.height Left = 0 Top = 0 }
         self.writeImage(slot, &layer)
         const index = self.slots.add(slot)
         setGlyphAtlasWord(&self.keys, position, key)
@@ -173,7 +174,7 @@ struct GlyphAtlas {
             position = (position + 1) & self.mask
         }
         const placed = self.place(width, height) else { return .None }
-        const slot = GlyphSlot { X = placed.X Y = placed.Y Width = width Height = height Left = 0 Top = 0 }
+        const slot = GlyphSlot { Color = false X = placed.X Y = placed.Y Width = width Height = height Left = 0 Top = 0 }
         self.writeMask(slot, &mask)
         const index = self.slots.add(slot)
         setGlyphAtlasWord(&self.keys, position, key)
@@ -262,7 +263,7 @@ struct GlyphAtlas {
             self.overflowed = true
             return .None
         }
-        const slot = GlyphSlot { X = self.shelfX Y = self.shelfY Width = width Height = height Left = 0 Top = 0 }
+        const slot = GlyphSlot { Color = false X = self.shelfX Y = self.shelfY Width = width Height = height Left = 0 Top = 0 }
         self.shelfX += width + 1
         if height > self.shelfHeight {
             self.shelfHeight = height
@@ -271,7 +272,8 @@ struct GlyphAtlas {
     }
 
     fn write(&self, slot GlyphSlot, &pixels bytes.Bytes) void {
-        const count = atlasWide(slot.Width) * atlasWide(slot.Height)
+        const step = if slot.Color { 4 } else { 1 }
+        const count = atlasWide(slot.Width) * atlasWide(slot.Height) * atlasWide(step)
         if count == 0 return
         const staging = nativeZeroed(usize.From(count))
         // SAFETY: staging holds count bytes; every atlas write stays inside the slot, which
@@ -284,13 +286,19 @@ struct GlyphAtlas {
             while row < slot.Height {
                 var column i32 = 0
                 while column < slot.Width {
-                    const from = usize.From(row * slot.Width + column) else { return }
+                    const from = usize.From((row * slot.Width + column) * step) else { return }
                     const coverage = *(source + from)
                     const to = usize.From(((slot.Y + row) * self.size + slot.X + column) * 4) else { return }
                     *(atlas + to) = coverage
-                    *(atlas + to + 1) = coverage
-                    *(atlas + to + 2) = coverage
-                    *(atlas + to + 3) = coverage
+                    if slot.Color {
+                        *(atlas + to + 1) = *(source + from + 1)
+                        *(atlas + to + 2) = *(source + from + 2)
+                        *(atlas + to + 3) = *(source + from + 3)
+                    } else {
+                        *(atlas + to + 1) = coverage
+                        *(atlas + to + 2) = coverage
+                        *(atlas + to + 3) = coverage
+                    }
                     column += 1
                 }
                 row += 1

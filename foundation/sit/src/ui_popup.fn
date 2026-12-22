@@ -421,7 +421,7 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
     const pool = worker.NewPool(1)
     pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     registerReadbackChannel(wish.id, $readbackSender)
-    launchStateWindowAdd(wish.id, surface.raw)
+    launchStateWindowAdd(wish.id, surface.raw, false)
     var created = noPopupSurface()
     created.active = true
     created.proxy = popup

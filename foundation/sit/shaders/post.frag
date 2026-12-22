@@ -97,7 +97,7 @@ void main() {
         vec2 childCoord = here + pass.p2.xy + displacement;
         vec4 child = vec4(0.0);
         if (childCoord.x >= 0.0 && childCoord.y >= 0.0 && childCoord.x < pass.p2.z && childCoord.y < pass.p2.w) {
-            child = textureLod(group, childCoord, 0.0);
+            child = textureLod(group, clamp(childCoord, vec2(0.5), pass.p2.zw - 0.5), 0.0);
         }
         result = child;
         return;
@@ -107,7 +107,7 @@ void main() {
         vec2 sourceCoord = here + pass.p0.xy;
         vec4 value = vec4(0.0);
         if (sourceCoord.x >= 0.0 && sourceCoord.y >= 0.0 && sourceCoord.x < pass.p0.z && sourceCoord.y < pass.p0.w) {
-            value = textureLod(group, sourceCoord, 0.0);
+            value = textureLod(group, clamp(sourceCoord, vec2(0.5), pass.p0.zw - 0.5), 0.0);
         }
         result = value;
         return;
@@ -122,7 +122,7 @@ void main() {
         float v = q.y / size.y;
         float tv = mod(v, 2.0);
         if (tv > 1.0) tv = 2.0 - tv;
-        result = textureLod(group, vec2(tu * size.x, tv * size.y), 0.0);
+        result = textureLod(group, clamp(vec2(tu * size.x, tv * size.y), vec2(0.5), size - 0.5), 0.0);
         return;
     }
     bool vertical = (pass.mode & 2) != 0;

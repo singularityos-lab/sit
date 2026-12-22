@@ -35,6 +35,14 @@ fn textureDownloadPixels(&pixels texturePixels, format MemoryFormat) Result<Down
         return .Ok(DownloadedPixels { Data = bytes.FromText("") Stride = 0 })
     }
     if pixels.memory == 0 return .Err(textureError("Texture has no pixels."))
+    if memoryFormatIsNarrow(format) {
+        match storePackedPixels(&pixels, layout) {
+            Some(packed): {
+                return .Ok(DownloadedPixels { Data = packed Stride = wideOfInt(width) * wideOfInt(layout[4]) })
+            }
+            None: {}
+        }
+    }
     const pixelSize = u64.From(layout[4]) else { return .Err(textureError("Unsupported memory format.")) }
     const pixelBytes = usize.From(layout[4]) else { return .Err(textureError("Unsupported memory format.")) }
     const wideWidth = u64.From(width) else { return .Err(textureError("Unsupported memory format.")) }

@@ -600,9 +600,9 @@ fn layerCreateSurface(surface wlSurface, &globals platformGlobals, config layerW
     .Some(shell.GetLayerSurface(surface, output, config.layer, namespace))
 }
 
-fn layerComputeSize(slot u32, &record windowRecord, configuredWidth i32, configuredHeight i32) void {
-    const shadow = surfaceShadowOf(slot)
-    const computed = ui.Edit(fn(&state UiState) [4]i32 capture(slot, configuredWidth, configuredHeight) {
+/// The minimum and natural size of the content of a layer surface within the configured bounds.
+fn layerContentSize(slot u32, configuredWidth i32, configuredHeight i32) [4]i32 {
+    ui.Edit(fn(&state UiState) [4]i32 capture(slot, configuredWidth, configuredHeight) {
         const wantedWidth = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.defaultWidth })
         const wantedHeight = readWidget<i32>(&state, slot, fn(node widgetNode) i32 { node.defaultHeight })
         var boundWidth i32 = 1073741823
@@ -615,6 +615,17 @@ fn layerComputeSize(slot u32, &record windowRecord, configuredWidth i32, configu
         }
         windowComputeSize(&state, slot, wantedWidth, wantedHeight, boundWidth, boundHeight)
     })
+}
+
+fn layerComputeSize(slot u32, &record windowRecord, configuredWidth i32, configuredHeight i32) void {
+    const shadow = surfaceShadowOf(slot)
+    var computed [4]i32 = [0, 0, 0, 0]
+    var rounds = 0
+    while rounds < 8 {
+        rounds += 1
+        computed = layerContentSize(slot, configuredWidth, configuredHeight)
+        if !flushCustomWork(false) break
+    }
     var width = computed[2]
     var height = computed[3]
     if configuredWidth > 0 {
@@ -735,7 +746,9 @@ fn layerHandleConfigure(&records arena<own windowRecord>, index u64, width u32, 
     current.layerConfiguredHeight = pendingHeight
     current.configured = true
     current.dirty = true
+    const id = WidgetId { Slot = current.slot Generation = current.generation }
     layerComputeSize(current.slot, &current, pendingWidth, pendingHeight)
+    layerSyncSize(id, &current, layerConfigForWindow(id))
     const active = layerWindowActive(current.slot)
     var stateBits u32 = 0
     if active {

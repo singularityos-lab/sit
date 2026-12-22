@@ -503,8 +503,8 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     const surface = globals.compositor.CreateSurface()
     surfaceExtrasAttach(id, surface.raw, globals.viewporter)
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
-    launchStateWindowAdd(id, surface.raw)
     const layerConfig = layerConfigForWindow(id)
+    launchStateWindowAdd(id, surface.raw, !layerConfig.enabled)
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
     const pool = worker.NewPool(1)
@@ -796,11 +796,25 @@ fn appendDraw(&draws arena<GpuDraw>, first u64, end u64, group i32, pass i32, bl
     discard draws.add(GpuDraw { First = start Count = count Group = group Pass = pass Blend = blend })
 }
 
+/// gtk_widget_needs_allocate of a surface: its contents move, so what lies under a pointer at rest may change.
+fn surfaceNeedsAllocate(slot u32) bool {
+    ui.Edit(fn(&state UiState) bool capture(slot) {
+        readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.resizeQueued || node.allocNeeded || node.allocNeededOnChild })
+    })
+}
+
 /// The size a toplevel gets when the compositor leaves the choice to the client, within the bounds it announced.
 fn initialWindowSize(slot u32, bounds [2]i32) [2]i32 {
-    ui.Edit(fn(&state UiState) [2]i32 capture(slot, bounds) {
-        windowBoundedDefaultSize(&state, slot, bounds)
-    })
+    var size [2]i32 = [0, 0]
+    var rounds = 0
+    while rounds < 8 {
+        rounds += 1
+        size = ui.Edit(fn(&state UiState) [2]i32 capture(slot, bounds) {
+            windowBoundedDefaultSize(&state, slot, bounds)
+        })
+        if !flushCustomWork(false) break
+    }
+    size
 }
 
 /// The xdg_toplevel minimum and maximum sizes of a live window.
@@ -1154,7 +1168,9 @@ fn deliverTouchpad(&records arena<own windowRecord>, &globals platformGlobals, g
 }
 
 fn deliverPointing(&records arena<own windowRecord>, &globals platformGlobals, event InputEvent) void {
-    discard dispatchPointingEvent(event)
+    if !pressDismissesPopovers(event) {
+        discard dispatchPointingEvent(event)
+    }
     flushStateChanges()
     flushDeadControllers()
     drainWindowRequests(&records, &globals)
@@ -1765,6 +1781,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         var framed = newArena<u32>()
         var tickWait u64 = 1000000
         index = 0
+        var pointerRelaid = false
         while index < records.len() {
             const taken = records.take(index) else {
                 index += 1
@@ -1811,6 +1828,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 }
             }
             const laidShadow = surfaceShadowOf(record.slot)
+            if record.slot == pointerSlot && surfaceNeedsAllocate(record.slot) { pointerRelaid = true }
             settleListViews(record.slot, laidShadow, record.width, record.height)
             const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
             if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
@@ -1962,6 +1980,15 @@ task loopIterate($taken loopSession, block bool) loopStep {
             endWindowFrame(clockWindow, expectsPresentation)
             index += 1
         }
+        if pointerRelaid {
+            const previous = swapInputDispatch(true)
+            var held = pointerEvent(.MotionNotify, pointerSlot, 0, keyboard.modifiers | buttonMask, pointerX, pointerY)
+            const lastPress = pressSerial + 0
+            held.serial = lastPress
+            deliverPointing(&records, &globals, held)
+            discard swapInputDispatch(previous)
+            dispatched = true
+        }
         flushPopdowns(&records)
         syncIdleInhibitors(&records, &globals, &idleInhibitors)
         syncSelectionClaims(&selections)
@@ -1998,7 +2025,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             stopped = true
             break
         }
-        if dispatchTimeouts() {
+        if dispatchUrgentTimeouts() {
             dispatched = true
         }
         var lookWait = uiDeadlineWait()
@@ -2219,6 +2246,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 }
             }
             timeout lookWait: {
+                var quiet = true
                 if readerResumed {
                     signalEventFd(readerPause.fd)
                     const readerStopped = wakeReceiver.receive() else error {
@@ -2229,12 +2257,14 @@ task loopIterate($taken loopSession, block bool) loopStep {
                     }
                     readerResumed = false
                     if readerStopped != 0 {
+                        quiet = false
                         dispatched = true
                         discard connection.DispatchPending()
                     }
                 }
                 setLoopParked(false)
-                if dispatchTimeouts() {
+                const ran = if quiet { dispatchTimeouts() } else { dispatchUrgentTimeouts() }
+                if ran {
                     dispatched = true
                 }
                 lookEdgeReached()

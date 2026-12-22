@@ -558,6 +558,28 @@ struct IconPaintable implements IsPaintable, IsIconPaintable {
     fn PaintableId(self) PaintableId {
         self.id
     }
+
+    /// The icon drawn on its own at side by side pixels, as gsk_cairo_renderer_render_texture draws its node; it
+    /// needs no window.
+    fn RenderTexture(self, side i32) Option<Texture> {
+        if side <= 0 return .None
+        const icon = self.id
+        const drawn = ui.Edit(fn(&state UiState) Option<PaintableId> capture(icon, side) {
+            const record = paintableRecordOf(&state, icon) else { return .None }
+            if record.path == "" return .None
+            const loaded = giconFileLayer(record.path, side, state.iconDark, state.iconAccent) else { return .None }
+            var layer = loaded
+            const wide = realOf(layer.width)
+            const high = realOf(layer.height)
+            if wide <= 0.0 || high <= 0.0 return .None
+            const scale = reals.Smaller(realOf(side) / wide, realOf(side) / high)
+            const box = [(realOf(side) - wide * scale) / 2.0, (realOf(side) - high * scale) / 2.0, wide * scale, high * scale]
+            var placed = resampleLayer(&layer, side, side, box)
+            .Some(createTexture(&state, $layerTexturePixels(&placed), true))
+        })
+        const id = drawn else { return .None }
+        .Some(Texture { id = id thread = currentUiThread() })
+    }
 }
 
 /// gtk_icon_theme_lookup_icon inside a UI borrow: the icon of name at size and scale, the

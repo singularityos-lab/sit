@@ -24,3 +24,25 @@ fn releaseWindowSurface(id WidgetId) void {
         markDrawPending(&state)
     })
 }
+
+/// gtk_window_show and gtk_window_hide: the surface follows the visible flag; false for other widgets.
+fn windowVisibilityChanged(id WidgetId) bool {
+    const change = ui.Edit(fn(&state UiState) Option< [2]bool> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const window = readWidget< [3]bool>(&state, slot, fn(node widgetNode) [3]bool {
+            [kindIsWindow(node.kind), node.visible, node.presented]
+        })
+        if !window[0] return .None
+        .Some([window[1], window[2]])
+    }) else { return false }
+    if change[0] == change[1] return true
+    if !change[0] {
+        releaseWindowSurface(id)
+        flushMapChanges()
+        return true
+    }
+    widgetDo(id, fn(&state UiState, slot u32) void { windowShownFocus(&state, slot) })
+    windowRealizeDefaultTitlebar(id)
+    requestWindowSurface(id)
+    true
+}

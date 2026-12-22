@@ -156,7 +156,7 @@ fn fixedMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) 
     sizeRequest { minimum = minimumSize natural = naturalSize minimumBaseline = -1 naturalBaseline = -1 }
 }
 
-/// gtk_fixed_layout_allocate: each child at its natural size through its transform.
+/// gtk_fixed_layout_allocate: each child at its minimum size through its transform.
 fn fixedAllocate(&state UiState, slot u32, originX i32, originY i32) void {
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
@@ -166,9 +166,9 @@ fn fixedAllocate(&state UiState, slot u32, originX i32, originY i32) void {
             const x = matrix[12]
             const y = matrix[13]
             if matrixIsTranslation(matrix) && reals.Floor(x) == x && reals.Floor(y) == y {
-                allocateWidget(&state, child, originX, originY, wholeInt(x), wholeInt(y), size[2], size[3], -1)
+                allocateWidget(&state, child, originX, originY, wholeInt(x), wholeInt(y), size[0], size[1], -1)
             } else {
-                allocateWidget(&state, child, originX, originY, 0, 0, size[2], size[3], -1)
+                allocateWidget(&state, child, originX, originY, 0, 0, size[0], size[1], -1)
                 var node = takeWidget(&state, child)
                 node.projected = true
                 node.projection = matrix

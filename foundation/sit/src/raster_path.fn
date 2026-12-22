@@ -753,6 +753,41 @@ fn boxRow(&mask nativeGrid, box [4]i64, row i64, coverage i64) void {
     setMaskLevel(&mask, x2, row, coverage * (box[2] - box[0]) / 256)
 }
 
+/// Narrows the cells mask may set to the box in 24.8 fixed point, with room for a sample past a shallow edge.
+fn touchFixedBox(&mask nativeGrid, box [4]i64) void {
+    const spread = (box[2] - box[0]) / 16 + 512
+    const left = longMax(floorDivide(box[0] - spread, 256), 0)
+    const top = longMax(floorDivide(box[1], 256) - 1, 0)
+    const right = longMin(floorDivide(box[2] + spread, 256) + 1, i64.From(mask.width))
+    const bottom = longMin(floorDivide(box[3], 256) + 2, i64.From(mask.height))
+    mask.touched = [longInt(left), longInt(top), longInt(longMax(right, left)), longInt(longMax(bottom, top))]
+}
+
+fn longInt(value i64) i32 {
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+/// The box around the edges of a polygon; empty when it has none.
+fn polygonBox(&edges arena<fixedEdge>) [4]i64 {
+    if edges.len() == 0 return [0, 0, 0, 0]
+    const first = fixedEdgeAt(&edges, 0)
+    var left = longMin(first.x1, first.x2)
+    var right = longMax(first.x1, first.x2)
+    var top = first.top
+    var bottom = first.bottom
+    var index u64 = 1
+    while index < edges.len() {
+        const edge = fixedEdgeAt(&edges, index)
+        index += 1
+        left = longMin(left, longMin(edge.x1, edge.x2))
+        right = longMax(right, longMax(edge.x1, edge.x2))
+        top = longMin(top, edge.top)
+        bottom = longMax(bottom, edge.bottom)
+    }
+    [left, top, right, bottom]
+}
+
 /// generate_box: a single box, clipped to the surface, as cairo fills it.
 fn boxCoverage(&mask nativeGrid, whole [4]i64) void {
     const box = [longMax(whole[0], 0), longMax(whole[1], 0), longMin(whole[2], i64.From(mask.width) * 256), longMin(whole[3], i64.From(mask.height) * 256)]
@@ -905,7 +940,10 @@ fn fillFixedPath(&path fixedPath, width i32, height i32, evenOdd bool) own nativ
     if !fixedFillIsRectilinear(&path) return torRasterize(&edges, width, height, evenOdd)
     var mask = newNativeGrid(width, height)
     match fixedPathBox(&path) {
-        Some(box): boxCoverage(&mask, box)
+        Some(box): {
+            touchFixedBox(&mask, box)
+            boxCoverage(&mask, box)
+        }
         None: rectilinearCoverage(&mask, &edges, evenOdd)
     }
     mask

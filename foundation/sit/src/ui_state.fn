@@ -53,6 +53,8 @@ struct UiState {
     properties own arena<settingsProperty>
     providers own arena<styleProvider>
     providerSequence u64
+    // Whether a provider changed since sheet and index were built.
+    cascadeStale bool
     cascades own arena<styleCascade>
     iconCache own arena<own resolvedIcon>
     // Where iconCache keeps each lookup.
@@ -86,6 +88,7 @@ struct UiState {
     transients own arena<transientLink>
     windowGroupSequence u64
     modalGrabs own arena<WidgetId>
+    popoverGrabs own arena<WidgetId>
     customQueue own arena<WidgetId>
     customKeep u32
     activations own arena<WidgetId>
@@ -169,6 +172,7 @@ fn newUiState() UiState {
         providers = newStyleProviders()
         cascades = newArena<styleCascade>()
         providerSequence = u64.From(lookLayerCount()) + 1
+        cascadeStale = false
         iconCache = newArena<own resolvedIcon>()
         iconKeys = newNameIndex()
         iconPalettes = newArena< [4]Rgba>()
@@ -197,6 +201,7 @@ fn newUiState() UiState {
         transients = newArena<transientLink>()
         windowGroupSequence = 0
         modalGrabs = newArena<WidgetId>()
+        popoverGrabs = newArena<WidgetId>()
         customQueue = newArena<WidgetId>()
         customKeep = noWidget()
         activations = newArena<WidgetId>()
@@ -416,13 +421,25 @@ fn markStyleAncestors(&state UiState, slot u32) void {
     }
 }
 
+/// gtk_css_node_invalidate with the sibling and place changes: a child added, removed, shown or hidden restyles
+/// only the nodes below parent whose selectors read a place among siblings.
 fn invalidateChildrenStyle(&state UiState, parent u32) void {
+    invalidatePlaceReaders(&state, parent)
+    queueDrawOf(&state, parent)
+}
+
+fn invalidatePlaceReaders(&state UiState, parent u32) void {
     var child = widgetLink(&state, parent, 3)
     while child != noWidget() {
-        invalidateStyle(&state, child)
+        if styleStillValid(&state, child) {
+            const css = widgetCss(&state, child)
+            if css == noCssNode() || !cssNodeCacheable(&state.css, css) {
+                markStyleStale(&state, child)
+            }
+        }
+        invalidatePlaceReaders(&state, child)
         child = widgetLink(&state, child, 2)
     }
-    queueDrawOf(&state, parent)
 }
 
 /// Detaches slot from its parent, keeping its own subtree.
@@ -566,6 +583,9 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     insertCssNodeAfter(&state.css, css, parentCss, previousCss)
     updateWidgetObservedList(&state, parent, false)
     refreshStackPages(&state, parent)
+    if added {
+        invalidateStyle(&state, slot)
+    }
     invalidateChildrenStyle(&state, parent)
     if widgetVisibleIn(&state, parent) && widgetVisibleIn(&state, slot) {
         queueResize(&state, parent)
@@ -719,6 +739,7 @@ fn computeFreshStyle(&state UiState, parent u32, css u32) u32 {
 
 /// Lends the sheet, index, tree and initial style to computeCssStyle, which needs them as separate bindings.
 fn computeUiStyle(&state UiState, css u32, &parent cssStyle) cssStyle {
+    ensureCascade(&state)
     match styleCascadeOf(&state, css) {
         Some(cascade): { return computeCascadeStyle(&state, cascade, css, &parent) }
         None: {}
@@ -831,6 +852,7 @@ fn styleStillValid(&state UiState, slot u32) bool {
 
 /// The states selectors read on a parent, an ancestor or a sibling, across the display cascade and every widget cascade.
 fn cssStateDependencies(&state UiState) [3]u32 {
+    ensureCascade(&state)
     var child = state.index.childStates
     var descendant = state.index.descendantStates
     var sibling = state.index.siblingStates

@@ -109,8 +109,8 @@ enum snapOp {
     Children
 }
 
-/// The engine side of a custom widget: which callbacks exist, the measure results they gave, the work queued for
-/// them outside the layout borrow and the draw calls the last draw recorded.
+/// The engine side of a custom widget: which callbacks exist, the measure results they gave and the ones those
+/// replace, the work queued for them outside the layout borrow and the draw calls the last draw recorded.
 struct customState {
     hasDraw bool
     hasMeasure bool
@@ -119,6 +119,7 @@ struct customState {
     mode u8
     queued bool
     measures own arena<customMeasureEntry>
+    former own arena<customMeasureEntry>
     misses own arena<customMeasureEntry>
     allocatePending bool
     allocation [3]i32
@@ -136,6 +137,7 @@ fn newCustomState() customState {
         mode = 0
         queued = false
         measures = newArena<customMeasureEntry>()
+        former = newArena<customMeasureEntry>()
         misses = newArena<customMeasureEntry>()
         allocatePending = false
         allocation = [0, 0, -1]
@@ -226,8 +228,25 @@ fn customMeasureFound(&entries arena<customMeasureEntry>, horizontal bool, forSi
     .None
 }
 
+/// The result a custom widget gave before its size was queued again: the one for the same size, else the last one
+/// along the same axis, else zero for a widget never measured.
+fn customFormerMeasure(&entries arena<customMeasureEntry>, horizontal bool, forSize i32) sizeRequest {
+    const same = customMeasureFound(&entries, horizontal, forSize)
+    match same {
+        Some(result): { return result }
+        None: {}
+    }
+    var index = entries.len()
+    while index > 0 {
+        index -= 1
+        const entry = visitArena<customMeasureEntry, customMeasureEntry>(&entries, index, fn(value customMeasureEntry) customMeasureEntry { value })
+        if entry.horizontal == horizontal return entry.result
+    }
+    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+}
+
 /// The measure vfunc of a custom widget. Without a measure callback the children are measured as a bin does; with
-/// one, a result the callback has not given yet is recorded as missing and reads as zero until the callback runs.
+/// one, a result the callback has not given yet is recorded as missing and reads as the former one until it runs.
 fn customMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
     const empty = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
     const found = takeCustom(&state, slot) else { return empty }
@@ -253,9 +272,10 @@ fn customMeasure(&state UiState, slot u32, orientation Orientation, forSize i32)
         }
         Some(pending): { discard pending }
     }
+    const former = customFormerMeasure(&record.former, horizontal, forSize)
     queueCustomWork(&state, slot, &record)
     storeCustom(&state, slot, $record)
-    empty
+    former
 }
 
 /// The size_allocate vfunc of a custom widget: a bin's allocation without a callback, else the callback is queued to
@@ -280,7 +300,11 @@ fn customResizeQueued(&state UiState, slot u32) void {
     if state.customKeep == slot return
     const found = takeCustom(&state, slot) else { return }
     var record = found
-    record.measures.truncate(0)
+    if record.measures.len() > 0 {
+        var emptied = replace record.former with newArena<customMeasureEntry>()
+        emptied.truncate(0)
+        record.former = replace record.measures with emptied
+    }
     record.drawStale = true
     storeCustom(&state, slot, $record)
 }

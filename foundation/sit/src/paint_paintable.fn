@@ -973,9 +973,25 @@ fn NewTextureFromBytes(data bytes.Bytes) Result<Texture, TextureError> {
 /// gdk_memory_texture_new: rows stride bytes apart, converted to premultiplied RGBA as
 /// gdk_memory_convert does.
 fn NewMemoryTexture(width i32, height i32, format MemoryFormat, data bytes.Bytes, stride u64) Texture {
+    const layout = memoryFormatLayout(format)
+    if memoryFormatIsNarrow(format) {
+        var packed = newTexturePixels(width, height)
+        match loadPackedPixels(&packed, data, stride, layout) {
+            Some(opaque): {
+                if opaque || layout[5] != 0 {
+                    const id = ui.Edit(fn(&state UiState) PaintableId capture(&packed) {
+                        const moved = replace packed with emptyTexturePixels()
+                        createTexture(&state, $moved, true)
+                    })
+                    return Texture { id = id thread = currentUiThread() }
+                }
+                return keepTextureSource($packed, format, data, stride)
+            }
+            None: {}
+        }
+    }
     if memoryFormatKeepsSource(format) return newSourcedMemoryTexture(width, height, format, data, stride)
     var pixels = newTexturePixels(width, height)
-    const layout = memoryFormatLayout(format)
     const size = wideOfInt(layout[4])
     var y i32 = 0
     while y < height {

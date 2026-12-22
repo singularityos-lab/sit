@@ -74,6 +74,14 @@ fn newSourcedMemoryTexture(width i32, height i32, format MemoryFormat, data byte
         }
         Err(_): {}
     }
+    keepTextureSource($pixels, format, data, stride)
+}
+
+/// A texture that draws pixels and downloads the bytes it was made from.
+fn keepTextureSource($drawn own texturePixels, format MemoryFormat, data bytes.Bytes, stride u64) Texture {
+    var pixels = drawn
+    const width = pixels.width
+    const height = pixels.height
     var kept Option<own bytes.Bytes> = .None
     match data.Copy() {
         Ok(copied): { kept = .Some(copied) }

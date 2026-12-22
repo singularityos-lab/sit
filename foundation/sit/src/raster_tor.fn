@@ -523,8 +523,10 @@ fn torFullRowDifference(&grid nativeWords, &cells nativeWords, width i64, head i
 /// blit_a8: the coverage of each pixel of the row out of 2 * 256 * 15, to eight bits.
 fn torBlit(&cells nativeWords, width i64, &mask nativeGrid, row i64) void {
     var cover = wordAt(&cells, width * 2) * 512
-    var x i64 = 0
-    while x < width {
+    const left = i64.From(mask.touched[0])
+    const right = i64.From(mask.touched[2])
+    var x = left
+    while x < right {
         cover += wordAt(&cells, x) * 512
         const area = cover - wordAt(&cells, width + x)
         const alpha = floorDivide(area + area * 16 + 256, 512)
@@ -533,11 +535,13 @@ fn torBlit(&cells nativeWords, width i64, &mask nativeGrid, row i64) void {
         }
         x += 1
     }
-    var index i64 = 0
-    while index <= width * 2 {
+    var index = left
+    while index < right {
         setWord(&cells, index, 0)
+        setWord(&cells, width + index, 0)
         index += 1
     }
+    setWord(&cells, width * 2, 0)
 }
 
 /// glitter_scan_converter_render over a width by height A8 surface: cairo's tor scan converter on polygon,
@@ -567,6 +571,7 @@ fn torRasterizeRule(&polygon arena<fixedEdge>, width i32, height i32, windingMas
             count += 1
         }
     }
+    touchFixedBox(&mask, polygonBox(&polygon))
     if count == 0 return mask
     const head = count
     const tail = count + 1

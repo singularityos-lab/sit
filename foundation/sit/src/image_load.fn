@@ -214,6 +214,7 @@ fn symbolicPalette(&state UiState, foreground Rgba) [4]Rgba {
 }
 
 fn themeNamedColor(&state UiState, name String, fallback Rgba) Rgba {
+    ensureCascade(&state)
     var tokens = newArena<cssToken>()
     var scope = cssScope(fallback, false)
     const found = lookupCssColor(&tokens, &state.sheet.colors, name, &scope) else { return fallback }
