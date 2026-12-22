@@ -64,6 +64,8 @@ extern c fn wlProxyAddDispatcherNative(
 ) i32 as wl_proxy_add_dispatcher
 extern c fn wlProxyGetUserDataNative(proxy *void) *void as wl_proxy_get_user_data
 extern c fn wlProxyGetVersionNative(proxy *void) u32 as wl_proxy_get_version
+extern c fn wlProxyGetDisplayNative(proxy *void) *void as wl_proxy_get_display
+extern c fn wlProxyGetQueueNative(proxy *const void) *void as wl_proxy_get_queue
 extern c fn wlProxyDestroyNative(proxy *void) void as wl_proxy_destroy
 extern c fn wlMallocNative(size usize) *void as malloc
 extern c fn wlFreeNative(pointer *void) void as free
@@ -112,7 +114,6 @@ struct wlEventBuffer {
 }
 
 struct wlClient {
-    source [2]u64
     buffers own arena<wlEventBuffer>
 }
 
@@ -443,12 +444,12 @@ extern c fn wlDispatch(
     discard message
     const id = u32.From(pointerAddress(data)) else { return 0 }
     const decoded = wlDecode(id, u64.From(pointerAddress(target)), opcode, u64.From(pointerAddress(arguments)))
-    wlState.Edit(fn(&state wlClient) void capture(var $decoded) {
+    const origin = wlProxyOrigin(u64.From(pointerAddress(target)))
+    wlState.Edit(fn(&state wlClient) void capture(var $decoded, origin) {
         const pending = replace decoded with .None
         const event = pending else { return }
-        const display = state.source[0]
-        const queue = state.source[1]
-        if display == 0 return
+        const display = origin[0]
+        const queue = origin[1]
         var index = wlEventBufferIndex(&state, display, queue)
         if index == state.buffers.len() {
             index = state.buffers.add(wlEventBuffer { display = display queue = queue events = newArena<wlEvent>() head = 0 })
@@ -474,10 +475,21 @@ fn wlEventBufferIndex(&state wlClient, display u64, queue u64) u64 {
     index
 }
 
-fn wlSetDispatchSource(display u64, queue u64) [2]u64 {
-    wlState.Edit(fn(&state wlClient) [2]u64 capture(display, queue) {
-        replace state.source with [display, queue]
-    })
+/// The display of a proxy and its queue, 0 for the default one. Other users of the connection
+/// dispatch the default queue too, so the origin comes from the proxy and not from the caller.
+fn wlProxyOrigin(raw u64) [2]u64 {
+    var display usize = 0
+    var queue usize = 0
+    // SAFETY: raw is the live proxy libwayland is dispatching; a display is itself a proxy whose
+    // queue is the default one.
+    unsafe {
+        const proxy = pointerFromAddress<*void>(usize.From(raw))
+        const connection = wlProxyGetDisplayNative(proxy)
+        display = pointerAddress(connection)
+        queue = pointerAddress(wlProxyGetQueueNative(proxy))
+        if queue == pointerAddress(wlProxyGetQueueNative(connection)) { queue = 0 }
+    }
+    [u64.From(display), u64.From(queue)]
 }
 
 fn wlNextEvent(display u64, queue u64) Option<wlEvent> {
@@ -578,13 +590,11 @@ struct wlConnection {
     }
 
     fn Roundtrip(self) i32 {
-        const previous = wlSetDispatchSource(self.display, 0)
         var result i32 = -1
         // SAFETY: display is the live connection; the dispatcher reenters wlState only.
         unsafe {
             result = wlDisplayRoundtripNative(pointerFromAddress<*void>(usize.From(self.display)))
         }
-        discard wlSetDispatchSource(previous[0], previous[1])
         result
     }
 
@@ -618,13 +628,11 @@ struct wlConnection {
     }
 
     fn DispatchPending(self) i32 {
-        const previous = wlSetDispatchSource(self.display, 0)
         var result i32 = -1
         // SAFETY: display is the live connection; the dispatcher reenters wlState only.
         unsafe {
             result = wlDisplayDispatchPendingNative(pointerFromAddress<*void>(usize.From(self.display)))
         }
-        discard wlSetDispatchSource(previous[0], previous[1])
         result
     }
 

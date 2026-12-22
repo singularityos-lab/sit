@@ -228,13 +228,11 @@ fn launchWaylandSetQueue(proxy u64, queue u64) void {
 
 fn launchWaylandRoundtripQueue(display u64, queue u64) i32 {
     if display == 0 || queue == 0 return -1
-    const previous = wlSetDispatchSource(display, queue)
     var result i32 = -1
     // SAFETY: display and queue are live libwayland objects.
     unsafe {
         result = launchRoundtripQueueNative(pointerFromAddress<*void>(usize.From(display)), pointerFromAddress<*void>(usize.From(queue)))
     }
-    discard wlSetDispatchSource(previous[0], previous[1])
     result
 }
 
