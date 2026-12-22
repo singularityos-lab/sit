@@ -3,8 +3,33 @@ package sit.gio
 import std.io
 import std.text
 
+struct logTap {
+    writer Option<fn(String, String, String) void>
+}
+
+@threadlocal
+var logWriter logTap = logTap { writer = .None }
+
+/// g_log_set_writer_func: hands every message of the calling thread to a listener as well (domain, level, message).
+fn SetLogWriter($writer fn(String, String, String) void) void {
+    var held Option<fn(String, String, String) void> = .Some($writer)
+    logWriter.Edit(fn(&tap logTap) void capture(&held) { tap.writer = replace held with .None })
+}
+
+fn tapLog(domain String, level String, message String) void {
+    var held = logWriter.Edit(fn(&tap logTap) Option<fn(String, String, String) void> { replace tap.writer with .None })
+    match held {
+        Some(writer): writer(domain, level, message)
+        None: { return }
+    }
+    logWriter.Edit(fn(&tap logTap) void capture(&held) {
+        if tap.writer.IsNone() { tap.writer = replace held with .None }
+    })
+}
+
 /// g_warning in a caller's log domain.
 fn Warning(domain String, message String) void {
+    tapLog(domain, "warning", message)
     if text.ByteLen(domain) == 0 {
         discard io.WriteStderrText("WARNING **: " + message + "\n")
         return
@@ -14,6 +39,7 @@ fn Warning(domain String, message String) void {
 
 /// g_critical in a caller's log domain.
 fn Critical(domain String, message String) void {
+    tapLog(domain, "critical", message)
     if text.ByteLen(domain) == 0 {
         discard io.WriteStderrText("CRITICAL **: " + message + "\n")
         return
@@ -23,6 +49,7 @@ fn Critical(domain String, message String) void {
 
 /// g_debug in a caller's log domain, shown only when G_MESSAGES_DEBUG names the domain or "all".
 fn Debug(domain String, message String) void {
+    tapLog(domain, "debug", message)
     if !DebugDomainEnabled(domain) return
     if text.ByteLen(domain) == 0 {
         discard io.WriteStdoutText("DEBUG: " + message + "\n")
@@ -56,6 +83,7 @@ fn DebugDomainEnabled(domain String) bool {
 
 /// g_message in a caller's log domain.
 fn Message(domain String, message String) void {
+    tapLog(domain, "message", message)
     if text.ByteLen(domain) == 0 {
         discard io.WriteStderrText("Message: " + message + "\n")
         return
