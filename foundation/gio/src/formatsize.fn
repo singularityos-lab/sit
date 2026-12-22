@@ -1,0 +1,21 @@
+package sit.gio
+
+import reals
+
+/// g_format_size: a size in bytes in units of 1000, with one decimal from the kilobyte up.
+fn FormatSize(size u64) String {
+    if size < 1000 {
+        return StrdupPrintf(Dngettext("glib20", "%u byte", "%u bytes", size), [PrintfU(size)])
+    }
+    const formats = [
+        "%.1f kB", "%.1f MB", "%.1f GB", "%.1f TB", "%.1f PB", "%.1f EB"
+    ]
+    var unit u64 = 1000
+    var index usize = 0
+    while index + 1 < len(formats) && size / unit >= 1000 {
+        unit *= 1000
+        index += 1
+    }
+    const shown = reals.OfUnsigned(size) / reals.OfUnsigned(unit)
+    StrdupPrintf(Dgettext("glib20", formats[index]), [PrintfF(shown)])
+}

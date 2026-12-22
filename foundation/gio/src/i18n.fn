@@ -6,6 +6,7 @@ import texts
 extern c fn i18nGettextNative(message *const u8) *const u8 as gettext
 extern c fn i18nDgettextNative(domain *const u8, message *const u8) *const u8 as dgettext
 extern c fn i18nNgettextNative(singular *const u8, plural *const u8, count u64) *const u8 as ngettext
+extern c fn i18nDngettextNative(domain *const u8, singular *const u8, plural *const u8, count u64) *const u8 as dngettext
 
 /// _() of glib/gi18n.h: message translated in the domain textdomain() selected.
 fn Gettext(message String) String {
@@ -42,4 +43,15 @@ fn Pgettext(context String, message String) String {
     const translated = Gettext(keyed)
     if translated == keyed return text.Copy(message)
     translated
+}
+
+/// g_dngettext: the singular or plural message for count, translated in a domain.
+fn Dngettext(domain String, singular String, plural String, count u64) String {
+    const name = texts.NewCText(domain)
+    const one = texts.NewCText(singular)
+    const many = texts.NewCText(plural)
+    // SAFETY: dngettext returns one of the keys or a NUL-terminated string owned by the catalog.
+    unsafe {
+        return texts.TextFromPointer(i18nDngettextNative(name.Pointer(), one.Pointer(), many.Pointer(), count))
+    }
 }
