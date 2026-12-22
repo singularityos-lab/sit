@@ -27,7 +27,7 @@ fn DragActionAsk() u32 {
 
 /// gdk_drag_action_is_unique.
 fn dragActionIsUnique(chosen u32) bool {
-    (chosen & (chosen - 1)) == 0
+    chosen == 0 || (chosen & (chosen - 1)) == 0
 }
 
 /// WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, _MOVE and _ASK.
