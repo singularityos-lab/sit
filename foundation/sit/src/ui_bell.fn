@@ -30,9 +30,23 @@ fn widgetErrorBellIn(&state UiState, slot u32) void {
 
 /// gtk_widget_real_keynav_failed.
 fn widgetKeynavFailedIn(&state UiState, slot u32, direction DirectionType) bool {
+    const bit = keynavDirectionBit(direction)
+    const handled = readWidget<bool>(&state, slot, fn(node widgetNode) bool capture(bit) { (node.keynavHandled & bit) != 0 })
+    if handled return true
     if direction == .TabForward || direction == .TabBackward return false
     widgetErrorBellIn(&state, slot)
     true
+}
+
+fn keynavDirectionBit(direction DirectionType) u32 {
+    match direction {
+        TabForward: 1
+        TabBackward: 2
+        Up: 4
+        Down: 8
+        Left: 16
+        Right: 32
+    }
 }
 
 fn widgetKeynavFailed(id WidgetId, direction DirectionType) bool {

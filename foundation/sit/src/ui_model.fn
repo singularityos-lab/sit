@@ -253,6 +253,7 @@ struct widgetNode {
     sensitive bool
     canFocus bool
     focusOnClick bool
+    keynavHandled u32
     toplevelState u32
     borderWidget u32
     focusable bool
@@ -473,6 +474,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         sensitive = true
         canFocus = true
         focusOnClick = true
+        keynavHandled = 0
         toplevelState = 0
         borderWidget = noWidget()
         focusable = false

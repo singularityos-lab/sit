@@ -724,6 +724,12 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.canFocus })
     }
 
+    /// Handles ::keynav-failed for direction: the focus stays and the error bell is not rung.
+    fn SetKeynavFailedHandled(self, direction DirectionType) void {
+        const bit = keynavDirectionBit(direction)
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(bit) { node.keynavHandled = node.keynavHandled | bit })
+    }
+
     fn SetFocusOnClick(self, focusOnClick bool) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(focusOnClick) { node.focusOnClick = focusOnClick })
         menuButtonFocusOnClickChanged(self.Id())
