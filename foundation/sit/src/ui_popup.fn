@@ -818,7 +818,19 @@ fn keyboardWindowOf(&records arena<own windowRecord>, surface u64) Option<Widget
     })
 }
 
-/// Pops down the popovers whose surface turned out too small during layout.
+/// Whether the compositor has yet to answer the size a popover asks for.
+fn popupSettling(id WidgetId, popup popupSurface) bool {
+    if popup.state == popupStateWaitingForRepositioned() return true
+    ui.Edit(fn(&state UiState) bool capture(id, popup) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !isPopoverSlot(&state, slot) return false
+        const surface = popoverOf(&state, slot).surface
+        surface.requestWidth != popup.width || surface.requestHeight != popup.height
+    })
+}
+
+/// Pops down the popovers whose surface turned out too small during layout. One that waits for a
+/// new size is judged when that size arrives.
 fn flushPopdowns(&records arena<own windowRecord>) void {
     var index u64 = 0
     while index < records.len() {
@@ -827,10 +839,10 @@ fn flushPopdowns(&records arena<own windowRecord>) void {
             continue
         }
         const id = WidgetId { Slot = record.slot Generation = record.generation }
-        const active = record.popup.active
+        const popup = record.popup
         records.restore(index, $record)
         index += 1
-        if active && popoverTakeQueuedPopdown(id) {
+        if popup.active && popoverTakeQueuedPopdown(id) && !popupSettling(id, popup) {
             popoverPopdown(id)
         }
     }

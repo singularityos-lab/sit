@@ -524,19 +524,28 @@ fn popoverAcceptableByWidth(&state UiState, slot u32, width i32, height i32) boo
     true
 }
 
-/// gtk_popover_native_layout: a surface too small for the popover pops it down, else it is allocated
-/// at the surface size.
+/// gtk_popover_native_layout: the popover is allocated at the surface size. A surface too small for
+/// it pops it down, unless the popover grew after asking for that size: then it is presented again.
 fn popoverNativeLayout(&state UiState, slot u32, width i32, height i32) void {
+    var givenWidth = width
+    var givenHeight = height
     if !popoverAcceptableSize(&state, slot, width, height) {
-        var popover = popoverOf(&state, slot)
-        popover.surface.popdownQueued = true
-        storePopover(&state, slot, popover)
-        return
+        const size = widgetPreferredSize(&state, slot)
+        var asked = popoverOf(&state, slot)
+        if asked.surface.requestWidth == size[2] && asked.surface.requestHeight == size[3] {
+            asked.surface.popdownQueued = true
+            storePopover(&state, slot, asked)
+            return
+        }
+        discard popoverPresentPopup(&state, slot)
+        queueDrawOf(&state, slot)
+        givenWidth = size[2]
+        givenHeight = size[3]
     }
     const popover = popoverOf(&state, slot)
-    popoverUpdateLayout(&state, slot, popover.layout, width, height)
+    popoverUpdateLayout(&state, slot, popover.layout, givenWidth, givenHeight)
     validateStyles(&state, slot)
-    allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
+    allocateWidget(&state, slot, 0, 0, 0, 0, givenWidth, givenHeight, -1)
     state.layoutValid = true
 }
 
