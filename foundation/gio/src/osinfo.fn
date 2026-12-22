@@ -1,6 +1,5 @@
 package sit.gio
 
-import std.fs
 import std.text
 
 extern c fn osInfoUnameNative(buffer *u8) i32 as uname
@@ -198,7 +197,7 @@ fn GetOsInfo(keyName String) Option<String> {
     const files [2]String = ["/etc/os-release", "/usr/lib/os-release"]
     var index usize = 0
     while index < 2 {
-        match fs.ReadTextSync(files[index], 16777216) {
+        match ReadTextFile(files[index], 16777216) {
             Ok(buffer): {
                 return osInfoFromOsRelease(keyName, buffer)
             }

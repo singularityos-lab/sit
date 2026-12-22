@@ -134,7 +134,7 @@ fn newCustomState() customState {
         hasMeasure = false
         hasAllocate = false
         hasContains = false
-        mode = 0
+        mode = 4
         queued = false
         measures = newArena<customMeasureEntry>()
         former = newArena<customMeasureEntry>()
@@ -207,10 +207,10 @@ fn queueCustomWork(&state UiState, slot u32, &record customState) void {
     discard state.customQueue.add(widgetIdOf(&state, slot))
 }
 
-/// The request mode of a custom widget: the one it set, or its children's when it follows them.
+/// The request mode of a custom widget: the one it set, or its children's when it follows them or is measured as a bin.
 fn customRequestMode(&state UiState, slot u32) SizeRequestMode {
     const found = takeCustom(&state, slot) else { return .ConstantSize }
-    const mode = found.mode
+    const mode u8 = if found.mode == 4 && !found.hasMeasure { 3 } else { found.mode }
     storeCustom(&state, slot, $found)
     if mode == 1 return .HeightForWidth
     if mode == 2 return .WidthForHeight

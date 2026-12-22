@@ -1274,7 +1274,7 @@ fn recentParseDocument(source String) Option<collections.Vec<RecentInfo>> {
 
 fn recentLoadFile(path String) collections.Vec<RecentInfo> {
     var items = collections.NewVec<RecentInfo>()
-    const source = match fs.ReadTextSync(path, 16777216) {
+    const source = match gio.ReadTextFile(path, 16777216) {
         Ok(value): value
         Err(failure): {
             discard failure

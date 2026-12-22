@@ -1,7 +1,7 @@
 package sit
 
+import sit.gio
 import std.bytes
-import std.fs
 import std.text
 
 extern c fn pngBeginReadFromMemoryNative(image *PngImage, memory *const void, size usize) i32 as png_image_begin_read_from_memory
@@ -531,7 +531,7 @@ fn unpremultiplyBytes(&pixels texturePixels) void {
 
 /// Reads a whole file, as g_file_load_bytes does.
 fn loadFileBytes(path String) Option<own bytes.Bytes> {
-    match fs.ReadBytesSync(path, 1073741824) {
+    match gio.ReadBytesFile(path, 1073741824) {
         Ok(found): .Some(found)
         Err(error): {
             discard error

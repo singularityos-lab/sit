@@ -1,7 +1,7 @@
 package sit
 
+import sit.gio
 import std.format
-import std.fs
 
 import std.parse
 import std.text
@@ -1069,7 +1069,7 @@ fn readCssUrl(location String) Option<String> {
         const local = text.Slice(location, 7, text.ByteLen(location)) else { return .None }
         path = local
     }
-    match fs.ReadTextSync(path, 16777216) {
+    match gio.ReadTextFile(path, 16777216) {
         Ok(value): .Some(value)
         Err(failure): {
             discard failure

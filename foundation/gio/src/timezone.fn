@@ -1040,8 +1040,8 @@ fn timeZoneIdentifierUnix() Option<String> {
     }
     const found = resolved else {
         if !notSymlink return .None
-        const database = fs.ReadTextSync("/var/db/zoneinfo", 4096) else {
-            const named = fs.ReadTextSync("/etc/timezone", 4096) else { return .None }
+        const database = ReadTextFile("/var/db/zoneinfo", 4096) else {
+            const named = ReadTextFile("/etc/timezone", 4096) else { return .None }
             return .Some(timeZoneChomp(named))
         }
         return .Some(timeZoneChomp(database))
@@ -1153,7 +1153,7 @@ fn timeZoneLoad(identifier Option<String>, name String) Option<TimeZone> {
         }
         None: {}
     }
-    const data = fs.ReadBytesSync(timeZoneInfoFile(identifier), 16777216) else { return .None }
+    const data = ReadBytesFile(timeZoneInfoFile(identifier), 16777216) else { return .None }
     timeZoneFromIana(data, name)
 }
 

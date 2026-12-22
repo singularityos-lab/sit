@@ -1,7 +1,7 @@
 package sit
 
+import sit.gio
 import std.bytes
-import std.fs
 import std.text
 
 fn pngByte(data bytes.Bytes, index u64) u64 {
@@ -29,7 +29,7 @@ fn pngTextKeywordIs(data bytes.Bytes, start u64, length u64, keyword String) boo
 /// carries an uncompressed tEXt chunk named only-foreground, the mark gtk-encode-symbolic-svg writes
 /// on symbolic PNGs drawn with the foreground color alone.
 fn pngOnlyForeground(path String) bool {
-    const data = match fs.ReadBytesSync(path, 67108864) {
+    const data = match gio.ReadBytesFile(path, 67108864) {
         Ok(value): value
         Err(error): {
             discard error

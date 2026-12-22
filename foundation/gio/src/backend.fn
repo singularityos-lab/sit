@@ -42,14 +42,14 @@ fn placeOf(path String) keyPlace {
 }
 
 fn readKeyFile(path String) keyfile.KeyFile {
-    const source = fs.ReadTextSync(path, 16777216) else { return keyfile.New() }
+    const source = ReadTextFile(path, 16777216) else { return keyfile.New() }
     const parsed = keyfile.Parse(source, keyfile.NoFlags()) else { return keyfile.New() }
     parsed
 }
 
 fn readLocks() texts.List {
     var locks = texts.NewList()
-    const source = fs.ReadTextSync(joinPath(defaultsDirectory(), "locks"), 1048576) else { return locks }
+    const source = ReadTextFile(joinPath(defaultsDirectory(), "locks"), 1048576) else { return locks }
     const lines = texts.Lines(source)
     var index = 0
     while index < lines.Len() {
@@ -151,7 +151,7 @@ struct keyfileBackend {
     /// file holds what this process last wrote.
     fn reload(&self) texts.List {
         var changed = texts.NewList()
-        const source = fs.ReadTextSync(settingsFile(), 16777216) else { "" }
+        const source = ReadTextFile(settingsFile(), 16777216) else { "" }
         if source == self.written return changed
         const fresh = keyfile.Parse(source, keyfile.NoFlags()) else { keyfile.New() }
         collectDifferences(&changed, self.user, fresh)

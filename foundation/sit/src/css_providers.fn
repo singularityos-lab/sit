@@ -3,7 +3,6 @@ import sit.gio as gio
 
 import std.collections
 import std.env
-import std.fs
 import std.text
 
 fn StyleProviderPriorityFallback() u32 {
@@ -67,7 +66,7 @@ fn newStyleProviders() own arena<styleProvider> {
     user.priority = StyleProviderPriorityUser()
     user.sequence = 1
     const path = userCssPath()
-    match fs.ReadTextSync(path, 16777216) {
+    match gio.ReadTextFile(path, 16777216) {
         Ok(value): {
             user.source = value
             user.base = cssUrlDirectory(path)
@@ -303,7 +302,7 @@ struct CssProvider {
     }
 
     fn LoadFromPath(self, path String) void {
-        match fs.ReadTextSync(path, 16777216) {
+        match gio.ReadTextFile(path, 16777216) {
             Ok(value): reloadProvider(self.slot, value, cssUrlDirectory(path), path)
             Err(failure): {
                 discard failure

@@ -454,7 +454,7 @@ fn composeParseLine(&state UiState, &parser composeParser, line String) void {
 
 /// parser_read_file: the file split at newlines, each line parsed.
 fn composeReadFile(&state UiState, &parser composeParser, path String) void {
-    const contents = match fs.ReadTextSync(path, 16777216) {
+    const contents = match gio.ReadTextFile(path, 16777216) {
         Ok(found): found
         Err(error): {
             discard error
@@ -847,7 +847,7 @@ fn composeLoadCache(&state UiState, composeFile String) [2]bool {
     const cacheTime = composeModified(path) else { return [false, false] }
     const fileTime = composeModified(composeFile) else { return [false, false] }
     if fileTime > cacheTime return [false, false]
-    var contents = match fs.ReadBytesSync(path, 16777216) {
+    var contents = match gio.ReadBytesFile(path, 16777216) {
         Ok(found): found
         Err(error): {
             discard error
@@ -997,7 +997,7 @@ fn composeBaseName(path String) String {
 /// after it.
 fn composeRewriteFile(composeFile String) bool {
     const path = composeCanonicalize("", false, composeFile)
-    const content = match fs.ReadTextSync(path, 16777216) {
+    const content = match gio.ReadTextFile(path, 16777216) {
         Ok(found): found
         Err(error): {
             discard error

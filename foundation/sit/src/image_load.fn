@@ -2,9 +2,9 @@ package sit
 
 import reals
 import sinty.iride
+import sit.gio
 import std.bytes
 import std.format
-import std.fs
 import std.text
 
 /// A loaded icon: premultiplied pixels and whether it recolors from the CSS palette.
@@ -44,7 +44,7 @@ fn iconScheme(dark bool) u32 {
 /// The sibling .iride of an SVG drawn for pixels in scheme and accent, as premultiplied pixels.
 fn loadIrideSibling(svgPath String, pixels i32, dark bool, accent u32) Option<own rgbaLayer> {
     const path = byteSlice(svgPath, 0, text.ByteLen(svgPath) - 4) + ".iride"
-    const data = match fs.ReadBytesSync(path, 67108864) {
+    const data = match gio.ReadBytesFile(path, 67108864) {
         Ok(value): value
         Err(error): {
             discard error

@@ -330,3 +330,21 @@ fn fileByteAt(value String, index u64) u64 {
     const found = text.ByteAt(value, index) else { return 0 }
     found
 }
+
+/// The path a read opens: the end of the chain when path is a symbolic link, as fopen follows it.
+fn FollowPath(path String) String {
+    const kind = fs.Kind(path) else { return text.Copy(path) }
+    if kind != .SymbolicLink return text.Copy(path)
+    const target = fs.Canonicalize(path) else { return text.Copy(path) }
+    target
+}
+
+/// g_file_get_contents for text: at most limit bytes of the file at path, following symbolic links.
+fn ReadTextFile(path String, limit u64) Result<String, fs.HostError> {
+    fs.ReadTextSync(FollowPath(path), limit)
+}
+
+/// g_file_get_contents for bytes: at most limit bytes of the file at path, following symbolic links.
+fn ReadBytesFile(path String, limit u64) Result<own bytes.Bytes, fs.HostError> {
+    fs.ReadBytesSync(FollowPath(path), limit)
+}

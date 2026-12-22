@@ -1,6 +1,6 @@
 package sit
 
-import std.fs
+import sit.gio
 import gvariant
 import std.text
 
@@ -220,7 +220,7 @@ fn atspiMachineId() Option<String> {
 }
 
 fn atspiReadText(path String) Option<String> {
-    match fs.ReadTextSync(path, 65536) {
+    match gio.ReadTextFile(path, 65536) {
         Ok(value): .Some(value)
         Err(failure): {
             discard failure

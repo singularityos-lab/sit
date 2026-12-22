@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import sit.gio
 import std.fs
 import std.text
 
@@ -141,7 +142,7 @@ struct lookSheet {
 fn readLookSheet(path String) lookSheet {
     const present = fs.Exists(path) else { false }
     if !present return lookSheet { source = "" base = "" origin = "" }
-    match fs.ReadTextSync(path, 16777216) {
+    match gio.ReadTextFile(path, 16777216) {
         Ok(value): {
             return lookSheet { source = value base = cssUrlDirectory(path) origin = text.Copy(path) }
         }

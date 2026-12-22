@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio
 import std.env
 import std.fs
 import std.text
@@ -326,7 +327,7 @@ fn isDirectoryPath(path String) bool {
 }
 
 fn isRegularFile(path String) bool {
-    match fs.Kind(path) {
+    match fs.Kind(gio.FollowPath(path)) {
         Ok(kind): {
             match kind {
                 File: true
@@ -359,7 +360,7 @@ fn arenaString(&values arena<String>, index u64) String {
 }
 
 fn readText(path String) Option<String> {
-    match fs.ReadTextSync(path, 16777216) {
+    match gio.ReadTextFile(path, 16777216) {
         Ok(value): .Some(value)
         Err(error): {
             discard error

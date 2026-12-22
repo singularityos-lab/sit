@@ -1,6 +1,5 @@
 package sit.gio
 
-import std.fs
 import std.text
 import sinty.collections
 
@@ -29,7 +28,7 @@ fn hiddenCacheExpire(nowSecs i64) void {
 
 fn readHiddenFile(dirname String) Option<collections.Vec<String>> {
     const filename = BuildFilename(dirname, ".hidden")
-    const contents = fs.ReadTextSync(filename, 16777216) else { return .None }
+    const contents = ReadTextFile(filename, 16777216) else { return .None }
     .Some(StrSplit(contents, "\n"))
 }
 

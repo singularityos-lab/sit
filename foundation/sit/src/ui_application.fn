@@ -2,6 +2,7 @@ package sit
 
 import gvariant
 import dbus
+import sit.gio
 import std.bytes
 import std.collections
 import std.fs
@@ -2379,7 +2380,7 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
             return work
         }
         if event.member == "GetMachineId" {
-            var machine = match fs.ReadTextSync("/etc/machine-id", 4096) {
+            var machine = match gio.ReadTextFile("/etc/machine-id", 4096) {
                 Ok(found): found
                 Err(error): {
                     discard error
