@@ -20,6 +20,7 @@ layout(location = 10) flat in vec4 clipHeights;
 layout(location = 11) flat in vec4 placement;
 layout(location = 12) flat in vec4 uvRect;
 layout(location = 13) flat in vec4 masks;
+layout(location = 14) flat in vec4 clipCut;
 
 layout(location = 0) out vec4 result;
 
@@ -292,19 +293,24 @@ int borderSide(RoundedRect r, vec4 widths, vec2 p) {
     return 3;
 }
 
+float edgesCoverage(vec4 edges, vec2 p) {
+    vec2 fw = fwidth(p);
+    vec4 pixel = vec4(p - 0.5 * fw, p + 0.5 * fw);
+    vec4 overlap = vec4(max(edges.xy, pixel.xy), min(edges.zw, pixel.zw));
+    vec2 size = max(overlap.zw - overlap.xy, 0.0) / fw;
+    return size.x * size.y;
+}
+
 float clipCoverage(vec2 p) {
     if (params.w < 0.5) {
         return 1.0;
     }
     if (params.w < 1.5) {
-        vec2 fw = fwidth(p);
-        vec4 pixel = vec4(p - 0.5 * fw, p + 0.5 * fw);
-        vec4 overlap = vec4(max(clipRect.xy, pixel.xy), min(clipRect.zw, pixel.zw));
-        vec2 size = max(overlap.zw - overlap.xy, 0.0) / fw;
-        return size.x * size.y;
+        return edgesCoverage(clipRect, p);
     }
     RoundedRect clip = RoundedRect(clipRect, clipWidths, clipHeights);
-    return maskedCoverage(clip, masks.zw, p, roundedRectCoverage(clip, p));
+    float rounded = maskedCoverage(clip, masks.zw, p, roundedRectCoverage(clip, p));
+    return params.w < 2.5 ? rounded : rounded * edgesCoverage(clipCut, p);
 }
 
 vec4 premultiply(vec4 value) {

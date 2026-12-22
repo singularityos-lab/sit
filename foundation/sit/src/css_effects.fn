@@ -239,18 +239,18 @@ fn translateNodes(&nodes arena<GpuNode>, dx f64, dy f64) void {
         }
         if node.Params[3] > 0.5 {
             node.ClipRect = [node.ClipRect[0] + x, node.ClipRect[1] + y, node.ClipRect[2] + x, node.ClipRect[3] + y]
+            node.ClipCut = [node.ClipCut[0] + x, node.ClipCut[1] + y, node.ClipCut[2] + x, node.ClipCut[3] + y]
         }
         nodes.restore(index, $node)
         index += 1
     }
 }
 
-/// Puts nodes drawn unclipped under clip; a node that keeps a clip of its own is cut to both rectangles.
+/// Puts nodes drawn unclipped under clip; a node with a clip of its own keeps both.
 fn clipNodes(&nodes arena<GpuNode>, clip NodeClip) void {
-    const outer = match clip {
+    match clip {
         Unclipped: { return }
-        Rect(box): [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
-        Rounded(box): [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
+        _: {}
     }
     var index u64 = 0
     while index < nodes.len() {
@@ -259,29 +259,11 @@ fn clipNodes(&nodes arena<GpuNode>, clip NodeClip) void {
             continue
         }
         var node = taken
-        if node.Params[3] > 0.5 {
-            node.ClipRect = [
-                largerNarrow(node.ClipRect[0], outer[0]),
-                largerNarrow(node.ClipRect[1], outer[1]),
-                smallerNarrow(node.ClipRect[2], outer[2]),
-                smallerNarrow(node.ClipRect[3], outer[3])
-            ]
-        } else {
-            applyNodeClip(&node, clip)
-        }
+        const kept = intersectClips(clip, nodeClipOf(node))
+        applyNodeClip(&node, kept)
         nodes.restore(index, $node)
         index += 1
     }
-}
-
-fn largerNarrow(first f32, second f32) f32 {
-    if first > second return first
-    second
-}
-
-fn smallerNarrow(first f32, second f32) f32 {
-    if first < second return first
-    second
 }
 
 /// The logical rectangle a clip keeps, left, top, right, bottom, or the whole scene when unclipped.
@@ -290,6 +272,7 @@ fn clipExtents(clip NodeClip, &scene snapshotScene) [4]f64 {
         Unclipped: scene.bounds
         Rect(box): [f64.From(box.X), f64.From(box.Y), f64.From(box.X) + f64.From(box.Width), f64.From(box.Y) + f64.From(box.Height)]
         Rounded(box): [f64.From(box.X), f64.From(box.Y), f64.From(box.X) + f64.From(box.Width), f64.From(box.Y) + f64.From(box.Height)]
+        RoundedCut(held): clipExtents(.Rect(held.Cut), &scene)
     }
 }
 

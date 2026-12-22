@@ -379,7 +379,7 @@ fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
             }
         }
     }
-    if node.Params[3] == 2.0 && hasRoundCorner(node.ClipWidths, node.ClipHeights) {
+    if node.Params[3] > 1.5 && hasRoundCorner(node.ClipWidths, node.ClipHeights) {
         node.ClipRect = quantizedQuad(node.ClipRect)
         node.ClipWidths = quantizedQuad(node.ClipWidths)
         node.ClipHeights = quantizedQuad(node.ClipHeights)

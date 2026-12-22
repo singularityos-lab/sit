@@ -137,6 +137,10 @@ fn nodeOpaque(node GpuNode, &stops arena<GpuStop>) Option<[4]f32> {
     const shape = nodeShapeOpaque(node, &stops) else { return .None }
     if node.Params[3] == 1.0 return opaqueIntersection(shape, [node.ClipRect[0], node.ClipRect[1], node.ClipRect[2] - node.ClipRect[0], node.ClipRect[3] - node.ClipRect[1]])
     if node.Params[3] == 2.0 return roundedLargestCover(nodeClipBox(node), shape)
+    if node.Params[3] == 3.0 {
+        const cut = opaqueIntersection(shape, [node.ClipCut[0], node.ClipCut[1], node.ClipCut[2] - node.ClipCut[0], node.ClipCut[3] - node.ClipCut[1]]) else { return .None }
+        return roundedLargestCover(nodeClipBox(node), cut)
+    }
     .Some(shape)
 }
 

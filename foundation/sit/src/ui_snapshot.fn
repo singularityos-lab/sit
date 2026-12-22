@@ -306,6 +306,12 @@ fn nodeExtent(&nodes arena<GpuNode>) [4]f64 {
                     area[2] = smallerWide(area[2], f64.From(quad.ClipRect[2]))
                     area[3] = smallerWide(area[3], f64.From(quad.ClipRect[3]))
                 }
+                if quad.Params[3] > 2.5 {
+                    area[0] = largerWide(area[0], f64.From(quad.ClipCut[0]))
+                    area[1] = largerWide(area[1], f64.From(quad.ClipCut[1]))
+                    area[2] = smallerWide(area[2], f64.From(quad.ClipCut[2]))
+                    area[3] = smallerWide(area[3], f64.From(quad.ClipCut[3]))
+                }
                 nodes.restore(index, $quad)
                 if area[2] > area[0] && area[3] > area[1] {
                     if !found {
@@ -586,6 +592,12 @@ fn pickWidgetFlags(&state UiState, slot u32, x f64, y f64, insensitive bool) u32
     pickPlaced(&state, slot, x, y, insensitive)
 }
 
+/// The deepest widget of slot under x, y in the coordinates of slot, as its controllers report them.
+fn pickWithin(&state UiState, slot u32, x f64, y f64) u32 {
+    const geometry = widgetGeometry(&state, slot)
+    pickPlaced(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]), false)
+}
+
 fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
     if !visualClipContains(&state, slot, x, y) return noWidget()
     const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool capture(insensitive) {
@@ -631,41 +643,25 @@ fn largerF32(first f32, second f32) f32 {
     second
 }
 
-/// The clip that keeps both clip and the rectangle; a rounded clip keeps the corners the rectangle
-/// leaves in place and loses those it cuts through.
+/// The clip that keeps both clip and the rectangle; a rounded clip keeps its shape and the
+/// rectangle cuts it.
 fn intersectClipRect(clip NodeClip, x f32, y f32, width f32, height f32) NodeClip {
     match clip {
         Unclipped: .Rect(rectBox(x, y, width, height))
         Rect(box): .Rect(rectIntersection(box, x, y, width, height))
-        Rounded(box): {
-            var cut = rectIntersection(box, x, y, width, height)
-            const keepLeft = cut.X == box.X
-            const keepTop = cut.Y == box.Y
-            const keepRight = cut.X + cut.Width == box.X + box.Width
-            const keepBottom = cut.Y + cut.Height == box.Y + box.Height
-            var widths = box.Widths
-            var heights = box.Heights
-            if !(keepLeft && keepTop) {
-                widths[0] = 0.0
-                heights[0] = 0.0
-            }
-            if !(keepRight && keepTop) {
-                widths[1] = 0.0
-                heights[1] = 0.0
-            }
-            if !(keepRight && keepBottom) {
-                widths[2] = 0.0
-                heights[2] = 0.0
-            }
-            if !(keepLeft && keepBottom) {
-                widths[3] = 0.0
-                heights[3] = 0.0
-            }
-            cut.Widths = widths
-            cut.Heights = heights
-            .Rounded(cut)
-        }
+        Rounded(box): cutRoundedClip(box, rectBox(box.X, box.Y, box.Width, box.Height), x, y, width, height)
+        RoundedCut(held): cutRoundedClip(held.Shape, held.Cut, x, y, width, height)
     }
+}
+
+/// The part of shape that both cut and the rectangle keep.
+fn cutRoundedClip(shape RoundedBox, cut RoundedBox, x f32, y f32, width f32, height f32) NodeClip {
+    const kept = rectIntersection(cut, x, y, width, height)
+    if kept.Width <= 0.0 || kept.Height <= 0.0 || roundedBoxContains(shape, kept) return .Rect(kept)
+    if kept.X <= shape.X && kept.Y <= shape.Y && kept.X + kept.Width >= shape.X + shape.Width && kept.Y + kept.Height >= shape.Y + shape.Height {
+        return .Rounded(shape)
+    }
+    .RoundedCut(CutBox { Shape = shape Cut = kept })
 }
 
 /// Whether inner lies inside outer and keeps out of every rounded corner of outer.
@@ -681,20 +677,41 @@ fn roundedBoxContains(outer RoundedBox, inner RoundedBox) bool {
     true
 }
 
-/// gtk_snapshot_push_rounded_clip: the clip both keep, as gsk_rounded_rect_intersection gives it
-/// when one rounded box holds the other; otherwise the inner box loses the corners it cannot keep.
+/// gtk_snapshot_push_rounded_clip: the clip both keep. Where the corners of both would show, those of
+/// the outer clip win.
 fn intersectRoundedClip(clip NodeClip, inner RoundedBox) NodeClip {
     match clip {
         Unclipped: .Rounded(inner)
-        Rect(box): {
-            if roundedBoxContains(box, inner) return .Rounded(inner)
-            intersectClipRect(.Rounded(inner), box.X, box.Y, box.Width, box.Height)
-        }
-        Rounded(box): {
-            if roundedBoxContains(box, inner) return .Rounded(inner)
-            if roundedBoxContains(inner, box) return .Rounded(box)
-            intersectClipRect(.Rounded(box), inner.X, inner.Y, inner.Width, inner.Height)
-        }
+        Rect(box): intersectClipRect(.Rounded(inner), box.X, box.Y, box.Width, box.Height)
+        Rounded(box): intersectRoundedShapes(box, rectBox(box.X, box.Y, box.Width, box.Height), inner)
+        RoundedCut(held): intersectRoundedShapes(held.Shape, held.Cut, inner)
+    }
+}
+
+fn intersectRoundedShapes(shape RoundedBox, cut RoundedBox, inner RoundedBox) NodeClip {
+    if roundedBoxContains(shape, rectIntersection(cut, inner.X, inner.Y, inner.Width, inner.Height)) {
+        return intersectClipRect(.Rounded(inner), cut.X, cut.Y, cut.Width, cut.Height)
+    }
+    cutRoundedClip(shape, cut, inner.X, inner.Y, inner.Width, inner.Height)
+}
+
+/// The clip a node carries.
+fn nodeClipOf(node GpuNode) NodeClip {
+    if node.Params[3] < 0.5 return .Unclipped
+    const box = nodeClipBox(node)
+    if node.Params[3] < 1.5 return .Rect(box)
+    if node.Params[3] < 2.5 return .Rounded(box)
+    const cut = node.ClipCut
+    .RoundedCut(CutBox { Shape = box Cut = rectBox(cut[0], cut[1], cut[2] - cut[0], cut[3] - cut[1]) })
+}
+
+/// The clip that keeps both first and second.
+fn intersectClips(first NodeClip, second NodeClip) NodeClip {
+    match second {
+        Unclipped: first
+        Rect(box): intersectClipRect(first, box.X, box.Y, box.Width, box.Height)
+        Rounded(box): intersectRoundedClip(first, box)
+        RoundedCut(held): intersectClipRect(intersectRoundedClip(first, held.Shape), held.Cut.X, held.Cut.Y, held.Cut.Width, held.Cut.Height)
     }
 }
 

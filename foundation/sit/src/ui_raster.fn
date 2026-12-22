@@ -70,6 +70,7 @@ fn mapNode(&scene snapshotScene, node GpuNode, map [4]f64) GpuNode {
         mapped.ClipRect = [mapX(map, node.ClipRect[0]), mapY(map, node.ClipRect[1]), mapX(map, node.ClipRect[2]), mapY(map, node.ClipRect[3])]
         mapped.ClipWidths = mapWidths(map, node.ClipWidths)
         mapped.ClipHeights = mapHeights(map, node.ClipHeights)
+        mapped.ClipCut = [mapX(map, node.ClipCut[0]), mapY(map, node.ClipCut[1]), mapX(map, node.ClipCut[2]), mapY(map, node.ClipCut[3])]
     }
     if kind == gpuNodeKindGroup() {
         mapGroupNode(&scene, &mapped, node, map)

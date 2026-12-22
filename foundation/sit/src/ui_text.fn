@@ -1085,6 +1085,7 @@ fn textClipRect(clip NodeClip, x f64, y f64, width f64, height f64) NodeClip {
     var bottom = y + height
     match clip {
         Unclipped: {}
+        RoundedCut(held): { return textClipRect(.Rect(held.Cut), x, y, width, height) }
         Rect(box): {
             left = largerWide(left, f64.From(box.X))
             top = largerWide(top, f64.From(box.Y))

@@ -839,6 +839,7 @@ fn translatedNode(node GpuNode, dx f32, dy f32) GpuNode {
     moved.ClipRect[1] = moved.ClipRect[1] + dy
     moved.ClipRect[2] = moved.ClipRect[2] + dx
     moved.ClipRect[3] = moved.ClipRect[3] + dy
+    moved.ClipCut = [moved.ClipCut[0] + dx, moved.ClipCut[1] + dy, moved.ClipCut[2] + dx, moved.ClipCut[3] + dy]
     const kind = moved.Params[0]
     if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() || kind == gpuNodeKindConicGradient() {
         moved.Uv[0] = moved.Uv[0] + dx

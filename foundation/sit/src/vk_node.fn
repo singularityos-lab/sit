@@ -17,6 +17,7 @@ struct GpuNode {
     ClipWidths [4]f32
     ClipHeights [4]f32
     Masks [4]f32
+    ClipCut [4]f32
 }
 
 /// A rectangle with elliptic corners in the order top-left, top-right, bottom-right, bottom-left.
@@ -33,6 +34,13 @@ enum NodeClip {
     Unclipped
     Rect(RoundedBox)
     Rounded(RoundedBox)
+    RoundedCut(CutBox)
+}
+
+/// A rounded clip that a rectangle cuts through; both hold.
+struct CutBox {
+    Shape RoundedBox
+    Cut RoundedBox
 }
 
 fn gpuNodeKindColor() f32 { 0.0 }
@@ -104,6 +112,7 @@ fn emptyNode() GpuNode {
         ClipWidths = [0.0, 0.0, 0.0, 0.0]
         ClipHeights = [0.0, 0.0, 0.0, 0.0]
         Masks = [0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0]
+        ClipCut = [0.0, 0.0, 0.0, 0.0]
     }
 }
 
@@ -119,6 +128,11 @@ fn nodeWithOutline(kind f32, box RoundedBox, color Rgba, clip NodeClip) GpuNode 
     node
 }
 
+/// The left, top, right and bottom edges of a box.
+fn boxEdges(box RoundedBox) [4]f32 {
+    [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
+}
+
 fn applyNodeClip(&node GpuNode, clip NodeClip) void {
     match clip {
         Unclipped: {}
@@ -131,6 +145,11 @@ fn applyNodeClip(&node GpuNode, clip NodeClip) void {
             node.ClipWidths = box.Widths
             node.ClipHeights = box.Heights
             node.Params[3] = 2.0
+        }
+        RoundedCut(clip): {
+            applyNodeClip(&node, .Rounded(clip.Shape))
+            node.ClipCut = boxEdges(clip.Cut)
+            node.Params[3] = 3.0
         }
     }
 }
