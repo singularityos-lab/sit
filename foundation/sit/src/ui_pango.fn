@@ -837,7 +837,7 @@ fn addGlyphCoverage(&mask nativeGrid, &images arena<placedBitmap>, width i32, he
                         if byte != 0 {
                             const cell = gridIndex(&mask, x, y)
                             const sum = maskCoverage(&mask, x, y) + byteUnit(byte)
-                            setGridF32(&mask, cell, nearestF32(reals.Smaller(sum, 1.0)))
+                            setMaskCoverage(&mask, cell, reals.Smaller(sum, 1.0))
                         }
                     }
                     column += 1
