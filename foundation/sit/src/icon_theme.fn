@@ -507,18 +507,8 @@ fn insertIconTheme(&state iconThemeState, name String) void {
         }
     }
     if !found && name == fallbackIconTheme() {
-        var resource u64 = 0
-        while resource < state.resourcePath.len() && !found {
-            const file = joinPath(arenaString(&state.resourcePath, resource), "hicolor.index.theme")
-            resource += 1
-            match readText(file) {
-                None: {}
-                Some(value): {
-                    source = value
-                    found = true
-                }
-            }
-        }
+        source = hicolorIndexTheme()
+        found = true
     }
     if !found return
     var keys = parseKeyFile(source)
