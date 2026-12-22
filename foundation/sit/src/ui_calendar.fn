@@ -563,8 +563,7 @@ fn calendarButtonPress(id WidgetId, x f64, y f64) void {
     ui.Edit(fn(&state UiState) void capture(id, x, y, &cell, &dayMonth, &day, &focused) {
         const slot = liveSlot(&state, id) else { return }
         const value = calendarOf(&state, slot)
-        const geometry = widgetGeometry(&state, slot)
-        const label = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+        const label = pickWithin(&state, slot, x, y)
         var index = 0
         while index < 42 {
             const at = usize.From(index) else { 0 }

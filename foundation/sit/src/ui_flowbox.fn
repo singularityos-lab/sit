@@ -941,7 +941,7 @@ fn flowBoxChildComputeExpand(&state UiState, slot u32) [2]bool {
 
 /// gtk_flow_box_get_child_at_pos: the flow box child above the picked widget.
 fn flowBoxChildAtPos(&state UiState, box u32, x f64, y f64) u32 {
-    var picked = pickWidget(&state, box, x, y)
+    var picked = pickWithin(&state, box, x, y)
     while picked != noWidget() {
         if isFlowBoxChildSlot(&state, picked) return picked
         if picked == box return noWidget()

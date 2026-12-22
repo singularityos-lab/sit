@@ -679,8 +679,7 @@ fn rangeClickPressed(id WidgetId, click u32, x f64, y f64) void {
         facts.live = true
         const button = clickCurrentButton(&state, click)
         var value = rangeOf(&state, slot)
-        const geometry = widgetGeometry(&state, slot)
-        const picked = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+        const picked = pickWithin(&state, slot, x, y)
         const onSlider = picked == value.slider && value.slider != noWidget()
         if onSlider {
             if shiftPressed {
@@ -1329,8 +1328,7 @@ fn rangeLongPressed(id WidgetId, x f64, y f64) void {
     ui.Edit(fn(&state UiState) void capture(id, x, y) {
         const slot = liveSlot(&state, id) else { return }
         const value = rangeOf(&state, slot)
-        const geometry = widgetGeometry(&state, slot)
-        const picked = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+        const picked = pickWithin(&state, slot, x, y)
         if picked == value.slider && !value.zoom {
             rangeUpdateInitialSliderPosition(&state, slot, x, y)
             rangeUpdateZoomState(&state, slot, true)
