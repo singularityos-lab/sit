@@ -745,6 +745,17 @@ struct EventControllerKey implements EventController {
         connectModifiers(self.id.Slot, signalKeyModifiers(), $handler)
     }
 
+    /// gtk_event_controller_key_set_im_context: keys go through the context first.
+    fn SetImContext(self, context Option<InputMethodContext>) void {
+        const id = self.id.Slot
+        ui.Edit(fn(&state UiState) void capture(id, context) {
+            match context {
+                Some(value): { keySetImContext(&state, id, value.widget, imClientCustom(), true) }
+                None: { keySetImContext(&state, id, noWidgetId(), imClientCustom(), false) }
+            }
+        })
+    }
+
     /// gtk_event_controller_key_forward: send the current key event to this widget's controllers.
     fn Forward(self, widget Widget) bool {
         const event = controllerCurrentEvent(self.id.Slot) else { return false }
