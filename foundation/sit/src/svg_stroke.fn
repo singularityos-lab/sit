@@ -194,7 +194,7 @@ fn addCap(&out arena<flatContour>, point [2]f64, normal [2]f64, outward f64, sty
         return
     }
     if style.cap == capSquare() {
-        const along = [normal[1] * outward, 0.0 - normal[0] * outward]
+        const along = [0.0 - normal[1] * outward, normal[0] * outward]
         const a = offsetPoint(point, normal, 1.0)
         const b = offsetPoint(point, normal, -1.0)
         addPolygon(&out, [a, [a[0] + along[0], a[1] + along[1]], [b[0] + along[0], b[1] + along[1]], b])
