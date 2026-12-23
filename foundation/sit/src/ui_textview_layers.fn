@@ -1,0 +1,146 @@
+package sit
+
+/// GtkTextViewLayer: what is drawn under the text and what is drawn over it.
+enum TextViewLayer {
+    BelowText
+    AboveText
+}
+
+/// The snapshot_layer override of one text view and the draw calls of its last run for each layer.
+struct textLayerEntry {
+    id WidgetId
+    draw Option<fn(TextViewLayer, Snapshot) void>
+    below own arena<snapOp>
+    above own arena<snapOp>
+}
+
+struct textLayerTable {
+    entries own arena<textLayerEntry>
+}
+
+@threadlocal
+var textLayers textLayerTable = textLayerTable { entries = newArena<textLayerEntry>() }
+
+fn takeTextLayer(id WidgetId) Option<textLayerEntry> {
+    textLayers.Edit(fn(&table textLayerTable) Option<textLayerEntry> capture(id) {
+        var index u64 = 0
+        while index < table.entries.len() {
+            const matches = readArenaOr<textLayerEntry, bool>(table.entries, index, false, fn(entry textLayerEntry) bool capture(id) {
+                entry.id.Slot == id.Slot && entry.id.Generation == id.Generation
+            })
+            if matches return table.entries.take(index)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn restoreTextLayer($entry textLayerEntry) void {
+    var pending Option<textLayerEntry> = .Some(entry)
+    textLayers.Edit(fn(&table textLayerTable) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                table.entries.restore(index, $value)
+                return
+            }
+            table.entries.restore(index, $taken)
+            index += 1
+        }
+        discard table.entries.add($value)
+    })
+}
+
+fn textLayerIds() own arena<WidgetId> {
+    textLayers.Edit(fn(&table textLayerTable) own arena<WidgetId> {
+        var found = newArena<WidgetId>()
+        var index u64 = 0
+        while index < table.entries.len() {
+            const live = readArenaOr<textLayerEntry, Option<WidgetId>>(table.entries, index, .None, fn(entry textLayerEntry) Option<WidgetId> { .Some(entry.id) })
+            index += 1
+            match live {
+                Some(id): { discard found.add(id) }
+                None: {}
+            }
+        }
+        found
+    })
+}
+
+fn textLayerOps(id WidgetId, layer TextViewLayer, callback fn(TextViewLayer, Snapshot) void) own arena<snapOp> {
+    var stray = takeSnapOps()
+    ui.Edit(fn(&state UiState) void capture(&stray) { releaseCairoOps(&state, &stray) })
+    callback(layer, Snapshot { widget = id recording = 0 unowned = true })
+    takeSnapOps()
+}
+
+/// Runs the snapshot_layer override of every mapped text view of the window root and keeps its draw calls for the
+/// frame's snapshot.
+fn recordTextLayers(root u32) void {
+    var ids = textLayerIds()
+    var index u64 = 0
+    while index < ids.len() {
+        const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(entry WidgetId) WidgetId { entry })
+        index += 1
+        const drawn = ui.Edit(fn(&state UiState) bool capture(id, root) {
+            const slot = liveSlot(&state, id) else { return false }
+            customBoxOf(&state, slot).mapped && topAncestorOf(&state, slot) == root
+        })
+        if !drawn continue
+        const found = takeTextLayer(id) else { continue }
+        var entry = found
+        match replace entry.draw with .None {
+            None: {}
+            Some(callback): {
+                var former = replace entry.below with textLayerOps(id, .BelowText, callback)
+                var formerAbove = replace entry.above with textLayerOps(id, .AboveText, callback)
+                ui.Edit(fn(&state UiState) void capture(&former, &formerAbove) {
+                    releaseCairoOps(&state, &former)
+                    releaseCairoOps(&state, &formerAbove)
+                })
+                entry.draw = .Some(callback)
+            }
+        }
+        restoreTextLayer($entry)
+    }
+}
+
+/// Draws one layer of a text view, whose snapshot coordinates are buffer coordinates.
+fn replayTextLayer(&state UiState, slot u32, layer TextViewLayer, offsetX f64, offsetY f64, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
+    const found = takeTextLayer(widgetIdOf(&state, slot)) else { return }
+    var entry = found
+    const start = Transform { matrix = transformIdentity() }.Translate(offsetX, offsetY).matrix
+    match layer {
+        BelowText: replayOpsFrom(&state, slot, &entry.below, &nodes, &scene, clip, color, start)
+        AboveText: replayOpsFrom(&state, slot, &entry.above, &nodes, &scene, clip, color, start)
+    }
+    restoreTextLayer($entry)
+}
+
+/// The snapshot_layer vfunc: draw runs for the layer under the text and the one over it, in buffer coordinates.
+fn TextViewOnSnapshotLayer(textView IsTextView, $draw fn(TextViewLayer, Snapshot) void) void {
+    const id = textView.Id()
+    const former = takeTextLayer(id)
+    match former {
+        Some(found): {
+            var entry = found
+            entry.draw = .Some(draw)
+            restoreTextLayer($entry)
+            return
+        }
+        None: {}
+    }
+    restoreTextLayer($textLayerEntry { id = id draw = .Some(draw) below = newArena<snapOp>() above = newArena<snapOp>() })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { dropTextLayer(id) })
+}
+
+fn dropTextLayer(id WidgetId) void {
+    const found = takeTextLayer(id) else { return }
+    var entry = found
+    ui.Edit(fn(&state UiState) void capture(&entry) {
+        releaseCairoOps(&state, &entry.below)
+        releaseCairoOps(&state, &entry.above)
+    })
+}

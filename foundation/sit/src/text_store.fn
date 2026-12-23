@@ -53,6 +53,7 @@ fn eventTextBufferUndoState() u8 { 87 }
 fn eventTextViewChanged() u8 { 88 }
 fn eventBufferNotifyMaxLength() u8 { 89 }
 fn eventTextBufferCursorPosition() u8 { 248 }
+fn eventTextBufferInsertTextAfter() u8 { 82 }
 
 fn objectEntryBuffer() u32 { 1 }
 fn objectTextBuffer() u32 { 2 }
@@ -720,6 +721,9 @@ struct Clipboard {
     fn GetFormats(self) ContentFormats {
         clipboardFormatsOf(self.primary)
     }
+
+    /// gdk_clipboard_is_local.
+    fn IsLocal(self) bool { clipboardReadsLocally(self.primary) }
 
     /// gdk_clipboard_read_texture_async, delivered on the UI thread.
     fn ReadTexture(self, $handler fn(Option<Texture>) void) void {

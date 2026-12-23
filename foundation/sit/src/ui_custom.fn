@@ -1240,6 +1240,11 @@ fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes o
 
 /// Turns the recorded draw calls of a custom widget into render nodes under clip.
 fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
+    replayOpsFrom(&state, slot, &ops, &nodes, &scene, clip, color, transformIdentity())
+}
+
+/// Draws recorded calls whose coordinates start at a transform of the widget's content box.
+fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, start [16]f64) void {
     var origin [2]i32 = [0, 0]
     if slot != noWidget() {
         const box = customBoxOf(&state, slot)
@@ -1248,7 +1253,7 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
     var frames = newArena<replayFrame>()
     pushReplayFrame(&frames, replayRoot(), transformIdentity(), 1.0, .Unclipped, identityColorMatrix())
     var saved = newArena<[16]f64>()
-    var current = transformIdentity()
+    var current = start
     var index u64 = 0
     while index < ops.len() {
         const op = visitArena<snapOp, snapOp>(&ops, index, fn(value snapOp) snapOp { value })

@@ -1269,6 +1269,7 @@ fn bufferEmitInsert(buffer TextBuffer, offset i32, value String) void {
     emitText(textBufferEventId(buffer.index, buffer.generation), eventTextBufferInsertText(), i64.From(offset), value)
     bufferRealInsertText(buffer, offset, value)
     bufferNotifyViewsText(buffer, true, offset, offset + utf8Length(value))
+    emitText(textBufferEventId(buffer.index, buffer.generation), eventTextBufferInsertTextAfter(), i64.From(offset + utf8Length(value)), value)
 }
 
 /// gtk_text_buffer_real_delete_range.
@@ -2522,6 +2523,12 @@ struct TextTag {
         textTagSetNumber(self.handle(), name, value)
     }
 
+    /// g_object_set on a colour property of GtkTextTag, by its GObject name with or without -rgba.
+    fn SetRgbaProperty(self, name String, color Rgba) void {
+        const short = if name == "foreground-rgba" { "foreground" } else { if name == "background-rgba" { "background" } else { if name == "paragraph-background-rgba" { "paragraph-background" } else { text.Copy(name) } } }
+        textTagSetColor(self.handle(), short, color)
+    }
+
     /// g_object_set on a boolean property of GtkTextTag, by its GObject name.
     fn SetBoolProperty(self, name String, value bool) void {
         textTagSetBool(self.handle(), name, value)
@@ -2621,39 +2628,43 @@ fn textTagEditProps(tag TextTag, sizeChange bool, change fn(&tagProps) bool) voi
     }
 }
 
+fn textTagSetColor(tag TextTag, name String, color Rgba) void {
+    textTagEditProps(tag, false, fn(&props tagProps) bool capture(name, color) {
+        if text.Equal(name, "foreground") {
+            props.foreground = color
+            props.setMask = props.setMask | tagPropForeground()
+            return true
+        }
+        if text.Equal(name, "background") {
+            props.background = color
+            props.setMask = props.setMask | tagPropBackground()
+            return true
+        }
+        if text.Equal(name, "paragraph-background") {
+            props.paragraphBackground = color
+            props.setMask = props.setMask | tagPropParagraphBackground()
+            return true
+        }
+        if text.Equal(name, "underline-rgba") {
+            props.underlineColor = color
+            props.setMask = props.setMask | tagPropUnderlineColor()
+            return true
+        }
+        if text.Equal(name, "strikethrough-rgba") {
+            props.strikethroughColor = color
+            props.setMask = props.setMask | tagPropStrikethroughColor()
+            return true
+        }
+        props.setMask = props.setMask | tagPropOverlineColor()
+        true
+    })
+}
+
 /// The string properties of GtkTextTag.
 fn textTagSetString(tag TextTag, name String, value String) void {
     if name == "foreground" || name == "background" || name == "paragraph-background" || name == "underline-rgba" || name == "strikethrough-rgba" || name == "overline-rgba" {
         const color = rgbaParse(value) else { return }
-        textTagEditProps(tag, false, fn(&props tagProps) bool capture(name, color) {
-            if text.Equal(name, "foreground") {
-                props.foreground = color
-                props.setMask = props.setMask | tagPropForeground()
-                return true
-            }
-            if text.Equal(name, "background") {
-                props.background = color
-                props.setMask = props.setMask | tagPropBackground()
-                return true
-            }
-            if text.Equal(name, "paragraph-background") {
-                props.paragraphBackground = color
-                props.setMask = props.setMask | tagPropParagraphBackground()
-                return true
-            }
-            if text.Equal(name, "underline-rgba") {
-                props.underlineColor = color
-                props.setMask = props.setMask | tagPropUnderlineColor()
-                return true
-            }
-            if text.Equal(name, "strikethrough-rgba") {
-                props.strikethroughColor = color
-                props.setMask = props.setMask | tagPropStrikethroughColor()
-                return true
-            }
-            props.setMask = props.setMask | tagPropOverlineColor()
-            true
-        })
+        textTagSetColor(tag, name, color)
         return
     }
     if name == "family" {
@@ -3407,6 +3418,14 @@ fn TextBufferInsertAt(buffer TextBuffer, at TextIter, value String) void {
 /// ::insert-text, before the default handler inserts.
 fn TextBufferConnectInsertText(buffer TextBuffer, $handler fn(TextIter, String) void) Subscription {
     subscribeCallback(buffer.eventId(), eventTextBufferInsertText(), .Text(fn(offset i64, value String) void capture(buffer, $handler) {
+        const at = i32.From(offset) else { 0 }
+        handler(iterIn(buffer, at), value)
+    }))
+}
+
+/// ::insert-text, connected after the default handler: the place is the end of the new text.
+fn TextBufferConnectInsertTextAfter(buffer TextBuffer, $handler fn(TextIter, String) void) Subscription {
+    subscribeCallback(buffer.eventId(), eventTextBufferInsertTextAfter(), .Text(fn(offset i64, value String) void capture(buffer, $handler) {
         const at = i32.From(offset) else { 0 }
         handler(iterIn(buffer, at), value)
     }))

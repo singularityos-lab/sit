@@ -607,7 +607,11 @@ fn tvDrawText(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotSc
     var boxes = cssNodeBoxes(&style, originX - tv.xoffset, originY - tv.yoffset - realOf(tv.topMargin), realOf(largerInt(screenWidth, tv.width)), realOf(largerInt(screenHeight, tv.height)))
     AppendCssBackground(&state, &nodes, &scene, &style, &boxes, textClip)
     AppendCssBorder(&nodes, &style, &boxes, textClip)
+    const layerX = realOf(tv.borders[0]) - tv.xoffset
+    const layerY = realOf(tv.borders[2]) - tv.yoffset
+    replayTextLayer(&state, slot, .BelowText, layerX, layerY, &nodes, &scene, textClip, style.color)
     tvPaint(&state, slot, &nodes, &scene, textClip, originX - tv.xoffset, originY - tv.yoffset, clampedInt(tv.yoffset), geometry[3])
+    replayTextLayer(&state, slot, .AboveText, layerX, layerY, &nodes, &scene, textClip, style.color)
     var updated = tvOf(&state, slot)
     updated.selectionStyleChanged = false
     storeTextView(&state, slot, updated)

@@ -2131,6 +2131,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
         const shadow = surfaceShadowOf(record.slot)
         recordCustomDraws(record.slot)
+        recordTextLayers(record.slot)
         const renderScale = windowRenderScale(clockWindow)
         var frame = buildWindowFrame(handle, record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
         emitWindowAllocated(clockWindow)
