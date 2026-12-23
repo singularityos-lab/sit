@@ -233,6 +233,9 @@ struct ContentFormats {
         contentListHas(self.mimeTypes, mime)
     }
 
+    /// gdk_content_formats_union_deserialize_gtypes.
+    fn UnionDeserializeGtypes(self) ContentFormats { formatsUnionDeserializeGtypes(self) }
+
     /// gdk_content_formats_get_gtypes.
     fn GetGtypes(self) own collections.List<String> {
         var entries = contentEntries(self.gtypes)
