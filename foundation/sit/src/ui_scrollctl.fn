@@ -52,7 +52,7 @@ fn readScroll<R>(id u32, fallback fn() R, read fn(controllerRecord) R) R {
 
 /// scroll_history_push: keeps the deltas of the last SCROLL_CAPTURE_THRESHOLD_MS.
 fn scrollHistoryPush(&record controllerRecord, dx f64, dy f64, time u32) void {
-    const limit = time - scrollCaptureThreshold()
+    const limit = clockDifference(time, scrollCaptureThreshold())
     var first u64 = 0
     while first < record.scrollHistory.len() {
         const sample = visitArena<scrollSample, scrollSample>(&record.scrollHistory, first, fn(item scrollSample) scrollSample { item })
@@ -93,7 +93,7 @@ fn scrollHistoryFinish(&record controllerRecord) [2]f64 {
         index += 1
     }
     if last != first {
-        const span = reals.Of(i64.From(last - first))
+        const span = reals.Of(i64.From(clockDifference(last, first)))
         velocity = [accumX * 1000.0 / span, accumY * 1000.0 / span]
     }
     record.scrollHistory = newArena<scrollSample>()

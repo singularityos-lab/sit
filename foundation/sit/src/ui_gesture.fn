@@ -1544,6 +1544,13 @@ fn kindIsSwipe(kind controllerKind) bool {
     }
 }
 
+/// The difference of two event times: the clock is 32 bits wide and wraps, and synthesized events
+/// carry no time.
+fn clockDifference(left u32, right u32) u32 {
+    if left >= right return left - right
+    4294967295 - (right - left) + 1
+}
+
 fn swipeCaptureThreshold() u32 {
     150
 }
@@ -1551,7 +1558,7 @@ fn swipeCaptureThreshold() u32 {
 /// _gtk_gesture_swipe_clear_backlog: keeps the samples of the last CAPTURE_THRESHOLD_MS, and
 /// the one before them.
 fn swipeClearBacklog(&record controllerRecord, time u32) void {
-    const limit = time - swipeCaptureThreshold()
+    const limit = clockDifference(time, swipeCaptureThreshold())
     var length i64 = 0
     var index u64 = 0
     while index < record.swipeSamples.len() {
@@ -1631,7 +1638,7 @@ fn swipeComputeVelocity(&state UiState, id u32) [2]f64 {
     if count > 0 {
         const first = visitArena<swipeSample, swipeSample>(&updated.swipeSamples, 0, fn(item swipeSample) swipeSample { item })
         const last = visitArena<swipeSample, swipeSample>(&updated.swipeSamples, count - 1, fn(item swipeSample) swipeSample { item })
-        const elapsed = last.time - first.time
+        const elapsed = clockDifference(last.time, first.time)
         if elapsed != 0 {
             const seconds = reals.Of(i64.From(elapsed))
             velocity = [realOf(last.x - first.x) * 1000.0 / seconds, realOf(last.y - first.y) * 1000.0 / seconds]
