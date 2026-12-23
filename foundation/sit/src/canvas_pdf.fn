@@ -405,6 +405,10 @@ fn pdfPaintOf(&store canvasStore, &writer pdfWriter, &stream pdfStream, slot u32
             paint.mask = "<< /Type /Mask /S /Luminosity /G " + pdfReference(form) + " >>"
         }
     }
+    if pattern.kind == patternMesh() {
+        const map = inverseOrIdentity(multiplyMatrix(pattern.matrix, inverse))
+        paint = pdfMeshPaint(&writer, &stream, &pattern.stops, map)
+    }
     const kind = pattern.kind
     const surface = pattern.surface
     const generation = pattern.surfaceGeneration

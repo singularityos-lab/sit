@@ -1,0 +1,287 @@
+package sit
+
+import reals
+import std.bytes
+import std.format
+import std.text
+
+methods ImageSurface {
+    /// Writes what a recording surface holds as an Encapsulated PostScript page of width by height points, like a cairo
+    /// PostScript surface with cairo_ps_surface_set_eps. Parts PostScript cannot blend become pictures.
+    fn WriteEps(self, path String, width f64, height f64) bool {
+        const id = self.id
+        const generation = self.generation
+        const document = canvases.Edit(fn(&store canvasStore) String capture(id, generation, width, height) {
+            var ops = takeVectorOps(&store, id, generation)
+            const page = epsDocument(&store, &ops, width, height)
+            returnVectorOps(&store, id, $ops)
+            page
+        })
+        writeCanvasFile(path, bytes.FromText(document))
+    }
+}
+
+fn takeVectorOps(&store canvasStore, surface u32, generation u32) own arena<vectorOp> {
+    const index = u64.From(surface)
+    const taken = store.surfaces.take(index) else { return newArena<vectorOp>() }
+    var record = taken
+    var ops = newArena<vectorOp>()
+    if record.live && record.generation == generation && record.kind != surfaceImage() {
+        ops = replace record.vector.ops with newArena<vectorOp>()
+    }
+    store.surfaces.restore(index, $record)
+    ops
+}
+
+/// The procedures that let a page use the operators of a PDF page.
+fn epsProlog() String {
+    "%%BeginProlog\n50 dict begin\n/q { gsave } bind def\n/Q { grestore } bind def\n/cm { 6 array astore concat } bind def\n/w { setlinewidth } bind def\n/J { setlinecap } bind def\n/j { setlinejoin } bind def\n/M { setmiterlimit } bind def\n/d { setdash } bind def\n/m { moveto } bind def\n/l { lineto } bind def\n/c { curveto } bind def\n/h { closepath } bind def\n/re { exch dup neg 3 1 roll 5 3 roll moveto 0 rlineto\n      0 exch rlineto 0 rlineto closepath } bind def\n/S { stroke } bind def\n/f { fill } bind def\n/f* { eofill } bind def\n/n { newpath } bind def\n/W { clip } bind def\n/W* { eoclip } bind def\n/rg { setrgbcolor } bind def\n%%EndProlog\n"
+}
+
+fn epsDocument(&store canvasStore, &ops arena<vectorOp>, width f64, height f64) String {
+    const ink = intersectReal(vectorInk(&store, &ops), [0.0, 0.0, width, height])
+    const low = [reals.Floor(ink[0]), reals.Floor(height - ink[3])]
+    const high = [reals.Ceil(ink[2]), reals.Ceil(height - ink[1])]
+    var out = "%!PS-Adobe-3.0 EPSF-3.0\n%%Creator: sit\n%%Pages: 1\n%%DocumentData: Clean7Bit\n%%LanguageLevel: 3\n%%BoundingBox: " +
+        pdfNumber(low[0]) + " " + pdfNumber(low[1]) + " " + pdfNumber(high[0]) + " " + pdfNumber(high[1]) + "\n%%HiResBoundingBox: " +
+        pdfNumber(ink[0]) + " " + pdfNumber(height - ink[3]) + " " + pdfNumber(ink[2]) + " " + pdfNumber(height - ink[1]) + "\n%%EndComments\n"
+    out = out + epsProlog() + "%%Page: 1 1\n%%BeginPageSetup\n%%EndPageSetup\nq 1 0 0 -1 0 " + pdfNumber(height) + " cm\n"
+    const page = [0.0, 0.0, width, height]
+    var blended = [0.0, 0.0, 0.0, 0.0]
+    var index u64 = 0
+    while index < ops.len() {
+        const taken = ops.take(index) else {
+            index += 1
+            continue
+        }
+        var op = taken
+        if !vectorOpAlways(op.kind) && op.state.operator != 7 {
+            const piece = epsOp(&store, &op, page, true)
+            match piece {
+                Some(content): { out = out + content }
+                None: { blended = uniteReal(blended, intersectReal(vectorOpBounds(&store, &op), page)) }
+            }
+        }
+        ops.restore(index, $op)
+        index += 1
+    }
+    out + epsFallback(&store, &ops, blended) + "Q\nshowpage\n%%Trailer\nend\n%%EOF\n"
+}
+
+/// The page over an area with see through parts, drawn on white as a picture of 300 dots an inch.
+fn epsFallback(&store canvasStore, &ops arena<vectorOp>, area [4]f64) String {
+    if area[2] <= area[0] || area[3] <= area[1] return ""
+    const box = [reals.Floor(area[0]), reals.Floor(area[1]), reals.Ceil(area[2]), reals.Ceil(area[3])]
+    const scale = 300.0 / 72.0
+    const width = largerInt(wholeInt(reals.Ceil((box[2] - box[0]) * scale)), 1)
+    const height = largerInt(wholeInt(reals.Ceil((box[3] - box[1]) * scale)), 1)
+    const place = multiplyMatrix(scaleMatrix(scale, scale), translateMatrix(0.0 - box[0], 0.0 - box[1]))
+    var record = newCanvasSurface(width, height)
+    whitenPixels(&record.pixels)
+    record.inked = [0, 0, width, height]
+    const image = addCanvasSurface(&store, $record)
+    const count = ops.len()
+    replayOps(&store, &ops, count, image, place, .None)
+    const content = epsImage(&store, image[0], image[1], inverseOrIdentity(place))
+    releaseCanvasSurface(&store, image[0], image[1])
+    content
+}
+
+fn whitenPixels(&pixels texturePixels) void {
+    var y i32 = 0
+    while y < pixels.height {
+        var x i32 = 0
+        while x < pixels.width {
+            setSurfacePixel(&pixels, x, y, [255, 255, 255, 255])
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn hexBytes(data bytes.Bytes) String {
+    const length = bytesLength(data)
+    if length == 0 return ""
+    const digits [16]u8 = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+    const lines = (length + 39) / 40
+    const total = length * 2 + lines
+    const source = nativeZeroed(usize.From(length))
+    const target = nativeZeroed(usize.From(total) + 1)
+    var made = bytes.FromText("")
+    // SAFETY: source holds length bytes and target two digits for each plus a line end every forty; both are released here.
+    unsafe {
+        const copied = match data.CopyToRaw(pointerCast<*u8>(source), length) {
+            Ok: true
+            Err(_): false
+        }
+        if copied {
+            const from = pointerCast<*const u8>(source)
+            const to = pointerCast<*u8>(target)
+            var at usize = 0
+            var index usize = 0
+            while index < usize.From(length) {
+                const value = *(from + index)
+                *(to + at) = digits[usize.From(value / 16)]
+                *(to + at + 1) = digits[usize.From(value % 16)]
+                at += 2
+                index += 1
+                if index % 40 == 0 || index == usize.From(length) {
+                    *(to + at) = 10
+                    at += 1
+                }
+            }
+            const built = bytes.CopyFromRaw(pointerCast<*const u8>(target), u64.From(at)) else { bytes.FromText("") }
+            made = built
+        }
+        nativeRelease(source)
+        nativeRelease(target)
+    }
+    const value = made.Text() else { return "" }
+    value
+}
+
+/// Bytes as the rest of the file after a filter: compressed when that helps, in hexadecimal digits.
+fn epsData(data bytes.Bytes) [2]String {
+    match pdfDeflate(data) {
+        Some(packed): ["currentfile /ASCIIHexDecode filter /FlateDecode filter", hexBytes(packed) + ">\n"]
+        None: ["currentfile /ASCIIHexDecode filter", hexBytes(data) + ">\n"]
+    }
+}
+
+/// A surface without see through pixels as an image in the space matrix maps to the page.
+fn epsImage(&store canvasStore, surface u32, generation u32, matrix svgMatrix) String {
+    var pixels = borrowSurfacePixels(&store, surface, generation)
+    const width = pixels.width
+    const height = pixels.height
+    const planes = pdfImagePlanes(&pixels)
+    returnSurfacePixels(&store, surface, generation, $pixels)
+    if width <= 0 || height <= 0 return ""
+    const data = epsData(planes.color)
+    const size = format.I64(i64.From(width)) + " " + format.I64(i64.From(height)) + " 8 [1 0 0 1 0 0]\n"
+    "q " + pdfMatrixText(matrix) + " cm\n" + size + data[0] + if planes.gray { "\nimage\n" } else { "\nfalse 3 colorimage\n" } + data[1] + "Q\n"
+}
+
+fn surfaceOpaque(&store canvasStore, surface u32, generation u32) bool {
+    var pixels = borrowSurfacePixels(&store, surface, generation)
+    var opaque = pixels.width > 0 && pixels.height > 0
+    var y i32 = 0
+    while opaque && y < pixels.height {
+        var x i32 = 0
+        while x < pixels.width {
+            if surfacePixelAt(&pixels, x, y)[3] != 255 {
+                opaque = false
+                break
+            }
+            x += 1
+        }
+        y += 1
+    }
+    returnSurfacePixels(&store, surface, generation, $pixels)
+    opaque
+}
+
+/// The path an operation draws through and how it is filled; streamed tells whether data may follow in the file.
+fn epsShape(&op vectorOp, box [4]f64, clipping bool) String {
+    if op.kind == vectorPaint() return pdfBoxText(box) + if clipping { " re W n\n" } else { " re f\n" }
+    if op.kind == vectorStroke() {
+        const scale = deviceScale(op.state.matrix)
+        const end = if clipping { "strokepath clip newpath\n" } else { "S\n" }
+        if matrixKeepsShape(op.state.matrix) || scale == 0.0 return pdfStrokeText(&op.state, scale) + pdfPathText(&op.path) + end
+        var linear = op.state.matrix
+        linear.e = 0.0
+        linear.f = 0.0
+        var path = transformedPath(&op.path, inverseOrIdentity(linear))
+        return pdfMatrixText(linear) + " cm\n" + pdfStrokeText(&op.state, 1.0) + pdfPathText(&path) + if clipping { "strokepath " + pdfMatrixText(inverseOrIdentity(linear)) + " cm clip newpath\n" } else { end }
+    }
+    if op.kind == vectorGlyphs() {
+        var points = vectorGlyphOutline(&op)
+        var path = newFixedPath()
+        appendOutlinePoints(&path, &op.state, &points)
+        return pdfPathText(&path) + if clipping { "W n\n" } else { "f\n" }
+    }
+    const path = pdfPathText(&op.path)
+    const drawn = if path == "" { "0 0 0 0 re\n" } else { path }
+    if op.state.evenOdd return drawn + if clipping { "W* n\n" } else { "f*\n" }
+    drawn + if clipping { "W n\n" } else { "f\n" }
+}
+
+/// An operation in PostScript, or nothing when it needs blending.
+fn epsOp(&store canvasStore, &op vectorOp, box [4]f64, streamed bool) Option<String> {
+    if op.kind == vectorMask() || op.alpha < 1.0 return .None
+    if op.state.operator != 2 && op.state.operator != 1 return .None
+    const slot = u64.From(op.state.source)
+    const taken = store.patterns.take(slot) else { return .Some("") }
+    var pattern = taken
+    const kind = pattern.kind
+    const map = inverseOrIdentity(multiplyMatrix(pattern.matrix, op.state.sourceInverse))
+    const surface = pattern.surface
+    const generation = pattern.surfaceGeneration
+    const extend = pattern.extend
+    const color = pattern.color
+    var shading = ""
+    var data = ""
+    var known = true
+    if kind == patternSolid() { known = color[3] >= 1.0 }
+    if kind == patternLinear() || kind == patternRadial() {
+        known = !pdfHasAlpha(&pattern.stops) && extend != 0
+        if known { shading = pdfShadingText(&pattern, matrixBounds(inverseOrIdentity(map), box), map, false) }
+    }
+    if kind == patternMesh() {
+        known = streamed && !meshHasAlpha(&pattern.stops) && meshRowsCount(&pattern.stops) > 0
+        if known {
+            const area = meshBounds(&pattern.stops)
+            const packed = epsData(meshShadingData(&pattern.stops, area, false))
+            shading = "<< " + meshShadingEntries(area, false) + " /DataSource " + packed[0] + " >>"
+            data = text.Copy(packed[1])
+        }
+    }
+    store.patterns.restore(slot, $pattern)
+    if !known return .None
+    const clip = pdfClipText(&op.state)
+    if kind == patternSolid() {
+        return .Some("q\n" + clip + pdfReal(color[0]) + " " + pdfReal(color[1]) + " " + pdfReal(color[2]) + " rg\n" + epsShape(&op, box, false) + "Q\n")
+    }
+    if kind != patternSurface() {
+        return .Some("q\n" + clip + epsShape(&op, box, true) + pdfMatrixText(map) + " cm\n" + shading + " shfill\n" + data + "Q\n")
+    }
+    if surfaceKindOf(&store, surface, generation) == surfaceImage() {
+        if !streamed || extend != 0 || !surfaceOpaque(&store, surface, generation) return .None
+        return .Some("q\n" + clip + epsShape(&op, box, true) + epsImage(&store, surface, generation, map) + "Q\n")
+    }
+    const tile = recordingBox(&store, surface, generation)
+    if tile[2] <= tile[0] || tile[3] <= tile[1] return .Some("")
+    if extend != 0 && extend != 1 return .None
+    const content = epsRecording(&store, surface, generation, tile, streamed && extend == 0) else { return .None }
+    if extend == 0 {
+        return .Some("q\n" + clip + epsShape(&op, box, true) + pdfMatrixText(map) + " cm\n" + pdfBoxText(tile) + " re W n\n" + content + "Q\n")
+    }
+    .Some("q\n" + clip + epsShape(&op, box, true) + "<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [" + pdfCornersText(tile) + "] /XStep " + pdfReal(tile[2] - tile[0]) + " /YStep " + pdfReal(tile[3] - tile[1]) +
+        " /PaintProc { pop\n" + content + "} bind >>\n[" + pdfMatrixText(map) + "] makepattern setpattern\n" + pdfBoxText(box) + " re f\nQ\n")
+}
+
+/// The operations of a recording in PostScript, or nothing when one of them needs blending.
+fn epsRecording(&store canvasStore, surface u32, generation u32, box [4]f64, streamed bool) Option<String> {
+    var ops = takeVectorOps(&store, surface, generation)
+    var out = ""
+    var known = true
+    var index u64 = 0
+    while known && index < ops.len() {
+        const taken = ops.take(index) else {
+            index += 1
+            continue
+        }
+        var op = taken
+        if !vectorOpAlways(op.kind) && op.state.operator != 7 {
+            const piece = epsOp(&store, &op, box, streamed)
+            match piece {
+                Some(content): { out = out + content }
+                None: { known = false }
+            }
+        }
+        ops.restore(index, $op)
+        index += 1
+    }
+    returnVectorOps(&store, surface, $ops)
+    if !known return .None
+    .Some(out)
+}

@@ -522,6 +522,10 @@ fn realizePattern(&store canvasStore, &context canvasContext, pattern u32, inver
     const filter = taken.filter
     const matrix = taken.matrix
     store.patterns.restore(slot, $taken)
+    if kind == patternMesh() {
+        const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+        return realizeMesh(&store, slot, inverseOrIdentity(multiplyMatrix(matrix, inverse)), size)
+    }
     if kind != patternSurface() || surfaceKindOf(&store, surface, generation) == surfaceImage() return .None
     const toPattern = multiplyMatrix(matrix, inverse)
     const toDevice = inverseOrIdentity(toPattern)
@@ -845,12 +849,18 @@ fn contoursBounds(&contours arena<flatContour>) [4]f64 {
 /// The device area of a surface pattern that does not repeat; none when the pattern covers everything.
 fn patternBounds(&store canvasStore, pattern u32, inverse svgMatrix) Option<[4]f64> {
     const slot = u64.From(pattern)
-    const taken = store.patterns.take(slot) else { return .None }
+    const held = store.patterns.take(slot) else { return .None }
+    var taken = held
     const kind = taken.kind
     const extend = taken.extend
     const surface = taken.surface
     const generation = taken.surfaceGeneration
     const matrix = taken.matrix
+    if kind == patternMesh() {
+        const area = matrixBounds(inverseOrIdentity(multiplyMatrix(matrix, inverse)), meshBounds(&taken.stops))
+        store.patterns.restore(slot, $taken)
+        return .Some(area)
+    }
     store.patterns.restore(slot, $taken)
     if kind != patternSurface() || extend != 0 return .None
     const map = inverseOrIdentity(multiplyMatrix(matrix, inverse))

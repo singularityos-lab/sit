@@ -317,6 +317,13 @@ fn svgPaintOf(&store canvasStore, &writer svgWriter, slot u32, inverse svgMatrix
         store.patterns.restore(u64.From(slot), $pattern)
         return svgSourcePaint { value = svgColorText(color[0], color[1], color[2]) opacity = color[3] element = "" empty = false }
     }
+    if kind == patternMesh() {
+        store.patterns.restore(u64.From(slot), $pattern)
+        const pictured = picturedMesh(&store, slot)
+        const paint = svgPaintOf(&store, &writer, pictured, inverse, once, box, dpi)
+        releasePatternIn(&store, pictured)
+        return paint
+    }
     const map = inverseOrIdentity(multiplyMatrix(pattern.matrix, inverse))
     if kind != patternSurface() {
         const name = svgGradient(&writer, &pattern, map)
