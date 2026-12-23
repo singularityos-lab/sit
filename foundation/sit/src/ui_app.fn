@@ -1417,7 +1417,9 @@ struct sessionBusParts {
     busTask Task<void>
 }
 
-task uiLoop($identifier String) i32 {
+/// Runs on the caller's stack: a task doing this could be resumed by the wait of another task and would
+/// then hold that one below it until the application ends.
+fn uiLoop(identifier String) i32 {
     if displayIsClosing() return 1
     const flags = ui.Edit(fn(&state UiState) u32 { state.objects.application.flags })
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus(identifier, flags)
@@ -3280,8 +3282,13 @@ struct UiDispatcher {
 
     /// Queues callback and wakes the UI loop; the loop runs it between two iterations.
     fn Post(self, $callback transferable fn() void) void {
-        const sending = spawn sendUiPost(self.sender.clone(), uiPost { run = callback })
+        const sending = self.Posting($callback)
         $sending.wait()
+    }
+
+    /// Post for a task: the caller suspends on the returned task instead of running others meanwhile.
+    fn Posting(self, $callback transferable fn() void) Task<void> {
+        spawn sendUiPost(self.sender.clone(), uiPost { run = callback })
     }
 }
 
@@ -3289,7 +3296,8 @@ struct UiDispatcher {
 /// the ready task and take the result without sending it across the dispatcher.
 task notifyUiTaskReady<T>($work Task<T>, $dispatcher UiDispatcher, $ready transferable fn() void) T {
     const result = $work.wait()
-    dispatcher.Post($ready)
+    const posting = dispatcher.Posting($ready)
+    $posting.wait()
     result
 }
 

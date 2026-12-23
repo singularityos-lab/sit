@@ -1082,8 +1082,7 @@ fn applicationRunStored($arguments own arena<String>) i32 {
         state.objects.application.arguments = replace stored with newArena<String>()
     })
     const identifier = ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
-    const running = spawn uiLoop($identifier)
-    $running.wait()
+    uiLoop(identifier)
 }
 
 /// gtk_application_new: an invalid id is treated as none.
