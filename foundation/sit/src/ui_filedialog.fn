@@ -1182,6 +1182,41 @@ struct FileDialog {
         })
     }
 
+    /// g_list_store_append on the list of filters of gtk_file_dialog_get_filters.
+    fn AddFilter(self, filter FileFilter) void {
+        const added = filter.index
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(added) {
+            discard record.filters.add(added)
+            record.hasFilters = true
+        })
+    }
+
+    /// Offers the filters of another dialog in place of its own.
+    fn TakeFiltersOf(self, other FileDialog) void {
+        var taken = newArena<u32>()
+        editFileDialogVoid(other.index, fn(&record fileDialogRecord) void capture(&taken) {
+            var position u64 = 0
+            while position < record.filters.len() {
+                const filter = visitArena<u32, u32>(&record.filters, position, fn(entry u32) u32 { entry })
+                discard taken.add(filter)
+                position += 1
+            }
+        })
+        const any = taken.len() > 0
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(&taken, any) {
+            record.filters = replace taken with newArena<u32>()
+            record.hasFilters = any
+        })
+    }
+
+    /// Returns how many filters the dialog offers.
+    fn FilterCount(self) i32 {
+        editFileDialog<i32>(self.index, fn(&record fileDialogRecord) i32 {
+            const count = i32.From(record.filters.len()) else { 0 }
+            count
+        }, 0)
+    }
+
     fn UnsetFilters(self) void {
         editFileDialogVoid(self.index, fn(&record fileDialogRecord) void {
             record.filters.truncate(0)
