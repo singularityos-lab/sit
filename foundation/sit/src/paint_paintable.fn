@@ -950,7 +950,19 @@ fn textureError(message String) TextureError {
 /// gdk_texture_new_from_filename.
 fn NewTextureFromFilename(path String) Result<Texture, TextureError> {
     const data = loadFileBytes(path) else { return .Err(textureError("Error opening file " + path)) }
-    const decoded = decodeTextureData(data) else { return .Err(textureError("Unknown image format.")) }
+    const decoded = decodeTextureOrSvg(data) else { return .Err(textureError("Unknown image format.")) }
+    var pixels = decoded
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        createTexture(&state, $moved, true)
+    })
+    .Ok(Texture { id = id thread = currentUiThread() })
+}
+
+/// gdk_texture_new_from_filename, with an SVG drawn at the size where it fits width by height, or covers it.
+fn NewTextureFromFilenameAt(path String, width i32, height i32, cover bool) Result<Texture, TextureError> {
+    const data = loadFileBytes(path) else { return .Err(textureError("Error opening file " + path)) }
+    const decoded = decodeTextureAt(data, width, height, cover) else { return .Err(textureError("Unknown image format.")) }
     var pixels = decoded
     const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
         const moved = replace pixels with emptyTexturePixels()
@@ -961,7 +973,7 @@ fn NewTextureFromFilename(path String) Result<Texture, TextureError> {
 
 /// gdk_texture_new_from_bytes.
 fn NewTextureFromBytes(data bytes.Bytes) Result<Texture, TextureError> {
-    const decoded = decodeTextureData(data) else { return .Err(textureError("Unknown image format.")) }
+    const decoded = decodeTextureOrSvg(data) else { return .Err(textureError("Unknown image format.")) }
     var pixels = decoded
     const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
         const moved = replace pixels with emptyTexturePixels()

@@ -11,6 +11,8 @@ struct rgbaLayer {
     alpha own nativeGrid
     width i32
     height i32
+    /// The cells that may hold paint: left, top, right and bottom, the last two past the end.
+    touched [4]i32
 }
 
 fn newRgbaLayer(width i32, height i32) own rgbaLayer {
@@ -21,7 +23,69 @@ fn newRgbaLayer(width i32, height i32) own rgbaLayer {
         alpha = newNativeGrid(width, height)
         width = width
         height = height
+        touched = [0, 0, width, height]
     }
+}
+
+/// A layer nothing was painted on yet.
+fn newBlankLayer(width i32, height i32) own rgbaLayer {
+    var layer = newRgbaLayer(width, height)
+    layer.touched = [width, height, 0, 0]
+    layer
+}
+
+/// The part of box inside a width by height canvas.
+fn insideCanvas(box [4]i32, width i32, height i32) [4]i32 {
+    [largerInt(box[0], 0), largerInt(box[1], 0), smallerInt(box[2], width), smallerInt(box[3], height)]
+}
+
+fn touchLayer(&layer rgbaLayer, box [4]i32) void {
+    if box[0] >= box[2] || box[1] >= box[3] return
+    const held = layer.touched
+    layer.touched = [smallerInt(held[0], box[0]), smallerInt(held[1], box[1]), largerInt(held[2], box[2]), largerInt(held[3], box[3])]
+}
+
+/// Makes target hold the same pixels as source, a layer of its size.
+fn loadLayer(&target rgbaLayer, &source rgbaLayer) void {
+    const stale = insideCanvas(target.touched, target.width, target.height)
+    const fresh = insideCanvas(source.touched, source.width, source.height)
+    loadGrid(&target.red, &source.red, stale, fresh)
+    loadGrid(&target.green, &source.green, stale, fresh)
+    loadGrid(&target.blue, &source.blue, stale, fresh)
+    loadGrid(&target.alpha, &source.alpha, stale, fresh)
+    target.touched = source.touched
+}
+
+/// Clears the stale cells of target, then copies the fresh ones of source.
+fn loadGrid(&target nativeGrid, &source nativeGrid, stale [4]i32, fresh [4]i32) void {
+    var y = stale[1]
+    while y < stale[3] {
+        var x = stale[0]
+        while x < stale[2] {
+            const at = cellIndex(target.width, x, y)
+            setGridF32(&target, at, 0.0)
+            x += 1
+        }
+        y += 1
+    }
+    const wide = usize.From(fresh[2] - fresh[0]) else { return }
+    y = fresh[1]
+    while y < fresh[3] {
+        const at = cellIndex(target.width, fresh[0], y)
+        // SAFETY: both grids have the same size and fresh lies inside them.
+        unsafe {
+            const into = pointerFromAddress<*f32>(usize.From(target.memory)) + at
+            const from = pointerFromAddress<*f32>(usize.From(source.memory)) + at
+            copyMemory(pointerCast<*u8>(into), pointerCast<*const u8>(from), wide * 4)
+        }
+        y += 1
+    }
+}
+
+fn copyLayer(&source rgbaLayer) own rgbaLayer {
+    var copy = newBlankLayer(source.width, source.height)
+    loadLayer(&copy, &source)
+    copy
 }
 
 fn layerPixel(&layer rgbaLayer, index usize) [4]f64 {
@@ -46,14 +110,20 @@ fn blendPixel(&layer rgbaLayer, index usize, color [4]f64, coverage f64) void {
 
 /// Composites source over target with a uniform opacity and an optional per-pixel mask.
 fn compositeLayer(&target rgbaLayer, &source rgbaLayer, opacity f64) void {
-    var index usize = 0
-    const count = usize.From(target.width * target.height) else { return }
-    while index < count {
-        const pixel = layerPixel(&source, index)
-        if pixel[3] > 0.0 {
-            blendPixel(&target, index, pixel, opacity)
+    const box = insideCanvas(source.touched, target.width, target.height)
+    touchLayer(&target, box)
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            const index = cellIndex(target.width, x, y)
+            const pixel = layerPixel(&source, index)
+            if pixel[3] > 0.0 {
+                blendPixel(&target, index, pixel, opacity)
+            }
+            x += 1
         }
-        index += 1
+        y += 1
     }
 }
 
@@ -600,13 +670,16 @@ fn renderSvgElement(&render svgRender, element u32, matrix svgMatrix, parent svg
         renderSvgContent(&render, element, name, local, style, &layer, depth)
         return
     }
-    var group = newRgbaLayer(layer.width, layer.height)
+    var group = newBlankLayer(layer.width, layer.height)
     renderSvgContent(&render, element, name, local, copySvgStyle(style), &group, depth)
     const bounds = elementBounds(&render, element, depth)
     if filter != "" {
         match findSvgId(&render.ids, filter) {
             None: {}
-            Some(target): applySvgFilter(&render, target, local, &group)
+            Some(target): {
+                applySvgFilter(&render, target, local, &group)
+                keepFilterRegion(&render.document, target, local, bounds, &group)
+            }
         }
     }
     if clip != "" {
@@ -766,10 +839,12 @@ fn paintCoverage(&render svgRender, &layer rgbaLayer, &coverage nativeGrid, pain
 
 fn fillSolid(&layer rgbaLayer, &coverage nativeGrid, color [4]f64) void {
     if color[3] <= 0.0 return
-    var y i32 = 0
-    while y < layer.height {
-        var x i32 = 0
-        while x < layer.width {
+    const box = insideCanvas(coverage.touched, layer.width, layer.height)
+    touchLayer(&layer, box)
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
             const amount = maskCoverage(&coverage, x, y)
             if amount > 0.0 {
                 blendPixel(&layer, gridIndex(&coverage, x, y), color, amount)
@@ -782,14 +857,30 @@ fn fillSolid(&layer rgbaLayer, &coverage nativeGrid, color [4]f64) void {
 
 fn fillGradient(&layer rgbaLayer, &coverage nativeGrid, &gradient svgGradient, opacity f64, matrix svgMatrix, bounds [4]f64) void {
     const inverse = invertMatrix(matrix) else { return }
-    var y i32 = 0
-    while y < layer.height {
-        var x i32 = 0
-        while x < layer.width {
+    const unturned = invertMatrix(gradient.transform) else { return }
+    const box = insideCanvas(coverage.touched, layer.width, layer.height)
+    touchLayer(&layer, box)
+    const count = usize.From(gradient.stops.len())
+    if count == 0 return
+    var stops = newNativeReals(count * 5)
+    var stop usize = 0
+    while stop < count {
+        const cells = gradientStop(&gradient.stops, u64.From(stop))
+        var cell usize = 0
+        while cell < 5 {
+            setNativeReal(&stops, stop * 5 + cell, cells[cell])
+            cell += 1
+        }
+        stop += 1
+    }
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
             const amount = maskCoverage(&coverage, x, y)
             if amount > 0.0 {
                 const user = applyMatrix(inverse, realOf(x) + 0.5, realOf(y) + 0.5)
-                const color = sampleGradient(&gradient, user, bounds)
+                const color = sampleGradient(&gradient, &stops, count, unturned, user, bounds)
                 blendPixel(&layer, gridIndex(&coverage, x, y), [color[0] * opacity, color[1] * opacity, color[2] * opacity, color[3] * opacity], amount)
             }
             x += 1
@@ -798,7 +889,7 @@ fn fillGradient(&layer rgbaLayer, &coverage nativeGrid, &gradient svgGradient, o
     }
 }
 
-/// A resolved gradient: geometry, units, transform, spread and premultiplied stops.
+/// A resolved gradient: geometry, units, transform, spread and stops with straight alpha.
 struct svgGradient {
     linear bool
     boundingBox bool
@@ -909,8 +1000,8 @@ fn resolveGradient(&render svgRender, element u32, depth i32) Option<svgGradient
                 offset = last
             }
             last = offset
-            const color = premultiplied(style.stopColor, style.stopOpacity)
-            discard stops.add([offset, color[0], color[1], color[2], color[3]])
+            const color = style.stopColor
+            discard stops.add([offset, color.Red, color.Green, color.Blue, color.Alpha * style.stopOpacity])
         }
         if stops.len() > 0 {
             gradient.stops = stops
@@ -935,14 +1026,13 @@ fn gradientLength(&document xmlDocument, element u32, name String, fallback f64)
 }
 
 /// The premultiplied color of gradient at a user-space point.
-fn sampleGradient(&gradient svgGradient, user [2]f64, bounds [4]f64) [4]f64 {
+fn sampleGradient(&gradient svgGradient, &stops nativeReals, count usize, unturned svgMatrix, user [2]f64, bounds [4]f64) [4]f64 {
     var point = user
     if gradient.boundingBox {
         if bounds[2] <= 0.0 || bounds[3] <= 0.0 return [0.0, 0.0, 0.0, 0.0]
         point = [(user[0] - bounds[0]) / bounds[2], (user[1] - bounds[1]) / bounds[3]]
     }
-    const inverse = invertMatrix(gradient.transform) else { return [0.0, 0.0, 0.0, 0.0] }
-    point = applyMatrix(inverse, point[0], point[1])
+    point = applyMatrix(unturned, point[0], point[1])
     var t = 0.0
     if gradient.linear {
         const dx = gradient.geometry[2] - gradient.geometry[0]
@@ -955,7 +1045,32 @@ fn sampleGradient(&gradient svgGradient, user [2]f64, bounds [4]f64) [4]f64 {
         t = radialParameter(gradient.geometry, point)
     }
     t = spreadParameter(t, gradient.spread)
-    stopColorAt(&gradient.stops, t)
+    const color = flatStopColor(&stops, count, t)
+    [color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]]
+}
+
+/// The color between count stops laid out one after the other, with straight alpha.
+fn flatStopColor(&stops nativeReals, count usize, t f64) [4]f64 {
+    if t <= nativeReal(&stops, 0) return flatStop(&stops, 0)
+    var index usize = 1
+    while index < count {
+        const right = nativeReal(&stops, index * 5)
+        if t <= right {
+            const left = nativeReal(&stops, index * 5 - 5)
+            const until = flatStop(&stops, index)
+            if right - left <= 0.0 return until
+            const f = (t - left) / (right - left)
+            const from = flatStop(&stops, index - 1)
+            return [from[0] + (until[0] - from[0]) * f, from[1] + (until[1] - from[1]) * f, from[2] + (until[2] - from[2]) * f, from[3] + (until[3] - from[3]) * f]
+        }
+        index += 1
+    }
+    flatStop(&stops, count - 1)
+}
+
+fn flatStop(&stops nativeReals, index usize) [4]f64 {
+    const at = index * 5
+    [nativeReal(&stops, at + 1), nativeReal(&stops, at + 2), nativeReal(&stops, at + 3), nativeReal(&stops, at + 4)]
 }
 
 /// The largest t for which point lies on the circle interpolated from the focus to the outer circle.
@@ -1070,7 +1185,7 @@ fn unionCoverage(&result nativeGrid, &addition nativeGrid) void {
 
 /// The luminance-times-alpha of a rendered mask, clipped to the mask region.
 fn maskCoverageOf(&render svgRender, mask u32, matrix svgMatrix, bounds [4]f64, style svgStyle, depth i32) own nativeGrid {
-    var content = newRgbaLayer(render.width, render.height)
+    var content = newBlankLayer(render.width, render.height)
     var local = matrix
     match render.document.Attribute(mask, "maskContentUnits") {
         None: {}
@@ -1126,15 +1241,127 @@ fn maskCoverageOf(&render svgRender, mask u32, matrix svgMatrix, bounds [4]f64, 
     result
 }
 
-/// Applies the primitives of a filter that icons use: feDropShadow, feGaussianBlur, feOffset and feFlood.
+/// What a filter primitive gave, under the name of its result attribute.
+struct svgFilterResult {
+    name String
+    layer own rgbaLayer
+}
+
+/// Puts the named input of a primitive into layer; an unknown name keeps the last result there.
+fn loadFilterInput(&results arena<svgFilterResult>, name String, &layer rgbaLayer) void {
+    if name == "" return
+    var index = results.len()
+    while index > 0 {
+        index -= 1
+        const taken = results.take(index) else { continue }
+        var entry = taken
+        const matches = entry.name == name
+        if matches { loadLayer(&layer, &entry.layer) }
+        results.restore(index, $entry)
+        if matches return
+    }
+}
+
+/// feMerge: the inputs of its nodes, each over the one before.
+fn mergeFilterInputs(&render svgRender, merge u32, &results arena<svgFilterResult>, &layer rgbaLayer) void {
+    var merged = newBlankLayer(layer.width, layer.height)
+    var input = copyLayer(&layer)
+    var nodes = render.document.Children(merge)
+    var index u64 = 0
+    while index < nodes.len() {
+        const node = visitArena<u32, u32>(&nodes, index, fn(value u32) u32 { value })
+        index += 1
+        if render.document.Name(node) != "feMergeNode" continue
+        const name = render.document.Attribute(node, "in") else { "" }
+        loadLayer(&input, &layer)
+        loadFilterInput(&results, name, &input)
+        compositeLayer(&merged, &input, 1.0)
+    }
+    loadLayer(&layer, &merged)
+}
+
+/// Clears what lies outside the filter region; an empty region leaves nothing of the element.
+fn keepFilterRegion(&document xmlDocument, filter u32, matrix svgMatrix, bounds [4]f64, &layer rgbaLayer) void {
+    const units = document.Attribute(filter, "filterUnits") else { "" }
+    var region = [0.0, 0.0, 0.0, 0.0]
+    if units == "userSpaceOnUse" {
+        region = [
+            attributeLength(&document, filter, "x", bounds[0] - 0.1 * bounds[2], 1.0),
+            attributeLength(&document, filter, "y", bounds[1] - 0.1 * bounds[3], 1.0),
+            attributeLength(&document, filter, "width", 1.2 * bounds[2], 1.0),
+            attributeLength(&document, filter, "height", 1.2 * bounds[3], 1.0)
+        ]
+    } else {
+        region = [
+            bounds[0] + attributeLength(&document, filter, "x", -0.1, 1.0) * bounds[2],
+            bounds[1] + attributeLength(&document, filter, "y", -0.1, 1.0) * bounds[3],
+            attributeLength(&document, filter, "width", 1.2, 1.0) * bounds[2],
+            attributeLength(&document, filter, "height", 1.2, 1.0) * bounds[3]
+        ]
+    }
+    if units == "userSpaceOnUse" && filterLengthIsPercent(&document, filter) return
+    var left = 0.0
+    var top = 0.0
+    var right = 0.0
+    var bottom = 0.0
+    if region[2] > 0.0 && region[3] > 0.0 {
+        var corner = 0
+        while corner < 4 {
+            const x = if corner % 2 == 0 { region[0] } else { region[0] + region[2] }
+            const y = if corner < 2 { region[1] } else { region[1] + region[3] }
+            const point = applyMatrix(matrix, x, y)
+            if corner == 0 {
+                left = point[0]
+                right = point[0]
+                top = point[1]
+                bottom = point[1]
+            }
+            left = reals.Smaller(left, point[0])
+            right = reals.Larger(right, point[0])
+            top = reals.Smaller(top, point[1])
+            bottom = reals.Larger(bottom, point[1])
+            corner += 1
+        }
+    }
+    const box = insideCanvas(layer.touched, layer.width, layer.height)
+    var y = box[1]
+    while y < box[3] {
+        const above = realOf(y) + 1.0 <= top || realOf(y) >= bottom
+        var x = box[0]
+        while x < box[2] {
+            if above || realOf(x) + 1.0 <= left || realOf(x) >= right {
+                const at = cellIndex(layer.width, x, y)
+                setLayerPixel(&layer, at, [0.0, 0.0, 0.0, 0.0])
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// Whether a user-space filter region is given in percentages, which depend on the viewport.
+fn filterLengthIsPercent(&document xmlDocument, filter u32) bool {
+    const width = document.Attribute(filter, "width") else { "" }
+    const height = document.Attribute(filter, "height") else { "" }
+    text.EndsWith(trimSvg(width), "%") || text.EndsWith(trimSvg(height), "%")
+}
+
+/// Applies the primitives of a filter that icons and wallpapers use: feDropShadow, feGaussianBlur and feMerge.
 fn applySvgFilter(&render svgRender, filter u32, matrix svgMatrix, &layer rgbaLayer) void {
     const scale = reals.Sqrt(reals.Abs(matrix.a * matrix.d - matrix.b * matrix.c))
     var children = render.document.Children(filter)
+    var results = newArena<svgFilterResult>()
+    if children.len() > 1 {
+        discard results.add(svgFilterResult { name = "SourceGraphic" layer = copyLayer(&layer) })
+    }
     var index u64 = 0
     while index < children.len() {
         const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
         index += 1
         const name = render.document.Name(child)
+        const input = render.document.Attribute(child, "in") else { "" }
+        loadFilterInput(&results, input, &layer)
+        if name == "feMerge" { mergeFilterInputs(&render, child, &results, &layer) }
         if name == "feDropShadow" {
             const palette = render.palette
             const style = computeSvgStyle(&render.document, child, rootSvgStyle(), false, palette)
@@ -1156,13 +1383,21 @@ fn applySvgFilter(&render svgRender, filter u32, matrix svgMatrix, &layer rgbaLa
             if numbers.len() > 1 {
                 sy = numberAt(&numbers, 1) * scale
             }
+            const space = filterColorSpace(&render.document, filter, child)
+            const mixed = space != "sRGB" && mixedColors(&layer)
+            if mixed { convertLayer(&layer, true) }
             blurLayer(&layer, sx, sy)
+            if mixed { convertLayer(&layer, false) }
         }
+        const result = render.document.Attribute(child, "result") else { "" }
+        if result != "" { discard results.add(svgFilterResult { name = text.Copy(result) layer = copyLayer(&layer) }) }
     }
 }
 
 /// Paints a blurred, offset, flood-colored copy of layer's alpha under layer.
 fn dropShadow(&layer rgbaLayer, sx f64, sy f64, offset [2]f64, flood [4]f64) void {
+    const whole = [0, 0, layer.width, layer.height]
+    touchLayer(&layer, whole)
     var shadow = newNativeGrid(layer.width, layer.height)
     const dx = reals.Whole(reals.Rounded(offset[0]))
     const dy = reals.Whole(reals.Rounded(offset[1]))
@@ -1198,123 +1433,319 @@ fn dropShadow(&layer rgbaLayer, sx f64, sy f64, offset [2]f64, flood [4]f64) voi
     }
 }
 
+/// The color-interpolation-filters of a primitive, its own or the one of its filter.
+fn filterColorSpace(&document xmlDocument, filter u32, primitive u32) String {
+    match document.Attribute(primitive, "color-interpolation-filters") {
+        Some(found): {
+            return text.Copy(found)
+        }
+        None: {}
+    }
+    match document.Attribute(filter, "color-interpolation-filters") {
+        Some(found): {
+            return text.Copy(found)
+        }
+        None: {}
+    }
+    "linearRGB"
+}
+
+/// Whether the painted pixels differ in color; a layer of one color blurs alike in every color space.
+fn mixedColors(&layer rgbaLayer) bool {
+    const box = insideCanvas(layer.touched, layer.width, layer.height)
+    var first = [0.0, 0.0, 0.0]
+    var found = false
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            const at = cellIndex(layer.width, x, y)
+            const pixel = layerPixel(&layer, at)
+            x += 1
+            if pixel[3] <= 0.001 continue
+            const color = [pixel[0] / pixel[3], pixel[1] / pixel[3], pixel[2] / pixel[3]]
+            if !found {
+                first = color
+                found = true
+            }
+            const far = reals.Abs(color[0] - first[0]) + reals.Abs(color[1] - first[1]) + reals.Abs(color[2] - first[2])
+            if far > 0.004 return true
+        }
+        y += 1
+    }
+    false
+}
+
+/// Moves the premultiplied colors of a layer from sRGB to linear light, or back.
+fn convertLayer(&layer rgbaLayer, linear bool) void {
+    var curve = newNativeReals(4098)
+    var step usize = 0
+    while step < 4098 {
+        const value = reals.OfUnsigned(u64.From(step)) / 4096.0
+        setNativeReal(&curve, step, if linear { linearLight(value) } else { encodedLight(value) })
+        step += 1
+    }
+    const box = insideCanvas(layer.touched, layer.width, layer.height)
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            const index = cellIndex(layer.width, x, y)
+            const pixel = layerPixel(&layer, index)
+            const alpha = pixel[3]
+            if alpha > 0.0 {
+                setLayerPixel(&layer, index, [curveAt(&curve, pixel[0] / alpha) * alpha, curveAt(&curve, pixel[1] / alpha) * alpha, curveAt(&curve, pixel[2] / alpha) * alpha, alpha])
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn curveAt(&curve nativeReals, value f64) f64 {
+    const scaled = reals.Clamped(value, 0.0, 1.0) * 4096.0
+    const floor = reals.Floor(scaled)
+    const at = usize.From(reals.Whole(floor)) else { return 0.0 }
+    const low = nativeReal(&curve, at)
+    low + (nativeReal(&curve, at + 1) - low) * (scaled - floor)
+}
+
+fn linearLight(value f64) f64 {
+    if value <= 0.04045 return value / 12.92
+    reals.Exp(2.4 * reals.Log((value + 0.055) / 1.055))
+}
+
+fn encodedLight(value f64) f64 {
+    if value <= 0.0031308 return value * 12.92
+    1.055 * reals.Exp(reals.Log(value) / 2.4) - 0.055
+}
+
 fn blurLayer(&layer rgbaLayer, sx f64, sy f64) void {
-    blurGrid(&layer.red, sx, sy)
-    blurGrid(&layer.green, sx, sy)
-    blurGrid(&layer.blue, sx, sy)
-    blurGrid(&layer.alpha, sx, sy)
+    const box = insideCanvas(layer.touched, layer.width, layer.height)
+    if box[0] >= box[2] || box[1] >= box[3] return
+    blurRegion(&layer.red, box, sx, sy)
+    blurRegion(&layer.green, box, sx, sy)
+    blurRegion(&layer.blue, box, sx, sy)
+    blurRegion(&layer.alpha, box, sx, sy)
+    const wide = blurReach(sx)
+    const tall = blurReach(sy)
+    layer.touched = insideCanvas([box[0] - wide, box[1] - tall, box[2] + wide, box[3] + tall], layer.width, layer.height)
+}
+
+/// How far a blur of that deviation carries paint.
+fn blurReach(deviation f64) i32 {
+    if deviation <= 0.0 return 0
+    const reach = i32.From(reals.Whole(reals.Ceil(deviation * 3.0))) else { return 0 }
+    reach + 3
 }
 
 /// Gaussian blur of one float channel: an exact kernel below deviation 2, three box passes above,
 /// as the filter effects specification describes.
 fn blurGrid(&grid nativeGrid, sx f64, sy f64) void {
+    const whole = [0, 0, grid.width, grid.height]
+    blurRegion(&grid, whole, sx, sy)
+}
+
+/// Blurs a channel whose cells outside box are clear.
+fn blurRegion(&grid nativeGrid, box [4]i32, sx f64, sy f64) void {
+    const wide = blurReach(sx)
+    const tall = blurReach(sy)
+    const across = insideCanvas([box[0] - wide, box[1], box[2] + wide, box[3]], grid.width, grid.height)
     if sx > 0.0 {
-        blurAxis(&grid, sx, true)
+        blurAxis(&grid, across, sx, true)
     }
     if sy > 0.0 {
-        blurAxis(&grid, sy, false)
+        const both = insideCanvas([across[0], box[1] - tall, across[2], box[3] + tall], grid.width, grid.height)
+        blurAxis(&grid, both, sy, false)
     }
 }
 
-fn blurAxis(&grid nativeGrid, deviation f64, horizontal bool) void {
+/// Blurs the cells of region along one axis.
+fn blurAxis(&grid nativeGrid, region [4]i32, deviation f64, horizontal bool) void {
     if deviation >= 2.0 {
         const box = reals.Whole(reals.Floor(deviation * 3.0 * reals.Sqrt(2.0 * piValue()) / 4.0 + 0.5))
         const size = i32.From(box) else { return }
         if size <= 0 return
         if size % 2 == 1 {
-            boxPass(&grid, size / 2, size / 2, horizontal)
-            boxPass(&grid, size / 2, size / 2, horizontal)
-            boxPass(&grid, size / 2, size / 2, horizontal)
+            slideBox(&grid, region, size / 2, size / 2, horizontal)
+            slideBox(&grid, region, size / 2, size / 2, horizontal)
+            slideBox(&grid, region, size / 2, size / 2, horizontal)
             return
         }
-        boxPass(&grid, size / 2, size / 2 - 1, horizontal)
-        boxPass(&grid, size / 2 - 1, size / 2, horizontal)
-        boxPass(&grid, size / 2, size / 2, horizontal)
+        slideBox(&grid, region, size / 2, size / 2 - 1, horizontal)
+        slideBox(&grid, region, size / 2 - 1, size / 2, horizontal)
+        slideBox(&grid, region, size / 2, size / 2, horizontal)
         return
     }
     const radius = i32.From(reals.Whole(reals.Ceil(deviation * 3.0))) else { return }
-    var weights = newArena<f64>()
+    const taps = usize.From(radius * 2 + 1) else { return }
+    var weights = newNativeReals(taps)
     var total = 0.0
-    var offset = 0 - radius
-    while offset <= radius {
-        const distance = realOf(offset)
+    var tap usize = 0
+    while tap < taps {
+        const distance = reals.OfUnsigned(u64.From(tap)) - realOf(radius)
         const weight = reals.Exp(0.0 - distance * distance / (2.0 * deviation * deviation))
-        discard weights.add(weight)
+        setNativeReal(&weights, tap, weight)
         total = total + weight
-        offset += 1
+        tap += 1
     }
-    const width = grid.width
-    const lines = if horizontal { grid.height } else { grid.width }
-    const length = if horizontal { grid.width } else { grid.height }
-    var copy = newArena<f64>()
-    var line = 0
-    while line < lines {
-        copy.truncate(0)
-        var position = 0
-        while position < length {
-            const at = axisIndex(width, line, position, horizontal)
-            discard copy.add(f64.From(gridF32(&grid, at)))
-            position += 1
+    weighAxis(&grid, region, &weights, radius, radius, total, horizontal)
+}
+
+/// Sets each cell of region to the weighted sum of its window [position - before, position + after] over divisor.
+fn weighAxis(&grid nativeGrid, region [4]i32, &weights nativeReals, before i32, after i32, divisor f64, horizontal bool) void {
+    const across = region[2] - region[0]
+    const down = region[3] - region[1]
+    if across <= 0 || down <= 0 return
+    var source = newNativeGrid(across, down)
+    const wide = usize.From(across) else { return }
+    var sums = newNativeReals(wide)
+    var row = 0
+    while row < down {
+        const at = cellIndex(grid.width, region[0], region[1] + row)
+        // SAFETY: source holds the cells of region, which lies inside grid.
+        unsafe {
+            const into = pointerFromAddress<*f32>(usize.From(source.memory)) + cellIndex(across, 0, row)
+            const from = pointerFromAddress<*f32>(usize.From(grid.memory)) + at
+            copyMemory(pointerCast<*u8>(into), pointerCast<*const u8>(from), wide * 4)
         }
-        position = 0
-        while position < length {
-            var sum = 0.0
-            var tap = 0 - radius
-            while tap <= radius {
-                const sample = position + tap
-                if sample >= 0 && sample < length {
-                    const tapIndex = u64.From(tap + radius) else { 0 }
-                    const sampleIndex = u64.From(sample) else { 0 }
-                    sum = sum + numberAt(&copy, sampleIndex) * numberAt(&weights, tapIndex)
+        row += 1
+    }
+    const length = if horizontal { across } else { down }
+    row = 0
+    while row < down {
+        const out = cellIndex(grid.width, region[0], region[1] + row)
+        if horizontal {
+            const line = cellIndex(across, 0, row)
+            var column = 0
+            while column < across {
+                var sum = 0.0
+                var sample = largerInt(column - before, 0)
+                const last = smallerInt(column + after, length - 1)
+                while sample <= last {
+                    const tap = usize.From(sample - column + before) else { 0 }
+                    const step = usize.From(sample) else { 0 }
+                    sum += f64.From(gridF32(&source, line + step)) * nativeReal(&weights, tap)
+                    sample += 1
                 }
-                tap += 1
+                const place = usize.From(column) else { 0 }
+                setGridF32(&grid, out + place, nearestF32(sum / divisor))
+                column += 1
             }
-            const at = axisIndex(width, line, position, horizontal)
-            setGridF32(&grid, at, nearestF32(sum / total))
-            position += 1
-        }
-        line += 1
-    }
-}
-
-fn axisIndex(width i32, line i32, position i32, horizontal bool) usize {
-    if horizontal return cellIndex(width, position, line)
-    cellIndex(width, line, position)
-}
-
-/// One box blur pass with the window [position - before, position + after].
-fn boxPass(&grid nativeGrid, before i32, after i32, horizontal bool) void {
-    const width = grid.width
-    const lines = if horizontal { grid.height } else { grid.width }
-    const length = if horizontal { grid.width } else { grid.height }
-    const span = realOf(before + after + 1)
-    var copy = newArena<f64>()
-    var line = 0
-    while line < lines {
-        copy.truncate(0)
-        var position = 0
-        while position < length {
-            const at = axisIndex(width, line, position, horizontal)
-            discard copy.add(f64.From(gridF32(&grid, at)))
-            position += 1
-        }
-        position = 0
-        while position < length {
-            var sum = 0.0
-            var sample = position - before
-            while sample <= position + after {
-                if sample >= 0 && sample < length {
-                    const sampleIndex = u64.From(sample) else { 0 }
-                    sum = sum + numberAt(&copy, sampleIndex)
+        } else {
+            var column usize = 0
+            while column < wide {
+                setNativeReal(&sums, column, 0.0)
+                column += 1
+            }
+            var sample = largerInt(row - before, 0)
+            const last = smallerInt(row + after, length - 1)
+            while sample <= last {
+                const tap = usize.From(sample - row + before) else { 0 }
+                const weight = nativeReal(&weights, tap)
+                const line = cellIndex(across, 0, sample)
+                column = 0
+                while column < wide {
+                    const sum = nativeReal(&sums, column) + f64.From(gridF32(&source, line + column)) * weight
+                    setNativeReal(&sums, column, sum)
+                    column += 1
                 }
                 sample += 1
             }
-            const at = axisIndex(width, line, position, horizontal)
-            setGridF32(&grid, at, nearestF32(sum / span))
-            position += 1
+            column = 0
+            while column < wide {
+                setGridF32(&grid, out + column, nearestF32(nativeReal(&sums, column) / divisor))
+                column += 1
+            }
         }
-        line += 1
+        row += 1
     }
+}
+
+/// One box blur pass with the window [position - before, position + after]: a running sum for each line.
+fn slideBox(&grid nativeGrid, region [4]i32, before i32, after i32, horizontal bool) void {
+    const across = region[2] - region[0]
+    const down = region[3] - region[1]
+    if across <= 0 || down <= 0 return
+    var source = newNativeGrid(across, down)
+    const stride = usize.From(grid.width) else { return }
+    const wide = usize.From(across) else { return }
+    const tall = usize.From(down) else { return }
+    const left = usize.From(region[0]) else { return }
+    const top = usize.From(region[1]) else { return }
+    const lead = usize.From(after) else { return }
+    const trail = usize.From(before) else { return }
+    const span = realOf(before + after + 1)
+    const sums = nativeZeroed(wide * 8)
+    // SAFETY: source holds the cells of region, sums one number for each of its columns, and every index stays inside region.
+    unsafe {
+        const from = pointerFromAddress<*f32>(usize.From(source.memory))
+        const into = pointerFromAddress<*f32>(usize.From(grid.memory)) + top * stride + left
+        const running = pointerCast<*f64>(sums)
+        var row usize = 0
+        while row < tall {
+            copyMemory(pointerCast<*u8>(from + row * wide), pointerCast<*const u8>(into + row * stride), wide * 4)
+            row += 1
+        }
+        if horizontal {
+            row = 0
+            while row < tall {
+                const line = from + row * wide
+                const out = into + row * stride
+                var sum = 0.0
+                var column usize = 0
+                while column < lead && column < wide {
+                    sum += f64.From(*(line + column))
+                    column += 1
+                }
+                column = 0
+                while column < wide {
+                    if column + lead < wide { sum += f64.From(*(line + column + lead)) }
+                    if column > trail { sum -= f64.From(*(line + column - trail - 1)) }
+                    *(out + column) = slidOut(sum, span)
+                    column += 1
+                }
+                row += 1
+            }
+        } else {
+            row = 0
+            while row < tall + lead {
+                if row < tall {
+                    const incoming = from + row * wide
+                    var column usize = 0
+                    while column < wide {
+                        *(running + column) = *(running + column) + f64.From(*(incoming + column))
+                        column += 1
+                    }
+                }
+                if row >= lead {
+                    const target = row - lead
+                    if target > trail {
+                        const outgoing = from + (target - trail - 1) * wide
+                        var column usize = 0
+                        while column < wide {
+                            *(running + column) = *(running + column) - f64.From(*(outgoing + column))
+                            column += 1
+                        }
+                    }
+                    const out = into + target * stride
+                    var column usize = 0
+                    while column < wide {
+                        *(out + column) = slidOut(*(running + column), span)
+                        column += 1
+                    }
+                }
+                row += 1
+            }
+        }
+    }
+    nativeRelease(sums)
+}
+
+/// The mean of a running sum, without the dust its subtractions leave behind.
+fn slidOut(sum f64, span f64) f32 {
+    if sum < 0.0000001 return 0.0
+    nearestF32(sum / span)
 }
 
 /// Renders an SVG document into a width by height premultiplied RGBA layer, scaling its
@@ -1362,7 +1793,7 @@ fn renderSvgBox(source String, width i32, height i32, box [4]f64, symbolic bool,
     const offsetX = box[0] + (box[2] - viewBox[2] * scale) / 2.0
     const offsetY = box[1] + (box[3] - viewBox[3] * scale) / 2.0
     const matrix = svgMatrix { a = scale b = 0.0 c = 0.0 d = scale e = offsetX - viewBox[0] * scale f = offsetY - viewBox[1] * scale }
-    var layer = newRgbaLayer(width, height)
+    var layer = newBlankLayer(width, height)
     var render = svgRender { document = document ids = ids symbolic = symbolic palette = palette width = width height = height }
     var root = rootSvgStyle()
     if symbolic {

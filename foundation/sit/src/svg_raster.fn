@@ -23,6 +23,39 @@ fn newNativeGrid(width i32, height i32) own nativeGrid {
     own nativeGrid { memory = u64.From(pointerAddress(memory)) width = width height = height touched = [0, 0, width, height] }
 }
 
+/// A native buffer of numbers, freed on drop.
+struct nativeReals {
+    memory u64
+
+    fn drop(&self) void {
+        if self.memory == 0 return
+        // SAFETY: memory came from nativeZeroed and is released once here.
+        unsafe {
+            nativeRelease(pointerFromAddress<*void>(usize.From(self.memory)))
+        }
+    }
+}
+
+fn newNativeReals(count usize) own nativeReals {
+    own nativeReals { memory = u64.From(pointerAddress(nativeZeroed((count + 1) * 8))) }
+}
+
+fn nativeReal(&numbers nativeReals, index usize) f64 {
+    // SAFETY: callers index numbers below the count they asked for.
+    unsafe {
+        const base = pointerFromAddress<*f64>(usize.From(numbers.memory))
+        return *(base + index)
+    }
+}
+
+fn setNativeReal(&numbers nativeReals, index usize, value f64) void {
+    // SAFETY: callers index numbers below the count they asked for.
+    unsafe {
+        const base = pointerFromAddress<*f64>(usize.From(numbers.memory))
+        *(base + index) = value
+    }
+}
+
 fn gridIndex(&grid nativeGrid, x i32, y i32) usize {
     cellIndex(grid.width, x, y)
 }

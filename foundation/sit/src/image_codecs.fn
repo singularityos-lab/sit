@@ -1,6 +1,7 @@
 package sit
 
 import sit.gio
+import reals
 import std.bytes
 import std.text
 
@@ -383,6 +384,29 @@ fn decodeTextureOrSvg(data bytes.Bytes) Option<own texturePixels> {
     const size = svgDeclaredSize(source) else { return .None }
     if size[0] <= 0.0 || size[1] <= 0.0 return .None
     svgTexturePixels(source, ceilInt(size[0]), ceilInt(size[1]))
+}
+
+/// decodeTextureOrSvg with an SVG drawn at the size where it fits width by height, or covers it.
+fn decodeTextureAt(data bytes.Bytes, width i32, height i32, cover bool) Option<own texturePixels> {
+    match decodeTextureData(data) {
+        Some(found): {
+            return .Some(found)
+        }
+        None: {}
+    }
+    const source = bytesText(data) else { return .None }
+    const size = svgDeclaredSize(source) else { return .None }
+    if size[0] <= 0.0 || size[1] <= 0.0 return .None
+    const across = realOf(width) / size[0]
+    const down = realOf(height) / size[1]
+    const factor = if cover { reals.Larger(across, down) } else { reals.Smaller(across, down) }
+    if factor <= 0.0 return .None
+    svgTexturePixels(source, scaledSvgSide(size[0], factor), scaledSvgSide(size[1], factor))
+}
+
+fn scaledSvgSide(side f64, factor f64) i32 {
+    const whole = i32.From(reals.Whole(reals.Floor(side * factor + 0.5))) else { return 1 }
+    largerInt(whole, 1)
 }
 
 /// gdk_texture_new_from_file and gdk_texture_new_from_resource: the decoded premultiplied pixels of a path or resource:// location.
