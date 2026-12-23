@@ -339,7 +339,7 @@ fn strinfoByte(raw gvariant.Variant, at u64) u64 {
 }
 
 /// Reads the strinfo of an enum, flags or choices key, an array of 32-bit words: each entry is a
-/// value word, then 0xff (0xfe for an alias), the nick and a nul, padded with 0xff to the next word.
+/// value word, then 0xff (0xfe for an alias), the nick, one nul or more, and 0xff ending a word.
 fn readStrinfo(&key SettingsSchemaKey, raw gvariant.Variant) void {
     const data = variantCopy(raw)
     const size = data.Len() * 4
@@ -357,7 +357,7 @@ fn readStrinfo(&key SettingsSchemaKey, raw gvariant.Variant) void {
             key.strinfo.Append($name)
             key.values.Append(texts.FormatUnsigned(value, 10))
         }
-        at = (end + 1 + 3) / 4 * 4
+        at = (end + 2 + 3) / 4 * 4
     }
 }
 

@@ -53,6 +53,8 @@ test "defaults, ranges, enums and the keyfile match GLib" {
     expect(s.SetInt("size", 30))
     expect(heardCount() == 1)
     expect(!s.SetValue("choice", gvariant.String("three")))
+    expect(s.SetString("choice", "watch"))
+    expect(s.SetString("choice", "phone"))
     expect(s.SetString("choice", "two"))
     expect(s.SetEnum("mode", 7) && s.SetFlags("parts", 3))
     expect(s.SetString("name", "it's \"q\"\n"))
