@@ -1,0 +1,141 @@
+package sit
+
+import std.bytes
+
+struct icoImage {
+    width i32
+    height i32
+    depth i32
+    offset u64
+    length u64
+}
+
+fn littleNumber(data bytes.Bytes, at u64, count u64) u64 { exifNumber(data, at, count, true) }
+
+fn littleInt(data bytes.Bytes, at u64, count u64) i32 {
+    const value = i32.From(littleNumber(data, at, count)) else { return 0 }
+    value
+}
+
+/// An icon file: a reserved zero, the kind 1 and at least one picture.
+fn isIcoData(data bytes.Bytes) bool {
+    byteAtOr(data, 0) == 0 && byteAtOr(data, 1) == 0 && byteAtOr(data, 2) == 1 && byteAtOr(data, 3) == 0 && littleInt(data, 4, 2) > 0
+}
+
+fn icoSide(value i32) i32 { if value == 0 { 256 } else { value } }
+
+/// The depth of a picture as its own header gives it; the directory often says zero.
+fn icoDepth(data bytes.Bytes, offset u64) i32 {
+    if byteAtOr(data, offset) == 137 && byteAtOr(data, offset + 1) == 80 return 32
+    littleInt(data, offset + 14, 2)
+}
+
+/// The largest picture of the file, and the deepest among equals.
+fn bestIcoImage(data bytes.Bytes) Option<icoImage> {
+    const length = data.Len() else { return .None }
+    const count = littleNumber(data, 4, 2)
+    var best Option<icoImage> = .None
+    var bestScore i64 = 0
+    var index u64 = 0
+    while index < count {
+        const entry = index * 16 + 6
+        index += 1
+        if entry + 16 > length break
+        const offset = littleNumber(data, entry + 12, 4)
+        const size = littleNumber(data, entry + 8, 4)
+        if offset + 40 > length || size < 40 continue
+        const width = icoSide(littleInt(data, entry, 1))
+        const height = icoSide(littleInt(data, entry + 1, 1))
+        const depth = icoDepth(data, offset)
+        const score = i64.From(width) * i64.From(height) * 64 + i64.From(depth)
+        if score <= bestScore continue
+        bestScore = score
+        best = .Some(icoImage { width = width height = height depth = depth offset = offset length = size })
+    }
+    best
+}
+
+fn icoSample(data bytes.Bytes, row u64, x i32, depth i32) u64 {
+    const bit = u64.From(x * depth) else { return 0 }
+    const value = byteAtOr(data, row + bit / 8)
+    if depth == 8 return value
+    const bits = u64.From(depth) else { return 0 }
+    const byteBits u64 = 8
+    const shift = byteBits - bits - bit % 8
+    const kept u64 = if depth == 4 { 15 } else { 1 }
+    (value >> shift) & kept
+}
+
+fn icoRowLength(width i32, depth i32) u64 {
+    const bits = u64.From(width * depth) else { return 0 }
+    (bits + 31) / 32 * 4
+}
+
+fn byteNumber(value u64) u8 {
+    const narrow = u8.From(value & 255) else { return 0 }
+    narrow
+}
+
+fn icoColour(data bytes.Bytes, at u64, alpha u64) [4]u8 {
+    [byteNumber(byteAtOr(data, at + 2)), byteNumber(byteAtOr(data, at + 1)), byteNumber(byteAtOr(data, at)), byteNumber(alpha)]
+}
+
+/// A bitmap of an icon: rows from the bottom, blue first, and for all but 32 bits a mask of one bit after them.
+fn decodeIcoBitmap(data bytes.Bytes, image icoImage) Option<own texturePixels> {
+    const length = data.Len() else { return .None }
+    const header = littleNumber(data, image.offset, 4)
+    const width = littleInt(data, image.offset + 4, 4)
+    const height = littleInt(data, image.offset + 8, 4) / 2
+    const depth = image.depth
+    if header < 40 || width < 1 || height < 1 || width > 1024 || height > 1024 return .None
+    if depth != 1 && depth != 4 && depth != 8 && depth != 24 && depth != 32 return .None
+    if littleNumber(data, image.offset + 16, 4) != 0 return .None
+    const palette = image.offset + header
+    var colours u64 = 0
+    if depth <= 8 {
+        colours = littleNumber(data, image.offset + 32, 4)
+        const one u64 = 1
+        const bits = u64.From(depth) else { return .None }
+        if colours == 0 || colours > (one << bits) { colours = one << bits }
+    }
+    const rows = palette + colours * 4
+    const rowLength = icoRowLength(width, depth)
+    const lines = u64.From(height) else { return .None }
+    const mask = rows + rowLength * lines
+    const maskLength = icoRowLength(width, 1)
+    if mask > length return .None
+    const masked = depth != 32 && mask + maskLength * lines <= length
+    var pixels = newTexturePixels(width, height)
+    var y = 0
+    while y < height {
+        const line = u64.From(height - 1 - y) else { return .None }
+        const row = rows + rowLength * line
+        const maskRow = mask + maskLength * line
+        var x = 0
+        while x < width {
+            const at = u64.From(x) else { return .None }
+            var alpha u64 = 255
+            if masked && icoSample(data, maskRow, x, 1) == 1 { alpha = 0 }
+            if depth == 32 { alpha = byteAtOr(data, row + at * 4 + 3) }
+            const place = if depth == 32 { row + at * 4 } else {
+                if depth == 24 { row + at * 3 } else { palette + icoSample(data, row, x, depth) * 4 }
+            }
+            setTexturePixel(&pixels, x, y, icoColour(data, place, alpha))
+            x += 1
+        }
+        y += 1
+    }
+    premultiplyStraight(&pixels)
+    .Some(pixels)
+}
+
+/// The best picture of an icon file, a bitmap or a whole PNG file.
+fn decodeIcoData(data bytes.Bytes) Option<own texturePixels> {
+    const image = bestIcoImage(data) else { return .None }
+    if byteAtOr(data, image.offset) != 137 return decodeIcoBitmap(data, image)
+    const length = data.Len() else { return .None }
+    if image.offset + image.length > length return .None
+    const part = data.Slice(image.offset, image.offset + image.length) else { return .None }
+    if !isPngData(part) return .None
+    decodePngData(part)
+}
