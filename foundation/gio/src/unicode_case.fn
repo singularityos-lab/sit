@@ -247,6 +247,14 @@ fn Utf8Casefold(value String) String {
     unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) { utf8Casefold(&tables, value) })
 }
 
+/// g_str_tokenize_and_fold: the words of a text, folded for a search.
+fn StrTokenizeAndFold(value String) collections.Vec<String> {
+    unicodeShared.Edit(fn(&tables unicodeTables) collections.Vec<String> capture(value) {
+        unicodeEnsureTables(&tables)
+        strTokenizeAndFold(&tables, value)
+    })
+}
+
 /// g_utf8_normalize with G_NORMALIZE_ALL_COMPOSE.
 fn Utf8NormalizeNfkc(value String) String {
     unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) {

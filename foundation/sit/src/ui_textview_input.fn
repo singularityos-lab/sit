@@ -1009,6 +1009,7 @@ fn tvCopyClipboard(id WidgetId) void {
 
 /// gtk_text_view_paste_clipboard: the view scrolls to the insert once the paste is done.
 fn tvPasteClipboard(id WidgetId) void {
+    if tvPasteStopped(id) return
     const buffer = tvBufferIfAny(id) else { return }
     tvWithVoid(id, fn(&state UiState, slot u32) void {
         var tv = tvOf(&state, slot)
@@ -1017,6 +1018,21 @@ fn tvPasteClipboard(id WidgetId) void {
         tvResetBlinkTime(&state, slot)
     })
     bufferPasteClipboard(buffer, displayClipboard(), -1, tvEditable(id))
+}
+
+fn eventTextViewPaste() u8 { 193 }
+
+/// Runs the handlers of ::paste-clipboard until one of them stops the paste.
+fn tvPasteStopped(id WidgetId) bool {
+    var stopped = false
+    discard emitEach(id, eventTextViewPaste(), fn(&callback eventCallback) bool capture(id, &stopped) {
+        match callback {
+            RowTest(call): { stopped = callRowTest(call, id) }
+            _: {}
+        }
+        stopped
+    })
+    stopped
 }
 
 /// gtk_text_view_real_undo and gtk_text_view_real_redo.

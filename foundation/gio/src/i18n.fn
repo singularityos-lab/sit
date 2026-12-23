@@ -45,6 +45,14 @@ fn Pgettext(context String, message String) String {
     translated
 }
 
+/// g_dpgettext2: a message with its context, translated in a domain.
+fn Dpgettext(domain String, context String, message String) String {
+    const keyed = context + charsetContextSeparator() + message
+    const translated = Dgettext(domain, keyed)
+    if translated == keyed return text.Copy(message)
+    translated
+}
+
 /// g_dngettext: the singular or plural message for count, translated in a domain.
 fn Dngettext(domain String, singular String, plural String, count u64) String {
     const name = texts.NewCText(domain)

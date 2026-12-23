@@ -776,6 +776,11 @@ struct TextView implements Widget, IsTextView {
         tvSetGutter(self.id, win, .None)
     }
 
+    /// ::paste-clipboard, before the text is pasted; a handler that returns true stops the paste.
+    fn OnPasteClipboard(self, $handler fn() bool) Subscription {
+        subscribeCallback(self.id, eventTextViewPaste(), .RowTest(fn(_view WidgetId) bool capture($handler) { handler() }))
+    }
+
     /// gtk_text_view_get_input_hints.
     fn GetInputHints(self) u32 {
         tvWith<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).inputHints })

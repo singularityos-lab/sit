@@ -1,0 +1,787 @@
+package sit
+
+import gvariant
+import reals
+import sinty.collections
+import sit.gio as gio
+import std.text
+
+fn eventEmojiPicked() u8 { 98 }
+
+fn emojiSectionCount() u64 { 10 }
+
+fn emojiBoxSpace() f64 { 6.0 }
+
+fn emojiMaxRecent() u64 { 21 }
+
+/// One emoji on show: the widget, its data and the folded words the search compares.
+struct emojiCell {
+    child WidgetId
+    section u64
+    item gvariant.Variant
+    modifier u32
+    folded bool
+    words [4]String
+}
+
+/// The fields of one emoji chooser.
+struct emojiChooserRecord {
+    chooser WidgetId
+    entry WidgetId
+    stack WidgetId
+    scroller WidgetId
+    boxes [10]WidgetId
+    headings [10]WidgetId
+    buttons [10]WidgetId
+    empty [10]bool
+    maxWidth i32
+    data gvariant.Variant
+    loaded bool
+    next u64
+    group u64
+    populate u32
+    settings gio.Settings
+}
+
+struct emojiTable {
+    choosers own arena<emojiChooserRecord>
+    cells own arena<emojiCell>
+    slots own arena<i64>
+}
+
+@threadlocal
+var emojiState emojiTable = emojiTable { choosers = newArena<emojiChooserRecord>() cells = newArena<emojiCell>() slots = newArena<i64>() }
+
+fn emojiChooserIndex(&table emojiTable, chooser WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < table.choosers.len() {
+        const known = visitArena<emojiChooserRecord, WidgetId>(&table.choosers, index, fn(record emojiChooserRecord) WidgetId { record.chooser })
+        if sameWidget(known, chooser) return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn readEmojiChooser<T>(chooser WidgetId, $missing T, visit fn(emojiChooserRecord) T) T {
+    var fallback Option<T> = .Some($missing)
+    emojiState.Edit(fn(&table emojiTable) T capture(chooser, visit, &fallback) {
+        const index = emojiChooserIndex(&table, chooser) else {
+            const spare = replace fallback with .None
+            const value = spare else { panic("the fallback was taken twice") }
+            return value
+        }
+        visitArena<emojiChooserRecord, T>(&table.choosers, index, visit)
+    })
+}
+
+fn editEmojiChooser(chooser WidgetId, change fn(&emojiChooserRecord) void) void {
+    emojiState.Edit(fn(&table emojiTable) void capture(chooser, change) {
+        const index = emojiChooserIndex(&table, chooser) else { return }
+        editArena<emojiChooserRecord, void>(&table.choosers, index, change)
+    })
+}
+
+fn emojiBox(chooser WidgetId, section u64) FlowBox {
+    const at = usize.From(section)
+    FlowBox { id = readEmojiChooser<WidgetId>(chooser, noWidgetId(), fn(record emojiChooserRecord) WidgetId capture(at) { record.boxes[at] }) thread = currentUiThread() }
+}
+
+fn emojiHeading(chooser WidgetId, section u64) WidgetId {
+    const at = usize.From(section)
+    readEmojiChooser<WidgetId>(chooser, noWidgetId(), fn(record emojiChooserRecord) WidgetId capture(at) { record.headings[at] })
+}
+
+fn emojiButton(chooser WidgetId, section u64) WidgetRef {
+    const at = usize.From(section)
+    widgetRefOfId(readEmojiChooser<WidgetId>(chooser, noWidgetId(), fn(record emojiChooserRecord) WidgetId capture(at) { record.buttons[at] }))
+}
+
+fn emojiScroller(chooser WidgetId) ScrolledWindow {
+    ScrolledWindow { id = readEmojiChooser<WidgetId>(chooser, noWidgetId(), fn(record emojiChooserRecord) WidgetId { record.scroller }) thread = currentUiThread() }
+}
+
+fn emojiEntry(chooser WidgetId) SearchEntry {
+    SearchEntry { id = readEmojiChooser<WidgetId>(chooser, noWidgetId(), fn(record emojiChooserRecord) WidgetId { record.entry }) thread = currentUiThread() }
+}
+
+/// The cell behind a widget, visited in place.
+fn withEmojiCell<T>(child WidgetId, $missing T, visit fn(&emojiCell) T) T {
+    var fallback Option<T> = .Some($missing)
+    emojiState.Edit(fn(&table emojiTable) T capture(child, visit, &fallback) {
+        const slot = u64.From(child.Slot)
+        if slot < table.slots.len() {
+            const at = visitArena<i64, i64>(&table.slots, slot, fn(value i64) i64 { value })
+            if at >= 0 {
+                const index = u64.From(at) else { panic("a negative cell") }
+                const same = visitArena<emojiCell, bool>(&table.cells, index, fn(cell emojiCell) bool capture(child) { sameWidget(cell.child, child) })
+                if same return editArena<emojiCell, T>(&table.cells, index, visit)
+            }
+        }
+        const spare = replace fallback with .None
+        match spare {
+            Some(kept): { return $kept }
+            None: { panic("the fallback was taken twice") }
+        }
+    })
+}
+
+fn rememberEmojiCell($cell emojiCell) void {
+    var pending Option<emojiCell> = .Some($cell)
+    emojiState.Edit(fn(&table emojiTable) void capture(&pending) {
+        const taken = replace pending with .None
+        const cell = taken else { return }
+        const slot = u64.From(cell.child.Slot)
+        while table.slots.len() <= slot { discard table.slots.add(-1) }
+        const index = i64.From(table.cells.len()) else { return }
+        discard table.cells.add($cell)
+        setArenaValue<i64>(&table.slots, slot, index)
+    })
+}
+
+/// The text of an emoji: a placeholder becomes the modifier, or the emoji selector without one.
+fn emojiText(item gvariant.Variant, modifier u32) String {
+    const codes = item.Child(0)
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < codes.Len() {
+        const written = codes.Child(index).Unsigned()
+        index += 1
+        var code = written
+        if written == 0 || written == 0x1f3fb { code = u64.From(modifier) }
+        if written == 0 && modifier == 0 { code = 0xfe0f }
+        if code != 0 { discard builder.WriteCodePoint(code) }
+    }
+    const written = builder.Finish() else { return "" }
+    written
+}
+
+fn emojiHasVariations(item gvariant.Variant) bool {
+    const codes = item.Child(0)
+    var index u64 = 0
+    while index < codes.Len() {
+        const code = codes.Child(index).Unsigned()
+        if code == 0 || code == 0x1f3fb return true
+        index += 1
+    }
+    false
+}
+
+fn emojiAttributes(length u64) AttrList {
+    var attributes = NewAttrList()
+    const end = u32.From(length) else { 0 }
+    attributes.Insert(TextAttribute { Start = 0 End = end Value = .Scale(1.2 * 1.2) })
+    attributes
+}
+
+/// add_emoji: an emoji whose font has no glyph of its own is left out.
+fn addEmoji(chooser WidgetId, box FlowBox, section u64, first bool, item gvariant.Variant, modifier u32) void {
+    const value = emojiText(item, modifier)
+    var layout = widgetRefOfId(chooser).CreatePangoLayout(value)
+    var attributes = emojiAttributes(text.ByteLen(value))
+    layout.SetAttributes(&attributes)
+    const limit = readEmojiChooser<i32>(chooser, 0, fn(record emojiChooserRecord) i32 { record.maxWidth })
+    if layout.GetUnknownGlyphsCount() > 0 || realOf(layout.PixelExtents().Ink.Width) >= 1.5 * realOf(limit) return
+    const label = NewLabel(value)
+    label.SetAttributes(&attributes)
+    const child = NewFlowBoxChild()
+    setEmojiNode(child.id)
+    child.SetChild(label)
+    rememberEmojiCell(emojiCell { child = child.id section = section item = variantCopy(item) modifier = modifier folded = false words = ["", "", "", ""] })
+    const keys = NewShortcutController()
+    keys.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalF10(), ModifierTypeShiftMask()), NewCallbackAction(fn() bool capture(chooser, child) {
+        showEmojiVariations(chooser, child)
+        true
+    })))
+    keys.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalMenu(), 0), NewCallbackAction(fn() bool capture(chooser, child) {
+        showEmojiVariations(chooser, child)
+        true
+    })))
+    child.AddController(keys)
+    box.Insert(child, if first { 0 } else { -1 })
+}
+
+fn setEmojiNode(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const css = widgetCss(&state, id.Slot)
+        const element = internName(&state.names, "emoji")
+        setCssName(&state.css, css, element)
+    })
+}
+
+fn scrollToEmojiSection(chooser WidgetId, section u64) void {
+    var top = 0.0
+    const heading = emojiHeading(chooser, section)
+    if heading.Slot != noWidget() { top = emojiTop(heading) }
+    emojiScroller(chooser).GetVadjustment().AnimateToValue(top - emojiBoxSpace())
+}
+
+fn emojiTop(widget WidgetId) f64 {
+    const parent = widgetRefOfId(widget).GetParent() else { return 0.0 }
+    const bounds = widgetRefOfId(widget).ComputeBounds(parent) else { return 0.0 }
+    bounds.Y
+}
+
+fn scrollToEmoji(chooser WidgetId, child WidgetId) void {
+    const adjustment = emojiScroller(chooser).GetVadjustment()
+    const widget = widgetRefOfId(child)
+    const parent = widget.GetParent() else { return }
+    const holder = parent.GetParent() else { return }
+    var height = 0.0
+    match widget.ComputeBounds(parent) {
+        Some(bounds): { height = bounds.Height }
+        None: {}
+    }
+    const point = widget.ComputePoint(holder, 0.0, 0.0) else { return }
+    const value = adjustment.GetValue()
+    const page = adjustment.GetPageSize()
+    if point[1] < value {
+        adjustment.AnimateToValue(point[1])
+        return
+    }
+    if point[1] + height >= value + page { adjustment.AnimateToValue(value + ((point[1] + height) - (value + page))) }
+}
+
+fn focusEmoji(chooser WidgetId, child WidgetId) void {
+    discard widgetRefOfId(child).GrabFocus()
+    scrollToEmoji(chooser, child)
+}
+
+fn populateRecentEmoji(chooser WidgetId) void {
+    const settings = readEmojiChooser<Option<gio.Settings>>(chooser, .None, fn(record emojiChooserRecord) Option<gio.Settings> { .Some(record.settings) }) else { return }
+    const stored = settings.GetValue("recently-used-emoji")
+    const box = emojiBox(chooser, 0)
+    var at u64 = 0
+    var any = false
+    while at < stored.Len() {
+        const entry = stored.Child(at)
+        at += 1
+        if !entry.Is("((aussasasu)u)") continue
+        const tone = u32.From(entry.Child(1).Unsigned()) else { continue }
+        addEmoji(chooser, box, 0, false, entry.Child(0), tone)
+        any = true
+    }
+    box.SetVisible(any)
+    emojiButton(chooser, 0).SetSensitive(any)
+}
+
+/// add_recent_item: the emoji goes first and the list keeps three rows.
+fn addRecentEmoji(chooser WidgetId, item gvariant.Variant, modifier u32) void {
+    const box = emojiBox(chooser, 0)
+    var saved = gvariant.NewArray()
+    var newest = gvariant.NewTuple()
+    newest.Add(variantCopy(item))
+    newest.Add(gvariant.Uint32(modifier))
+    saved.Add(newest.Tuple())
+    var count u64 = 1
+    var next = box.GetFirstChild()
+    while true {
+        const child = next else { break }
+        next = child.GetNextSibling()
+        const same = withEmojiCell<bool>(child.Id(), false, fn(&cell emojiCell) bool capture(item, modifier) {
+            cell.modifier == modifier && sameVariant(cell.item, item)
+        })
+        if same || count >= emojiMaxRecent() {
+            box.Remove(child)
+            continue
+        }
+        const kept = withEmojiCell<Option<gvariant.Variant>>(child.Id(), .None, fn(&cell emojiCell) Option<gvariant.Variant> {
+            var pair = gvariant.NewTuple()
+            pair.Add(variantCopy(cell.item))
+            pair.Add(gvariant.Uint32(cell.modifier))
+            .Some(pair.Tuple())
+        }) else { continue }
+        saved.Add(kept)
+        count += 1
+    }
+    addEmoji(chooser, box, 0, true, item, modifier)
+    box.SetVisible(true)
+    emojiButton(chooser, 0).SetSensitive(true)
+    const settings = readEmojiChooser<Option<gio.Settings>>(chooser, .None, fn(record emojiChooserRecord) Option<gio.Settings> { .Some(record.settings) }) else { return }
+    discard settings.SetValue("recently-used-emoji", saved.Array("((aussasasu)u)"))
+}
+
+fn sameVariant(first gvariant.Variant, second gvariant.Variant) bool { gvariant.Print(first, true) == gvariant.Print(second, true) }
+
+fn emojiControlHeld() bool {
+    const display = DisplayGetDefault() else { return false }
+    const seat = display.GetDefaultSeat() else { return false }
+    const keyboard = seat.GetKeyboard() else { return false }
+    (keyboard.GetModifierState() & ModifierTypeControlMask()) != 0
+}
+
+/// emoji_activated: Control keeps the chooser open for more.
+fn activateEmoji(chooser WidgetId, holder Popover, fromRecent bool, child FlowBoxChild) void {
+    const item = withEmojiCell<Option<gvariant.Variant>>(child.id, .None, fn(&cell emojiCell) Option<gvariant.Variant> { .Some(variantCopy(cell.item)) }) else { return }
+    const modifier = withEmojiCell<u32>(child.id, 0, fn(&cell emojiCell) u32 { cell.modifier })
+    if !fromRecent { addRecentEmoji(chooser, item, modifier) }
+    emitText(chooser, eventEmojiPicked(), 0, emojiText(item, modifier))
+    if !emojiControlHeld() {
+        Popover { id = chooser thread = currentUiThread() }.Popdown()
+        return
+    }
+    if !sameWidget(holder.id, chooser) { holder.Popdown() }
+}
+
+/// show_variations: the skin tones of an emoji in a popover of its own.
+fn showEmojiVariations(chooser WidgetId, child FlowBoxChild) void {
+    const item = withEmojiCell<Option<gvariant.Variant>>(child.id, .None, fn(&cell emojiCell) Option<gvariant.Variant> { .Some(variantCopy(cell.item)) }) else { return }
+    if !emojiHasVariations(item) return
+    const popover = NewPopover()
+    popover.SetAutohide(true)
+    popover.SetParent(child)
+    const look = NewBox(.Horizontal, 0)
+    look.AddCssClass("view")
+    const box = NewFlowBox()
+    box.SetHomogeneous(true)
+    box.SetMinChildrenPerLine(6)
+    box.SetMaxChildrenPerLine(6)
+    box.SetActivateOnSingleClick(true)
+    box.SetSelectionMode(.None)
+    box.SetAcceptUnpairedRelease(true)
+    popover.SetChild(look)
+    look.Append(box)
+    discard box.OnChildActivated(fn(picked FlowBoxChild) void capture(chooser, popover) { activateEmoji(chooser, popover, false, picked) })
+    discard popover.OnClosed(fn() void capture(popover) {
+        discard AddIdle(PriorityDefaultIdle(), fn() bool capture(popover) {
+            popover.Unparent()
+            false
+        })
+    })
+    addEmoji(chooser, box, emojiSectionCount(), false, item, 0)
+    var tone u32 = 0x1f3fb
+    while tone <= 0x1f3ff {
+        addEmoji(chooser, box, emojiSectionCount(), false, item, tone)
+        tone += 1
+    }
+    popover.Popup()
+}
+
+fn emojiSectionOfGroup(group u32, before u64) u64 {
+    if group <= 1 return u64.From(group) + 1
+    if group >= 3 && group <= 9 return u64.From(group)
+    before
+}
+
+/// populate_emoji_chooser: a fifth of a millisecond of work at every idle.
+fn populateEmoji(chooser WidgetId) bool {
+    const start = monotonicNanoseconds()
+    if !readEmojiChooser<bool>(chooser, true, fn(record emojiChooserRecord) bool { record.loaded }) {
+        const data = gvariant.FromBytes("a(aussasasu)", gio.Base64Decode(emojiEnglishDataBase64())) else { return false }
+        editEmojiChooser(chooser, fn(&record emojiChooserRecord) void capture(data) {
+            record.data = variantCopy(data)
+            record.loaded = true
+        })
+    }
+    while true {
+        const item = readEmojiChooser<Option<gvariant.Variant>>(chooser, .None, fn(record emojiChooserRecord) Option<gvariant.Variant> {
+            if record.next >= record.data.Len() return .None
+            .Some(record.data.Child(record.next))
+        }) else { break }
+        const before = readEmojiChooser<u64>(chooser, 1, fn(record emojiChooserRecord) u64 { record.group })
+        const group = u32.From(item.Child(5).Unsigned()) else { break }
+        const section = emojiSectionOfGroup(group, before)
+        editEmojiChooser(chooser, fn(&record emojiChooserRecord) void capture(section) {
+            record.next += 1
+            record.group = section
+        })
+        addEmoji(chooser, emojiBox(chooser, section), section, false, item, 0)
+        if monotonicNanoseconds() > start + 200000 return true
+    }
+    editEmojiChooser(chooser, fn(&record emojiChooserRecord) void { record.populate = 0 })
+    false
+}
+
+/// adj_value_changed: marks the button of the section in view.
+fn markEmojiSection(chooser WidgetId) void {
+    const value = emojiScroller(chooser).GetVadjustment().GetValue()
+    var chosen u64 = 0
+    var section u64 = 0
+    while section < emojiSectionCount() {
+        const at = section
+        section += 1
+        const box = emojiBox(chooser, at)
+        if !box.GetVisible() continue
+        const heading = emojiHeading(chooser, at)
+        const top = emojiTop(if heading.Slot != noWidget() { heading } else { box.id })
+        if value < top - emojiBoxSpace() break
+        chosen = at
+    }
+    section = 0
+    while section < emojiSectionCount() {
+        const button = emojiButton(chooser, section)
+        if section == chosen { button.SetStateFlags(StateFlagsChecked(), false) } else { button.UnsetStateFlags(StateFlagsChecked()) }
+        section += 1
+    }
+}
+
+fn joinedWords(words collections.Vec<String>) String {
+    var all = ""
+    words.Each(fn(_index i32, word String) void capture(&all) { all = all + "\n" + word })
+    all
+}
+
+fn keywordWords(list gvariant.Variant) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < list.Len() {
+        discard builder.Write("\n")
+        discard builder.Write(list.Child(index).Text())
+        index += 1
+    }
+    const written = builder.Finish() else { return "" }
+    written
+}
+
+/// match_tokens: every term starts a word.
+fn emojiTermsMatch(terms collections.Vec<String>, words String) bool {
+    var matched = true
+    terms.Each(fn(_index i32, term String) void capture(&matched, words) {
+        if !text.Contains(words, "\n" + term) { matched = false }
+    })
+    matched
+}
+
+/// filter_func.
+fn emojiMatches(child WidgetId, terms collections.Vec<String>) bool {
+    withEmojiCell<bool>(child, true, fn(&cell emojiCell) bool capture(terms) {
+        if !cell.folded {
+            cell.words = [
+                joinedWords(gio.StrTokenizeAndFold(cell.item.Child(1).Text())),
+                joinedWords(gio.StrTokenizeAndFold(cell.item.Child(2).Text())),
+                keywordWords(cell.item.Child(4)),
+                keywordWords(cell.item.Child(3))
+            ]
+            cell.folded = true
+        }
+        emojiTermsMatch(terms, cell.words[0]) || emojiTermsMatch(terms, cell.words[1]) || emojiTermsMatch(terms, cell.words[2]) || emojiTermsMatch(terms, cell.words[3])
+    })
+}
+
+fn filterEmoji(chooser WidgetId, section u64, child FlowBoxChild) bool {
+    const query = emojiEntry(chooser).GetText()
+    const matches = query == "" || emojiMatches(child.id, gio.StrTokenizeAndFold(query))
+    if matches {
+        const at = usize.From(section)
+        editEmojiChooser(chooser, fn(&record emojiChooserRecord) void capture(at) { record.empty[at] = false })
+    }
+    matches
+}
+
+/// search_changed and update_headings.
+fn searchEmoji(chooser WidgetId) void {
+    var section u64 = 0
+    while section < emojiSectionCount() {
+        const at = usize.From(section)
+        editEmojiChooser(chooser, fn(&record emojiChooserRecord) void capture(at) { record.empty[at] = true })
+        emojiBox(chooser, section).InvalidateFilter()
+        section += 1
+    }
+    var nothing = readEmojiChooser<bool>(chooser, true, fn(record emojiChooserRecord) bool { record.empty[0] })
+    section = 1
+    while section < emojiSectionCount() {
+        const at = usize.From(section)
+        const empty = readEmojiChooser<bool>(chooser, true, fn(record emojiChooserRecord) bool capture(at) { record.empty[at] })
+        widgetRefOfId(emojiHeading(chooser, section)).SetVisible(!empty)
+        emojiBox(chooser, section).SetVisible(!empty)
+        if !empty { nothing = false }
+        section += 1
+    }
+    const stack = Stack { id = readEmojiChooser<WidgetId>(chooser, noWidgetId(), fn(record emojiChooserRecord) WidgetId { record.stack }) thread = currentUiThread() }
+    stack.SetVisibleChildName(if nothing { "empty" } else { "list" })
+}
+
+/// The section and the emoji that hold the keyboard focus.
+fn focusedEmoji(chooser WidgetId) Option<WidgetId> {
+    const root = widgetRefOfId(chooser).GetRoot() else { return .None }
+    const focus = root.GetFocus() else { return .None }
+    var current = focus
+    while true {
+        if withEmojiCell<bool>(current.Id(), false, fn(&cell emojiCell) bool {
+            discard cell.modifier
+            true
+        }) return .Some(current.Id())
+        const parent = current.GetParent() else { return .None }
+        current = parent
+    }
+    .None
+}
+
+/// The emoji in the wanted column of a box: the first below a height, or the last one, or the last above a height.
+fn emojiInColumn(box FlowBox, column i32, low f64, high f64, last bool) Option<WidgetId> {
+    var found Option<WidgetId> = .None
+    var at i32 = 0
+    var before = 1.0e30
+    var next = box.GetFirstChild()
+    while true {
+        const child = next else { break }
+        next = child.GetNextSibling()
+        if !child.GetChildVisible() continue
+        const bounds = child.ComputeBounds(box) else { continue }
+        if bounds.X < before { at = 0 } else { at += 1 }
+        before = bounds.X
+        if at != column || bounds.Y <= low || bounds.Y >= high continue
+        found = .Some(child.Id())
+        if !last return found
+    }
+    found
+}
+
+fn emojiColumn(box FlowBox, wanted WidgetId) i32 {
+    var at i32 = 0
+    var before = 1.0e30
+    var next = box.GetFirstChild()
+    while true {
+        const child = next else { break }
+        next = child.GetNextSibling()
+        if !child.GetChildVisible() continue
+        const bounds = child.ComputeBounds(box) else { continue }
+        if bounds.X < before { at = 0 } else { at += 1 }
+        before = bounds.X
+        if sameWidget(child.Id(), wanted) break
+    }
+    at
+}
+
+/// Moves the focus a row down or up, into the next section with that column at the edge, as keynav_failed does.
+fn moveEmojiFocus(chooser WidgetId, down bool) bool {
+    const child = focusedEmoji(chooser) else { return false }
+    var section = withEmojiCell<u64>(child, emojiSectionCount(), fn(&cell emojiCell) u64 { cell.section })
+    if section >= emojiSectionCount() return false
+    const box = emojiBox(chooser, section)
+    const column = emojiColumn(box, child)
+    const bounds = widgetRefOfId(child).ComputeBounds(box) else { return false }
+    var target = if down { emojiInColumn(box, column, bounds.Y, 1.0e30, false) } else { emojiInColumn(box, column, -1.0e30, bounds.Y, true) }
+    while target.IsNone() {
+        if down {
+            section += 1
+            if section >= emojiSectionCount() return false
+        } else {
+            if section == 0 return false
+            section -= 1
+        }
+        target = emojiInColumn(emojiBox(chooser, section), column, -1.0e30, 1.0e30, !down)
+    }
+    const found = target else { return false }
+    focusEmoji(chooser, found)
+    true
+}
+
+/// The scroll.section action.
+fn scrollEmojiSection(chooser WidgetId, down bool) bool {
+    var section u64 = 0
+    match focusedEmoji(chooser) {
+        Some(child): { section = withEmojiCell<u64>(child, 0, fn(&cell emojiCell) u64 { cell.section }) }
+        None: {}
+    }
+    if (down && section + 1 >= emojiSectionCount()) || (!down && section == 0) return true
+    const next = if down { section + 1 } else { section - 1 }
+    discard emojiBox(chooser, next).ChildFocus(.TabForward)
+    scrollToEmojiSection(chooser, next)
+    true
+}
+
+fn emojiSectionIcon(section u64) String {
+    const icons [10]String = ["recent", "people", "body", "nature", "food", "travel", "activities", "objects", "symbols", "flags"]
+    "emoji-" + icons[usize.From(section)] + "-symbolic"
+}
+
+fn emojiSectionName(section u64) String {
+    const names [10]String = [
+        "Recent", "Smileys & People", "Body & Clothing", "Animals & Nature", "Food & Drink", "Travel & Places", "Activities", "Objects", "Symbols", "Flags"
+    ]
+    gio.Dpgettext("sit1", "emoji category", names[usize.From(section)])
+}
+
+fn emojiEmptyPage() Grid {
+    const grid = NewGrid()
+    grid.SetMarginTop(18)
+    grid.SetMarginBottom(18)
+    grid.SetRowSpacing(12)
+    grid.SetHalign(.Center)
+    grid.SetValign(.Center)
+    grid.AddCssClass("dim-label")
+    const icon = NewImageFromIconName("edit-find-symbolic")
+    icon.SetPixelSize(72)
+    icon.AddCssClass("dim-label")
+    grid.Attach(icon, 0, 0, 1, 1)
+    const title = NewLabel(gio.Dgettext("sit1", "No Results Found"))
+    var attributes = NewAttrList()
+    const end = u32.From(text.ByteLen(title.GetText())) else { 0 }
+    attributes.Insert(TextAttribute { Start = 0 End = end Value = .Weight(700) })
+    attributes.Insert(TextAttribute { Start = 0 End = end Value = .Scale(1.44) })
+    title.SetAttributes(&attributes)
+    grid.Attach(title, 0, 1, 1, 1)
+    const hint = NewLabel(gio.Dgettext("sit1", "Try a different search"))
+    hint.AddCssClass("dim-label")
+    grid.Attach(hint, 0, 2, 1, 1)
+    grid
+}
+
+fn connectEmojiBox(chooser WidgetId, section u64, box FlowBox) void {
+    ui.Edit(fn(&state UiState) void capture(box) {
+        const slot = liveSlot(&state, box.id) else { return }
+        var value = flowBoxOf(&state, slot)
+        value.disableMoveCursor = true
+        storeFlowBox(&state, slot, value)
+    })
+    box.SetFilterFunc(fn(child FlowBoxChild) bool capture(chooser, section) { filterEmoji(chooser, section, child) })
+    discard box.OnChildActivated(fn(child FlowBoxChild) void capture(chooser, section) {
+        activateEmoji(chooser, Popover { id = chooser thread = currentUiThread() }, section == 0, child)
+    })
+    if section > 2 return
+    const press = NewGestureLongPress()
+    discard press.OnPressed(fn(x f64, y f64) void capture(chooser, box) {
+        const child = box.GetChildAtPos(wholeInt(x), wholeInt(y)) else { return }
+        showEmojiVariations(chooser, child)
+    })
+    box.AddController(press)
+    const click = NewGestureClick()
+    click.SetButton(3)
+    discard click.OnPressed(fn(_count i32, x f64, y f64) void capture(chooser, box) {
+        const child = box.GetChildAtPos(wholeInt(x), wholeInt(y)) else { return }
+        showEmojiVariations(chooser, child)
+    })
+    box.AddController(click)
+}
+
+/// GtkEmojiChooser: a popover that lets the user pick an emoji by section or by name.
+struct EmojiChooser implements Widget, IsPopover {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId { self.id }
+
+    /// ::emoji-picked, with the text of the emoji.
+    fn OnEmojiPicked(self, $handler fn(String) void) Subscription {
+        subscribeText(self.id, eventEmojiPicked(), fn(_value i64, chars String) void capture($handler) { handler(chars) })
+    }
+}
+
+/// gtk_emoji_chooser_new.
+fn NewEmojiChooser() EmojiChooser {
+    const popover = NewPopover()
+    const chooser = popover.id
+    popover.AddCssClass("emoji-picker")
+    const content = NewBox(.Vertical, 0)
+    const bar = NewBox(.Horizontal, 0)
+    bar.AddCssClass("emoji-searchbar")
+    const entry = NewSearchEntry()
+    entry.SetHexpand(true)
+    entry.SetInputHints(InputHintsNoEmoji())
+    bar.Append(entry)
+    content.Append(bar)
+    const list = NewBox(.Vertical, 0)
+    const scroller = NewScrolledWindow()
+    scroller.SetVexpand(true)
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetPropagateNaturalHeight(true)
+    scroller.SetMaxContentHeight(320)
+    scroller.AddCssClass("view")
+    const rows = NewBox(.Vertical, 6)
+    rows.SetMarginStart(6)
+    rows.SetMarginEnd(6)
+    rows.SetMarginTop(6)
+    rows.SetMarginBottom(6)
+    const toolbar = NewFlowBox()
+    toolbar.SetMinChildrenPerLine(3)
+    toolbar.SetMaxChildrenPerLine(10)
+    toolbar.SetSelectionMode(.None)
+    toolbar.AddCssClass("emoji-toolbar")
+    const none = noWidgetId()
+    var record = emojiChooserRecord {
+        chooser = chooser entry = entry.id stack = none scroller = scroller.id
+        boxes = [none, none, none, none, none, none, none, none, none, none]
+        headings = [none, none, none, none, none, none, none, none, none, none]
+        buttons = [none, none, none, none, none, none, none, none, none, none]
+        empty = [false, false, false, false, false, false, false, false, false, false]
+        maxWidth = 0 data = gvariant.Unit() loaded = false next = 0 group = 1 populate = 0
+        settings = gio.NewSettings("org.sinty.sit.Settings.EmojiChooser")
+    }
+    var section u64 = 0
+    while section < emojiSectionCount() {
+        const at = usize.From(section)
+        if section > 0 {
+            const heading = NewLabel(emojiSectionName(section))
+            heading.SetXalign(0.0)
+            rows.Append(heading)
+            record.headings[at] = heading.id
+        }
+        const box = NewFlowBox()
+        box.SetHomogeneous(true)
+        box.SetSelectionMode(.None)
+        rows.Append(box)
+        record.boxes[at] = box.id
+        const button = NewButtonFromIconName(emojiSectionIcon(section))
+        button.SetHasFrame(false)
+        button.SetTooltipText(emojiSectionName(section))
+        button.AddCssClass("emoji-section")
+        const target = section
+        discard button.OnClicked(fn() void capture(chooser, target) { scrollToEmojiSection(chooser, target) })
+        toolbar.Append(button)
+        record.buttons[at] = button.id
+        section += 1
+    }
+    scroller.SetChild(rows)
+    list.Append(scroller)
+    list.Append(toolbar)
+    const stack = NewStack()
+    discard stack.AddNamed(list, "list")
+    discard stack.AddNamed(emojiEmptyPage(), "empty")
+    content.Append(stack)
+    popover.SetChild(content)
+    record.stack = stack.id
+    var measured = popover.CreatePangoLayout("🙂")
+    var attributes = emojiAttributes(4)
+    measured.SetAttributes(&attributes)
+    record.maxWidth = measured.PixelExtents().Ink.Width
+    var pending Option<emojiChooserRecord> = .Some(record)
+    emojiState.Edit(fn(&table emojiTable) void capture(&pending) {
+        const taken = replace pending with .None
+        const made = taken else { return }
+        discard table.choosers.add($made)
+    })
+    section = 0
+    while section < emojiSectionCount() {
+        connectEmojiBox(chooser, section, emojiBox(chooser, section))
+        section += 1
+    }
+    connectEmojiChooser(chooser, popover, entry, rows, scroller)
+    populateRecentEmoji(chooser)
+    const idle = AddIdle(PriorityDefaultIdle(), fn() bool capture(chooser) { populateEmoji(chooser) })
+    editEmojiChooser(chooser, fn(&made emojiChooserRecord) void capture(idle) { made.populate = idle })
+    EmojiChooser { id = chooser thread = currentUiThread() }
+}
+
+fn connectEmojiChooser(chooser WidgetId, popover Popover, entry SearchEntry, rows Box, scroller ScrolledWindow) void {
+    discard scroller.GetVadjustment().OnValueChanged(fn() void capture(chooser) { markEmojiSection(chooser) })
+    discard entry.OnSearchChanged(fn() void capture(chooser) { searchEmoji(chooser) })
+    discard entry.OnStopSearch(fn() void capture(popover) { popover.Popdown() })
+    const keys = NewEventControllerKey()
+    keys.SetPropagationPhase(.Capture)
+    discard keys.OnKeyPressed(fn(value u32, _code u32, _state u32) bool capture(chooser) {
+        if value == keyvalDown() return moveEmojiFocus(chooser, true)
+        if value == keyvalUp() return moveEmojiFocus(chooser, false)
+        false
+    })
+    rows.AddController(keys)
+    const shortcuts = NewShortcutController()
+    shortcuts.AddShortcut(NewShortcut(NewKeyvalTrigger(110, ModifierTypeControlMask()), NewCallbackAction(fn() bool capture(chooser) { scrollEmojiSection(chooser, true) })))
+    shortcuts.AddShortcut(NewShortcut(NewKeyvalTrigger(112, ModifierTypeControlMask()), NewCallbackAction(fn() bool capture(chooser) { scrollEmojiSection(chooser, false) })))
+    popover.AddController(shortcuts)
+    discard popover.OnMap(fn() void capture(chooser, scroller, entry) {
+        scroller.GetVadjustment().SetValue(0.0)
+        markEmojiSection(chooser)
+        entry.SetText("")
+        discard entry.GrabFocus()
+    })
+    discard subscribe(chooser, eventDestroy(), fn() void capture(chooser) { dropEmojiChooser(chooser) })
+}
+
+fn dropEmojiChooser(chooser WidgetId) void {
+    const idle = readEmojiChooser<u32>(chooser, 0, fn(record emojiChooserRecord) u32 { record.populate })
+    if idle != 0 { discard RemoveSource(idle) }
+    editEmojiChooser(chooser, fn(&record emojiChooserRecord) void {
+        record.chooser = noWidgetId()
+        record.data = gvariant.Unit()
+    })
+}
