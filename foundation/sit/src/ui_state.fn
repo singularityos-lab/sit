@@ -114,6 +114,9 @@ struct UiState {
     pressSerial u32
     launch launchRecord
     launchers own arena<launcherRecord>
+    /// The widgets whose own contains refused the point of the last pointer pick; a guarded pick passes through them.
+    pickRefused own arena<WidgetId>
+    pickGuarded bool
 }
 
 fn newUiState() UiState {
@@ -227,6 +230,8 @@ fn newUiState() UiState {
         pressSerial = 0
         launch = newLaunchRecord()
         launchers = newArena<launcherRecord>()
+        pickRefused = newArena<WidgetId>()
+        pickGuarded = false
     }
 }
 

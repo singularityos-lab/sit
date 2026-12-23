@@ -1560,6 +1560,11 @@ contract Widget {
     /// gtk_widget_contains: whether the point, in widget coordinates, is inside the widget's shape.
     fn Contains(self, x f64, y f64) bool {
         const id = self.Id()
+        const asks = ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return false }
+            customHasContains(&state, slot)
+        })
+        if asks return runCustomContains(id, x, y)
         ui.Edit(fn(&state UiState) bool capture(id, x, y) {
             const slot = liveSlot(&state, id) else { return false }
             widgetPickContainsIn(&state, slot, x, y)

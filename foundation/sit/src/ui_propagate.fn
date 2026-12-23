@@ -348,11 +348,14 @@ fn updatePointerFocusState(window u32, event InputEvent, target u32) u32 {
 }
 
 fn pickOrWindow(window u32, x f64, y f64) u32 {
-    ui.Edit(fn(&state UiState) u32 capture(window, x, y) {
-        const picked = pickWidget(&state, window, x, y)
-        if picked == noWidget() return window
-        picked
+    const picked = pickAsking(fn(&state UiState) pickAttempt capture(window, x, y) {
+        const slot = pickWidget(&state, window, x, y)
+        if slot == noWidget() || !customHasContains(&state, slot) return settledPick(slot)
+        const point = windowToWidget(&state, slot, x, y)
+        pickAttempt { slot = slot asks = true id = widgetIdOf(&state, slot) x = point[0] y = point[1] }
     })
+    if picked == noWidget() return window
+    picked
 }
 
 fn lookupGrab(window u32, device u32, sequence u64) u32 {

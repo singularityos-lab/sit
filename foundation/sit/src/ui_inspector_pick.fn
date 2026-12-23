@@ -62,7 +62,9 @@ fn inspectorWidgetAtSurface(panel WidgetId, window u32, x f64, y f64) Option<Wid
         const root = widgetIdOf(&state, window)
         if !widgetIsMapped(&state, window) || sameWidget(widgetRootIn(&state, window), panel) return .None
         const geometry = widgetGeometry(&state, window)
-        widgetPickIn(&state, root, x - realOf(geometry[0]), y - realOf(geometry[1]), 3)
+        const slot = widgetPickIn(&state, root, x - realOf(geometry[0]), y - realOf(geometry[1]), 3)
+        if slot == noWidget() return .None
+        .Some(widgetIdOf(&state, slot))
     })
 }
 

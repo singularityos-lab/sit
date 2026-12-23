@@ -556,7 +556,6 @@ fn widgetPickContainsIn(&state UiState, slot u32, x f64, y f64) bool {
 
 fn widgetPickDoIn(&state UiState, slot u32, x f64, y f64, flags u32) u32 {
     if !widgetPickCanBePicked(&state, slot, flags) return noWidget()
-    if !widgetPickContainsIn(&state, slot, x, y) return noWidget()
     const node = takeWidget(&state, slot)
     const hidden = node.overflow == .Hidden
     const lastChild = node.lastChild
@@ -600,17 +599,16 @@ fn widgetPickDoIn(&state UiState, slot u32, x f64, y f64, flags u32) u32 {
         }
         child = next
     }
+    if !widgetPickContainsIn(&state, slot, x, y) || pickRefuses(&state, slot) return noWidget()
     slot
 }
 
-fn widgetPickIn(&state UiState, id WidgetId, x f64, y f64, flags u32) Option<WidgetId> {
-    const slot = liveSlot(&state, id) else { return .None }
+fn widgetPickIn(&state UiState, id WidgetId, x f64, y f64, flags u32) u32 {
+    const slot = liveSlot(&state, id) else { return noWidget() }
     const geometry = widgetGeometry(&state, slot)
     const absoluteX = x + realOf(geometry[0])
     const absoluteY = y + realOf(geometry[1])
-    const found = widgetPickDoIn(&state, slot, absoluteX, absoluteY, flags)
-    if found == noWidget() return .None
-    .Some(widgetIdOf(&state, found))
+    widgetPickDoIn(&state, slot, absoluteX, absoluteY, flags)
 }
 
 fn widgetComputePoint(id WidgetId, target WidgetId, x f64, y f64) Option<[2]f64> {
@@ -630,7 +628,15 @@ fn widgetComputeBounds(id WidgetId, target WidgetId) Option<WidgetBounds> {
 }
 
 fn widgetPick(id WidgetId, x f64, y f64, flags u32) Option<WidgetId> {
-    ui.Edit(fn(&state UiState) Option<WidgetId> capture(id, x, y, flags) { widgetPickIn(&state, id, x, y, flags) })
+    const picked = pickAsking(fn(&state UiState) pickAttempt capture(id, x, y, flags) {
+        const slot = widgetPickIn(&state, id, x, y, flags)
+        if slot == noWidget() || !customHasContains(&state, slot) return settledPick(slot)
+        const from = liveSlot(&state, id) else { return settledPick(slot) }
+        const point = widgetComputePointIn(&state, from, slot, x, y) else { return settledPick(slot) }
+        pickAttempt { slot = slot asks = true id = widgetIdOf(&state, slot) x = point[0] y = point[1] }
+    })
+    if picked == noWidget() return .None
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(picked) { .Some(widgetIdOf(&state, picked)) })
 }
 
 methods Button {

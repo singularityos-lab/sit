@@ -196,6 +196,16 @@ fn customHasDraw(&state UiState, slot u32) bool {
     })
 }
 
+fn customHasContains(&state UiState, slot u32) bool {
+    if !isCustomSlot(&state, slot) return false
+    readExtra<bool>(&state, slot, fn(data extraData) bool {
+        match data {
+            Custom(value): value.hasContains
+            _: panic("custom widget without custom data")
+        }
+    })
+}
+
 fn storeCustom(&state UiState, slot u32, $value customState) void {
     var back extraData = .Custom(value)
     restoreExtra(&state, slot, $back)
@@ -402,6 +412,64 @@ fn editCustomHandlers(id WidgetId, change fn(&customHandlers) void) void {
     var handlers = found
     change(&handlers)
     restoreCustomHandlers($handlers)
+}
+
+/// The contains callback of a custom widget, for a point in its content coordinates.
+fn runCustomContains(id WidgetId, x f64, y f64) bool {
+    const found = takeCustomHandlers(id) else { return true }
+    var handlers = found
+    var inside = true
+    match replace handlers.contains with .None {
+        None: {}
+        Some(callback): {
+            inside = callback(x, y)
+            handlers.contains = .Some($callback)
+        }
+    }
+    restoreCustomHandlers($handlers)
+    inside
+}
+
+/// One try of a pick: the widget found and, when it has a contains of its own, the point to ask it about.
+struct pickAttempt {
+    slot u32
+    asks bool
+    id WidgetId
+    x f64
+    y f64
+}
+
+fn settledPick(slot u32) pickAttempt {
+    pickAttempt { slot = slot asks = false id = noWidgetId() x = 0.0 y = 0.0 }
+}
+
+/// Whether the last pointer pick left out the widget because its own contains refused the point.
+fn pickRefuses(&state UiState, slot u32) bool {
+    if !state.pickGuarded || state.pickRefused.len() == 0 return false
+    const id = widgetIdOf(&state, slot)
+    var index u64 = 0
+    while index < state.pickRefused.len() {
+        const refused = visitArena<WidgetId, bool>(&state.pickRefused, index, fn(entry WidgetId) bool capture(id) { sameWidgetId(entry, id) })
+        if refused return true
+        index += 1
+    }
+    false
+}
+
+/// Picks again below every widget whose contains refuses the point; the callbacks run outside the state.
+fn pickAsking(pick fn(&UiState) pickAttempt) u32 {
+    ui.Edit(fn(&state UiState) void { state.pickRefused.truncate(0) })
+    while true {
+        const attempt = ui.Edit(fn(&state UiState) pickAttempt capture(pick) {
+            state.pickGuarded = true
+            const tried = pick(&state)
+            state.pickGuarded = false
+            tried
+        })
+        if !attempt.asks || runCustomContains(attempt.id, attempt.x, attempt.y) return attempt.slot
+        ui.Edit(fn(&state UiState) void capture(attempt) { discard state.pickRefused.add(attempt.id) })
+    }
+    noWidget()
 }
 
 fn runCustomMeasure(id WidgetId, horizontal bool, forSize i32) sizeRequest {

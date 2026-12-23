@@ -761,7 +761,9 @@ fn tooltipRectContains(rect [4]i32, x i32, y i32) bool {
 fn tooltipFindAtCoords(&state UiState, native u32, x i32, y i32) tooltipQuery {
     const surfaceX = realOf(x)
     const surfaceY = realOf(y)
+    state.pickGuarded = true
     const picked = pickWidgetFlags(&state, native, surfaceX, surfaceY, true)
+    state.pickGuarded = false
     if picked == noWidget() return tooltipQuery { widget = noWidgetId() x = x y = y shown = false }
     const point = windowToWidget(&state, picked, surfaceX, surfaceY)
     tooltipQuery { widget = widgetIdOf(&state, picked) x = clampedInt(point[0]) y = clampedInt(point[1]) shown = false }
