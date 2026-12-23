@@ -364,7 +364,7 @@ fn shadowCornerMask(&atlas GlyphAtlas, radius f64, cornerWidth f64, cornerHeight
         heights = [cornerHeight, 0.0, 0.0, 0.0]
     }
     var cells = shadowCoverage(shape, shape, false, 0.0, 0.0, maskWidth, maskHeight)
-    shadowBlurSurface(&cells, shadowStride(maskWidth), maskHeight, radius, true, true)
+    shadowBlurSurface(&cells, shadowStride(maskWidth), maskHeight, reals.Rounded(1.0001 * radius), true, true)
     atlas.StoreMask(key, &cells, width, height)
 }
 
