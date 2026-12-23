@@ -708,7 +708,7 @@ struct Button implements Widget, IsActionable {
 /// gtk_button_set_child: user children keep their own measurement and only affect the button CSS classes.
 fn setButtonContent(button WidgetId, child Option<WidgetId>) void {
     widgetDo(button, fn(&state UiState, slot u32) void capture(child) {
-        const previous = widgetLink(&state, slot, 3)
+        const previous = plainChild(&state, slot)
         var next = noWidget()
         match child {
             Some(id): {
