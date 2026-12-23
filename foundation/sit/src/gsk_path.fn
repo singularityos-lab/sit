@@ -208,6 +208,18 @@ struct Stroke {
     LineCap LineCap
     LineJoin LineJoin
     MiterLimit f64
+    dashes collections.Vec<f64>
+    dashOffset f64
+
+    /// gsk_stroke_set_dash: the lengths of the dashes and of the gaps between them, in turn; none draws a plain line.
+    fn SetDash(&self, dashes [f64]) void {
+        var kept = collections.NewVec<f64>()
+        for dash in dashes { kept.Push(dash) }
+        self.dashes = kept
+    }
+
+    /// gsk_stroke_set_dash_offset.
+    fn SetDashOffset(&self, offset f64) void { self.dashOffset = offset }
 
     /// gsk_stroke_set_line_cap.
     fn SetLineCap(&self, cap LineCap) void { self.LineCap = cap }
@@ -235,7 +247,7 @@ struct Stroke {
 
 /// gsk_stroke_new.
 fn NewStroke(lineWidth f64) Stroke {
-    Stroke { LineWidth = reals.Larger(lineWidth, 0.0) LineCap = .Butt LineJoin = .Miter MiterLimit = 4.0 }
+    Stroke { LineWidth = reals.Larger(lineWidth, 0.0) LineCap = .Butt LineJoin = .Miter MiterLimit = 4.0 dashes = collections.NewVec<f64>() dashOffset = 0.0 }
 }
 
 methods Snapshot {
@@ -253,6 +265,14 @@ methods Snapshot {
             canvas.SetLineCap(stroke.LineCap)
             canvas.SetLineJoin(stroke.LineJoin)
             canvas.SetMiterLimit(stroke.MiterLimit)
+            editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(stroke) {
+                state.dashes.truncate(0)
+                stroke.dashes.Each(fn(index i32, value f64) void capture(&state) {
+                    discard index
+                    discard state.dashes.add(value)
+                })
+                state.dashOffset = stroke.dashOffset
+            })
             canvas.SetSourceRgba(color.Red, color.Green, color.Blue, color.Alpha)
             canvas.Stroke()
         })
