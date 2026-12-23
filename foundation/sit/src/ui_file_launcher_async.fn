@@ -1,0 +1,56 @@
+package sit
+
+import std.concurrent
+
+struct fileLaunchCompletion {
+    ready fn(Result<bool, LaunchError>) void
+    work Option<Task<Result<bool, LaunchError>>>
+}
+
+struct fileLaunchCompletionTable {
+    pending own arena<fileLaunchCompletion>
+}
+
+@threadlocal
+var fileLaunchCallbacks fileLaunchCompletionTable = fileLaunchCompletionTable { pending = newArena<fileLaunchCompletion>() }
+
+fn startFileLaunchCompletion($work Task<Result<bool, LaunchError>>, $ready fn(Result<bool, LaunchError>) void) void {
+    var held Option<fn(Result<bool, LaunchError>) void> = .Some(ready)
+    const token = fileLaunchCallbacks.Edit(fn(&table fileLaunchCompletionTable) u64 capture(&held) {
+        const callback = replace held with .None else { panic("Missing file launch callback") }
+        table.pending.add(fileLaunchCompletion { ready = callback work = .None })
+    })
+    const dispatcher = GetUiDispatcher()
+    const worker = spawn notifyUiTaskReady<Result<bool, LaunchError>>($work, $dispatcher, fn() void capture(token) {
+        completeFileLaunch(token)
+    })
+    var pending Option<Task<Result<bool, LaunchError>>> = .Some(worker)
+    fileLaunchCallbacks.Edit(fn(&table fileLaunchCompletionTable) void capture(token, &pending) {
+        const found = table.pending.take(token) else { return }
+        var entry = found
+        entry.work = replace pending with .None
+        table.pending.restore(token, $entry)
+    })
+}
+
+fn completeFileLaunch(token u64) void {
+    const found = fileLaunchCallbacks.Edit(fn(&table fileLaunchCompletionTable) Option<fileLaunchCompletion> capture(token) {
+        table.pending.take(token)
+    }) else { return }
+    const fileLaunchCompletion { ready work } = found
+    const worker = work else { return }
+    const outcome = $worker.wait()
+    ready(outcome)
+}
+
+methods FileLauncher {
+    /// gtk_file_launcher_launch: ready runs on the UI loop with what gtk_file_launcher_launch_finish returns.
+    fn LaunchAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(Result<bool, LaunchError>) void) void {
+        startFileLaunchCompletion(self.Launch(parent, $cancellation), $ready)
+    }
+
+    /// gtk_file_launcher_open_containing_folder: ready runs on the UI loop with its result.
+    fn OpenContainingFolderAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(Result<bool, LaunchError>) void) void {
+        startFileLaunchCompletion(self.OpenContainingFolder(parent, $cancellation), $ready)
+    }
+}

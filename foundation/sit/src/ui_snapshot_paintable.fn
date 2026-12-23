@@ -1,0 +1,43 @@
+package sit
+
+import reals
+
+methods Snapshot {
+    /// gtk_snapshot_to_paintable; seals a standalone snapshot into a paintable of the given intrinsic size,
+    /// or of the size of what was drawn when a side is not positive.
+    fn ToPaintable(self, width f64, height f64) Paintable {
+        const captured = captureStandaloneSnapshot(self.recording)
+        const id = ui.Edit(fn(&state UiState) PaintableId capture(captured, width, height) {
+            const taken = captured else {
+                return createEmptyPaintable(&state, wholeInt(reals.Ceil(width)), wholeInt(reals.Ceil(height)), false)
+            }
+            const id = createPaintable(&state, paintableKindNodes(), false)
+            const found = paintableRecordOf(&state, id) else { return id }
+            var record = found
+            record.captured = taken.index
+            record.bounds = if width > 0.0 && height > 0.0 {
+                [0.0, 0.0, width, height]
+            } else {
+                [taken.bounds.X, taken.bounds.Y, taken.bounds.Width, taken.bounds.Height]
+            }
+            storePaintable(&state, id.Slot, record)
+            id
+        })
+        Paintable { id = id thread = currentUiThread() }
+    }
+
+    /// gtk_snapshot_append_fill: the path filled with color, rasterized over its bounds.
+    fn AppendFill(self, path Path, rule FillRule, color Rgba) void {
+        const bounds = path.Bounds() else { return }
+        const left = reals.Floor(bounds.X)
+        const top = reals.Floor(bounds.Y)
+        const right = reals.Ceil(bounds.X + bounds.Width)
+        const bottom = reals.Ceil(bounds.Y + bounds.Height)
+        self.AppendCairo(left, top, right - left, bottom - top, fn(canvas Canvas) void capture(path, rule, color) {
+            path.ToCanvas(canvas)
+            canvas.SetFillRule(rule)
+            canvas.SetSourceRgba(color.Red, color.Green, color.Blue, color.Alpha)
+            canvas.Fill()
+        })
+    }
+}

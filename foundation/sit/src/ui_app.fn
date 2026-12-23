@@ -3373,6 +3373,9 @@ var uiPosts uiPostLinks = uiPostLinks { open = false sender = .None receiver = .
 struct UiDispatcher {
     sender Sender<uiPost>
 
+    /// Another handle on the same UI loop.
+    fn Clone(self) UiDispatcher { UiDispatcher { sender = self.sender.clone() } }
+
     /// Queues callback and wakes the UI loop; the loop runs it between two iterations.
     fn Post(self, $callback transferable fn() void) void {
         const sending = self.Posting($callback)

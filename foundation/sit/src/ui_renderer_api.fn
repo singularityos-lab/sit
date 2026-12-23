@@ -32,12 +32,22 @@ fn NewSnapshot() own Snapshot {
     own Snapshot { widget = noWidgetId() recording = id unowned = false }
 }
 
+struct standaloneCapture {
+    index u64
+    bounds RenderViewport
+}
+
 fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
+    const taken = captureStandaloneSnapshot(recording) else { return .None }
+    .Some(own RenderNode { captureIndex = taken.index bounds = taken.bounds thread = currentUiThread() })
+}
+
+fn captureStandaloneSnapshot(recording u64) Option<standaloneCapture> {
     if recording == 0 return .None
     var pending = snapRecording.Edit(fn(&recorder snapRecorder) Option<own arena<snapOp>> capture(recording) {
         recorder.standalone.take(recording - 1)
     })
-    ui.Edit(fn(&state UiState) Option<own RenderNode> capture(&pending) {
+    ui.Edit(fn(&state UiState) Option<standaloneCapture> capture(&pending) {
         const ops = replace pending with .None else { return .None }
         var commands = ops
         var nodes = newArena<GpuNode>()
@@ -52,7 +62,7 @@ fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
         if bounds.Width <= 0.0 || bounds.Height <= 0.0 return .None
         const image = capturedImageOf(&state, $nodes, $scene)
         const index = storeCapture(&state, $image)
-        .Some(own RenderNode { captureIndex = index bounds = bounds thread = currentUiThread() })
+        .Some(standaloneCapture { index = index bounds = bounds })
     })
 }
 
