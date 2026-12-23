@@ -664,6 +664,7 @@ fn tvScrollPagesAlong(id WidgetId, buffer TextBuffer, count i32, extend bool, ve
 
 /// gtk_text_view_select_all: everything, or the cursor placed at the insert.
 fn tvSelectAll(id WidgetId, everything bool) void {
+    if tvSelectAllStopped(id, everything) return
     const buffer = tvBufferIfAny(id) else { return }
     if everything {
         bufferSelectRange(buffer, bufferCharCount(buffer), 0)
@@ -995,6 +996,7 @@ fn tvBackspace(id WidgetId) void {
 
 /// gtk_text_view_cut_clipboard.
 fn tvCutClipboard(id WidgetId) void {
+    if tvClipboardStopped(id, eventTextViewCut()) return
     const buffer = tvBufferIfAny(id) else { return }
     bufferCutOrCopy(buffer, displayClipboard(), true, true, tvEditable(id))
     tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
@@ -1003,13 +1005,14 @@ fn tvCutClipboard(id WidgetId) void {
 
 /// gtk_text_view_copy_clipboard.
 fn tvCopyClipboard(id WidgetId) void {
+    if tvClipboardStopped(id, eventTextViewCopy()) return
     const buffer = tvBufferIfAny(id) else { return }
     bufferCutOrCopy(buffer, displayClipboard(), false, true, tvEditable(id))
 }
 
 /// gtk_text_view_paste_clipboard: the view scrolls to the insert once the paste is done.
 fn tvPasteClipboard(id WidgetId) void {
-    if tvPasteStopped(id) return
+    if tvClipboardStopped(id, eventTextViewPaste()) return
     const buffer = tvBufferIfAny(id) else { return }
     tvWithVoid(id, fn(&state UiState, slot u32) void {
         var tv = tvOf(&state, slot)
@@ -1022,10 +1025,16 @@ fn tvPasteClipboard(id WidgetId) void {
 
 fn eventTextViewPaste() u8 { 193 }
 
-/// Runs the handlers of ::paste-clipboard until one of them stops the paste.
-fn tvPasteStopped(id WidgetId) bool {
+fn eventTextViewCopy() u8 { 194 }
+
+fn eventTextViewCut() u8 { 195 }
+
+fn eventTextViewSelectAll() u8 { 196 }
+
+/// Runs the handlers of ::paste-clipboard, ::copy-clipboard or ::cut-clipboard until one of them stops the signal.
+fn tvClipboardStopped(id WidgetId, event u8) bool {
     var stopped = false
-    discard emitEach(id, eventTextViewPaste(), fn(&callback eventCallback) bool capture(id, &stopped) {
+    discard emitEach(id, event, fn(&callback eventCallback) bool capture(id, &stopped) {
         match callback {
             RowTest(call): { stopped = callRowTest(call, id) }
             _: {}
@@ -1034,6 +1043,21 @@ fn tvPasteStopped(id WidgetId) bool {
     })
     stopped
 }
+
+/// Runs the handlers of ::select-all until one of them stops the signal.
+fn tvSelectAllStopped(id WidgetId, everything bool) bool {
+    var stopped = false
+    discard emitEach(id, eventTextViewSelectAll(), fn(&callback eventCallback) bool capture(everything, &stopped) {
+        match callback {
+            Toggle(call): { stopped = callToggleTest(call, everything) }
+            _: {}
+        }
+        stopped
+    })
+    stopped
+}
+
+fn callToggleTest(call fn(bool) bool, value bool) bool { call(value) }
 
 /// gtk_text_view_real_undo and gtk_text_view_real_redo.
 fn tvUndoRedo(id WidgetId, redo bool) void {

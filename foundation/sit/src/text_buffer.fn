@@ -3957,6 +3957,17 @@ fn TextIterChildAnchor(iter TextIter) Option<TextChildAnchor> {
     .Some(TextChildAnchor { buffer = iter.buffer generation = iter.generation index = tvWideOfLong(found) thread = currentUiThread() })
 }
 
+/// gtk_text_buffer_get_iter_at_child_anchor; a deleted anchor gives the start of the buffer.
+fn TextBufferIterAtChildAnchor(buffer TextBuffer, anchor TextChildAnchor) TextIter {
+    if buffer.index != anchor.buffer || buffer.generation != anchor.generation return TextBufferStartIter(buffer)
+    const offset = bufferWith<i32>(buffer, 0, fn(&state UiState, &record textBufferRecord) i32 capture(anchor) {
+        discard state
+        if anchor.index >= record.anchors.len() return 0
+        visitArena<textAnchorSlot, i32>(&record.anchors, anchor.index, fn(item textAnchorSlot) i32 { if item.deleted { 0 } else { item.offset } })
+    })
+    TextBufferIterAtOffset(buffer, offset)
+}
+
 /// The finalize of a buffer: its marks die with it, its history is freed and its tag table forgets
 /// it; the slot is taken again by the next buffer under a new generation.
 fn finalizeTextBufferIn(&state UiState, buffer TextBuffer) void {

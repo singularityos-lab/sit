@@ -781,6 +781,21 @@ struct TextView implements Widget, IsTextView {
         subscribeCallback(self.id, eventTextViewPaste(), .RowTest(fn(_view WidgetId) bool capture($handler) { handler() }))
     }
 
+    /// ::copy-clipboard, before the selection is copied; a handler that returns true stops the copy.
+    fn OnCopyClipboard(self, $handler fn() bool) Subscription {
+        subscribeCallback(self.id, eventTextViewCopy(), .RowTest(fn(_view WidgetId) bool capture($handler) { handler() }))
+    }
+
+    /// ::cut-clipboard, before the selection is cut; a handler that returns true stops the cut.
+    fn OnCutClipboard(self, $handler fn() bool) Subscription {
+        subscribeCallback(self.id, eventTextViewCut(), .RowTest(fn(_view WidgetId) bool capture($handler) { handler() }))
+    }
+
+    /// ::select-all with its select argument; a handler that returns true stops it.
+    fn OnSelectAll(self, $handler fn(bool) bool) Subscription {
+        subscribeCallback(self.id, eventTextViewSelectAll(), .Toggle($handler))
+    }
+
     /// gtk_text_view_get_input_hints.
     fn GetInputHints(self) u32 {
         tvWith<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).inputHints })
