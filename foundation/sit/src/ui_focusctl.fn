@@ -4,11 +4,11 @@ fn signalFocusEnter() u8 { 70 }
 fn signalFocusLeave() u8 { 71 }
 
 /// update_focus of GtkEventControllerFocus: enter and leave follow whether the focus is on the
-/// widget or below it.
+/// widget or below it. Leave is told before the stored state changes, enter after it.
 fn focusHandleCrossing(id u32, crossing CrossingData) void {
     const kind = crossingTypeCode(crossing.Type)
     if kind != crossingTypeCode(.Focus) && kind != crossingTypeCode(.Active) return
-    const outcome = ui.Edit(fn(&state UiState) [2]bool capture(id, crossing) {
+    const outcome = ui.Edit(fn(&state UiState) [3]bool capture(id, crossing) {
         const widget = controllerWidget(&state, id)
         var contains = false
         var isFocus = false
@@ -28,18 +28,24 @@ fn focusHandleCrossing(id u32, crossing CrossingData) void {
                 }
             }
         }
-        const record = takeController(&state, id) else { return [false, false] }
+        const record = takeController(&state, id) else { return [false, false, false] }
+        const changed = record.focusContains != contains
+        restoreController(&state, id, $record)
+        [contains, isFocus, changed]
+    })
+    const contains = outcome[0]
+    const isFocus = outcome[1]
+    if outcome[2] && !contains {
+        emitVoid(id, signalFocusLeave())
+    }
+    ui.Edit(fn(&state UiState) void capture(id, contains, isFocus) {
+        const record = takeController(&state, id) else { return }
         var updated = record
-        const changed = updated.focusContains != contains
         updated.focusIs = isFocus
         updated.focusContains = contains
         restoreController(&state, id, $updated)
-        [changed && contains, changed && !contains]
     })
-    if outcome[1] {
-        emitVoid(id, signalFocusLeave())
-    }
-    if outcome[0] {
+    if outcome[2] && contains {
         emitVoid(id, signalFocusEnter())
     }
 }
