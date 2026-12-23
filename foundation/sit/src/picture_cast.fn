@@ -1,0 +1,12 @@
+package sit
+
+/// Returns a widget as a picture when it is one.
+fn AsPicture(widget Widget) Option<Picture> {
+    const id = widget.Id()
+    const found = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Picture
+    })
+    if !found return .None
+    .Some(Picture { id = id thread = currentUiThread() })
+}

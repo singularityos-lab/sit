@@ -1,0 +1,16 @@
+package sit
+
+methods ImageSurface {
+    /// Reports whether drawing is kept as shapes, as in PDF, SVG and recording surfaces, and not as pixels.
+    fn IsVector(self) bool {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) bool capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return false }
+            const vector = taken.live && taken.generation == generation && taken.kind != surfaceImage()
+            store.surfaces.restore(index, $taken)
+            vector
+        })
+    }
+}

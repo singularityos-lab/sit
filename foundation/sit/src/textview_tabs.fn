@@ -1,0 +1,14 @@
+package sit
+
+/// Tab stops every step pixels: gtk_text_view_set_tabs with one stop in pixels at that place.
+fn TextViewSetTabStep(textView IsTextView, step i32) void {
+    if step <= 0 return
+    const id = textView.Id()
+    tvApi(id, fn(&state UiState, slot u32) void capture(step) {
+        var updated = tvOf(&state, slot)
+        updated.tabWidth = step
+        storeTextView(&state, slot, updated)
+        tvDefaultStyleChanged(&state, slot)
+    })
+    notifyProperty(id, "tabs")
+}

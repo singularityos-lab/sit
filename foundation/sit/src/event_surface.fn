@@ -1,0 +1,17 @@
+package sit
+
+methods InputEvent {
+    /// gdk_event_get_surface: none once the native that took the event is gone.
+    fn GetSurface(self) Option<Surface> {
+        const window = self.window
+        if window == noWidget() return .None
+        const native = ui.Edit(fn(&state UiState) WidgetId capture(window) { widgetIdOf(&state, window) })
+        if !ui.Edit(fn(&state UiState) bool capture(native) { liveSlot(&state, native).IsSome() }) return .None
+        .Some(surfaceHandle(native, currentUiThread()))
+    }
+}
+
+methods Surface {
+    /// Whether two handles are the same surface.
+    fn Same(self, other Surface) bool { self.native.Slot == other.native.Slot && self.native.Generation == other.native.Generation }
+}
