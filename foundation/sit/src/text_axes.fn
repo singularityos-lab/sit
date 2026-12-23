@@ -1,0 +1,180 @@
+package sit
+
+import reals
+import std.parse
+import std.text
+
+/// hb_ot_var_axis_info_t.
+@layout(c)
+struct FontAxisInfo {
+    Position u32
+    Tag u32
+    Name u32
+    Flags u32
+    Least f32
+    Usual f32
+    Most f32
+    Reserved u32
+}
+
+extern c fn hbAxisInfosNative(face *void, start u32, count *u32, infos *FontAxisInfo) u32 as hb_ot_var_get_axis_infos
+extern c fn hbSetDesignNative(font *void, values *const f32, count u32) void as hb_font_set_var_coords_design
+extern c fn ftGetDesignNative(face *void, count u32, values *i64) i32 as FT_Get_Var_Design_Coordinates
+extern c fn ftSetDesignNative(face *void, count u32, values *i64) i32 as FT_Set_Var_Design_Coordinates
+extern c fn hbFindFeatureNative(face *void, table u32, script u32, language u32, feature u32, position *u32) i32 as hb_ot_layout_language_find_feature
+
+fn axisTag(name String) u32 {
+    var tag u32 = 0
+    var index u64 = 0
+    while index < 4 {
+        const code = u32.From(fontByte(name, index)) else { 0 }
+        tag = (tag << 8) | (if code == 0 { 32 } else { code })
+        index += 1
+    }
+    tag
+}
+
+/// Moves the axes the settings name with an @, on both libraries that read the font.
+fn applyFontAxes(face usize, font usize, shared u64, settings String) void {
+    if text.Find(settings, "@").IsNone() return
+    // SAFETY: the tables have room for the axes asked for, and face, font and shared are live for the whole call.
+    unsafe {
+        var count u32 = 0
+        const owner = pointerFromAddress<*void>(usize.From(shared))
+        const total = hbAxisInfosNative(owner, 0, addressOf(count), null<*FontAxisInfo>())
+        if total == 0 return
+        const room = usize.From(total)
+        const infoMemory = nativeZeroed(room * 32)
+        const fixedMemory = nativeZeroed(room * 8)
+        const designMemory = nativeZeroed(room * 4)
+        const infos = pointerCast<*FontAxisInfo>(infoMemory)
+        const fixed = pointerCast<*i64>(fixedMemory)
+        const design = pointerCast<*f32>(designMemory)
+        count = total
+        discard hbAxisInfosNative(owner, 0, addressOf(count), infos)
+        discard ftGetDesignNative(pointerFromAddress<*void>(face), total, fixed)
+        var start u64 = 0
+        var cursor u64 = 0
+        while cursor <= text.ByteLen(settings) {
+            if cursor == text.ByteLen(settings) || fontByte(settings, cursor) == 44 {
+                setAxis(byteSlice(settings, start, cursor), infos, fixed, room)
+                start = cursor + 1
+            }
+            cursor += 1
+        }
+        var index usize = 0
+        while index < room {
+            *(design + index) = nearestF32(reals.Of(*(fixed + index)) / 65536.0)
+            index += 1
+        }
+        discard ftSetDesignNative(pointerFromAddress<*void>(face), total, fixed)
+        hbSetDesignNative(pointerFromAddress<*void>(font), design, total)
+        nativeRelease(infoMemory)
+        nativeRelease(fixedMemory)
+        nativeRelease(designMemory)
+    }
+}
+
+fn setAxis(setting String, infos *FontAxisInfo, fixed *i64, count usize) void {
+    if fontByte(setting, 0) != 64 return
+    const equals = text.Find(setting, "=") else { return }
+    const wanted = axisTag(byteSlice(setting, 1, equals))
+    const value = parse.F64(byteSlice(setting, equals + 1, text.ByteLen(setting))) else { return }
+    // SAFETY: both tables hold count entries.
+    unsafe {
+        var index usize = 0
+        while index < count {
+            const info = infos + index
+            if (*info).Tag == wanted {
+                const least = f64.From((*info).Least)
+                const most = f64.From((*info).Most)
+                var bounded = value
+                if bounded < least { bounded = least }
+                if bounded > most { bounded = most }
+                *(fixed + index) = reals.Whole(reals.Rounded(bounded * 65536.0))
+            }
+            index += 1
+        }
+    }
+}
+
+fn faceHasSmallCaps(&state UiState, id u64) bool {
+    var face = takeFace(&state, id)
+    var found = false
+    // SAFETY: the shared face is live as long as its thread; position is a local out parameter.
+    unsafe {
+        const source = fontSourceFor(face.path, face.index)
+        match source {
+            Some(shared): {
+                var script u32 = 0
+                while script < 32 && !found {
+                    var position u32 = 0
+                    found = hbFindFeatureNative(pointerFromAddress<*void>(usize.From(shared.face)), 1196643650, script, 65535, 1936548720, addressOf(position)) != 0
+                    script += 1
+                }
+            }
+            None: {}
+        }
+    }
+    state.faces.restore(id, $face)
+    found
+}
+
+/// Small capitals of a font description: the feature of the font, or capitals at the height of small letters.
+fn splitSmallCaps(&state UiState, &attributes AttrList, value String) void {
+    var added = NewAttrList()
+    var index u64 = 0
+    while index < attributes.Count() {
+        const item = attributes.At(index)
+        index += 1
+        const start = u64.From(item.Start)
+        const limit = u64.From(item.End)
+        const TextAttribute { Start as itemStart End as itemEnd Value as attr } = item
+        discard itemStart
+        discard itemEnd
+        const written = match attr {
+            FontDesc(description): text.Copy(description)
+            _: ""
+        }
+        if written == "" { continue }
+        const font = ParseFontDescription(written)
+        if !font.smallCaps { continue }
+        const face = layoutFace(&state, primaryFamily(font.family), font.weight, font.style, reals.Of(i64.From(font.size)) / 1024.0, axisSettings(font.variations), 100, "", 0, "")
+        const end = if limit > text.ByteLen(value) { text.ByteLen(value) } else { limit }
+        if faceHasSmallCaps(&state, face) {
+            addAttribute(&added, start, end, .Variant("small-caps"))
+            continue
+        }
+        var cursor = start
+        var from = start
+        var small = false
+        while cursor < end {
+            const step = utf8SequenceLength(utf8Byte(value, cursor))
+            const lower = unicharType(utf8DecodeAt(value, cursor)) == 5
+            if lower != small {
+                if small { addSmallCapitals(&added, from, cursor) }
+                from = cursor
+                small = lower
+            }
+            cursor += step
+        }
+        if small { addSmallCapitals(&added, from, end) }
+    }
+    index = 0
+    while index < added.Count() {
+        attributes.Insert(added.At(index))
+        index += 1
+    }
+}
+
+fn addSmallCapitals(&list AttrList, start u64, end u64) void {
+    addAttribute(&list, start, end, .TextTransform("uppercase"))
+    addAttribute(&list, start, end, .FontScale("small-caps"))
+}
+
+fn addAttribute(&list AttrList, start u64, end u64, $value TextAttr) void {
+    if start >= end return
+    const first = u32.From(start) else { return }
+    const last = u32.From(end) else { return }
+    list.Insert(TextAttribute { Start = first End = last Value = value })
+}

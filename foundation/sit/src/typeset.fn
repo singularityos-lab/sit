@@ -1,0 +1,553 @@
+package sit
+
+import reals
+import std.text
+
+/// PangoTabAlign.
+enum TabStopAlignment {
+    Left
+    Center
+    Right
+    Decimal
+}
+
+/// A rectangle in pango units.
+struct TypesetBox {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+}
+
+/// The ink and logical rectangles of a line or of the whole text, in pango units.
+struct TypesetExtents {
+    Ink TypesetBox
+    Logical TypesetBox
+}
+
+/// The byte under a position and how many characters to add when it falls on the far side of the cluster.
+struct TypesetHit {
+    Index i32
+    Trailing i32
+    Inside bool
+}
+
+/// PangoLogAttr as far as line breaking needs it.
+struct TypesetBreak {
+    LineBreak bool
+    MandatoryBreak bool
+    CharBreak bool
+    CursorPosition bool
+    White bool
+    WordStart bool
+    WordEnd bool
+}
+
+/// One glyph of a run; Cluster is the byte of the run its text starts at.
+struct TypesetGlyph {
+    Glyph u32
+    Cluster i32
+    Advance f64
+    OffsetX f64
+    OffsetY f64
+}
+
+/// A run of one font on a line, with what a document writer needs to embed it.
+struct TypesetRun {
+    /// The bytes of the text the run covers.
+    Offset i32
+    Length i32
+    Level i32
+    FontFile String
+    FontIndex i32
+    Embolden bool
+    Size f64
+    X f64
+    Width f64
+    Foreground Option<[3]f64>
+    ForegroundAlpha Option<f64>
+    /// 0 none, 1 single, 2 double.
+    Underline i32
+    Strikethrough bool
+    UnderlinePosition f64
+    UnderlineThickness f64
+    StrikethroughPosition f64
+    StrikethroughThickness f64
+    glyphs own arena<TypesetGlyph>
+
+    fn GlyphCount(&self) i32 {
+        const count = i32.From(self.glyphs.len()) else { 0 }
+        count
+    }
+
+    fn GlyphAt(&self, index i32) TypesetGlyph {
+        visitArena<TypesetGlyph, TypesetGlyph>(&self.glyphs, wideOfInt(index), fn(item TypesetGlyph) TypesetGlyph { item })
+    }
+}
+
+/// A PangoLayout for documents: 72 dots per inch, no hinting, positions to the unit, tab stops and full justification.
+struct TypesetLayout {
+    value String
+    font FontDescription
+    attributes AttrList
+    width i32
+    wrap WrapMode
+    alignment LayoutAlignment
+    justify bool
+    justifyLast bool
+    rtl bool
+    tabs own arena<labelTab>
+    built Option<builtLayout>
+
+    fn SetText(&self, value String) void {
+        self.value = text.Copy(value)
+        self.built = .None
+    }
+
+    fn GetText(&self) String {
+        text.Copy(self.value)
+    }
+
+    fn SetAttributes(&self, &attributes AttrList) void {
+        self.attributes = attributes.Copy()
+        self.built = .None
+    }
+
+    fn SetFontDescription(&self, font FontDescription) void {
+        self.font = font.Copy()
+        self.built = .None
+    }
+
+    fn GetFontDescription(&self) FontDescription {
+        self.font.Copy()
+    }
+
+    /// In pango units, -1 for one line per paragraph.
+    fn SetWidth(&self, width i32) void {
+        self.width = width
+        self.built = .None
+    }
+
+    fn SetWrap(&self, wrap WrapMode) void {
+        self.wrap = wrap
+        self.built = .None
+    }
+
+    fn SetAlignment(&self, alignment LayoutAlignment) void {
+        self.alignment = alignment
+        self.built = .None
+    }
+
+    fn SetJustify(&self, justify bool) void {
+        self.justify = justify
+        self.built = .None
+    }
+
+    fn SetJustifyLastLine(&self, justify bool) void {
+        self.justifyLast = justify
+        self.built = .None
+    }
+
+    fn ClearTabs(&self) void {
+        self.tabs.truncate(0)
+        self.built = .None
+    }
+
+    /// Adds a tab stop at a position in pango units; decimal is the character a decimal stop aligns.
+    fn AddTab(&self, alignment TabStopAlignment, position i32, decimal u32) void {
+        const code u8 = match alignment {
+            Left: 0
+            Right: 1
+            Center: 2
+            Decimal: 3
+        }
+        discard self.tabs.add(labelTab { position = i64.From(position) alignment = code decimal = decimal })
+        self.built = .None
+    }
+
+    fn LineCount(&self) i32 {
+        typesetWith<i32>(&self, fn(&state UiState, &built builtLayout) i32 {
+            const count = i32.From(built.layout.lines.len()) else { 0 }
+            count
+        })
+    }
+
+    fn UnknownGlyphs(&self) i32 {
+        typesetWith<i32>(&self, fn(&state UiState, &built builtLayout) i32 {
+            const count = i32.From(built.layout.unknownGlyphs) else { 0 }
+            count
+        })
+    }
+
+    /// The first byte of a line and its length.
+    fn LineRange(&self, line i32) [2]i32 {
+        typesetWith<[2]i32>(&self, fn(&state UiState, &built builtLayout) [2]i32 capture(line) {
+            const found = typesetLine(&built, line) else { return [0, 0] }
+            [i32OfUnsigned(found.start), i32OfUnsigned(found.end - found.start)]
+        })
+    }
+
+    /// pango_layout_line_get_extents: from the left end of the line and its baseline.
+    fn LineExtents(&self, line i32) TypesetExtents {
+        typesetWith<TypesetExtents>(&self, fn(&state UiState, &built builtLayout) TypesetExtents capture(line) {
+            const found = typesetLine(&built, line) else { return emptyTypesetExtents() }
+            typesetLineExtents(&state, &built, line, found.x, found.baseline)
+        })
+    }
+
+    /// pango_layout_iter_get_line_extents: from the top left of the layout.
+    fn PlacedLineExtents(&self, line i32) TypesetExtents {
+        typesetWith<TypesetExtents>(&self, fn(&state UiState, &built builtLayout) TypesetExtents capture(line) { typesetLineExtents(&state, &built, line, 0, 0) })
+    }
+
+    /// The baseline of a line from the top of the layout.
+    fn LineBaseline(&self, line i32) i32 {
+        typesetWith<i32>(&self, fn(&state UiState, &built builtLayout) i32 capture(line) {
+            const found = typesetLine(&built, line) else { return 0 }
+            narrowInt(found.baseline)
+        })
+    }
+
+    /// pango_layout_get_extents.
+    fn Extents(&self) TypesetExtents {
+        typesetWith<TypesetExtents>(&self, fn(&state UiState, &built builtLayout) TypesetExtents {
+            const content = text.Copy(built.value)
+            const measured = measureTextExtents(&state, &built.layout, content)
+            TypesetExtents { Ink = typesetBox(measured.bounds.ink, 0, 0) Logical = typesetBox(measured.bounds.logical, 0, 0) }
+        })
+    }
+
+    /// pango_layout_line_index_to_x.
+    fn IndexToX(&self, line i32, index i32, trailing bool) i32 {
+        typesetWith<i32>(&self, fn(&state UiState, &built builtLayout) i32 capture(line, index, trailing) { typesetIndexToX(&built, line, index, trailing) })
+    }
+
+    /// pango_layout_line_x_to_index.
+    fn XToIndex(&self, line i32, x i32) TypesetHit {
+        typesetWith<TypesetHit>(&self, fn(&state UiState, &built builtLayout) TypesetHit capture(line, x) { typesetXToIndex(&built, line, i64.From(x)) })
+    }
+
+    /// The runs of a line from left to right.
+    fn Runs(&self, line i32) TypesetRuns {
+        typesetWith<TypesetRuns>(&self, fn(&state UiState, &built builtLayout) TypesetRuns capture(line) { typesetRunsOf(&state, &built, line) })
+    }
+
+    /// pango_layout_get_log_attrs_readonly: one entry per character and one for the end.
+    fn Breaks(&self) TypesetBreaks {
+        TypesetBreaks { attrs = computeLogAttrs(self.value) }
+    }
+}
+
+struct TypesetBreaks {
+    attrs own arena<textLogAttr>
+
+    fn Count(&self) i32 {
+        const count = i32.From(self.attrs.len()) else { 0 }
+        count
+    }
+
+    fn At(&self, index i32) TypesetBreak {
+        const found = logAttrAt(&self.attrs, index)
+        TypesetBreak {
+            LineBreak = found.lineBreak MandatoryBreak = found.mandatoryBreak CharBreak = found.charBreak CursorPosition = found.cursor
+            White = found.white WordStart = found.wordStart WordEnd = found.wordEnd
+        }
+    }
+}
+
+struct TypesetRuns {
+    items own arena<TypesetRun>
+
+    fn Count(&self) i32 {
+        const count = i32.From(self.items.len()) else { 0 }
+        count
+    }
+
+    /// Lends a run; nothing happens when there is none at index.
+    fn Visit(&self, index i32, visit fn(&TypesetRun) void) void {
+        const at = u64.From(index) else { return }
+        const taken = self.items.take(at) else { return }
+        var run = taken
+        visit(&run)
+        self.items.restore(at, $run)
+    }
+}
+
+/// A layout whose base direction is left to right, or right to left, whatever the text starts with.
+fn NewTypesetLayout(rtl bool) TypesetLayout {
+    var font = NewFontDescription()
+    font.family = "serif"
+    font.size = 12 * 1024
+    TypesetLayout {
+        value = "" font = font attributes = NewAttrList() width = -1 wrap = .Word alignment = .Left justify = false justifyLast = false
+        rtl = rtl tabs = newArena<labelTab>() built = .None
+    }
+}
+
+fn i32OfUnsigned(value u32) i32 {
+    const narrowed = i32.From(value) else { return 2147483647 }
+    narrowed
+}
+
+fn emptyTypesetExtents() TypesetExtents {
+    const empty = TypesetBox { X = 0 Y = 0 Width = 0 Height = 0 }
+    TypesetExtents { Ink = empty Logical = empty }
+}
+
+fn typesetBox(bounds textBounds, x i64, y i64) TypesetBox {
+    TypesetBox { X = narrowInt(bounds.x - x) Y = narrowInt(bounds.y - y) Width = narrowInt(bounds.width) Height = narrowInt(bounds.height) }
+}
+
+/// Lends the lines of the layout, built again after a change.
+fn typesetWith<R>(&layout TypesetLayout, use fn(&UiState, &builtLayout) R) R {
+    const held = replace layout.built with .None
+    var pending Option<builtLayout> = .None
+    match held {
+        Some(ready): { pending = .Some(ready) }
+        None: {
+            var spec Option<typesetSpec> = .Some(typesetSpecOf(&layout))
+            const made = ui.Edit(fn(&state UiState) builtLayout capture(&spec) {
+                const moved = replace spec with .None
+                const taken = moved else { panic("typeset: nothing to build") }
+                var source = taken
+                buildTypeset(&state, &source)
+            })
+            pending = .Some(made)
+        }
+    }
+    var kept Option<builtLayout> = .None
+    const result = ui.Edit(fn(&state UiState) R capture(&pending, &kept, use) {
+        const moved = replace pending with .None
+        const taken = moved else { panic("typeset: nothing built") }
+        var built = taken
+        const was = state.typesetting
+        state.typesetting = true
+        const answer = use(&state, &built)
+        state.typesetting = was
+        kept = .Some(built)
+        answer
+    })
+    layout.built = kept
+    result
+}
+
+struct typesetSpec {
+    value String
+    font FontDescription
+    attributes AttrList
+    width i64
+    wrap WrapMode
+    justify u8
+    fill bool
+    justifyLast bool
+    rtl bool
+    tabs own arena<labelTab>
+}
+
+fn typesetSpecOf(&layout TypesetLayout) typesetSpec {
+    var tabs = newArena<labelTab>()
+    var index u64 = 0
+    while index < layout.tabs.len() {
+        discard tabs.add(labelTabAt(&layout.tabs, index))
+        index += 1
+    }
+    var justify u8 = match layout.alignment {
+        Left: 0
+        Right: 1
+        Center: 2
+    }
+    if layout.rtl && justify != 2 { justify = 1 - justify }
+    typesetSpec {
+        value = text.Copy(layout.value) font = layout.font.Copy() attributes = layout.attributes.Copy() width = i64.From(layout.width) wrap = layout.wrap
+        justify = justify fill = layout.justify justifyLast = layout.justifyLast rtl = layout.rtl tabs = tabs
+    }
+}
+
+fn buildTypeset(&state UiState, &spec typesetSpec) builtLayout {
+    const was = state.typesetting
+    state.typesetting = true
+    var content = ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(spec.value) Attributes = spec.attributes.Copy() Accelerator = 0 Error = 0 Message = "" }
+    const written = text.Copy(content.Text)
+    splitSmallCaps(&state, &content.Attributes, written)
+    var attrs = canvasBaseAttrs(layoutSpec {
+        value = "" markup = false font = spec.font.Copy() width = -1 wrap = spec.wrap ellipsize = .None alignment = .Left attributes = NewAttrList() fontPath = ""
+    })
+    if !spec.font.absolute { attrs.size = reals.Of(i64.From(spec.font.size)) / 1024.0 }
+    if spec.fill { attrs.justification = .Fill }
+    var base = layoutBase {
+        attrs = attrs family = primaryFamily(spec.font.family) features = axisSettings(spec.font.variations) interactive = true tabs = replace spec.tabs with newArena<labelTab>()
+        typeset = true direction = if spec.rtl { 2 } else { 1 } justifyLast = spec.justifyLast
+    }
+    const layout = layoutWithBase(&state, &base, &content, spec.width, spec.width >= 0, 0, spec.justify, -1, false)
+    state.typesetting = was
+    builtLayout { layout = layout value = text.Copy(content.Text) }
+}
+
+fn typesetLine(&built builtLayout, line i32) Option<textLine> {
+    const index = u64.From(line) else { return .None }
+    if index >= built.layout.lines.len() return .None
+    .Some(labelLineAt(&built.layout, index))
+}
+
+fn typesetLineExtents(&state UiState, &built builtLayout, line i32, x i64, y i64) TypesetExtents {
+    const content = text.Copy(built.value)
+    var measured = measureTextExtents(&state, &built.layout, content)
+    const index = u64.From(line) else { return emptyTypesetExtents() }
+    if index >= measured.lines.len() return emptyTypesetExtents()
+    const found = visitArena<textExtents, textExtents>(&measured.lines, index, fn(item textExtents) textExtents { item })
+    TypesetExtents { Ink = typesetBox(found.ink, x, y) Logical = typesetBox(found.logical, x, y) }
+}
+
+/// The characters a cell covers.
+fn cellCharacters(value String, cell labelCell) i64 {
+    const count = i64.From(utf8Length(byteSlice(value, u64.From(cell.start), u64.From(cell.end))))
+    if count < 1 return 1
+    count
+}
+
+fn typesetIndexToX(&built builtLayout, line i32, position i32, trailing bool) i32 {
+    const found = typesetLine(&built, line) else { return 0 }
+    const wide = u64.From(position) else { return 0 }
+    const lineIndex = u64.From(line) else { return 0 }
+    var index u64 = 0
+    while index < built.layout.cells.len() {
+        const cell = labelCellAt(&built.layout, index)
+        index += 1
+        if cell.line != lineIndex || wide < u64.From(cell.start) || wide >= u64.From(cell.end) continue
+        const total = cellCharacters(built.value, cell)
+        var inside = i64.From(utf8Length(byteSlice(built.value, u64.From(cell.start), wide)))
+        if trailing { inside += 1 }
+        if inside > total { inside = total }
+        const part = (cell.right - cell.left) * inside / total
+        return narrowInt(if cell.rtl { cell.right - part } else { cell.left + part })
+    }
+    if wide < u64.From(found.start) return if found.rtl { narrowInt(found.width) } else { 0 }
+    if found.rtl { 0 } else { narrowInt(found.width) }
+}
+
+fn typesetXToIndex(&built builtLayout, line i32, x i64) TypesetHit {
+    const nothing = TypesetHit { Index = 0 Trailing = 0 Inside = false }
+    const found = typesetLine(&built, line) else { return nothing }
+    const lineIndex = u64.From(line) else { return nothing }
+    const start = i32OfUnsigned(found.start)
+    if found.start == found.end return TypesetHit { Index = start Trailing = 0 Inside = false }
+    var last = u64.From(found.end)
+    while last > u64.From(found.start) + 1 && (utf8Byte(built.value, last - 1) & 192) == 128 { last -= 1 }
+    last -= 1
+    const lastIndex = i32.From(last) else { 0 }
+    const before = TypesetHit { Index = if found.rtl { lastIndex } else { start } Trailing = if found.rtl { 1 } else { 0 } Inside = false }
+    const after = TypesetHit { Index = if found.rtl { start } else { lastIndex } Trailing = if found.rtl { 0 } else { 1 } Inside = false }
+    if x < 0 return before
+    if x >= found.width return after
+    var index u64 = 0
+    while index < built.layout.cells.len() {
+        const cell = labelCellAt(&built.layout, index)
+        index += 1
+        if cell.line != lineIndex || x < cell.left || x >= cell.right continue
+        const total = cellCharacters(built.value, cell)
+        const width = cell.right - cell.left
+        const distance = if cell.rtl { cell.right - 1 - x } else { x - cell.left }
+        const scaled = distance * total * 2 / width
+        var byte = u64.From(cell.start)
+        var skipped i64 = 0
+        while skipped < scaled / 2 && byte < u64.From(cell.end) {
+            const step = utf8SequenceLength(utf8Byte(built.value, byte))
+            byte += step
+            skipped += 1
+        }
+        const at = i32.From(byte) else { 0 }
+        return TypesetHit { Index = at Trailing = if scaled % 2 != 0 { 1 } else { 0 } Inside = true }
+    }
+    after
+}
+
+fn typesetRunsOf(&state UiState, &built builtLayout, line i32) TypesetRuns {
+    var items = newArena<TypesetRun>()
+    const wanted = u64.From(line) else { return TypesetRuns { items = items } }
+    var drawing = textDrawingOf(&state, &built, .Some(wanted))
+    const found = typesetLine(&built, line) else { return TypesetRuns { items = items } }
+    const left = reals.Of(found.x) / 1024.0
+    var index u64 = 0
+    var piece u64 = 0
+    while index < built.layout.fragments.len() {
+        const part = layoutRunAt(&built.layout.fragments, index)
+        index += 1
+        if part.line != wanted continue
+        const drawn = textPieceAt(&drawing.pieces, piece)
+        piece += 1
+        var glyphs = newArena<TypesetGlyph>()
+        var at = drawn.first
+        const end = drawn.x + drawn.width
+        while at < drawn.last {
+            const glyph = visitArena<canvasGlyph, canvasGlyph>(&drawing.glyphs.glyphs, at, fn(item canvasGlyph) canvasGlyph { item })
+            at += 1
+            const origin = glyph.x - glyph.offsetX
+            var next = end
+            if at < drawn.last {
+                const following = visitArena<canvasGlyph, canvasGlyph>(&drawing.glyphs.glyphs, at, fn(item canvasGlyph) canvasGlyph { item })
+                next = following.x - following.offsetX
+            }
+            var start = drawn.x
+            if at - 1 > drawn.first { start = origin }
+            discard glyphs.add(TypesetGlyph { Glyph = glyph.glyph Cluster = i32OfUnsigned(glyph.start) Advance = next - start OffsetX = glyph.x - start OffsetY = glyph.y - drawn.baseline })
+        }
+        const style = part.style
+        var face = takeFace(&state, style.face)
+        const path = text.Copy(face.path)
+        const fontIndex = face.index
+        const embolden = face.embolden
+        state.faces.restore(style.face, $face)
+        discard items.add($TypesetRun {
+            Offset = i32OfUnsigned(part.start) Length = i32OfUnsigned(part.end - part.start) Level = i32.From(part.level) FontFile = path FontIndex = fontIndex Embolden = embolden
+            Size = drawn.size X = drawn.x - left Width = drawn.width
+            Foreground = if style.fg.Red < 0.0 { .None } else { .Some([style.fg.Red, style.fg.Green, style.fg.Blue]) }
+            ForegroundAlpha = if style.fg.Alpha >= 1.0 { .None } else { .Some(style.fg.Alpha) }
+            Underline = if style.underline == tvUnderlineNone() { 0 } else { if style.underline == tvUnderlineDouble() { 2 } else { 1 } }
+            Strikethrough = style.strikethrough
+            UnderlinePosition = reals.Of(style.underlinePosition) / 1024.0 UnderlineThickness = reals.Of(style.underlineThickness) / 1024.0
+            StrikethroughPosition = reals.Of(style.strikethroughPosition) / 1024.0 StrikethroughThickness = reals.Of(style.strikethroughThickness) / 1024.0
+            glyphs = glyphs
+        })
+    }
+    TypesetRuns { items = items }
+}
+
+fn typesetDrawing(&layout TypesetLayout, only Option<u64>) textDrawing {
+    typesetWith<textDrawing>(&layout, fn(&state UiState, &built builtLayout) textDrawing capture(only) { textDrawingOf(&state, &built, only) })
+}
+
+fn typesetSpot(canvas Canvas, &layout TypesetLayout, line u64) Option<canvasTextSpot> {
+    var spot = canvasTextSpotOf(canvas)
+    const origin = typesetWith<Option<[2]f64>>(&layout, fn(&state UiState, &built builtLayout) Option<[2]f64> capture(line) {
+        if line >= built.layout.lines.len() return .None
+        const found = labelLineAt(&built.layout, line)
+        .Some([reals.Of(found.x) / 1024.0, reals.Of(found.baseline) / 1024.0])
+    }) else { return .None }
+    spot.x -= origin[0]
+    spot.y -= origin[1]
+    .Some(spot)
+}
+
+/// pango_cairo_show_layout_line: one line with its left end and baseline at the current point.
+fn ShowTypesetLine(canvas Canvas, &layout TypesetLayout, line i32) void {
+    const index = u64.From(line) else { return }
+    const spot = typesetSpot(canvas, &layout, index) else { return }
+    drawTextAt(canvas, spot, $typesetDrawing(&layout, .Some(index)))
+}
+
+/// pango_cairo_layout_line_path.
+fn TypesetLinePath(canvas Canvas, &layout TypesetLayout, line i32) void {
+    const index = u64.From(line) else { return }
+    const spot = typesetSpot(canvas, &layout, index) else { return }
+    appendDrawingPath(canvas, spot, $typesetDrawing(&layout, .Some(index)))
+}
+
+/// pango_cairo_show_layout: the whole text with its top left at the current point.
+fn ShowTypeset(canvas Canvas, &layout TypesetLayout) void {
+    drawTextAt(canvas, canvasTextSpotOf(canvas), $typesetDrawing(&layout, .None))
+}
+
+/// pango_cairo_layout_path.
+fn TypesetPath(canvas Canvas, &layout TypesetLayout) void {
+    appendDrawingPath(canvas, canvasTextSpotOf(canvas), $typesetDrawing(&layout, .None))
+}

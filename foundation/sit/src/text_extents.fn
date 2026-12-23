@@ -62,6 +62,10 @@ fn decorationInk(&ink textBounds, logical textBounds, style tvStyle, baseline i6
 fn fragmentExtents(&state UiState, value String, part layoutRun, font layoutFont, line textLine) textExtents {
     const x = line.x + part.x
     const baseline = line.baseline - part.style.rise
+    if part.missing == shapeMarker() {
+        const area = textBounds { x = x y = baseline - part.shapeAscent width = part.width height = part.shapeHeight }
+        return textExtents { logical = area ink = area }
+    }
     if part.missing != 0 && part.missing != 9251 && !part.dots {
         const box = missingGlyphBox(&state, part.style, font, part.missing)
         const top = box.descent - box.height

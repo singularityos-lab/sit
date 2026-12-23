@@ -1,0 +1,546 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+/// cairo_text_extents_t.
+struct CanvasTextExtents {
+    XBearing f64
+    YBearing f64
+    Width f64
+    Height f64
+    XAdvance f64
+    YAdvance f64
+}
+
+/// cairo_font_extents_t.
+struct CanvasFontExtents {
+    Ascent f64
+    Descent f64
+    Height f64
+}
+
+/// The colour that stands for the source of the canvas in laid out text.
+fn sourceRgba() Rgba {
+    Rgba { Red = -1.0 Green = -1.0 Blue = -1.0 Alpha = 1.0 }
+}
+
+/// The glyphs [first, last) of one run with what the run paints around them, relative to the layout.
+struct textPiece {
+    first u64
+    last u64
+    font u64
+    face u64
+    design u64
+    size f64
+    colored bool
+    content String
+    x f64
+    baseline f64
+    width f64
+    style tvStyle
+}
+
+struct textDrawing {
+    glyphs canvasLayoutGlyphs
+    pieces own arena<textPiece>
+}
+
+/// Where each glyph's text ends: the glyphs of a cluster share its text, held by the first of them.
+fn clusterSpans(&shaped arena<shapedGlyph>, length u64) own arena<[2]u32> {
+    var spans = newArena<[2]u32>()
+    const total = u32.From(length) else { 0 }
+    var index u64 = 0
+    var previous u32 = 4294967295
+    while index < shaped.len() {
+        const cluster = visitArena<shapedGlyph, u32>(&shaped, index, fn(item shapedGlyph) u32 { item.cluster })
+        index += 1
+        if cluster == previous {
+            discard spans.add([cluster, cluster])
+            continue
+        }
+        previous = cluster
+        var end = total
+        var other u64 = 0
+        while other < shaped.len() {
+            const candidate = visitArena<shapedGlyph, u32>(&shaped, other, fn(item shapedGlyph) u32 { item.cluster })
+            if candidate > cluster && candidate < end { end = candidate }
+            other += 1
+        }
+        discard spans.add([cluster, end])
+    }
+    spans
+}
+
+fn faceHinted(&state UiState, id u64) bool {
+    var face = takeFace(&state, id)
+    const hinted = face.hinting
+    state.faces.restore(id, $face)
+    hinted
+}
+
+fn designFaceFor(&state UiState, font layoutFont, fallback u64) u64 {
+    const found = cachedTextFaceIn(&state, font.family, font.weight, font.fontStyle, 1000.0, "", 1.0, 1.0, false, font.stretch, font.language, font.gravity, font.fontPath, font.fontGlyph) else { return fallback }
+    found
+}
+
+/// The runs of the layout, or of one of its lines, ready to draw.
+fn textDrawingOf(&state UiState, &built builtLayout, only Option<u64>) textDrawing {
+    var glyphs = newArena<canvasGlyph>()
+    var pieces = newArena<textPiece>()
+    var fonts = newArena<layoutFont>()
+    var index u64 = 0
+    while index < built.layout.fonts.len() {
+        discard fonts.add(layoutFontAt(&built.layout.fonts, index))
+        index += 1
+    }
+    index = 0
+    while index < built.layout.fragments.len() {
+        const part = layoutRunAt(&built.layout.fragments, index)
+        index += 1
+        match only {
+            None: {}
+            Some(line): { if part.line != line continue }
+        }
+        const line = visitArena<textLine, textLine>(&built.layout.lines, part.line, fn(item textLine) textLine { item })
+        const font = layoutFontAt(&built.layout.fonts, part.font)
+        const first = glyphs.len()
+        const baseline = reals.Of(line.baseline - part.style.rise) / 1024.0
+        const faceIndex = part.style.face
+        var content = ""
+        var colored = false
+        if !part.tab && part.missing == 0 {
+            content = layoutFragmentText(built.value, part, font)
+            var pen = reals.Of(line.x + part.x + part.offset) / 1024.0
+            var face = takeFace(&state, faceIndex)
+            colored = face.strike > 0.0
+            var shaped = face.ShapeDirected(content, part.rtl)
+            state.faces.restore(faceIndex, $face)
+            var spans = clusterSpans(&shaped, text.ByteLen(content))
+            var places = cellPlaces(&built.layout, part)
+            var place u64 = 0
+            var glyph u64 = 0
+            while glyph < shaped.len() {
+                const item = visitArena<shapedGlyph, shapedGlyph>(&shaped, glyph, fn(entry shapedGlyph) shapedGlyph { entry })
+                const span = visitArena<[2]u32, [2]u32>(&spans, glyph, fn(entry [2]u32) [2]u32 { entry })
+                glyph += 1
+                if places.len() != 0 && (glyph == 1 || span[1] > span[0]) {
+                    if place < places.len() { pen = reals.Of(line.x + part.offset) / 1024.0 + numberAt(&places, place) }
+                    place += 1
+                }
+                discard glyphs.add(canvasGlyph { face = faceIndex font = part.font glyph = item.glyph x = pen + item.offsetX y = baseline - item.offsetY start = span[0] end = span[1] offsetX = item.offsetX })
+                pen += item.advance
+            }
+        }
+        discard pieces.add($textPiece {
+            first = first last = glyphs.len() font = part.font face = faceIndex design = faceIndex size = font.size colored = colored content = content
+            x = reals.Of(line.x + part.x) / 1024.0 baseline = baseline width = reals.Of(part.width) / 1024.0 style = part.style
+        })
+    }
+    textDrawing { glyphs = canvasLayoutGlyphs { glyphs = glyphs fonts = fonts } pieces = pieces }
+}
+
+/// Where the clusters of a run start on their line, from the left, once the line is justified; none without cells.
+fn cellPlaces(&layout textLayout, part layoutRun) own arena<f64> {
+    var places = newArena<f64>()
+    if part.dots return places
+    var index u64 = 0
+    while index < layout.cells.len() {
+        const cell = labelCellAt(&layout, index)
+        index += 1
+        if cell.line != part.line || cell.start < part.start || cell.end > part.end continue
+        discard places.add(reals.Of(cell.left) / 1024.0)
+    }
+    places
+}
+
+fn textPieceAt(&pieces arena<textPiece>, index u64) textPiece {
+    visitArena<textPiece, textPiece>(&pieces, index, fn(item textPiece) textPiece {
+        textPiece {
+            first = item.first last = item.last font = item.font face = item.face design = item.design size = item.size colored = item.colored
+            content = text.Copy(item.content) x = item.x baseline = item.baseline width = item.width style = item.style
+        }
+    })
+}
+
+fn pieceIsPlain(piece textPiece) bool {
+    const style = piece.style
+    style.fg.Red < 0.0 && style.fg.Alpha >= 1.0 && !style.drawBg && style.underline == 0 && style.overline == 0 && !style.strikethrough
+}
+
+/// Draws laid out text with its top left at the spot: glyph images when the canvas only moves and scales, outlines
+/// otherwise, and recorded glyphs on a surface that keeps operations.
+fn drawTextAt(canvas Canvas, spot canvasTextSpot, $drawing textDrawing) void {
+    var held = drawing
+    var kind = surfaceImage()
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&kind) {
+        discard state
+        kind = contextSurfaceKind(&store, &context)
+    })
+    var plain = true
+    var index u64 = 0
+    while index < held.pieces.len() {
+        const piece = textPieceAt(&held.pieces, index)
+        if !pieceIsPlain(piece) { plain = false }
+        index += 1
+    }
+    if kind == surfaceImage() && plain {
+        const count = held.glyphs.glyphs.len()
+        paintGlyphRange(canvas, spot, &held.glyphs, 0, count, sourceRgba())
+        return
+    }
+    index = 0
+    while index < held.pieces.len() {
+        const piece = textPieceAt(&held.pieces, index)
+        index += 1
+        if !piece.style.drawBg continue
+        const top = piece.baseline - reals.Of(piece.style.ascent) / 1024.0
+        const height = reals.Of(piece.style.ascent + piece.style.descent) / 1024.0
+        paintTextBox(canvas, spot, [piece.x, top, piece.width, height], piece.style.bg)
+    }
+    index = 0
+    while index < held.pieces.len() {
+        const piece = textPieceAt(&held.pieces, index)
+        index += 1
+        paintTextLines(canvas, spot, piece, true)
+        if piece.last > piece.first {
+            if kind == surfaceImage() {
+                paintGlyphRange(canvas, spot, &held.glyphs, piece.first, piece.last, piece.style.fg)
+            } else {
+                if piece.colored {
+                    recordColorGlyphs(canvas, spot, &held.glyphs, piece)
+                } else {
+                    recordGlyphs(canvas, spot, &held.glyphs, piece)
+                }
+            }
+        }
+        paintTextLines(canvas, spot, piece, false)
+    }
+}
+
+/// Runs paint with the text colour as the source, or with the source of the canvas under the alpha of the colour.
+fn withTextColor(canvas Canvas, color Rgba, paint fn(&canvasStore, &canvasContext, &canvasGstate, f64) void) void {
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(color, paint) {
+        if color.Red < 0.0 {
+            paint(&store, &context, &state, color.Alpha)
+            return
+        }
+        const source = state.source
+        const inverse = state.sourceInverse
+        const solid = solidPatternIn(&store, [color.Red, color.Green, color.Blue, color.Alpha])
+        state.source = solid
+        state.sourceInverse = identityMatrix()
+        paint(&store, &context, &state, 1.0)
+        state.source = source
+        state.sourceInverse = inverse
+        releasePatternIn(&store, solid)
+    })
+}
+
+fn paintTextBox(canvas Canvas, spot canvasTextSpot, box [4]f64, color Rgba) void {
+    const placed = [spot.x + box[0], spot.y + box[1], spot.x + box[0] + box[2], spot.y + box[1] + box[3]]
+    withTextColor(canvas, color, fn(&store canvasStore, &context canvasContext, &state canvasGstate, alpha f64) void capture(placed) {
+        const saved = replace context.path with boxPath(placed, state.matrix)
+        paintCanvas(&store, &context, &state, vectorFill(), alpha)
+        context.path = saved
+    })
+}
+
+/// The lines of a run: under and over it before its glyphs, through it after them.
+fn paintTextLines(canvas Canvas, spot canvasTextSpot, piece textPiece, before bool) void {
+    const style = piece.style
+    if !before {
+        if !style.strikethrough return
+        const thickness = reals.Of(style.strikethroughThickness) / 1024.0
+        const top = piece.baseline - reals.Of(style.strikethroughPosition) / 1024.0
+        paintTextBox(canvas, spot, [piece.x, top, piece.width, thickness], if style.strikethroughColorSet { style.strikethroughColor } else { style.fg })
+        return
+    }
+    const thickness = reals.Of(style.underlineThickness) / 1024.0
+    if style.overline != 0 {
+        const top = piece.baseline - reals.Of(style.ascent) / 1024.0
+        paintTextBox(canvas, spot, [piece.x, top, piece.width, thickness], if style.overlineColorSet { style.overlineColor } else { style.fg })
+    }
+    if style.underline == tvUnderlineNone() return
+    const color = if style.underlineColorSet { style.underlineColor } else { style.fg }
+    var top = piece.baseline - reals.Of(style.underlinePosition) / 1024.0
+    if style.underline == tvUnderlineLow() { top = piece.baseline + reals.Of(style.descent) / 1024.0 + thickness }
+    if style.underline == tvUnderlineError() {
+        paintErrorLine(canvas, spot, [piece.x, top, piece.width, thickness * 3.0], color)
+        return
+    }
+    paintTextBox(canvas, spot, [piece.x, top, piece.width, thickness], color)
+    if style.underline == tvUnderlineDouble() { paintTextBox(canvas, spot, [piece.x, top + thickness * 2.0, piece.width, thickness], color) }
+}
+
+/// pango_cairo's error underline: a zigzag as thick as a third of its height.
+fn paintErrorLine(canvas Canvas, spot canvasTextSpot, box [4]f64, color Rgba) void {
+    const square = box[3] / 2.5
+    if square <= 0.0 return
+    const steps = largerInt(wholeInt((box[2] + square / 2.0) / square), 1)
+    const left = spot.x + box[0]
+    const top = spot.y + box[1]
+    withTextColor(canvas, color, fn(&store canvasStore, &context canvasContext, &state canvasGstate, alpha f64) void capture(square, steps, left, top) {
+        var path = newFixedPath()
+        var index = 0
+        while index <= steps {
+            const x = left + realOf(index) * square
+            const y = top + if index % 2 == 0 { square } else { 0.0 }
+            const at = userToFixed(&state, x, y)
+            if index == 0 {
+                fixedMoveTo(&path, at[0], at[1])
+            } else {
+                fixedLineTo(&path, at[0], at[1])
+            }
+            index += 1
+        }
+        index = steps
+        while index >= 0 {
+            const x = left + realOf(index) * square
+            const y = top + square + if index % 2 == 0 { square } else { 0.0 }
+            const at = userToFixed(&state, x, y)
+            fixedLineTo(&path, at[0], at[1])
+            index -= 1
+        }
+        fixedClosePath(&path)
+        const saved = replace context.path with path
+        paintCanvas(&store, &context, &state, vectorFill(), alpha)
+        context.path = saved
+    })
+}
+
+fn paintGlyphRange(canvas Canvas, spot canvasTextSpot, &glyphs canvasLayoutGlyphs, first u64, last u64, color Rgba) void {
+    if first >= last return
+    match uprightScale(spot.matrix) {
+        None: {
+            var points = ui.Edit(fn(&state UiState) own arena<outlinePoint> capture(&glyphs, spot, first, last) { outlineLayoutGlyphs(&state, &glyphs, spot, first, last) })
+            withTextColor(canvas, color, fn(&store canvasStore, &context canvasContext, &state canvasGstate, alpha f64) void capture(&points) {
+                const saved = replace context.path with newFixedPath()
+                appendOutlinePoints(&context.path, &state, &points)
+                const evenOdd = state.evenOdd
+                state.evenOdd = false
+                rasterPaint(&store, &context, &state, vectorFill(), alpha)
+                state.evenOdd = evenOdd
+                context.path = saved
+            })
+        }
+        Some(scale): {
+            var images = ui.Edit(fn(&state UiState) own arena<placedBitmap> capture(&glyphs, spot, scale, first, last) { rasterizeLayoutGlyphs(&state, &glyphs, spot, scale, first, last) })
+            withTextColor(canvas, color, fn(&store canvasStore, &context canvasContext, &state canvasGstate, alpha f64) void capture(&images) {
+                const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+                if size[0] <= 0 || size[1] <= 0 return
+                var mask = newNativeGrid(size[0], size[1])
+                addGlyphCoverage(&mask, &images, size[0], size[1])
+                if alpha < 1.0 { scaleCoverage(&mask, alpha) }
+                coverCanvas(&store, &context, &state, &mask)
+                compositeColorGlyphs(&store, &context, &state, &images)
+            })
+        }
+    }
+}
+
+fn scaleCoverage(&mask nativeGrid, factor f64) void {
+    const box = mask.touched
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            const at = gridIndex(&mask, x, y)
+            const level = gridF32(&mask, at)
+            if level > 0.0 { setGridF32(&mask, at, nearestF32(f64.From(level) * factor)) }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn recordGlyphs(canvas Canvas, spot canvasTextSpot, &glyphs canvasLayoutGlyphs, piece textPiece) void {
+    var kept = newArena<vectorGlyph>()
+    var index = piece.first
+    while index < piece.last {
+        const item = visitArena<canvasGlyph, canvasGlyph>(&glyphs.glyphs, index, fn(entry canvasGlyph) canvasGlyph { entry })
+        discard kept.add(vectorGlyph { glyph = item.glyph x = spot.x + item.x y = spot.y + item.y start = item.start end = item.end })
+        index += 1
+    }
+    const font = layoutFontAt(&glyphs.fonts, piece.font)
+    const fallback = piece.face
+    const design = ui.Edit(fn(&state UiState) u64 capture(font, fallback) { designFaceFor(&state, font, fallback) })
+    const content = text.Copy(piece.content)
+    const size = if design == fallback { 1000.0 } else { piece.size }
+    var pending Option<own arena<vectorGlyph>> = .Some(kept)
+    withTextColor(canvas, piece.style.fg, fn(&store canvasStore, &context canvasContext, &state canvasGstate, alpha f64) void capture(&pending, design, size, content) {
+        const moved = replace pending with .None
+        const list = moved else { return }
+        var op = vectorOpOf(&store, &context, &state, vectorGlyphs(), alpha)
+        op.glyphs = list
+        op.face = design
+        op.fontSize = size
+        op.content = text.Copy(content)
+        addVectorOp(&store, &context, $op)
+    })
+}
+
+/// Emoji on a surface that keeps operations: each glyph as an image at four times its size.
+fn recordColorGlyphs(canvas Canvas, spot canvasTextSpot, &glyphs canvasLayoutGlyphs, piece textPiece) void {
+    const first = piece.first
+    const last = piece.last
+    const grown = canvasTextSpot { matrix = multiplyMatrix(scaleMatrix(4.0, 4.0), translateMatrix(spot.x, spot.y)) x = 0.0 y = 0.0 }
+    var images = ui.Edit(fn(&state UiState) own arena<placedBitmap> capture(&glyphs, grown, first, last) { rasterizeLayoutGlyphs(&state, &glyphs, grown, 4.0, first, last) })
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&images) {
+        var index u64 = 0
+        while index < images.len() {
+            const taken = images.take(index) else {
+                index += 1
+                continue
+            }
+            const image = taken
+            index += 1
+            const width = i32.From(image.bitmap.width) else { 0 }
+            const height = i32.From(image.bitmap.rows) else { 0 }
+            if !image.bitmap.color || width <= 0 || height <= 0 continue
+            var record = newCanvasSurface(width, height)
+            record.inked = [0, 0, width, height]
+            colorBitmapPixels(&record.pixels, image.bitmap.pixels)
+            const surface = addCanvasSurface(&store, $record)
+            const place = multiplyMatrix(translateMatrix(0.0 - realOf(image.x), 0.0 - realOf(image.y)), scaleMatrix(4.0, 4.0))
+            const pattern = surfacePatternIn(&store, surface[0], surface[1], place, 0, 1)
+            releaseCanvasSurface(&store, surface[0], surface[1])
+            const source = state.source
+            const inverse = state.sourceInverse
+            state.source = pattern
+            state.sourceInverse = inverseOrIdentity(state.matrix)
+            paintCanvas(&store, &context, &state, vectorPaint(), 1.0)
+            state.source = source
+            state.sourceInverse = inverse
+            releasePatternIn(&store, pattern)
+        }
+    })
+}
+
+fn colorBitmapPixels(&pixels texturePixels, data bytes.Bytes) void {
+    var y = 0
+    while y < pixels.height {
+        var x = 0
+        while x < pixels.width {
+            const at = (wideOfInt(y) * wideOfInt(pixels.width) + wideOfInt(x)) * 4
+            setSurfacePixel(&pixels, x, y, [memoryByte(data, at + 2), memoryByte(data, at + 1), memoryByte(data, at), memoryByte(data, at + 3)])
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn layoutDrawing(&layout Layout, only Option<u64>) textDrawing {
+    var pending Option<layoutSpec> = .Some(layout.spec())
+    ui.Edit(fn(&state UiState) textDrawing capture(&pending, only) {
+        const moved = replace pending with .None
+        const taken = moved else { return textDrawing { glyphs = canvasLayoutGlyphs { glyphs = newArena<canvasGlyph>() fonts = newArena<layoutFont>() } pieces = newArena<textPiece>() } }
+        var spec = taken
+        var built = buildCanvasLayout(&state, &spec)
+        textDrawingOf(&state, &built, only)
+    })
+}
+
+fn appendDrawingPath(canvas Canvas, spot canvasTextSpot, $drawing textDrawing) void {
+    var held = drawing
+    const count = held.glyphs.glyphs.len()
+    var points = ui.Edit(fn(&state UiState) own arena<outlinePoint> capture(&held, spot, count) { outlineLayoutGlyphs(&state, &held.glyphs, spot, 0, count) })
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&points) { appendOutlinePoints(&context.path, &state, &points) })
+}
+
+fn canvasTextLayout(canvas Canvas, value String) Layout {
+    var layout = CreateLayout(canvas)
+    var font = NewFontDescription()
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&font) {
+        font.family = text.Copy(state.fontFamily)
+        font.style = state.fontStyle
+        font.weight = state.fontWeight
+        font.SetAbsoluteSize(state.fontSize * 1024.0)
+    })
+    layout.SetFontDescription(font)
+    layout.SetText(value)
+    layout
+}
+
+fn layoutMeasures(&layout Layout) layoutExtents {
+    var pending Option<layoutSpec> = .Some(layout.spec())
+    ui.Edit(fn(&state UiState) layoutExtents capture(&pending) {
+        const empty = textBounds { x = 0 y = 0 width = 0 height = 0 }
+        const moved = replace pending with .None
+        const taken = moved else { return layoutExtents { bounds = textExtents { logical = empty ink = empty } lines = newArena<textExtents>() runs = newArena<textExtents>() } }
+        var spec = taken
+        var built = buildCanvasLayout(&state, &spec)
+        const value = text.Copy(built.value)
+        measureTextExtents(&state, &built.layout, value)
+    })
+}
+
+fn showCanvasText(canvas Canvas, value String, outline bool) void {
+    if value == "" return
+    var layout = canvasTextLayout(canvas, value)
+    const baseline = realOf(layout.GetBaseline()) / 1024.0
+    const measured = layoutMeasures(&layout)
+    var spot = canvasTextSpotOf(canvas)
+    const start = [spot.x, spot.y]
+    spot.y -= baseline
+    const drawing = layoutDrawing(&layout, .None)
+    if outline {
+        appendDrawingPath(canvas, spot, $drawing)
+    } else {
+        drawTextAt(canvas, spot, $drawing)
+    }
+    canvas.MoveTo(start[0] + reals.Of(measured.bounds.logical.width) / 1024.0, start[1])
+}
+
+fn canvasTextExtents(canvas Canvas, value String) CanvasTextExtents {
+    if value == "" return CanvasTextExtents { XBearing = 0.0 YBearing = 0.0 Width = 0.0 Height = 0.0 XAdvance = 0.0 YAdvance = 0.0 }
+    var layout = canvasTextLayout(canvas, value)
+    const baseline = realOf(layout.GetBaseline()) / 1024.0
+    const measured = layoutMeasures(&layout)
+    const ink = measured.bounds.ink
+    CanvasTextExtents {
+        XBearing = reals.Of(ink.x) / 1024.0 YBearing = reals.Of(ink.y) / 1024.0 - baseline
+        Width = reals.Of(ink.width) / 1024.0 Height = reals.Of(ink.height) / 1024.0
+        XAdvance = reals.Of(measured.bounds.logical.width) / 1024.0 YAdvance = 0.0
+    }
+}
+
+fn canvasFontExtents(canvas Canvas) CanvasFontExtents {
+    var layout = canvasTextLayout(canvas, "x")
+    const baseline = realOf(layout.GetBaseline()) / 1024.0
+    const measured = layoutMeasures(&layout)
+    const height = reals.Of(measured.bounds.logical.height) / 1024.0
+    CanvasFontExtents { Ascent = baseline Descent = height - baseline Height = height }
+}
+
+/// pango_cairo_show_layout_line: one line of the layout with its baseline at the current point.
+fn ShowLayoutLine(canvas Canvas, &layout Layout, line i32) void {
+    const position = u64.From(line) else { return }
+    const spot = lineSpot(canvas, &layout, position) else { return }
+    drawTextAt(canvas, spot, $layoutDrawing(&layout, .Some(position)))
+}
+
+/// pango_cairo_layout_line_path.
+fn LayoutLinePath(canvas Canvas, &layout Layout, line i32) void {
+    const position = u64.From(line) else { return }
+    const spot = lineSpot(canvas, &layout, position) else { return }
+    appendDrawingPath(canvas, spot, $layoutDrawing(&layout, .Some(position)))
+}
+
+fn lineSpot(canvas Canvas, &layout Layout, line u64) Option<canvasTextSpot> {
+    var spot = canvasTextSpotOf(canvas)
+    var pending Option<layoutSpec> = .Some(layout.spec())
+    const origin = ui.Edit(fn(&state UiState) Option<[2]f64> capture(&pending, line) {
+        const moved = replace pending with .None
+        const taken = moved else { return .None }
+        var spec = taken
+        var built = buildCanvasLayout(&state, &spec)
+        if line >= built.layout.lines.len() return .None
+        const found = visitArena<textLine, textLine>(&built.layout.lines, line, fn(item textLine) textLine { item })
+        .Some([reals.Of(found.x) / 1024.0, reals.Of(found.baseline) / 1024.0])
+    }) else { return .None }
+    spot.x -= origin[0]
+    spot.y -= origin[1]
+    .Some(spot)
+}

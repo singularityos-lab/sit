@@ -1,0 +1,1052 @@
+package sit
+
+import reals
+import std.bytes
+import std.format
+import std.text
+
+extern c fn zlibCompressNative(target *u8, targetLength *u64, source *const u8, sourceLength u64, level i32) i32 as compress2
+extern c fn zlibBoundNative(sourceLength u64) u64 as compressBound
+extern c fn ftPostscriptNameNative(face *FreeTypeFace) *const u8 as FT_Get_Postscript_Name
+
+/// One object of the document: its text up to a stream, and the stream.
+struct pdfObject {
+    head String
+    stream own bytes.Bytes
+    streamed bool
+}
+
+/// The names a content stream uses, by class, with the objects they stand for.
+struct pdfResources {
+    states own arena<u64>
+    images own arena<u64>
+    patterns own arena<u64>
+    fonts own arena<u64>
+}
+
+/// A content stream being written, with the graphics state it has reached.
+struct pdfStream {
+    content own text.Builder
+    resources pdfResources
+    flip svgMatrix
+    box [4]f64
+    clip String
+    fill String
+    stroke String
+    state u64
+}
+
+struct pdfGlyphEntry {
+    glyph u32
+    value String
+    advance f64
+}
+
+/// The glyphs of one face used so far; the place of a glyph in the list is its character code.
+struct pdfFont {
+    face u64
+    object u64
+    entries own arena<pdfGlyphEntry>
+}
+
+struct pdfImageEntry {
+    surface u32
+    generation u32
+    object u64
+}
+
+struct pdfDestination {
+    name String
+    page u64
+    x f64
+    y f64
+}
+
+/// An element of the structure tree; children are objects or the marked content of a page.
+struct pdfElement {
+    tag String
+    object u64
+    parent u64
+    kids String
+    page u64
+}
+
+struct pdfLink {
+    page u64
+    box [4]f64
+    attributes String
+    element u64
+    explicit bool
+    object u64
+}
+
+struct pdfWriter {
+    objects own arena<pdfObject>
+    states own arena<[2]String>
+    fonts own arena<pdfFont>
+    images own arena<pdfImageEntry>
+    destinations own arena<pdfDestination>
+    elements own arena<pdfElement>
+    open own arena<u64>
+    links own arena<pdfLink>
+    pages own arena<u64>
+    heights own arena<f64>
+    marks own arena<String>
+    page u64
+    marked u64
+    structured bool
+    dpi f64
+}
+
+fn newPdfWriter(dpi f64) pdfWriter {
+    pdfWriter {
+        objects = newArena<pdfObject>() states = newArena<[2]String>() fonts = newArena<pdfFont>() images = newArena<pdfImageEntry>()
+        destinations = newArena<pdfDestination>() elements = newArena<pdfElement>() open = newArena<u64>() links = newArena<pdfLink>()
+        pages = newArena<u64>() heights = newArena<f64>() marks = newArena<String>() page = 0 marked = 18446744073709551615 structured = false dpi = dpi
+    }
+}
+
+fn numberAtU64(&values arena<u64>, index u64) u64 {
+    visitArena<u64, u64>(&values, index, fn(value u64) u64 { value })
+}
+
+/// A number with up to six decimals, without trailing zeros.
+fn pdfReal(value f64) String {
+    const bounded = reals.Clamped(value, -1000000000.0, 1000000000.0)
+    const scaled = reals.Whole(reals.Rounded(bounded * 1000000.0))
+    if scaled == 0 return "0"
+    var magnitude = scaled
+    if magnitude < 0 { magnitude = 0 - magnitude }
+    const whole = magnitude / 1000000
+    var rest = magnitude - whole * 1000000
+    var out = if scaled < 0 { "-" + format.I64(whole) } else { format.I64(whole) }
+    if rest == 0 return out
+    var digits = format.I64(rest + 1000000)
+    var end u64 = 7
+    while end > 1 && xmlByte(digits, end - 1) == 48 { end -= 1 }
+    out = out + "." + byteSlice(digits, 1, end)
+    out
+}
+
+/// A coordinate, to the thousandth of a point.
+fn pdfNumber(value f64) String {
+    pdfReal(reals.Rounded(value * 1000.0) / 1000.0)
+}
+
+fn pdfMatrixText(matrix svgMatrix) String {
+    pdfReal(matrix.a) + " " + pdfReal(matrix.b) + " " + pdfReal(matrix.c) + " " + pdfReal(matrix.d) + " " + pdfReal(matrix.e) + " " + pdfReal(matrix.f)
+}
+
+fn pdfReference(object u64) String {
+    format.U64(object) + " 0 R"
+}
+
+fn pdfReserve(&writer pdfWriter) u64 {
+    discard writer.objects.add($pdfObject { head = "" stream = bytes.FromText("") streamed = false })
+    writer.objects.len()
+}
+
+fn pdfSet(&writer pdfWriter, object u64, head String) void {
+    const taken = writer.objects.take(object - 1) else { return }
+    var record = taken
+    record.head = text.Copy(head)
+    writer.objects.restore(object - 1, $record)
+}
+
+fn pdfAdd(&writer pdfWriter, head String) u64 {
+    const object = pdfReserve(&writer)
+    pdfSet(&writer, object, head)
+    object
+}
+
+/// Stores data compressed under the dictionary entries.
+fn pdfSetStream(&writer pdfWriter, object u64, entries String, data bytes.Bytes) void {
+    const taken = writer.objects.take(object - 1) else { return }
+    var record = taken
+    match pdfDeflate(data) {
+        Some(packed): {
+            record.stream = packed
+            record.head = "<< " + entries + " /Filter /FlateDecode /Length " + format.U64(bytesLength(record.stream)) + " >>"
+        }
+        None: {
+            const plain = data.Copy() else { bytes.FromText("") }
+            record.stream = plain
+            record.head = "<< " + entries + " /Length " + format.U64(bytesLength(record.stream)) + " >>"
+        }
+    }
+    record.streamed = true
+    writer.objects.restore(object - 1, $record)
+}
+
+fn pdfDeflate(data bytes.Bytes) Option<own bytes.Bytes> {
+    const length = bytesLength(data)
+    if length == 0 return .None
+    const source = nativeZeroed(usize.From(length))
+    var packed Option<own bytes.Bytes> = .None
+    // SAFETY: source holds length bytes and target the bound zlib gives for them; both are released here.
+    unsafe {
+        const copied = match data.CopyToRaw(pointerCast<*u8>(source), length) {
+            Ok: true
+            Err(_): false
+        }
+        if copied {
+            var room = zlibBoundNative(length)
+            const target = nativeZeroed(usize.From(room))
+            if zlibCompressNative(pointerCast<*u8>(target), addressOf(room), pointerCast<*const u8>(source), length, 6) == 0 {
+                const made = bytes.CopyFromRaw(pointerCast<*const u8>(target), room) else { bytes.FromText("") }
+                packed = .Some(made)
+            }
+            nativeRelease(target)
+        }
+        nativeRelease(source)
+    }
+    packed
+}
+
+fn newPdfStream(flip svgMatrix, box [4]f64) pdfStream {
+    pdfStream {
+        content = text.NewBuilder()
+        resources = pdfResources { states = newArena<u64>() images = newArena<u64>() patterns = newArena<u64>() fonts = newArena<u64>() }
+        flip = flip box = box clip = "" fill = "" stroke = "" state = 0
+    }
+}
+
+fn pdfPut(&stream pdfStream, piece String) void {
+    discard stream.content.Write(piece)
+}
+
+/// Fills the whole area of the stream.
+fn pdfPutBox(&stream pdfStream) void {
+    const box = pdfBoxText(stream.box)
+    pdfPut(&stream, box + " re f\n")
+}
+
+fn pdfUse(&list arena<u64>, object u64) void {
+    var index u64 = 0
+    while index < list.len() {
+        if numberAtU64(&list, index) == object return
+        index += 1
+    }
+    discard list.add(object)
+}
+
+fn pdfResourceClass(name String, prefix String, &list arena<u64>) String {
+    if list.len() == 0 return ""
+    var out = " /" + name + " <<"
+    var index u64 = 0
+    while index < list.len() {
+        const object = numberAtU64(&list, index)
+        out = out + " /" + prefix + format.U64(object) + " " + pdfReference(object)
+        index += 1
+    }
+    out + " >>"
+}
+
+fn pdfResourceText(&resources pdfResources) String {
+    "<<" + pdfResourceClass("ExtGState", "a", &resources.states) + pdfResourceClass("XObject", "x", &resources.images) + pdfResourceClass("Pattern", "p", &resources.patterns) + pdfResourceClass("Font", "f", &resources.fonts) + " >>"
+}
+
+fn pdfPathText(&path fixedPath) String {
+    var out = text.NewBuilder()
+    var index u64 = 0
+    while index < path.ops.len() {
+        const op = fixedOpAt(&path, index)
+        index += 1
+        if op.kind == 3 {
+            discard out.Write("h\n")
+            continue
+        }
+        const last usize = if op.kind == 2 { 6 } else { 2 }
+        var point usize = 0
+        while point < last {
+            discard out.Write(pdfNumber(fixedToDouble(op.points[point])))
+            discard out.Write(" ")
+            point += 1
+        }
+        discard out.Write(if op.kind == 0 { "m\n" } else { if op.kind == 1 { "l\n" } else { "c\n" } })
+    }
+    const built = out.Finish() else { return "" }
+    built
+}
+
+fn pdfClipText(&state canvasGstate) String {
+    var out = ""
+    var index u64 = 0
+    while index < state.clips.len() {
+        const taken = state.clips.take(index) else {
+            index += 1
+            continue
+        }
+        var clip = taken
+        const path = pdfPathText(&clip.path)
+        out = out + if path == "" { "0 0 0 0 re\n" } else { path } + if clip.evenOdd { "W* n\n" } else { "W n\n" }
+        state.clips.restore(index, $clip)
+        index += 1
+    }
+    out
+}
+
+/// Brings the clip of the stream to the one of the state.
+fn pdfClipTo(&stream pdfStream, &state canvasGstate) void {
+    const wanted = pdfClipText(&state)
+    if text.Equal(wanted, stream.clip) return
+    if stream.clip != "" { pdfPut(&stream, "Q\n") }
+    if wanted != "" { pdfPut(&stream, "q\n" + wanted) }
+    stream.clip = wanted
+    stream.fill = ""
+    stream.stroke = ""
+    stream.state = 0
+}
+
+fn pdfBlendName(operator u8) String {
+    if operator == 3 return "Screen"
+    if operator == 15 return "Multiply"
+    if operator == 16 return "Overlay"
+    if operator == 17 return "Darken"
+    if operator == 18 return "Lighten"
+    if operator == 19 return "ColorDodge"
+    if operator == 20 return "ColorBurn"
+    if operator == 21 return "HardLight"
+    if operator == 22 return "SoftLight"
+    if operator == 23 return "Difference"
+    if operator == 24 return "Exclusion"
+    if operator == 25 return "Hue"
+    if operator == 26 return "Saturation"
+    if operator == 27 return "Color"
+    if operator == 28 return "Luminosity"
+    "Normal"
+}
+
+fn pdfOperatorKnown(operator u8) bool {
+    operator == 1 || operator == 2 || operator == 3 || operator == 7 || operator >= 15
+}
+
+/// The graphics state object with an opacity, a blend mode and a soft mask form.
+fn pdfStateObject(&writer pdfWriter, alpha f64, operator u8, mask String) u64 {
+    const opacity = pdfReal(alpha)
+    const body = "<< /Type /ExtGState /ca " + opacity + " /CA " + opacity + " /BM /" + pdfBlendName(operator) + " /SMask " + if mask == "" { "/None" } else { text.Copy(mask) } + " >>"
+    var index u64 = 0
+    while index < writer.states.len() {
+        const known = visitArena<[2]String, bool>(&writer.states, index, fn(item [2]String) bool capture(body) { text.Equal(item[0], body) })
+        if known {
+            const number = visitArena<[2]String, String>(&writer.states, index, fn(item [2]String) String { text.Copy(item[1]) })
+            const object = decimalU64(number)
+            return object
+        }
+        index += 1
+    }
+    const object = pdfAdd(&writer, body)
+    discard writer.states.add([body, format.U64(object)])
+    object
+}
+
+fn decimalU64(value String) u64 {
+    var total u64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        total = total * 10 + u64.From(xmlByte(value, index)) - 48
+        index += 1
+    }
+    total
+}
+
+fn pdfUseState(&writer pdfWriter, &stream pdfStream, alpha f64, operator u8, mask String) void {
+    const object = pdfStateObject(&writer, alpha, operator, mask)
+    if stream.state == object return
+    pdfUse(&stream.resources.states, object)
+    stream.state = object
+    pdfPut(&stream, "/a" + format.U64(object) + " gs\n")
+}
+
+/// What an operation paints with: a colour, a named pattern, or a form or image drawn through a matrix.
+struct pdfPaint {
+    kind u8
+    alpha f64
+    color [3]f64
+    object u64
+    mask String
+    matrix svgMatrix
+    box [4]f64
+}
+
+fn pdfPaintSolid() u8 { 0 }
+
+fn pdfPaintPattern() u8 { 1 }
+
+fn pdfPaintObject() u8 { 2 }
+
+fn pdfPaintNothing() u8 { 3 }
+
+fn emptyPdfPaint() pdfPaint {
+    pdfPaint { kind = pdfPaintNothing() alpha = 1.0 color = [0.0, 0.0, 0.0] object = 0 mask = "" matrix = identityMatrix() box = [0.0, 0.0, 0.0, 0.0] }
+}
+
+/// The paint of a pattern; tiled asks for a pattern object even when the surface is drawn once.
+fn pdfPaintOf(&store canvasStore, &writer pdfWriter, &stream pdfStream, slot u32, inverse svgMatrix, tiled bool) pdfPaint {
+    var paint = emptyPdfPaint()
+    const taken = store.patterns.take(u64.From(slot)) else { return paint }
+    var pattern = taken
+    if pattern.kind == patternSolid() {
+        paint.kind = pdfPaintSolid()
+        paint.alpha = pattern.color[3]
+        paint.color = [pattern.color[0], pattern.color[1], pattern.color[2]]
+    }
+    if pattern.kind == patternLinear() || pattern.kind == patternRadial() {
+        const map = inverseOrIdentity(multiplyMatrix(pattern.matrix, inverse))
+        const placed = multiplyMatrix(stream.flip, map)
+        const box = matrixBounds(inverseOrIdentity(map), stream.box)
+        paint.kind = pdfPaintPattern()
+        paint.object = pdfAdd(&writer, "<< /Type /Pattern /PatternType 2 /Matrix [" + pdfMatrixText(placed) + "] /Shading " + pdfShadingText(&pattern, box, map, false) + " >>")
+        if pdfHasAlpha(&pattern.stops) {
+            const gray = pdfAdd(&writer, "<< /Type /Pattern /PatternType 2 /Matrix [" + pdfMatrixText(map) + "] /Shading " + pdfShadingText(&pattern, box, map, true) + " >>")
+            const form = pdfReserve(&writer)
+            const drawn = "/Pattern cs /p" + format.U64(gray) + " scn " + pdfBoxText(stream.box) + " re f\n"
+            pdfSetStream(&writer, form, "/Type /XObject /Subtype /Form /BBox [" + pdfCornersText(stream.box) + "] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Pattern << /p" + format.U64(gray) + " " + pdfReference(gray) + " >> >>", bytes.FromText(drawn))
+            paint.mask = "<< /Type /Mask /S /Luminosity /G " + pdfReference(form) + " >>"
+        }
+    }
+    const kind = pattern.kind
+    const surface = pattern.surface
+    const generation = pattern.surfaceGeneration
+    const extend = pattern.extend
+    const filter = pattern.filter
+    const matrix = pattern.matrix
+    store.patterns.restore(u64.From(slot), $pattern)
+    if kind != patternSurface() return paint
+    const map = inverseOrIdentity(multiplyMatrix(matrix, inverse))
+    var content = ""
+    var box = [0.0, 0.0, 0.0, 0.0]
+    var object u64 = 0
+    var draw = identityMatrix()
+    if surfaceKindOf(&store, surface, generation) == surfaceImage() {
+        const size = surfaceSize(&store, surface, generation)
+        if size[0] <= 0 || size[1] <= 0 return paint
+        box = [0.0, 0.0, realOf(size[0]), realOf(size[1])]
+        object = pdfImageObject(&store, &writer, surface, generation, filter != 0 && filter != 3)
+        draw = svgMatrix { a = box[2] b = 0.0 c = 0.0 d = 0.0 - box[3] e = 0.0 f = box[3] }
+    } else {
+        box = recordingBox(&store, surface, generation)
+        if box[2] <= box[0] || box[3] <= box[1] return paint
+        object = pdfFormObject(&store, &writer, surface, generation, box)
+    }
+    if object == 0 return paint
+    if extend == 0 && !tiled {
+        paint.kind = pdfPaintObject()
+        paint.object = object
+        paint.matrix = multiplyMatrix(map, draw)
+        paint.box = matrixBounds(map, box)
+        return paint
+    }
+    const width = box[2] - box[0]
+    const height = box[3] - box[1]
+    const once = "q " + pdfMatrixText(draw) + " cm /x" + format.U64(object) + " Do Q\n"
+    content = text.Copy(once)
+    var cell = box
+    if extend == 2 {
+        const across = pdfMatrixText(svgMatrix { a = -1.0 b = 0.0 c = 0.0 d = 1.0 e = 2.0 * box[2] f = 0.0 })
+        const down = pdfMatrixText(svgMatrix { a = 1.0 b = 0.0 c = 0.0 d = -1.0 e = 0.0 f = 2.0 * box[3] })
+        content = once + "q " + across + " cm " + once + "Q\nq " + down + " cm " + once + "Q\nq " + across + " cm " + down + " cm " + once + "Q\n"
+        cell = [box[0], box[1], box[2] + width, box[3] + height]
+    }
+    var stepX = cell[2] - cell[0]
+    var stepY = cell[3] - cell[1]
+    if extend == 0 || extend == 3 {
+        const reach = matrixBounds(inverseOrIdentity(map), stream.box)
+        stepX += 2.0 * (reals.Abs(reach[0]) + reals.Abs(reach[2]) + width)
+        stepY += 2.0 * (reals.Abs(reach[1]) + reals.Abs(reach[3]) + height)
+    }
+    const tile = pdfReserve(&writer)
+    pdfSetStream(&writer, tile, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [" + pdfCornersText(cell) + "] /XStep " + pdfReal(stepX) + " /YStep " + pdfReal(stepY) + " /Matrix [" + pdfMatrixText(multiplyMatrix(stream.flip, map)) + "] /Resources << /XObject << /x" + format.U64(object) + " " + pdfReference(object) + " >> >>", bytes.FromText(content))
+    paint.kind = pdfPaintPattern()
+    paint.object = tile
+    paint
+}
+
+fn pdfBoxText(box [4]f64) String {
+    pdfNumber(box[0]) + " " + pdfNumber(box[1]) + " " + pdfNumber(box[2] - box[0]) + " " + pdfNumber(box[3] - box[1])
+}
+
+fn pdfCornersText(box [4]f64) String {
+    pdfNumber(box[0]) + " " + pdfNumber(box[1]) + " " + pdfNumber(box[2]) + " " + pdfNumber(box[3])
+}
+
+/// The shading of a gradient in its own space, repeated far enough to cover the box.
+fn pdfShadingText(&pattern canvasPattern, box [4]f64, map svgMatrix, gray bool) String {
+    const extend = i32.From(pattern.extend)
+    var base = ""
+    if gray {
+        var stops = pdfAlphaStops(&pattern.stops, extend)
+        base = pdfGrayFunctionBody(&stops)
+    } else {
+        var stops = pdfPatternStops(&pattern.stops, extend)
+        base = pdfFunctionBody(&stops)
+    }
+    const geometry = pattern.geometry
+    const linear = pattern.kind == patternLinear()
+    var from = 0.0
+    var to = 1.0
+    var domain = "0 1"
+    if extend == 1 || extend == 2 {
+        const range = if linear { pdfLinearRange(geometry, box) } else { pdfRadialRange(geometry, box, pdfGradientTolerance(inverseOrIdentity(map))) }
+        const begin = wholeInt(reals.Clamped(reals.Floor(range[0]), -200.0, 200.0))
+        var end = wholeInt(reals.Clamped(reals.Ceil(range[1]), -200.0, 200.0))
+        if end <= begin { end = begin + 1 }
+        from = realOf(begin)
+        to = realOf(end)
+        base = pdfRepeatingFunction(base, begin, end, extend == 2)
+        domain = pdfReal(from) + " " + pdfReal(to)
+    } else {
+        const count = pattern.stops.len()
+        if count > 2 {
+            const first = gradientStop(&pattern.stops, 0)
+            const last = gradientStop(&pattern.stops, count - 1)
+            if first[0] < last[0] {
+                from = first[0]
+                to = last[0]
+                domain = pdfReal(from) + " " + pdfReal(to)
+            }
+        } else {
+            if count == 2 {
+                const first = gradientStop(&pattern.stops, 0)
+                const last = gradientStop(&pattern.stops, 1)
+                if first[0] < last[0] {
+                    from = first[0]
+                    to = last[0]
+                }
+            }
+        }
+    }
+    const space = if gray { "/DeviceGray" } else { "/DeviceRGB" }
+    const reach = if extend == 0 { "[false false]" } else { "[true true]" }
+    var coords = ""
+    if linear {
+        const dx = geometry[2] - geometry[0]
+        const dy = geometry[3] - geometry[1]
+        coords = pdfReal(geometry[0] + dx * from) + " " + pdfReal(geometry[1] + dy * from) + " " + pdfReal(geometry[0] + dx * to) + " " + pdfReal(geometry[1] + dy * to)
+    } else {
+        const dx = geometry[3] - geometry[0]
+        const dy = geometry[4] - geometry[1]
+        const dr = geometry[5] - geometry[2]
+        coords = pdfReal(geometry[0] + dx * from) + " " + pdfReal(geometry[1] + dy * from) + " " + pdfReal(reals.Larger(geometry[2] + dr * from, 0.0)) + " " + pdfReal(geometry[0] + dx * to) + " " + pdfReal(geometry[1] + dy * to) + " " + pdfReal(reals.Larger(geometry[2] + dr * to, 0.0))
+    }
+    "<< /ShadingType " + if linear { "2" } else { "3" } + " /ColorSpace " + space + " /Coords [" + coords + "] /Domain [" + domain + "] /Extend " + reach + " /Function " + base + " >>"
+}
+
+/// The image object of a surface, written once, with its opacity as a soft mask.
+fn pdfImageObject(&store canvasStore, &writer pdfWriter, surface u32, generation u32, smooth bool) u64 {
+    var index u64 = 0
+    while index < writer.images.len() {
+        const entry = visitArena<pdfImageEntry, pdfImageEntry>(&writer.images, index, fn(item pdfImageEntry) pdfImageEntry { item })
+        if entry.surface == surface && entry.generation == generation return entry.object
+        index += 1
+    }
+    const slot = u64.From(surface)
+    const taken = store.surfaces.take(slot) else { return 0 }
+    var record = taken
+    const width = record.pixels.width
+    const height = record.pixels.height
+    const planes = pdfImagePlanes(&record.pixels)
+    const alphaOnly = record.format == 2
+    store.surfaces.restore(slot, $record)
+    const size = " /Width " + format.I64(i64.From(width)) + " /Height " + format.I64(i64.From(height)) + " /BitsPerComponent 8" + if smooth { " /Interpolate true" } else { "" }
+    var mask = ""
+    if planes.translucent {
+        const alpha = pdfReserve(&writer)
+        pdfSetStream(&writer, alpha, "/Type /XObject /Subtype /Image /ColorSpace /DeviceGray" + size, planes.alpha)
+        mask = " /SMask " + pdfReference(alpha)
+    }
+    const object = pdfReserve(&writer)
+    const space = if alphaOnly || planes.gray { "/DeviceGray" } else { "/DeviceRGB" }
+    pdfSetStream(&writer, object, "/Type /XObject /Subtype /Image /ColorSpace " + space + size + mask, planes.color)
+    discard writer.images.add(pdfImageEntry { surface = surface generation = generation object = object })
+    object
+}
+
+struct pdfPlanes {
+    color own bytes.Bytes
+    alpha own bytes.Bytes
+    translucent bool
+    gray bool
+}
+
+fn pdfImagePlanes(&pixels texturePixels) pdfPlanes {
+    const count = u64.From(largerInt(pixels.width * pixels.height, 0)) else { 0 }
+    var translucent = false
+    var gray = true
+    var y = 0
+    while y < pixels.height {
+        var x = 0
+        while x < pixels.width {
+            const pixel = texturePixelAt(&pixels, x, y)
+            if pixel[3] != 255 { translucent = true }
+            if pixel[0] != pixel[1] || pixel[1] != pixel[2] { gray = false }
+            x += 1
+        }
+        y += 1
+    }
+    const channels u64 = if gray { 1 } else { 3 }
+    var color = bytes.FromText("")
+    var alpha = bytes.FromText("")
+    if count == 0 return pdfPlanes { color = color alpha = alpha translucent = false gray = gray }
+    const colorMemory = nativeZeroed(usize.From(count * channels))
+    const alphaMemory = nativeZeroed(usize.From(count))
+    // SAFETY: both allocations hold count cells of their channels; every write stays below that and they are released here.
+    unsafe {
+        const colors = pointerCast<*u8>(colorMemory)
+        const alphas = pointerCast<*u8>(alphaMemory)
+        var at usize = 0
+        var cell usize = 0
+        y = 0
+        while y < pixels.height {
+            var x = 0
+            while x < pixels.width {
+                const pixel = texturePixelAt(&pixels, x, y)
+                const opacity = u32.From(pixel[3])
+                *(alphas + cell) = pixel[3]
+                cell += 1
+                if gray {
+                    *(colors + at) = straightChannel(pixel[2], opacity)
+                    at += 1
+                } else {
+                    *(colors + at) = straightChannel(pixel[2], opacity)
+                    *(colors + at + 1) = straightChannel(pixel[1], opacity)
+                    *(colors + at + 2) = straightChannel(pixel[0], opacity)
+                    at += 3
+                }
+                x += 1
+            }
+            y += 1
+        }
+        const copied = bytes.CopyFromRaw(pointerCast<*const u8>(colorMemory), count * channels) else { bytes.FromText("") }
+        color = copied
+        const opacities = bytes.CopyFromRaw(pointerCast<*const u8>(alphaMemory), count) else { bytes.FromText("") }
+        alpha = opacities
+        nativeRelease(colorMemory)
+        nativeRelease(alphaMemory)
+    }
+    pdfPlanes { color = color alpha = alpha translucent = translucent gray = gray }
+}
+
+fn straightChannel(value u8, alpha u32) u8 {
+    if alpha == 255 return value
+    if alpha == 0 return 0
+    byteOf((u32.From(value) * 255 + alpha / 2) / alpha)
+}
+
+/// A recording as a transparency group; its operations are written in device space.
+fn pdfFormObject(&store canvasStore, &writer pdfWriter, surface u32, generation u32, box [4]f64) u64 {
+    const index = u64.From(surface)
+    const taken = store.surfaces.take(index) else { return 0 }
+    var record = taken
+    if !record.live || record.generation != generation {
+        store.surfaces.restore(index, $record)
+        return 0
+    }
+    var ops = replace record.vector.ops with newArena<vectorOp>()
+    store.surfaces.restore(index, $record)
+    var stream = newPdfStream(identityMatrix(), box)
+    pdfWriteOps(&store, &writer, &stream, &ops, false)
+    returnVectorOps(&store, surface, $ops)
+    pdfWriteForm(&writer, &stream, box)
+}
+
+fn pdfWriteForm(&writer pdfWriter, &stream pdfStream, box [4]f64) u64 {
+    if stream.clip != "" { pdfPut(&stream, "Q\n") }
+    const content = stream.content.Finish() else { "" }
+    const object = pdfReserve(&writer)
+    pdfSetStream(&writer, object, "/Type /XObject /Subtype /Form /BBox [" + pdfCornersText(box) + "] /Group << /S /Transparency /I true /CS /DeviceRGB >> /Resources " + pdfResourceText(&stream.resources), bytes.FromText(content))
+    object
+}
+
+/// Writes the operations; those before the last one PDF can not express become one image.
+fn pdfWriteOps(&store canvasStore, &writer pdfWriter, &stream pdfStream, &ops arena<vectorOp>, tagged bool) void {
+    var flattened u64 = 0
+    var index u64 = 0
+    while index < ops.len() {
+        const known = visitArena<vectorOp, bool>(&ops, index, fn(op vectorOp) bool { vectorOpAlways(op.kind) || pdfOperatorKnown(op.state.operator) })
+        index += 1
+        if !known { flattened = index }
+    }
+    if flattened > 0 { pdfWriteFlattened(&store, &writer, &stream, &ops, flattened) }
+    index = 0
+    while index < ops.len() {
+        const taken = ops.take(index) else {
+            index += 1
+            continue
+        }
+        var op = taken
+        if vectorOpAlways(op.kind) {
+            if tagged { pdfWriteTag(&writer, &stream, &op) }
+        } else {
+            if index >= flattened {
+                if tagged { pdfMark(&writer, &stream) }
+                if tagged { pdfGrowLink(&store, &writer, &op) }
+                pdfWriteOp(&store, &writer, &stream, &op)
+            }
+        }
+        ops.restore(index, $op)
+        index += 1
+    }
+    if tagged { pdfUnmark(&writer, &stream) }
+}
+
+fn pdfWriteFlattened(&store canvasStore, &writer pdfWriter, &stream pdfStream, &ops arena<vectorOp>, count u64) void {
+    const scale = writer.dpi / 72.0
+    const box = stream.box
+    const width = largerInt(wholeInt(reals.Ceil((box[2] - box[0]) * scale)), 1)
+    const height = largerInt(wholeInt(reals.Ceil((box[3] - box[1]) * scale)), 1)
+    const place = multiplyMatrix(scaleMatrix(scale, scale), translateMatrix(0.0 - box[0], 0.0 - box[1]))
+    const image = addCanvasSurface(&store, $newCanvasSurface(width, height))
+    replayOps(&store, &ops, count, image, place, .None)
+    const object = pdfImageObject(&store, &writer, image[0], image[1], true)
+    releaseCanvasSurface(&store, image[0], image[1])
+    if object == 0 return
+    pdfUse(&stream.resources.images, object)
+    pdfUseState(&writer, &stream, 1.0, 2, "")
+    const matrix = multiplyMatrix(inverseOrIdentity(place), svgMatrix { a = realOf(width) b = 0.0 c = 0.0 d = 0.0 - realOf(height) e = 0.0 f = realOf(height) })
+    pdfPut(&stream, "q " + pdfMatrixText(matrix) + " cm /x" + format.U64(object) + " Do Q\n")
+}
+
+fn pdfStrokeText(&state canvasGstate, scale f64) String {
+    var out = pdfNumber(state.lineWidth * scale) + " w " + if state.cap == capRound() { "1" } else { if state.cap == capSquare() { "2" } else { "0" } } + " J "
+    out = out + if state.join == joinRound() { "1" } else { if state.join == joinBevel() { "2" } else { "0" } } + " j " + pdfNumber(reals.Larger(state.miterLimit, 1.0)) + " M ["
+    var index u64 = 0
+    while index < state.dashes.len() {
+        out = out + if index > 0 { " " } else { "" } + pdfNumber(visitArena<f64, f64>(&state.dashes, index, fn(value f64) f64 { value }) * scale)
+        index += 1
+    }
+    out + "] " + pdfNumber(state.dashOffset * scale) + " d\n"
+}
+
+fn pdfWriteOp(&store canvasStore, &writer pdfWriter, &stream pdfStream, &op vectorOp) void {
+    if op.state.operator == 7 return
+    pdfClipTo(&stream, &op.state)
+    const tiled = op.kind == vectorStroke() || op.kind == vectorGlyphs()
+    const paint = pdfPaintOf(&store, &writer, &stream, op.state.source, op.state.sourceInverse, tiled)
+    if paint.kind == pdfPaintNothing() return
+    const operator = op.state.operator
+    var alpha = op.alpha * paint.alpha
+    var opened = false
+    if op.kind == vectorMask() {
+        const mask = pdfMaskText(&store, &writer, &stream, op.mask, op.maskInverse)
+        if mask == "" return
+        pdfPut(&stream, "q\n")
+        opened = true
+        const kept = stream.state
+        pdfUseState(&writer, &stream, 1.0, 2, mask)
+        stream.state = kept
+        const group = pdfPaintedForm(&writer, &stream, paint)
+        pdfUse(&stream.resources.images, group)
+        const nested = pdfReserve(&writer)
+        const object = pdfStateObject(&writer, alpha, operator, "")
+        pdfUse(&stream.resources.states, object)
+        pdfSetStream(&writer, nested, "/Type /XObject /Subtype /Form /BBox [" + pdfCornersText(stream.box) + "] /Group << /S /Transparency /CS /DeviceRGB >> /Resources << /XObject << /x" + format.U64(group) + " " + pdfReference(group) + " >> /ExtGState << /a" + format.U64(object) + " " + pdfReference(object) + " >> >>", bytes.FromText("/a" + format.U64(object) + " gs /x" + format.U64(group) + " Do\n"))
+        pdfUse(&stream.resources.images, nested)
+        pdfPut(&stream, "/x" + format.U64(nested) + " Do\nQ\n")
+        return
+    }
+    if paint.kind == pdfPaintObject() {
+        pdfPut(&stream, "q\n")
+        const kept = stream.state
+        pdfUseState(&writer, &stream, alpha, operator, "")
+        if op.kind == vectorFill() {
+            const path = pdfPathText(&op.path)
+            pdfPut(&stream, if path == "" { "0 0 0 0 re\n" } else { path } + if op.state.evenOdd { "W* n\n" } else { "W n\n" })
+        }
+        pdfUse(&stream.resources.images, paint.object)
+        pdfPut(&stream, pdfMatrixText(paint.matrix) + " cm /x" + format.U64(paint.object) + " Do\nQ\n")
+        stream.state = kept
+        return
+    }
+    pdfUseState(&writer, &stream, alpha, operator, paint.mask)
+    pdfSetColor(&stream, paint, op.kind == vectorStroke())
+    if op.kind == vectorPaint() { pdfPutBox(&stream) }
+    if op.kind == vectorFill() { pdfPut(&stream, pdfPathText(&op.path) + if op.state.evenOdd { "f*\n" } else { "f\n" }) }
+    if op.kind == vectorStroke() { pdfWriteStroke(&stream, &op) }
+    if op.kind == vectorGlyphs() { pdfWriteGlyphs(&writer, &stream, &op) }
+    discard opened
+}
+
+fn pdfWriteStroke(&stream pdfStream, &op vectorOp) void {
+    const scale = deviceScale(op.state.matrix)
+    if matrixKeepsShape(op.state.matrix) || scale == 0.0 {
+        pdfPut(&stream, pdfStrokeText(&op.state, scale) + pdfPathText(&op.path) + "S\n")
+        return
+    }
+    var linear = op.state.matrix
+    linear.e = 0.0
+    linear.f = 0.0
+    var path = transformedPath(&op.path, inverseOrIdentity(linear))
+    pdfPut(&stream, "q " + pdfMatrixText(linear) + " cm\n" + pdfStrokeText(&op.state, 1.0) + pdfPathText(&path) + "S Q\n")
+}
+
+fn pdfSetColor(&stream pdfStream, paint pdfPaint, stroke bool) void {
+    var wanted = ""
+    if paint.kind == pdfPaintSolid() {
+        wanted = pdfReal(paint.color[0]) + " " + pdfReal(paint.color[1]) + " " + pdfReal(paint.color[2]) + if stroke { " RG\n" } else { " rg\n" }
+    } else {
+        pdfUse(&stream.resources.patterns, paint.object)
+        wanted = if stroke { "/Pattern CS /p" } else { "/Pattern cs /p" } + format.U64(paint.object) + if stroke { " SCN\n" } else { " scn\n" }
+    }
+    if stroke {
+        if text.Equal(stream.stroke, wanted) return
+        stream.stroke = text.Copy(wanted)
+    } else {
+        if text.Equal(stream.fill, wanted) return
+        stream.fill = text.Copy(wanted)
+    }
+    pdfPut(&stream, wanted)
+}
+
+/// A form with the paint over the whole box, for drawing under a soft mask.
+fn pdfPaintedForm(&writer pdfWriter, &parent pdfStream, paint pdfPaint) u64 {
+    var stream = newPdfStream(identityMatrix(), parent.box)
+    if paint.kind == pdfPaintObject() {
+        pdfUse(&stream.resources.images, paint.object)
+        pdfPut(&stream, "q " + pdfMatrixText(paint.matrix) + " cm /x" + format.U64(paint.object) + " Do Q\n")
+    } else {
+        if paint.mask != "" { pdfUseState(&writer, &stream, 1.0, 2, paint.mask) }
+        pdfSetColor(&stream, paint, false)
+        pdfPutBox(&stream)
+    }
+    pdfWriteForm(&writer, &stream, parent.box)
+}
+
+fn pdfMaskText(&store canvasStore, &writer pdfWriter, &parent pdfStream, mask u32, inverse svgMatrix) String {
+    var stream = newPdfStream(identityMatrix(), parent.box)
+    const paint = pdfPaintOf(&store, &writer, &stream, mask, inverse, false)
+    if paint.kind == pdfPaintNothing() return ""
+    if paint.alpha < 1.0 { pdfUseState(&writer, &stream, paint.alpha, 2, paint.mask) }
+    if paint.kind == pdfPaintObject() {
+        pdfUse(&stream.resources.images, paint.object)
+        pdfPut(&stream, "q " + pdfMatrixText(paint.matrix) + " cm /x" + format.U64(paint.object) + " Do Q\n")
+    } else {
+        if paint.mask != "" && paint.alpha >= 1.0 { pdfUseState(&writer, &stream, 1.0, 2, paint.mask) }
+        pdfSetColor(&stream, paint, false)
+        pdfPutBox(&stream)
+    }
+    const form = pdfWriteForm(&writer, &stream, parent.box)
+    "<< /Type /Mask /S /Alpha /G " + pdfReference(form) + " >>"
+}
+
+/// The character code of a glyph standing for a text in the font of a face.
+fn pdfGlyphCode(&writer pdfWriter, font u64, glyph u32, value String) u64 {
+    const taken = writer.fonts.take(font) else { return 0 }
+    var record = taken
+    var index u64 = 1
+    while index < record.entries.len() {
+        const same = visitArena<pdfGlyphEntry, bool>(&record.entries, index, fn(item pdfGlyphEntry) bool capture(glyph, value) { item.glyph == glyph && text.Equal(item.value, value) })
+        if same {
+            writer.fonts.restore(font, $record)
+            return index
+        }
+        index += 1
+    }
+    const face = record.face
+    const advance = ui.Edit(fn(&state UiState) f64 capture(face, glyph) { faceAdvance(&state, face, glyph) })
+    discard record.entries.add($pdfGlyphEntry { glyph = glyph value = text.Copy(value) advance = advance })
+    writer.fonts.restore(font, $record)
+    index
+}
+
+fn faceAdvance(&state UiState, index u64, glyph u32) f64 {
+    var face = takeFace(&state, index)
+    var advance = 0.0
+    // SAFETY: the face is alive while it is taken and its slot is read right after loading.
+    unsafe {
+        const native = pointerFromAddress<*FreeTypeFace>(usize.From(face.face))
+        if ftLoadGlyphNative(native, glyph, 10) == 0 { advance = reals.Of((*(*native).Glyph).LinearHoriAdvance) / 65536.0 }
+    }
+    state.faces.restore(index, $face)
+    advance
+}
+
+fn pdfFontFor(&writer pdfWriter, face u64) u64 {
+    var index u64 = 0
+    while index < writer.fonts.len() {
+        if visitArena<pdfFont, u64>(&writer.fonts, index, fn(item pdfFont) u64 { item.face }) == face return index
+        index += 1
+    }
+    const object = pdfReserve(&writer)
+    var entries = newArena<pdfGlyphEntry>()
+    const advance = ui.Edit(fn(&state UiState) f64 capture(face) { faceAdvance(&state, face, 0) })
+    discard entries.add($pdfGlyphEntry { glyph = 0 value = "" advance = advance })
+    writer.fonts.add($pdfFont { face = face object = object entries = entries })
+}
+
+fn hexText(value u64, count i32) String {
+    const digits = "0123456789ABCDEF"
+    var out = ""
+    var shift = count - 1
+    while shift >= 0 {
+        const amount = u64.From(shift * 4) else { 0 }
+        const digit = (value >> amount) & 15
+        out = out + byteSlice(digits, digit, digit + 1)
+        shift -= 1
+    }
+    out
+}
+
+fn pdfWriteGlyphs(&writer pdfWriter, &stream pdfStream, &op vectorOp) void {
+    const count = op.glyphs.len()
+    if count == 0 return
+    const font = pdfFontFor(&writer, op.face)
+    const object = visitArena<pdfFont, u64>(&writer.fonts, font, fn(item pdfFont) u64 { item.object })
+    pdfUse(&stream.resources.fonts, object)
+    const linear = op.state.matrix
+    var out = text.NewBuilder()
+    discard out.Write("BT /f" + format.U64(object) + " " + pdfReal(op.fontSize) + " Tf\n")
+    var open = false
+    var penX = 0.0
+    var penY = 0.0
+    var index u64 = 0
+    while index < count {
+        const glyph = vectorGlyphAt(&op.glyphs, index)
+        index += 1
+        const value = byteSlice(op.content, u64.From(glyph.start), u64.From(glyph.end))
+        const code = pdfGlyphCode(&writer, font, glyph.glyph, value)
+        const advance = visitArena<pdfFont, f64>(&writer.fonts, font, fn(item pdfFont) f64 capture(code) { pdfEntryAdvance(item, code) })
+        if open && reals.Abs(glyph.y - penY) > 0.0005 {
+            discard out.Write(">] TJ\n")
+            open = false
+        }
+        if !open {
+            const origin = applyMatrix(linear, glyph.x, glyph.y)
+            const place = svgMatrix { a = linear.a b = linear.b c = 0.0 - linear.c d = 0.0 - linear.d e = origin[0] f = origin[1] }
+            discard out.Write(pdfMatrixText(place) + " Tm\n[<")
+            open = true
+            penX = glyph.x
+            penY = glyph.y
+        }
+        const gap = (penX - glyph.x) * 1000.0 / op.fontSize
+        if reals.Abs(gap) > 0.05 { discard out.Write("> " + pdfReal(reals.Rounded(gap * 1000.0) / 1000.0) + " <") }
+        discard out.Write(hexText(code, 4))
+        penX = glyph.x + pdfWidthOf(advance) * op.fontSize / 1000.0
+    }
+    if open { discard out.Write(">] TJ\n") }
+    discard out.Write("ET\n")
+    const built = out.Finish() else { "" }
+    pdfPut(&stream, built)
+}
+
+fn pdfWidthOf(advance f64) f64 {
+    reals.Rounded(advance * 1000.0) / 1000.0
+}
+
+fn pdfEntryAdvance(font pdfFont, code u64) f64 {
+    readArena<pdfGlyphEntry, f64>(font.entries, code, fn(item pdfGlyphEntry) f64 { item.advance })
+}
+
+/// The PostScript name of a face, or its family without spaces.
+fn facePostscriptName(&state UiState, index u64) String {
+    var face = takeFace(&state, index)
+    var name = ""
+    // SAFETY: the face is alive while it is taken; the name it answers is copied before the face is used again.
+    unsafe {
+        const found = ftPostscriptNameNative(pointerFromAddress<*FreeTypeFace>(usize.From(face.face)))
+        if !isNull(found) { name = wlTextAt(u64.From(pointerAddress(found))) }
+    }
+    if name == "" { name = text.Copy(face.family) }
+    state.faces.restore(index, $face)
+    var clean = ""
+    var at u64 = 0
+    while at < text.ByteLen(name) {
+        const byte = xmlByte(name, at)
+        if (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 45 { clean = clean + byteSlice(name, at, at + 1) }
+        at += 1
+    }
+    if clean == "" return "Font"
+    clean
+}
+
+fn utf16Hex(value String) String {
+    var out = ""
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const code = u64.From(utf8DecodeAt(value, index))
+        const step = utf8SequenceLength(utf8Byte(value, index))
+        index += step
+        if code < 65536 {
+            out = out + hexText(code, 4)
+        } else {
+            const rest = code - 65536
+            out = out + hexText(55296 + (rest >> 10), 4) + hexText(56320 + (rest & 1023), 4)
+        }
+    }
+    out
+}
+
+/// Writes the program, metrics and text map of every font used.
+fn pdfWriteFonts(&writer pdfWriter) void {
+    var index u64 = 0
+    while index < writer.fonts.len() {
+        const taken = writer.fonts.take(index) else {
+            index += 1
+            continue
+        }
+        var font = taken
+        const face = font.face
+        var charstrings = newArena<own bytes.Bytes>()
+        var bounds = [0.0, 0.0, 0.0, 0.0]
+        var widths = ""
+        var map = ""
+        var mapped = 0
+        var code u64 = 0
+        while code < font.entries.len() {
+            const entry = visitArena<pdfGlyphEntry, pdfGlyphEntry>(&font.entries, code, fn(item pdfGlyphEntry) pdfGlyphEntry { pdfGlyphEntry { glyph = item.glyph value = text.Copy(item.value) advance = item.advance } })
+            const glyph = entry.glyph
+            var outline = ui.Edit(fn(&state UiState) own arena<outlinePoint> capture(face, glyph) {
+                var design = takeFace(&state, face)
+                const found = design.GlyphOutline(glyph)
+                state.faces.restore(face, $design)
+                match found {
+                    None: newArena<outlinePoint>()
+                    Some(points): points
+                }
+            })
+            var point u64 = 0
+            while point < outline.len() {
+                const at = outlineAt(&outline, point)
+                bounds = [reals.Smaller(bounds[0], at.x), reals.Smaller(bounds[1], at.y), reals.Larger(bounds[2], at.x), reals.Larger(bounds[3], at.y)]
+                point += 1
+            }
+            const width = pdfWidthOf(entry.advance)
+            discard charstrings.add($cffCharstring(&outline, width))
+            widths = widths + if code > 0 { " " } else { "" } + pdfReal(width)
+            if entry.value != "" {
+                map = map + "1 beginbfchar\n<" + hexText(code, 4) + "> <" + utf16Hex(entry.value) + ">\nendbfchar\n"
+                mapped += 1
+            }
+            code += 1
+        }
+        const box = [wholeInt(reals.Floor(bounds[0])), wholeInt(reals.Floor(bounds[1])), wholeInt(reals.Ceil(bounds[2])), wholeInt(reals.Ceil(bounds[3]))]
+        const name = pdfSubsetTag(index) + "+" + ui.Edit(fn(&state UiState) String capture(face) { facePostscriptName(&state, face) })
+        const program = pdfReserve(&writer)
+        pdfSetStream(&writer, program, "/Subtype /CIDFontType0C", cffFont(name, &charstrings, box))
+        const boxText = format.I64(i64.From(box[0])) + " " + format.I64(i64.From(box[1])) + " " + format.I64(i64.From(box[2])) + " " + format.I64(i64.From(box[3]))
+        const slanted = text.Find(name, "Italic").IsSome() || text.Find(name, "Oblique").IsSome()
+        const flags = if slanted { "68" } else { "4" }
+        const descriptor = pdfAdd(&writer, "<< /Type /FontDescriptor /FontName /" + name + " /Flags " + flags + " /FontBBox [" + boxText + "] /ItalicAngle " + if slanted { "-12" } else { "0" } + " /Ascent " + format.I64(i64.From(box[3])) + " /Descent " + format.I64(i64.From(box[1])) + " /CapHeight " + format.I64(i64.From(box[3])) + " /StemV 80 /StemH 80 /FontFile3 " + pdfReference(program) + " >>")
+        const unicode = pdfReserve(&writer)
+        pdfSetStream(&writer, unicode, "", bytes.FromText("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n" + map + "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n"))
+        const descendant = pdfAdd(&writer, "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /" + name + " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor " + pdfReference(descriptor) + " /W [0 [" + widths + "]] >>")
+        pdfSet(&writer, font.object, "<< /Type /Font /Subtype /Type0 /BaseFont /" + name + " /Encoding /Identity-H /DescendantFonts [" + pdfReference(descendant) + "] /ToUnicode " + pdfReference(unicode) + " >>")
+        discard mapped
+        writer.fonts.restore(index, $font)
+        index += 1
+    }
+}
+
+fn pdfSubsetTag(index u64) String {
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    var out = ""
+    var rest = index * 1171 + 7
+    var place = 0
+    while place < 6 {
+        const letter = rest % 26
+        out = out + byteSlice(letters, letter, letter + 1)
+        rest = rest / 26 + 3
+        place += 1
+    }
+    out
+}

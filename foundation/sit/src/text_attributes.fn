@@ -39,6 +39,8 @@ enum TextAttr {
     UnderlineColor([3]u32)
     OverlineColor([3]u32)
     StrikethroughColor([3]u32)
+    /// The ink and logical rectangles of a shape: x, y, width and height in pango units, from the baseline.
+    Shape([8]i64)
 }
 
 fn copyTextAttr(value TextAttr) TextAttr {
@@ -79,6 +81,7 @@ fn copyTextAttr(value TextAttr) TextAttr {
         UnderlineColor(v): .UnderlineColor(v)
         OverlineColor(v): .OverlineColor(v)
         StrikethroughColor(v): .StrikethroughColor(v)
+        Shape(v): .Shape(v)
     }
 }
 
@@ -120,7 +123,17 @@ fn equalTextAttr(left TextAttr, right TextAttr) bool {
         UnderlineColor(v): match right { UnderlineColor(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
         OverlineColor(v): match right { OverlineColor(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
         StrikethroughColor(v): match right { StrikethroughColor(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
+        Shape(v): match right { Shape(w): sameShape(v, w) _: false }
     }
+}
+
+fn sameShape(left [8]i64, right [8]i64) bool {
+    var index usize = 0
+    while index < 8 {
+        if left[index] != right[index] return false
+        index += 1
+    }
+    true
 }
 
 /// A half-open UTF-8 byte range.
@@ -176,6 +189,7 @@ fn attrKind(value TextAttr) String {
         UnderlineColor(_): "underline-color"
         OverlineColor(_): "overline-color"
         StrikethroughColor(_): "strikethrough-color"
+        Shape(_): "shape"
     }
 }
 

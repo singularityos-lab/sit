@@ -1,0 +1,540 @@
+package sit
+
+import reals
+import std.bytes
+import std.format
+import std.text
+
+fn noElement() u64 { 18446744073709551615 }
+
+/// The value of a tag attribute: quoted, bracketed or bare; none when the name is missing.
+fn tagAttribute(attributes String, name String) Option<String> {
+    const total = text.ByteLen(attributes)
+    var at u64 = 0
+    while at < total {
+        while at < total && isFamilyPadding(attributes, at) && xmlByte(attributes, at) == 32 { at += 1 }
+        const start = at
+        while at < total && xmlByte(attributes, at) != 61 && xmlByte(attributes, at) != 32 { at += 1 }
+        const key = byteSlice(attributes, start, at)
+        while at < total && xmlByte(attributes, at) == 32 { at += 1 }
+        var value = "true"
+        if at < total && xmlByte(attributes, at) == 61 {
+            at += 1
+            while at < total && xmlByte(attributes, at) == 32 { at += 1 }
+            value = ""
+            if at < total && xmlByte(attributes, at) == 39 {
+                at += 1
+                while at < total && xmlByte(attributes, at) != 39 {
+                    if xmlByte(attributes, at) == 92 && at + 1 < total { at += 1 }
+                    const step = utf8SequenceLength(utf8Byte(attributes, at))
+                    value = value + byteSlice(attributes, at, at + step)
+                    at += step
+                }
+                at += 1
+            } else {
+                const close u64 = if at < total && xmlByte(attributes, at) == 91 { 93 } else { 32 }
+                const from = if close == 93 { at + 1 } else { at }
+                at = from
+                while at < total && xmlByte(attributes, at) != close { at += 1 }
+                value = byteSlice(attributes, from, at)
+                at += 1
+            }
+        }
+        if key != "" && text.Equal(key, name) return .Some(value)
+        if key == "" { at += 1 }
+    }
+    .None
+}
+
+fn tagNumbers(value String) own arena<f64> {
+    svgNumbers(value)
+}
+
+fn elementTag(name String) bool {
+    name != "cairo.dest" && name != "dest"
+}
+
+fn topElement(&writer pdfWriter) u64 {
+    if writer.open.len() == 0 return noElement()
+    const last = writer.open.len() - 1
+    numberAtU64(&writer.open, last)
+}
+
+/// Starts the marked content of the open structure element, unless it is already open.
+fn pdfMark(&writer pdfWriter, &stream pdfStream) void {
+    const top = topElement(&writer)
+    if top == writer.marked return
+    pdfUnmark(&writer, &stream)
+    if top == noElement() return
+    const number = writer.marks.len()
+    const taken = writer.elements.take(top) else { return }
+    var element = taken
+    const place = writer.page
+    const page = numberAtU64(&writer.pages, place)
+    element.kids = element.kids + " << /Type /MCR /Pg " + pdfReference(page) + " /MCID " + format.U64(number) + " >>"
+    element.page = page
+    const tag = pdfNameText(element.tag)
+    discard writer.marks.add(pdfReference(element.object))
+    writer.elements.restore(top, $element)
+    pdfPut(&stream, "/" + tag + " << /MCID " + format.U64(number) + " >> BDC\n")
+    writer.marked = top
+}
+
+fn pdfUnmark(&writer pdfWriter, &stream pdfStream) void {
+    if writer.marked == noElement() return
+    pdfPut(&stream, "EMC\n")
+    writer.marked = noElement()
+}
+
+fn pdfNameText(value String) String {
+    var out = ""
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const byte = xmlByte(value, index)
+        if (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 45 || byte == 46 || byte == 95 {
+            out = out + byteSlice(value, index, index + 1)
+        } else {
+            out = out + "#" + hexText(u64.From(byte), 2)
+        }
+        index += 1
+    }
+    out
+}
+
+fn pdfWriteTag(&writer pdfWriter, &stream pdfStream, &op vectorOp) void {
+    pdfUnmark(&writer, &stream)
+    if op.kind == vectorTagEnd() {
+        if !elementTag(op.content) return
+        if writer.open.len() > 0 { writer.open.truncate(writer.open.len() - 1) }
+        return
+    }
+    if !elementTag(op.content) {
+        const name = tagAttribute(op.attributes, "name") else { return }
+        const x = tagAttribute(op.attributes, "x") else { "0" }
+        const y = tagAttribute(op.attributes, "y") else { "0" }
+        discard writer.destinations.add($pdfDestination { name = name page = writer.page x = svgFirstNumber(x) y = svgFirstNumber(y) })
+        return
+    }
+    const parent = topElement(&writer)
+    const object = pdfReserve(&writer)
+    const current = writer.page
+    const page = numberAtU64(&writer.pages, current)
+    const index = writer.elements.add($pdfElement { tag = text.Copy(op.content) object = object parent = parent kids = "" page = page })
+    if parent != noElement() {
+        const taken = writer.elements.take(parent) else { return }
+        var owner = taken
+        owner.kids = owner.kids + " " + pdfReference(object)
+        writer.elements.restore(parent, $owner)
+    }
+    discard writer.open.add(index)
+    if op.content != "Link" {
+        writer.structured = true
+        return
+    }
+    const rects = tagAttribute(op.attributes, "rect")
+    match rects {
+        None: {
+            discard writer.links.add($pdfLink { page = writer.page box = [0.0, 0.0, 0.0, 0.0] attributes = text.Copy(op.attributes) element = index explicit = false object = 0 })
+        }
+        Some(list): {
+            var numbers = tagNumbers(list)
+            var at u64 = 0
+            while at + 3 < numbers.len() {
+                const x = numberAt(&numbers, at)
+                const y = numberAt(&numbers, at + 1)
+                discard writer.links.add($pdfLink {
+                    page = writer.page box = [x, y, x + numberAt(&numbers, at + 2), y + numberAt(&numbers, at + 3)]
+                    attributes = text.Copy(op.attributes) element = index explicit = true object = 0
+                })
+                at += 4
+            }
+        }
+    }
+}
+
+fn svgFirstNumber(value String) f64 {
+    var numbers = tagNumbers(value)
+    if numbers.len() == 0 return 0.0
+    numberAt(&numbers, 0)
+}
+
+/// A link without a rectangle covers what is drawn inside it.
+fn pdfGrowLink(&store canvasStore, &writer pdfWriter, &op vectorOp) void {
+    if writer.links.len() == 0 || writer.open.len() == 0 return
+    const last = writer.links.len() - 1
+    const taken = writer.links.take(last) else { return }
+    var link = taken
+    var inside = false
+    var index u64 = 0
+    while index < writer.open.len() {
+        if numberAtU64(&writer.open, index) == link.element { inside = true }
+        index += 1
+    }
+    if inside && !link.explicit && link.page == writer.page { link.box = uniteReal(link.box, vectorOpBounds(&store, &op)) }
+    writer.links.restore(last, $link)
+}
+
+/// A text string: plain when it is ASCII, UTF-16 otherwise.
+fn pdfTextString(value String) String {
+    var plain = true
+    var out = "("
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const byte = xmlByte(value, index)
+        if byte < 32 || byte > 126 { plain = false }
+        if byte == 40 || byte == 41 || byte == 92 { out = out + "\\" }
+        out = out + if byte > 126 { "?" } else { byteSlice(value, index, index + 1) }
+        index += 1
+    }
+    if plain return out + ")"
+    "<FEFF" + utf16Hex(value) + ">"
+}
+
+/// The target of a link: a place in the document or an address.
+fn pdfLinkTarget(&writer pdfWriter, attributes String) String {
+    match tagAttribute(attributes, "uri") {
+        None: {}
+        Some(address): { return "/A << /Type /Action /S /URI /URI " + pdfTextString(address) + " >>" }
+    }
+    match tagAttribute(attributes, "file") {
+        None: {}
+        Some(file): { return "/A << /Type /Action /S /GoToR /F " + pdfTextString(file) + " /D [0 /Fit] >>" }
+    }
+    match tagAttribute(attributes, "dest") {
+        None: {}
+        Some(name): { return "/Dest " + pdfTextString(name) }
+    }
+    const number = tagAttribute(attributes, "page") else { return "" }
+    const page = wholeInt(svgFirstNumber(number))
+    if page < 1 || wideOfInt(page) > writer.pages.len() return ""
+    const index = wideOfInt(page) - 1
+    const position = tagAttribute(attributes, "pos") else { "0 0" }
+    var at = tagNumbers(position)
+    const x = if at.len() > 0 { numberAt(&at, 0) } else { 0.0 }
+    const y = if at.len() > 1 { numberAt(&at, 1) } else { 0.0 }
+    "/Dest " + pdfPlace(&writer, index, x, y)
+}
+
+fn pdfPlace(&writer pdfWriter, page u64, x f64, y f64) String {
+    const height = numberAt(&writer.heights, page)
+    "[" + pdfReference(numberAtU64(&writer.pages, page)) + " /XYZ " + pdfNumber(x) + " " + pdfNumber(height - y) + " 0]"
+}
+
+/// Writes every page of the surface and what surrounds them; false when the file can not be written.
+fn writePdfDocument(&store canvasStore, &vector vectorSurface) bool {
+    var writer = newPdfWriter(vector.dpi)
+    const catalog = pdfReserve(&writer)
+    const tree = pdfReserve(&writer)
+    var index u64 = 0
+    while index < vector.pages.len() {
+        const height = visitArena<vectorPage, f64>(&vector.pages, index, fn(page vectorPage) f64 { page.height })
+        discard writer.pages.add(pdfReserve(&writer))
+        discard writer.heights.add(height)
+        index += 1
+    }
+    var heads = newArena<String>()
+    var parents = ""
+    var key u64 = 0
+    var kids = ""
+    var labels = ""
+    var labelled = false
+    index = 0
+    while index < vector.pages.len() {
+        const taken = vector.pages.take(index) else {
+            index += 1
+            continue
+        }
+        var page = taken
+        writer.page = index
+        writer.marks = newArena<String>()
+        const box = [0.0, 0.0, page.width, page.height]
+        const flip = svgMatrix { a = 1.0 b = 0.0 c = 0.0 d = -1.0 e = 0.0 f = page.height }
+        var stream = newPdfStream(flip, box)
+        pdfPut(&stream, pdfMatrixText(flip) + " cm\n")
+        pdfWriteOps(&store, &writer, &stream, &page.ops, true)
+        if stream.clip != "" { pdfPut(&stream, "Q\n") }
+        const written = stream.content.Finish() else { "" }
+        const content = pdfReserve(&writer)
+        pdfSetStream(&writer, content, "", bytes.FromText(written))
+        const object = numberAtU64(&writer.pages, index)
+        var head = "<< /Type /Page /Parent " + pdfReference(tree) + " /MediaBox [0 0 " + pdfNumber(page.width) + " " + pdfNumber(page.height) + "] /Contents " + pdfReference(content) + " /Group << /Type /Group /S /Transparency /I true /CS /DeviceRGB >> /Resources " + pdfResourceText(&stream.resources)
+        if writer.marks.len() > 0 {
+            head = head + " /StructParents " + format.U64(key)
+            var list = ""
+            var mark u64 = 0
+            while mark < writer.marks.len() {
+                list = list + " " + visitArena<String, String>(&writer.marks, mark, fn(item String) String { text.Copy(item) })
+                mark += 1
+            }
+            parents = parents + " " + format.U64(key) + " [" + list + " ]"
+            key += 1
+        }
+        discard heads.add($head)
+        kids = kids + " " + pdfReference(object)
+        if page.label != "" { labelled = true }
+        labels = labels + " " + format.U64(index) + " << /P " + pdfTextString(page.label) + " >>"
+        vector.pages.restore(index, $page)
+        index += 1
+    }
+    var annotations = newArena<String>()
+    index = 0
+    while index < vector.pages.len() {
+        discard annotations.add("")
+        index += 1
+    }
+    index = 0
+    while index < writer.links.len() {
+        const taken = writer.links.take(index) else {
+            index += 1
+            continue
+        }
+        const link = taken
+        const target = pdfLinkTarget(&writer, link.attributes)
+        if target != "" && link.box[2] > link.box[0] && link.box[3] > link.box[1] {
+            const height = numberAt(&writer.heights, link.page)
+            var head = "<< /Type /Annot /Subtype /Link /Rect [" + pdfNumber(link.box[0]) + " " + pdfNumber(height - link.box[3]) + " " + pdfNumber(link.box[2]) + " " + pdfNumber(height - link.box[1]) + "] /Border [0 0 0] /F 4 " + target
+            if writer.structured {
+                head = head + " /StructParent " + format.U64(key)
+                parents = parents + " " + format.U64(key) + " " + pdfElementReference(&writer, link.element)
+                key += 1
+            }
+            const object = pdfAdd(&writer, head + " >>")
+            if writer.structured {
+                const pageObject = numberAtU64(&writer.pages, link.page)
+                pdfAddKid(&writer, link.element, " << /Type /OBJR /Pg " + pdfReference(pageObject) + " /Obj " + pdfReference(object) + " >>")
+            }
+            const known = annotations.take(link.page) else { "" }
+            annotations.restore(link.page, known + " " + pdfReference(object))
+        }
+        writer.links.restore(index, $link)
+        index += 1
+    }
+    index = 0
+    while index < vector.pages.len() {
+        const head = visitArena<String, String>(&heads, index, fn(item String) String { text.Copy(item) })
+        const list = visitArena<String, String>(&annotations, index, fn(item String) String { text.Copy(item) })
+        const object = numberAtU64(&writer.pages, index)
+        pdfSet(&writer, object, head + if list == "" { "" } else { " /Annots [" + list + " ]" } + " >>")
+        index += 1
+    }
+    pdfWriteFonts(&writer)
+    pdfSet(&writer, tree, "<< /Type /Pages /Kids [" + kids + " ] /Count " + format.U64(vector.pages.len()) + " >>")
+    var head = "<< /Type /Catalog /Pages " + pdfReference(tree)
+    if labelled { head = head + " /PageLabels << /Nums [" + labels + " ] >>" }
+    const names = pdfDestinationTree(&writer)
+    if names != "" { head = head + " /Names << /Dests << /Names [" + names + " ] >> >>" }
+    const outlines = pdfWriteOutlines(&writer, &vector)
+    if outlines != 0 { head = head + " /Outlines " + pdfReference(outlines) + " /PageMode /UseOutlines" }
+    if writer.structured { head = head + " /MarkInfo << /Marked true >> /StructTreeRoot " + pdfReference(pdfWriteStructure(&writer, parents, key)) }
+    pdfSet(&writer, catalog, head + " >>")
+    const info = pdfAdd(&writer, pdfInformation(&vector))
+    const document = pdfAssemble(&writer, catalog, info, vector.version)
+    writeCanvasFile(vector.path, document)
+}
+
+fn pdfElementReference(&writer pdfWriter, element u64) String {
+    pdfReference(visitArena<pdfElement, u64>(&writer.elements, element, fn(item pdfElement) u64 { item.object }))
+}
+
+fn pdfAddKid(&writer pdfWriter, element u64, kid String) void {
+    const taken = writer.elements.take(element) else { return }
+    var record = taken
+    record.kids = record.kids + kid
+    writer.elements.restore(element, $record)
+}
+
+fn pdfWriteStructure(&writer pdfWriter, parents String, next u64) u64 {
+    const root = pdfReserve(&writer)
+    var kids = ""
+    var index u64 = 0
+    while index < writer.elements.len() {
+        const taken = writer.elements.take(index) else {
+            index += 1
+            continue
+        }
+        const element = taken
+        const parent = if element.parent == noElement() { pdfReference(root) } else { pdfElementReference(&writer, element.parent) }
+        if element.parent == noElement() { kids = kids + " " + pdfReference(element.object) }
+        pdfSet(&writer, element.object, "<< /Type /StructElem /S /" + pdfNameText(element.tag) + " /P " + parent + " /Pg " + pdfReference(element.page) + " /K [" + element.kids + " ] >>")
+        writer.elements.restore(index, $element)
+        index += 1
+    }
+    pdfSet(&writer, root, "<< /Type /StructTreeRoot /K [" + kids + " ] /ParentTree << /Nums [" + parents + " ] >> /ParentTreeNextKey " + format.U64(next) + " >>")
+    root
+}
+
+fn textLess(a String, b String) bool {
+    const shorter = if text.ByteLen(a) < text.ByteLen(b) { text.ByteLen(a) } else { text.ByteLen(b) }
+    var index u64 = 0
+    while index < shorter {
+        const x = xmlByte(a, index)
+        const y = xmlByte(b, index)
+        if x != y return x < y
+        index += 1
+    }
+    text.ByteLen(a) < text.ByteLen(b)
+}
+
+fn pdfDestinationTree(&writer pdfWriter) String {
+    var out = ""
+    var previous = ""
+    var started = false
+    var written u64 = 0
+    while written < writer.destinations.len() {
+        var best Option<u64> = .None
+        var name = ""
+        var index u64 = 0
+        while index < writer.destinations.len() {
+            const candidate = visitArena<pdfDestination, String>(&writer.destinations, index, fn(item pdfDestination) String { text.Copy(item.name) })
+            if (!started || textLess(previous, candidate)) && (best.IsNone() || textLess(candidate, name)) {
+                best = .Some(index)
+                name = candidate
+            }
+            index += 1
+        }
+        const chosen = best else { return out }
+        const page = visitArena<pdfDestination, u64>(&writer.destinations, chosen, fn(item pdfDestination) u64 { item.page })
+        const place = visitArena<pdfDestination, [2]f64>(&writer.destinations, chosen, fn(item pdfDestination) [2]f64 { [item.x, item.y] })
+        out = out + " " + pdfTextString(name) + " " + pdfPlace(&writer, page, place[0], place[1])
+        previous = name
+        started = true
+        written += 1
+    }
+    out
+}
+
+fn vectorOutlineAt(&outlines arena<vectorOutline>, index u64) vectorOutline {
+    visitArena<vectorOutline, vectorOutline>(&outlines, index, fn(item vectorOutline) vectorOutline { vectorOutline { parent = item.parent title = text.Copy(item.title) link = text.Copy(item.link) flags = item.flags } })
+}
+
+fn pdfWriteOutlines(&writer pdfWriter, &vector vectorSurface) u64 {
+    const count = vector.outlines.len()
+    if count == 0 return 0
+    const root = pdfReserve(&writer)
+    const first = writer.objects.len() + 1
+    var index u64 = 0
+    while index < count {
+        discard pdfReserve(&writer)
+        index += 1
+    }
+    index = 0
+    while index <= count {
+        var children = newArena<u64>()
+        var child u64 = 0
+        while child < count {
+            if wideOfInt(vectorOutlineAt(&vector.outlines, child).parent) == index { discard children.add(child) }
+            child += 1
+        }
+        var place u64 = 0
+        while place < children.len() {
+            const at = numberAtU64(&children, place)
+            const entry = vectorOutlineAt(&vector.outlines, at)
+            const parent = if index == 0 { root } else { first + index - 1 }
+            var body = "<< /Title " + pdfTextString(entry.title) + " /Parent " + pdfReference(parent) + " " + pdfLinkTarget(&writer, entry.link)
+            if place > 0 { body = body + " /Prev " + pdfReference(first + numberAtU64(&children, place - 1)) }
+            if place + 1 < children.len() { body = body + " /Next " + pdfReference(first + numberAtU64(&children, place + 1)) }
+            const bold = if (entry.flags & 2) != 0 { 2 } else { 0 }
+            const style = bold + if (entry.flags & 4) != 0 { 1 } else { 0 }
+            if style != 0 { body = body + " /F " + format.I64(i64.From(style)) }
+            var down = newArena<u64>()
+            child = 0
+            while child < count {
+                if wideOfInt(vectorOutlineAt(&vector.outlines, child).parent) == at + 1 { discard down.add(child) }
+                child += 1
+            }
+            const depth = down.len()
+            if depth > 0 {
+                body = body + " /First " + pdfReference(first + numberAtU64(&down, 0)) + " /Last " + pdfReference(first + numberAtU64(&down, depth - 1)) + " /Count " + if (entry.flags & 1) != 0 { "" } else { "-" } + format.U64(depth)
+            }
+            pdfSet(&writer, first + at, body + " >>")
+            place += 1
+        }
+        const width = children.len()
+        if index == 0 && width > 0 {
+            pdfSet(&writer, root, "<< /Type /Outlines /First " + pdfReference(first + numberAtU64(&children, 0)) + " /Last " + pdfReference(first + numberAtU64(&children, width - 1)) + " /Count " + format.U64(width) + " >>")
+        }
+        index += 1
+    }
+    root
+}
+
+fn pdfInformation(&vector vectorSurface) String {
+    var out = "<< /Producer (Singularity Toolkit)"
+    var index u64 = 0
+    while index < vector.metadata.len() {
+        const entry = visitArena<[2]String, [2]String>(&vector.metadata, index, fn(item [2]String) [2]String { [text.Copy(item[0]), text.Copy(item[1])] })
+        var later = false
+        var other = index + 1
+        while other < vector.metadata.len() {
+            if visitArena<[2]String, bool>(&vector.metadata, other, fn(item [2]String) bool capture(entry) { text.Equal(item[0], entry[0]) }) { later = true }
+            other += 1
+        }
+        index += 1
+        if later || entry[1] == "" continue
+        const date = entry[0] == "CreationDate" || entry[0] == "ModDate"
+        out = out + " /" + pdfNameText(entry[0]) + " " + pdfTextString(if date { pdfDate(entry[1]) } else { text.Copy(entry[1]) })
+    }
+    out + " >>"
+}
+
+/// An ISO 8601 date the way PDF writes it.
+fn pdfDate(value String) String {
+    var digits = ""
+    var zone = ""
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const byte = xmlByte(value, index)
+        if index >= 19 && (byte == 43 || byte == 45 || byte == 90) {
+            zone = if byte == 90 { "Z" } else { byteSlice(value, index, index + 1) }
+        } else {
+            if byte >= 48 && byte <= 57 {
+                if zone == "" {
+                    digits = digits + byteSlice(value, index, index + 1)
+                } else {
+                    zone = zone + byteSlice(value, index, index + 1)
+                    if text.ByteLen(zone) == 3 { zone = zone + "'" }
+                }
+            }
+        }
+        index += 1
+    }
+    "D:" + digits + zone
+}
+
+fn pdfAssemble(&writer pdfWriter, catalog u64, info u64, version u8) own bytes.Bytes {
+    var out = newByteSink()
+    out.writeText("%PDF-1." + format.U8(version) + "\n%")
+    for byte in [181, 237, 174, 251, 10] {
+        const value = u32.From(byte) else { 0 }
+        out.put(value)
+    }
+    var offsets = newArena<u64>()
+    var index u64 = 0
+    while index < writer.objects.len() {
+        const taken = writer.objects.take(index) else {
+            index += 1
+            continue
+        }
+        const object = taken
+        discard offsets.add(out.length)
+        out.writeText(format.U64(index + 1) + " 0 obj\n" + if object.head == "" { "null" } else { text.Copy(object.head) })
+        if object.streamed {
+            out.writeText("\nstream\n")
+            out.write(object.stream)
+            out.writeText("\nendstream")
+        }
+        out.writeText("\nendobj\n")
+        writer.objects.restore(index, $object)
+        index += 1
+    }
+    const start = out.length
+    out.writeText("xref\n0 " + format.U64(writer.objects.len() + 1) + "\n0000000000 65535 f \n")
+    index = 0
+    while index < offsets.len() {
+        const digits = format.U64(numberAtU64(&offsets, index) + 10000000000)
+        out.writeText(byteSlice(digits, 1, 11) + " 00000 n \n")
+        index += 1
+    }
+    out.writeText("trailer\n<< /Size " + format.U64(writer.objects.len() + 1) + " /Root " + pdfReference(catalog) + " /Info " + pdfReference(info) + " >>\nstartxref\n" + format.U64(start) + "\n%%EOF\n")
+    out.finish()
+}

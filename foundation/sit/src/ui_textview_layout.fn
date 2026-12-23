@@ -138,6 +138,9 @@ struct tvDisplay {
     chars i32
     contentChars i32
     layoutText String
+    /// Lines follow pango to the unit: spaces grow by their width and lines without a width still end at a separator.
+    typeset bool = false
+    justifyLast bool = false
     tabs own arena<labelTab>
     charBytes own arena<u32>
     visible own arena<bool>
@@ -193,6 +196,9 @@ fn tvUnderlineLow() u8 { 3 }
 fn tvUnderlineError() u8 { 4 }
 
 fn tvShapeNone() u8 { 0 }
+
+/// The missing code of a cluster a shape attribute covers.
+fn shapeMarker() u32 { 4294967295 }
 fn tvShapeChild() u8 { 1 }
 fn tvShapePaintable() u8 { 2 }
 
@@ -345,6 +351,7 @@ fn tvDefaultAttrs(&state UiState, slot u32, params tvLayoutParams) tvAttrs {
 
 /// The pixel size of a font size in points at the sit-xft-dpi resolution.
 fn tvPointsToPixels(&state UiState, points f64) f64 {
+    if state.typesetting return points
     const dpiSetting = propertyNumber(&state, "sit-xft-dpi")
     var dpi = 96.0
     if dpiSetting > 0 {
@@ -479,7 +486,7 @@ fn tvFamilyOf(&state UiState, attrs tvAttrs, family String) String {
 /// The underline or strikethrough of a font as pango gives it: pango_quantize_line_geometry only
 /// for hinted metrics, which GTK turns on with gtk-font-rendering manual and gtk-hint-font-metrics.
 fn fontLineGeometry(&state UiState, thickness i64, position i64) [2]i64 {
-    if propertyNumber(&state, "sit-font-rendering") == 1 && propertyNumber(&state, "sit-hint-font-metrics") != 0 return tvQuantizeLine(thickness, position)
+    if !state.typesetting && propertyNumber(&state, "sit-font-rendering") == 1 && propertyNumber(&state, "sit-hint-font-metrics") != 0 return tvQuantizeLine(thickness, position)
     [thickness, position]
 }
 
@@ -938,7 +945,7 @@ fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64, index u64) i64 {
 fn tvClusterExtents(&display tvDisplay, cluster tvCluster) [2]i64 {
     if cluster.shape != tvShapeNone() return [cluster.shapeHeight, 0]
     const style = tvStyleAt(&display.styles, u64.From(cluster.style))
-    if cluster.missingHeight > 0 {
+    if cluster.missingHeight > 0 || cluster.missing == shapeMarker() {
         const ascent = cluster.missingAscent + style.rise
         return [ascent, cluster.missingHeight - ascent]
     }
@@ -1052,7 +1059,7 @@ fn breakTextLinesUntil(&display tvDisplay, para tvAttrs, wrapWidth i64, lastLine
     while index < lineCount {
         var line = tvLineAt(&display.lines, index)
         const last = index + 1 == lineCount
-        if para.justification == .Fill && display.wrapped && !last {
+        if para.justification == .Fill && display.wrapped && (!last || display.justifyLast) {
             tvJustifyLine(&display, &line, layoutWidth)
         }
         var x i64 = 0
@@ -1104,7 +1111,15 @@ fn breakTextLinesUntil(&display tvDisplay, para tvAttrs, wrapWidth i64, lastLine
 /// The cluster index where a line starting at start ends for limit, as pango breaks by wrap mode.
 fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
     const count = display.clusters.len()
-    if limit < 0 return count
+    if limit < 0 {
+        if !display.typeset return count
+        var last = start
+        while last < count {
+            last += 1
+            if tvClusterAt(&display.clusters, last - 1).mandatoryBreak return last
+        }
+        return count
+    }
     var used i64 = 0
     var lastBreak = start
     var lastChar = start
@@ -1205,6 +1220,42 @@ fn tvLineFrom(&display tvDisplay, para tvAttrs, from u64, to u64, wrappedHere bo
 }
 
 /// pango_layout_justify: the free width shared out over the line's inner spaces.
+/// justify_words, or justify_clusters on a line without spaces: the room goes to spaces by their width.
+fn tvJustifyByWidth(&display tvDisplay, &line tvLine, lastInk u64, extra i64) void {
+    var total i64 = 0
+    var index = line.first
+    while index < lastInk {
+        const cluster = tvClusterAt(&display.clusters, index)
+        if cluster.space && !cluster.tab { total += cluster.advance }
+        index += 1
+    }
+    const words = total > 0
+    if !words {
+        if lastInk <= line.first return
+        const gaps = i64.From(lastInk - line.first) else { return }
+        total = gaps
+    }
+    var seen i64 = 0
+    var added i64 = 0
+    var shift i64 = 0
+    index = line.first
+    while index < line.last {
+        var cluster = tvClusterAt(&display.clusters, index)
+        cluster.x += shift
+        const counts = index < lastInk && (!words || (cluster.space && !cluster.tab))
+        if counts {
+            seen += if words { cluster.advance } else { 1 }
+            const adjustment = seen * extra / total - added
+            added += adjustment
+            cluster.advance += adjustment
+            shift += adjustment
+        }
+        setArenaValue<tvCluster>(&display.clusters, index, cluster)
+        index += 1
+    }
+    line.width += added
+}
+
 fn tvJustifyLine(&display tvDisplay, &line tvLine, layoutWidth i64) void {
     const extra = layoutWidth - line.width
     if extra <= 0 return
@@ -1224,6 +1275,10 @@ fn tvJustifyLine(&display tvDisplay, &line tvLine, layoutWidth i64) void {
             spaces += 1
         }
         index += 1
+    }
+    if display.typeset {
+        tvJustifyByWidth(&display, &line, lastInk, extra)
+        return
     }
     if spaces == 0 return
     var added i64 = 0

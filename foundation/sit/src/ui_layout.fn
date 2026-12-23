@@ -1377,7 +1377,14 @@ fn textAttrSignature(value TextAttr) String {
         UnderlineColor(v): "uc=" + rgbSignature(v)
         OverlineColor(v): "oc=" + rgbSignature(v)
         StrikethroughColor(v): "kc=" + rgbSignature(v)
+        Shape(v): "sp=" + shapeSignature(v)
     }
+}
+
+fn shapeSignature(value [8]i64) String {
+    var out = ""
+    for part in value { out = out + format.I64(part) + "," }
+    out
 }
 
 fn rgbSignature(value [3]u32) String {
@@ -1600,7 +1607,8 @@ fn cachedTextFace(&state UiState, family String, weight u32, fontStyle u8, size 
 }
 
 fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64, hinting bool, stretch i32, language String, gravity u8, privatePath String, code Option<u32>) Option<u64> {
-    const prefix = if hinting { "" } else { "unhinted|" }
+    const hinted = hinting && !state.typesetting
+    const prefix = if hinted { "" } else { "unhinted|" }
     const base = prefix + format.U8(gravity) + "|" + format.I32(stretch) + "|" + language + "|" + family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + format.U64(reals.Bits(size)) + "|" + features
     var key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + format.U64(reals.Bits(reals.Rounded(size * factorX * 64.0))) + "x" + format.U64(reals.Bits(reals.Rounded(size * factorY * 64.0))) }
     if privatePath != "" {
@@ -1615,7 +1623,7 @@ fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, siz
     const matched = matchFontPatternIn(family, f64.From(weight), fontStyle != 0, stretch, language, privatePath, code) else { return .None }
     const opened = openMatchedFace(matched, size * factorY, width, features, language, gravity) else { return .None }
     var face = opened
-    if !hinting { face.hinting = false }
+    if !hinted { face.hinting = false }
     const added = state.faces.add($face)
     nameIndexSet(&state.faceKeys, key, added)
     .Some(added)

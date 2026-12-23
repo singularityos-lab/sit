@@ -45,6 +45,8 @@ struct layoutRun {
     font u64
     dots bool
     tab bool
+    shapeAscent i64 = 0
+    shapeHeight i64 = 0
 }
 
 fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
@@ -106,6 +108,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     const initialSize = attrs.size
     var chosen = text.Copy(family)
     var settings = text.Copy(features)
+    var axes = ""
     var gravity u8 = 0
     var explicitGravity = false
     var hint = "natural"
@@ -134,6 +137,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
         match attr {
             FontDesc(value): {
                 const desc = parseFontDescription(value)
+                axes = axisSettings(fontAxes(value))
                 if desc.family != "" { chosen = text.Copy(desc.family) }
                 if desc.size > 0.0 {
                     attrs.size = if desc.absolute { desc.size } else { tvPointsToPixels(&state, desc.size) }
@@ -243,6 +247,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
         attrs.size = initialSize
         attrs.scale = 1.0
     }
+    settings = settings + axes
     if attrs.letterSpacing != 0 { settings = settings + ",liga=0,clig=0,dlig=0,hlig=0" }
     const units = tvPointsToPixels(&state, 1.0)
     if attrs.scale != 1.0 {
@@ -351,6 +356,22 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
             }
         }
         None: {}
+    }
+    match iter.Get("shape") {
+        None: {}
+        Some(prop): {
+            match prop {
+                Shape(rect): {
+                    discard display.clusters.add(tvCluster {
+                        noBreak = false hyphen = 0 missing = shapeMarker() start = tvU32OfWide(start) end = tvU32OfWide(end)
+                        missingAscent = 0 - rect[5] missingHeight = rect[7] advance = rect[6] x = 0 style = primary space = false breakAfter = false
+                        tab = false shape = tvShapeNone() shapeHeight = 0 anchor = 0
+                    })
+                    return
+                }
+                _: {}
+            }
+        }
     }
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
     const original = tvStyleAt(&display.styles, u64.From(primary))

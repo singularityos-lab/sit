@@ -324,6 +324,10 @@ struct layoutBase {
     features String
     interactive bool
     tabs own arena<labelTab>
+    typeset bool = false
+    /// 0 follows the text, 1 is left to right, 2 right to left.
+    direction u8 = 0
+    justifyLast bool = false
 }
 
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8, lines i32, single bool, cells bool) textLayout {
@@ -378,7 +382,9 @@ fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, wid
             tabIndex += 1
         }
         display.layoutText = text.Copy(value)
-        display.rtl = textBaseDirectionRtl(value)
+        display.rtl = if source.direction == 0 { textBaseDirectionRtl(value) } else { source.direction == 2 }
+        display.typeset = source.typeset
+        display.justifyLast = source.justifyLast
         var levels = paragraphLevels(value, display.rtl)
         display.wrapped = wrap && width >= 0
         const firstFont = result.fonts.len()
@@ -398,7 +404,7 @@ fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, wid
             shapeLayoutRange(&state, &result, &display, &levels, &iter, firstFont, id, appearance.attrs, pos - start, limit - start)
             pos = limit
         }
-        if display.wrapped {
+        if display.wrapped || display.typeset {
             tvMarkClusterBreaks(&display)
             var first u64 = 0
             while first < display.clusters.len() {
@@ -482,7 +488,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
                 line.gapStart = shift + cluster.start
                 line.gapEnd = shift + last
             }
-            if !dots && cluster.missing != 0 && cluster.missing != 9251 { layout.unknownGlyphs += 1 }
+            if !dots && cluster.missing != 0 && cluster.missing != 9251 && cluster.missing != shapeMarker() { layout.unknownGlyphs += 1 }
             while cluster.missing == 0 && !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
                 const next = tvClusterAt(&display.clusters, pos)
                 if next.missing != 0 || next.tab || next.style != cluster.style break
@@ -520,6 +526,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
                 start = shift + cluster.start end = shift + last line = layout.lines.len()
                 x = cluster.x width = advance style = style font = firstFont + u64.From(cluster.style)
                 dots = dots tab = cluster.tab missing = cluster.missing
+                shapeAscent = cluster.missingAscent shapeHeight = cluster.missingHeight
             })
         }
         if line.width > layout.width { layout.width = line.width }

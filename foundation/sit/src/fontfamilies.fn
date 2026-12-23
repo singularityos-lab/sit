@@ -1,0 +1,54 @@
+package sit
+
+extern c fn fcObjectSetCreateNative() *void as FcObjectSetCreate
+extern c fn fcObjectSetAddNative(set *void, name *const u8) i32 as FcObjectSetAdd
+extern c fn fcObjectSetDestroyNative(set *void) void as FcObjectSetDestroy
+extern c fn fcFontListNative(config *void, pattern *void, set *void) *void as FcFontList
+extern c fn fcFontSetDestroyNative(set *void) void as FcFontSetDestroy
+
+/// The head of an FcFontSet.
+@layout(c)
+struct FontSetHead {
+    Count i32
+    Room i32
+    Fonts **void
+}
+
+/// pango_font_map_list_families: hands every family with a scalable font to visit, a family once for every font of it,
+/// then the generic names Pango adds.
+fn VisitFontFamilies(visit fn(String) void) void {
+    // SAFETY: the pattern, the object set and the font set are created and destroyed inside this block; the names belong
+    // to the font set and are copied before it goes.
+    unsafe {
+        discard fcInitNative()
+        const pattern = fcPatternCreateNative()
+        const wanted = fcObjectSetCreateNative()
+        if !isNull(pattern) && !isNull(wanted) {
+            discard fcObjectSetAddNative(wanted, cString("family"))
+            discard fcObjectSetAddNative(wanted, cString("scalable"))
+            const found = fcFontListNative(null<*void>(), pattern, wanted)
+            if !isNull(found) {
+                const head = pointerCast<*FontSetHead>(found)
+                const count = usize.From((*head).Count) else { 0 }
+                var index usize = 0
+                while index < count {
+                    const font = *((*head).Fonts + index)
+                    var scalable i32 = 0
+                    discard fcPatternGetBoolNative(font, cString("scalable"), 0, addressOf(scalable))
+                    var name = null<*u8>()
+                    if scalable != 0 && fcPatternGetStringNative(font, cString("family"), 0, addressOf(name)) == 0 {
+                        visit(wlTextAt(u64.From(pointerAddress(name))))
+                    }
+                    index += 1
+                }
+                fcFontSetDestroyNative(found)
+            }
+        }
+        if !isNull(wanted) { fcObjectSetDestroyNative(wanted) }
+        if !isNull(pattern) { fcPatternDestroyNative(pattern) }
+    }
+    visit("Sans")
+    visit("Serif")
+    visit("Monospace")
+    visit("System-ui")
+}

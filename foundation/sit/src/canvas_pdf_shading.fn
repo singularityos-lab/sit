@@ -1,0 +1,492 @@
+package sit
+
+import reals
+import std.format
+
+fn pdfWrapGradientColor(first [4]f64, last [4]f64) [4]f64 {
+    const weight = first[0] / (first[0] + 1.0 - last[0])
+    [0.0, first[1] + weight * (last[1] - first[1]), first[2] + weight * (last[2] - first[2]), first[3] + weight * (last[3] - first[3])]
+}
+
+fn pdfPatternStops(&source arena<[5]f64>, extend i32) own arena<[4]f64> {
+    var stops = newArena<[4]f64>()
+    var index u64 = 0
+    while index < source.len() {
+        const stop = gradientStop(&source, index)
+        discard stops.add([stop[0], stop[1], stop[2], stop[3]])
+        index += 1
+    }
+    if stops.len() == 0 {
+        discard stops.add([0.0, 0.0, 0.0, 0.0])
+        discard stops.add([1.0, 0.0, 0.0, 0.0])
+        return stops
+    }
+    if extend != 1 && extend != 2 return stops
+    const first = visitArena<[4]f64, [4]f64>(&stops, 0, fn(value [4]f64) [4]f64 { value })
+    if first[0] > 0.000001 {
+        var padded = newArena<[4]f64>()
+        if extend == 2 {
+            discard padded.add(first)
+        } else {
+            const lastIndexIn = stops.len() - 1
+            const last = visitArena<[4]f64, [4]f64>(&stops, lastIndexIn, fn(value [4]f64) [4]f64 { value })
+            discard padded.add(pdfWrapGradientColor(first, last))
+        }
+        var moved = replace stops with newArena<[4]f64>()
+        var i u64 = 0
+        while i < moved.len() {
+            const item = visitArena<[4]f64, [4]f64>(&moved, i, fn(value [4]f64) [4]f64 { value })
+            discard padded.add(item)
+            i += 1
+        }
+        stops = padded
+    }
+    const firstTaken = stops.take(0) else { return stops }
+    var firstFixed = firstTaken
+    firstFixed[0] = 0.0
+    stops.restore(0, firstFixed)
+    const lastIndex = stops.len() - 1
+    const last = visitArena<[4]f64, [4]f64>(&stops, lastIndex, fn(value [4]f64) [4]f64 { value })
+    if last[0] < 1.0 - 0.000001 {
+        if extend == 2 {
+            discard stops.add(last)
+        } else {
+            const origin = visitArena<[4]f64, [4]f64>(&stops, 0, fn(value [4]f64) [4]f64 { value })
+            discard stops.add(pdfWrapGradientColor(origin, last))
+        }
+    }
+    const finalIndex = stops.len() - 1
+    const finalTaken = stops.take(finalIndex) else { return stops }
+    var finalStop = finalTaken
+    finalStop[0] = 1.0
+    stops.restore(finalIndex, finalStop)
+    stops
+}
+
+fn pdfAlphaWrapColor(first [2]f64, last [2]f64) [2]f64 {
+    const weight = first[0] / (first[0] + 1.0 - last[0])
+    [0.0, first[1] + weight * (last[1] - first[1])]
+}
+
+fn pdfAlphaStops(&source arena<[5]f64>, extend i32) own arena<[2]f64> {
+    var stops = newArena<[2]f64>()
+    var index u64 = 0
+    while index < source.len() {
+        const stop = gradientStop(&source, index)
+        discard stops.add([stop[0], stop[4]])
+        index += 1
+    }
+    if stops.len() == 0 {
+        discard stops.add([0.0, 1.0])
+        discard stops.add([1.0, 1.0])
+        return stops
+    }
+    if extend != 1 && extend != 2 return stops
+    const first = visitArena<[2]f64, [2]f64>(&stops, 0, fn(value [2]f64) [2]f64 { value })
+    if first[0] > 0.000001 {
+        var padded = newArena<[2]f64>()
+        if extend == 2 {
+            discard padded.add(first)
+        } else {
+            const lastIndexIn = stops.len() - 1
+            const last = visitArena<[2]f64, [2]f64>(&stops, lastIndexIn, fn(value [2]f64) [2]f64 { value })
+            discard padded.add(pdfAlphaWrapColor(first, last))
+        }
+        var moved = replace stops with newArena<[2]f64>()
+        var i u64 = 0
+        while i < moved.len() {
+            const item = visitArena<[2]f64, [2]f64>(&moved, i, fn(value [2]f64) [2]f64 { value })
+            discard padded.add(item)
+            i += 1
+        }
+        stops = padded
+    }
+    const firstTaken = stops.take(0) else { return stops }
+    var firstFixed = firstTaken
+    firstFixed[0] = 0.0
+    stops.restore(0, firstFixed)
+    const lastIndex = stops.len() - 1
+    const last = visitArena<[2]f64, [2]f64>(&stops, lastIndex, fn(value [2]f64) [2]f64 { value })
+    if last[0] < 1.0 - 0.000001 {
+        if extend == 2 {
+            discard stops.add(last)
+        } else {
+            const origin = visitArena<[2]f64, [2]f64>(&stops, 0, fn(value [2]f64) [2]f64 { value })
+            discard stops.add(pdfAlphaWrapColor(origin, last))
+        }
+    }
+    const finalIndex = stops.len() - 1
+    const finalTaken = stops.take(finalIndex) else { return stops }
+    var finalStop = finalTaken
+    finalStop[0] = 1.0
+    stops.restore(finalIndex, finalStop)
+    stops
+}
+
+fn pdfHasAlpha(&source arena<[5]f64>) bool {
+    var index u64 = 0
+    while index < source.len() {
+        const stop = gradientStop(&source, index)
+        if stop[4] < 0.999999 {
+            return true
+        }
+        index += 1
+    }
+    false
+}
+
+struct pdfRangeState {
+    low f64
+    high f64
+    valid bool
+}
+
+fn pdfRangeExtend(&state pdfRangeState, value f64) void {
+    if !state.valid {
+        state.low = value
+        state.high = value
+        state.valid = true
+        return
+    }
+    if value < state.low {
+        state.low = value
+    }
+    if value > state.high {
+        state.high = value
+    }
+}
+
+fn pdfGradientTolerance(matrix svgMatrix) f64 {
+    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
+    const i = matrix.a * matrix.a + matrix.b * matrix.b
+    const j = matrix.c * matrix.c + matrix.d * matrix.d
+    const f = 0.5 * (i + j)
+    const g = 0.5 * (i - j)
+    const h = matrix.a * matrix.c + matrix.b * matrix.d
+    const major = reals.Sqrt(f + reals.Sqrt(g * g + h * h))
+    if major <= 0.0 return 0.0
+    reals.Abs(determinant) / major
+}
+
+fn pdfLinearRange(geometry [6]f64, box [4]f64) [2]f64 {
+    const p1x = geometry[0]
+    const p1y = geometry[1]
+    var pdx = geometry[2] - p1x
+    var pdy = geometry[3] - p1y
+    const norm = pdx * pdx + pdy * pdy
+    if norm == 0.0 return [0.0, 1.0]
+    const inv = 1.0 / norm
+    pdx *= inv
+    pdy *= inv
+    const t0 = (box[0] - p1x) * pdx + (box[1] - p1y) * pdy
+    const tdx = (box[2] - box[0]) * pdx
+    const tdy = (box[3] - box[1]) * pdy
+    var low = t0
+    var high = t0
+    if tdx < 0.0 {
+        low += tdx
+    } else {
+        high += tdx
+    }
+    if tdy < 0.0 {
+        low += tdy
+    } else {
+        high += tdy
+    }
+    [low, high]
+}
+
+fn pdfRadialRange(geometry [6]f64, box [4]f64, toleranceIn f64) [2]f64 {
+    const eps = 0.0000000000000002220446049250313
+    var tolerance = toleranceIn
+    if tolerance < eps {
+        tolerance = eps
+    }
+    const cx = geometry[0]
+    const cy = geometry[1]
+    const cr = geometry[2]
+    const dx = geometry[3] - cx
+    const dy = geometry[4] - cy
+    const dr = geometry[5] - cr
+    var x0 = box[0] - cx - eps
+    var y0 = box[1] - cy - eps
+    var x1 = box[2] - cx + eps
+    var y1 = box[3] - cy + eps
+    const minx = x0 - eps
+    const miny = y0 - eps
+    const maxx = x1 + eps
+    const maxy = y1 + eps
+    const mindr = 0.0 - (cr + eps)
+    var range = pdfRangeState { low = 0.0 high = 0.0 valid = false }
+    var focusX = 0.0
+    var focusY = 0.0
+    if reals.Abs(dr) >= eps {
+        const tFocus = 0.0 - cr / dr
+        focusX = tFocus * dx
+        focusY = tFocus * dy
+        if minx <= focusX && focusX <= maxx && miny <= focusY && focusY <= maxy {
+            pdfRangeExtend(&range, tFocus)
+        }
+    }
+    var den = dx + dr
+    if reals.Abs(den) >= eps {
+        const te = (x0 - cr) / den
+        const v = te * dy
+        if te * dr >= mindr && miny <= v && v <= maxy {
+            pdfRangeExtend(&range, te)
+        }
+    }
+    den = dx - dr
+    if reals.Abs(den) >= eps {
+        const te = (x1 + cr) / den
+        const v = te * dy
+        if te * dr >= mindr && miny <= v && v <= maxy {
+            pdfRangeExtend(&range, te)
+        }
+    }
+    den = dy + dr
+    if reals.Abs(den) >= eps {
+        const te = (y0 - cr) / den
+        const v = te * dx
+        if te * dr >= mindr && minx <= v && v <= maxx {
+            pdfRangeExtend(&range, te)
+        }
+    }
+    den = dy - dr
+    if reals.Abs(den) >= eps {
+        const te = (y1 + cr) / den
+        const v = te * dx
+        if te * dr >= mindr && minx <= v && v <= maxx {
+            pdfRangeExtend(&range, te)
+        }
+    }
+    const a = dx * dx + dy * dy - dr * dr
+    if reals.Abs(a) < eps * eps {
+        var maxd2 = 0.0
+        if reals.Abs(dx) >= eps {
+            const v0 = 0.0 - (y0 * dy + cr * dr) / dx
+            if minx <= v0 && v0 <= maxx {
+                const u0 = y0 - focusY
+                const w0 = v0 - focusX
+                const d0 = u0 * u0 + w0 * w0
+                if d0 > maxd2 {
+                    maxd2 = d0
+                }
+            }
+            const v1 = 0.0 - (y1 * dy + cr * dr) / dx
+            if minx <= v1 && v1 <= maxx {
+                const u1 = y1 - focusY
+                const w1 = v1 - focusX
+                const d1 = u1 * u1 + w1 * w1
+                if d1 > maxd2 {
+                    maxd2 = d1
+                }
+            }
+        }
+        if reals.Abs(dy) >= eps {
+            const v0 = 0.0 - (x0 * dx + cr * dr) / dy
+            if miny <= v0 && v0 <= maxy {
+                const u0 = x0 - focusX
+                const w0 = v0 - focusY
+                const d0 = u0 * u0 + w0 * w0
+                if d0 > maxd2 {
+                    maxd2 = d0
+                }
+            }
+            const v1 = 0.0 - (x1 * dx + cr * dr) / dy
+            if miny <= v1 && v1 <= maxy {
+                const u1 = x1 - focusX
+                const w1 = v1 - focusY
+                const d1 = u1 * u1 + w1 * w1
+                if d1 > maxd2 {
+                    maxd2 = d1
+                }
+            }
+        }
+        if maxd2 > 0.0 {
+            var tLimit = maxd2 + tolerance * tolerance - 2.0 * tolerance * cr
+            tLimit = tLimit / (2.0 * tolerance * dr)
+            pdfRangeExtend(&range, tLimit)
+        }
+        const corners = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]]
+        var ci usize = 0
+        while ci < 4 {
+            const xx = corners[ci][0]
+            const yy = corners[ci][1]
+            const b = xx * dx + yy * dy + cr * dr
+            if reals.Abs(b) >= eps {
+                const c = xx * xx + yy * yy - cr * cr
+                const tc = 0.5 * c / b
+                if tc * dr >= mindr {
+                    pdfRangeExtend(&range, tc)
+                }
+            }
+            ci += 1
+        }
+    } else {
+        const inva = 1.0 / a
+        const corners = [[x0, y0], [x0, y1], [x1, y0], [x1, y1]]
+        var ci usize = 0
+        while ci < 4 {
+            const xx = corners[ci][0]
+            const yy = corners[ci][1]
+            const b = xx * dx + yy * dy + cr * dr
+            const c = xx * xx + yy * yy - cr * cr
+            const d = b * b - a * c
+            if d >= 0.0 {
+                const root = reals.Sqrt(d)
+                const t1 = (b + root) * inva
+                if t1 * dr >= mindr {
+                    pdfRangeExtend(&range, t1)
+                }
+                const t2 = (b - root) * inva
+                if t2 * dr >= mindr {
+                    pdfRangeExtend(&range, t2)
+                }
+            }
+            ci += 1
+        }
+    }
+    discard x0
+    discard y0
+    discard x1
+    discard y1
+    if !range.valid return [0.0, 1.0]
+    [range.low, range.high]
+}
+
+fn pdfLinearFunction(c0 String, c1 String) String {
+    "<< /FunctionType 2 /Domain [0 1] /C0 [" + c0 + "] /C1 [" + c1 + "] /N 1 >>"
+}
+
+fn pdfFunctionBody(&stops arena<[4]f64>) String {
+    const count = stops.len()
+    if count == 0 {
+        return pdfLinearFunction("0 0 0", "0 0 0")
+    }
+    const first = visitArena<[4]f64, [4]f64>(&stops, 0, fn(value [4]f64) [4]f64 { value })
+    const last = visitArena<[4]f64, [4]f64>(&stops, count - 1, fn(value [4]f64) [4]f64 { value })
+    const firstColor = pdfNumber(first[1]) + " " + pdfNumber(first[2]) + " " + pdfNumber(first[3])
+    const lastColor = pdfNumber(last[1]) + " " + pdfNumber(last[2]) + " " + pdfNumber(last[3])
+    if count == 1 {
+        return pdfLinearFunction(firstColor, firstColor)
+    }
+    if first[0] == last[0] {
+        const firstFunction = pdfLinearFunction(firstColor, firstColor)
+        const stepFunction = pdfLinearFunction(firstColor, lastColor)
+        const lastFunction = pdfLinearFunction(lastColor, lastColor)
+        return "<< /FunctionType 3 /Domain [0 1] /Functions [" + firstFunction + " " + stepFunction + " " + lastFunction + "] /Bounds [" + pdfNumber(first[0]) + " " + pdfNumber(last[0]) + "] /Encode [0 1 0 1 0 1] >>"
+    }
+    if count == 2 {
+        return pdfLinearFunction(firstColor, lastColor)
+    }
+    var functions = ""
+    var bounds = ""
+    var encode = ""
+    var index u64 = 0
+    while index + 1 < count {
+        const lower = visitArena<[4]f64, [4]f64>(&stops, index, fn(value [4]f64) [4]f64 { value })
+        const upper = visitArena<[4]f64, [4]f64>(&stops, index + 1, fn(value [4]f64) [4]f64 { value })
+        if index > 0 {
+            functions = functions + " "
+            encode = encode + " "
+        }
+        functions = functions + "<< /FunctionType 2 /Domain [0 1] /C0 [" + pdfNumber(lower[1]) + " " + pdfNumber(lower[2]) + " " + pdfNumber(lower[3]) + "] /C1 [" + pdfNumber(upper[1]) + " " + pdfNumber(upper[2]) + " " + pdfNumber(upper[3]) + "] /N 1 >>"
+        encode = encode + "0 1"
+        index += 1
+    }
+    index = 1
+    while index + 1 < count {
+        const stop = visitArena<[4]f64, [4]f64>(&stops, index, fn(value [4]f64) [4]f64 { value })
+        if index > 1 {
+            bounds = bounds + " "
+        }
+        bounds = bounds + pdfNumber(stop[0])
+        index += 1
+    }
+    "<< /FunctionType 3 /Domain [" + pdfNumber(first[0]) + " " + pdfNumber(last[0]) + "] /Functions [" + functions + "] /Bounds [" + bounds + "] /Encode [" + encode + "] >>"
+}
+
+fn pdfLinearGrayFunction(c0 String, c1 String) String {
+    "<< /FunctionType 2 /Domain [0 1] /C0 [" + c0 + "] /C1 [" + c1 + "] /N 1 >>"
+}
+
+fn pdfGrayFunctionBody(&stops arena<[2]f64>) String {
+    const count = stops.len()
+    if count == 0 {
+        return pdfLinearGrayFunction("1", "1")
+    }
+    const first = visitArena<[2]f64, [2]f64>(&stops, 0, fn(value [2]f64) [2]f64 { value })
+    const last = visitArena<[2]f64, [2]f64>(&stops, count - 1, fn(value [2]f64) [2]f64 { value })
+    const firstValue = pdfNumber(first[1])
+    const lastValue = pdfNumber(last[1])
+    if count == 1 {
+        return pdfLinearGrayFunction(firstValue, firstValue)
+    }
+    if first[0] == last[0] {
+        const firstFunction = pdfLinearGrayFunction(firstValue, firstValue)
+        const stepFunction = pdfLinearGrayFunction(firstValue, lastValue)
+        const lastFunction = pdfLinearGrayFunction(lastValue, lastValue)
+        return "<< /FunctionType 3 /Domain [0 1] /Functions [" + firstFunction + " " + stepFunction + " " + lastFunction + "] /Bounds [" + pdfNumber(first[0]) + " " + pdfNumber(last[0]) + "] /Encode [0 1 0 1 0 1] >>"
+    }
+    if count == 2 {
+        return pdfLinearGrayFunction(firstValue, lastValue)
+    }
+    var functions = ""
+    var bounds = ""
+    var encode = ""
+    var index u64 = 0
+    while index + 1 < count {
+        const lower = visitArena<[2]f64, [2]f64>(&stops, index, fn(value [2]f64) [2]f64 { value })
+        const upper = visitArena<[2]f64, [2]f64>(&stops, index + 1, fn(value [2]f64) [2]f64 { value })
+        if index > 0 {
+            functions = functions + " "
+            encode = encode + " "
+        }
+        functions = functions + "<< /FunctionType 2 /Domain [0 1] /C0 [" + pdfNumber(lower[1]) + "] /C1 [" + pdfNumber(upper[1]) + "] /N 1 >>"
+        encode = encode + "0 1"
+        index += 1
+    }
+    index = 1
+    while index + 1 < count {
+        const stop = visitArena<[2]f64, [2]f64>(&stops, index, fn(value [2]f64) [2]f64 { value })
+        if index > 1 {
+            bounds = bounds + " "
+        }
+        bounds = bounds + pdfNumber(stop[0])
+        index += 1
+    }
+    "<< /FunctionType 3 /Domain [" + pdfNumber(first[0]) + " " + pdfNumber(last[0]) + "] /Functions [" + functions + "] /Bounds [" + bounds + "] /Encode [" + encode + "] >>"
+}
+
+fn pdfRepeatingFunction(base String, begin i32, end i32, reflect bool) String {
+    var count = end - begin
+    if count < 1 {
+        count = 1
+    }
+    var functions = ""
+    var bounds = ""
+    var encode = ""
+    var index i32 = 0
+    while index < count {
+        if index > 0 {
+            functions = functions + " "
+            encode = encode + " "
+        }
+        functions = functions + base
+        const value = begin + index
+        if reflect && value % 2 != 0 {
+            encode = encode + "1 0"
+        } else {
+            encode = encode + "0 1"
+        }
+        if index > 0 {
+            bounds = bounds + " "
+        }
+        if index < count - 1 {
+            bounds = bounds + format.I64(i64.From(begin + index + 1))
+        }
+        index += 1
+    }
+    "<< /FunctionType 3 /Domain [" + format.I64(i64.From(begin)) + " " + format.I64(i64.From(begin + count)) + "] /Functions [" + functions + "] /Bounds [" + bounds + "] /Encode [" + encode + "] >>"
+}

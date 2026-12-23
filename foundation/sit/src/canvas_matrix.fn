@@ -1,0 +1,532 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+/// cairo_matrix_t.
+struct Matrix {
+    Xx f64
+    Yx f64
+    Xy f64
+    Yy f64
+    X0 f64
+    Y0 f64
+
+    fn inner(self) svgMatrix {
+        svgMatrix { a = self.Xx b = self.Yx c = self.Xy d = self.Yy e = self.X0 f = self.Y0 }
+    }
+
+    fn set(&self, matrix svgMatrix) void {
+        self.Xx = matrix.a
+        self.Yx = matrix.b
+        self.Xy = matrix.c
+        self.Yy = matrix.d
+        self.X0 = matrix.e
+        self.Y0 = matrix.f
+    }
+
+    /// cairo_matrix_translate: moves first, then applies the matrix.
+    fn Translate(&self, x f64, y f64) void {
+        self.set(multiplyMatrix(self.inner(), translateMatrix(x, y)))
+    }
+
+    fn Scale(&self, x f64, y f64) void {
+        self.set(multiplyMatrix(self.inner(), scaleMatrix(x, y)))
+    }
+
+    /// cairo_matrix_rotate: radians.
+    fn Rotate(&self, angle f64) void {
+        const c = cosine(angle)
+        const s = sine(angle)
+        self.set(multiplyMatrix(self.inner(), svgMatrix { a = c b = s c = 0.0 - s d = c e = 0.0 f = 0.0 }))
+    }
+
+    /// cairo_matrix_invert: false when the matrix has no inverse.
+    fn Invert(&self) bool {
+        const inverse = invertMatrix(self.inner()) else { return false }
+        self.set(inverse)
+        true
+    }
+
+    /// cairo_matrix_multiply: this matrix first, then other.
+    fn Then(self, other Matrix) Matrix {
+        matrixFrom(multiplyMatrix(other.inner(), self.inner()))
+    }
+
+    fn TransformPoint(self, x f64, y f64) [2]f64 {
+        applyMatrix(self.inner(), x, y)
+    }
+
+    fn TransformDistance(self, dx f64, dy f64) [2]f64 {
+        [self.Xx * dx + self.Xy * dy, self.Yx * dx + self.Yy * dy]
+    }
+}
+
+fn matrixFrom(matrix svgMatrix) Matrix {
+    Matrix { Xx = matrix.a Yx = matrix.b Xy = matrix.c Yy = matrix.d X0 = matrix.e Y0 = matrix.f }
+}
+
+/// cairo_matrix_init.
+fn NewMatrix(xx f64, yx f64, xy f64, yy f64, x0 f64, y0 f64) Matrix {
+    Matrix { Xx = xx Yx = yx Xy = xy Yy = yy X0 = x0 Y0 = y0 }
+}
+
+fn IdentityMatrix() Matrix {
+    matrixFrom(identityMatrix())
+}
+
+/// cairo_format_t.
+enum SurfaceFormat {
+    Argb32
+    Rgb24
+    A8
+}
+
+/// cairo_pdf_version_t.
+enum PdfVersion {
+    Version14
+    Version15
+    Version16
+    Version17
+}
+
+/// cairo_pdf_metadata_t.
+enum PdfMetadata {
+    Title
+    Author
+    Subject
+    Keywords
+    Creator
+    CreateDate
+    ModDate
+}
+
+/// cairo_path_data_type_t.
+enum PathElementKind {
+    MoveTo
+    LineTo
+    CurveTo
+    ClosePath
+}
+
+/// One element of a copied path: one point for a move or a line, three for a curve.
+struct PathElement {
+    Kind PathElementKind
+    Points [6]f64
+}
+
+/// cairo_path_t: a path copied in user space.
+struct CanvasPath {
+    elements own arena<PathElement>
+
+    fn Count(&self) i32 {
+        const count = i32.From(self.elements.len()) else { return 0 }
+        count
+    }
+
+    fn At(&self, index i32) PathElement {
+        const position = u64.From(index) else { panic("path: element out of range") }
+        visitArena<PathElement, PathElement>(&self.elements, position, fn(item PathElement) PathElement { item })
+    }
+
+    fn Add(&self, element PathElement) void {
+        discard self.elements.add(element)
+    }
+}
+
+fn NewCanvasPath() CanvasPath {
+    CanvasPath { elements = newArena<PathElement>() }
+}
+
+fn copiedPath(canvas Canvas, flat bool) CanvasPath {
+    var path = NewCanvasPath()
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&path, flat) {
+        const back = inverseOrIdentity(state.matrix)
+        const slack = flattenTolerance() * flattenTolerance()
+        var last = [0.0, 0.0]
+        var start = [0.0, 0.0]
+        var index u64 = 0
+        while index < context.path.ops.len() {
+            const op = fixedOpAt(&context.path, index)
+            index += 1
+            if op.kind == 3 {
+                path.Add(PathElement { Kind = .ClosePath Points = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+                last = start
+                continue
+            }
+            const device = [fixedToDouble(op.points[0]), fixedToDouble(op.points[1])]
+            const a = applyMatrix(back, device[0], device[1])
+            if op.kind == 0 || op.kind == 1 {
+                path.Add(PathElement { Kind = if op.kind == 0 { .MoveTo } else { .LineTo } Points = [a[0], a[1], 0.0, 0.0, 0.0, 0.0] })
+                last = device
+                if op.kind == 0 { start = device }
+                continue
+            }
+            const second = [fixedToDouble(op.points[2]), fixedToDouble(op.points[3])]
+            const third = [fixedToDouble(op.points[4]), fixedToDouble(op.points[5])]
+            if flat {
+                var contour = newContour()
+                decomposeSpline(&contour, [last[0], last[1], device[0], device[1], second[0], second[1], third[0], third[1]], slack, 0)
+                var point u64 = 0
+                while point < contour.points.len() {
+                    const at = pointAt(&contour, point)
+                    const user = applyMatrix(back, at[0], at[1])
+                    path.Add(PathElement { Kind = .LineTo Points = [user[0], user[1], 0.0, 0.0, 0.0, 0.0] })
+                    point += 1
+                }
+            } else {
+                const b = applyMatrix(back, second[0], second[1])
+                const c = applyMatrix(back, third[0], third[1])
+                path.Add(PathElement { Kind = .CurveTo Points = [a[0], a[1], b[0], b[1], c[0], c[1]] })
+            }
+            last = third
+        }
+    })
+    path
+}
+
+fn userBounds(&state canvasGstate, box [4]f64) [4]f64 {
+    matrixBounds(inverseOrIdentity(state.matrix), box)
+}
+
+fn contoursContain(&contours arena<flatContour>, at [2]f64, evenOdd bool) bool {
+    var winding = 0
+    var index u64 = 0
+    while index < contours.len() {
+        const taken = contours.take(index) else {
+            index += 1
+            continue
+        }
+        var contour = taken
+        const count = contour.points.len()
+        var point u64 = 0
+        while point < count {
+            const from = pointAt(&contour, point)
+            const to = pointAt(&contour, if point + 1 == count { 0 } else { point + 1 })
+            point += 1
+            if (from[1] <= at[1]) == (to[1] <= at[1]) continue
+            const x = from[0] + (at[1] - from[1]) / (to[1] - from[1]) * (to[0] - from[0])
+            if x <= at[0] continue
+            winding += if to[1] > from[1] { 1 } else { -1 }
+        }
+        contours.restore(index, $contour)
+        index += 1
+    }
+    if evenOdd return winding % 2 != 0
+    winding != 0
+}
+
+fn tagCanvas(&store canvasStore, &context canvasContext, &state canvasGstate, kind u8, name String, attributes String) void {
+    if contextSurfaceKind(&store, &context) == surfaceImage() return
+    var op = vectorOpOf(&store, &context, &state, kind, 1.0)
+    op.content = text.Copy(name)
+    op.attributes = text.Copy(attributes)
+    addVectorOp(&store, &context, $op)
+}
+
+fn editVector(surface ImageSurface, change fn(&vectorSurface) void) void {
+    const id = surface.id
+    const generation = surface.generation
+    canvases.Edit(fn(&store canvasStore) void capture(id, generation, change) {
+        const index = u64.From(id)
+        const taken = store.surfaces.take(index) else { return }
+        var record = taken
+        if record.live && record.generation == generation && record.kind != surfaceImage() { change(&record.vector) }
+        store.surfaces.restore(index, $record)
+    })
+}
+
+fn showVectorPage(&store canvasStore, id u32, generation u32) void {
+    const index = u64.From(id)
+    const taken = store.surfaces.take(index) else { return }
+    var record = taken
+    if record.live && record.generation == generation && (record.kind == surfacePdf() || record.kind == surfaceSvg()) && !record.vector.finished {
+        closeVectorPage(&record.vector)
+    }
+    store.surfaces.restore(index, $record)
+}
+
+fn closeVectorPage(&vector vectorSurface) void {
+    const ops = replace vector.ops with newArena<vectorOp>()
+    const label = replace vector.label with ""
+    discard vector.pages.add($vectorPage { width = vector.width height = vector.height label = label ops = ops })
+}
+
+fn surfaceInk(&store canvasStore, id u32, generation u32) [4]f64 {
+    const index = u64.From(id)
+    const taken = store.surfaces.take(index) else { return [0.0, 0.0, 0.0, 0.0] }
+    var record = taken
+    if !record.live || record.generation != generation || record.kind == surfaceImage() {
+        store.surfaces.restore(index, $record)
+        return [0.0, 0.0, 0.0, 0.0]
+    }
+    var ops = replace record.vector.ops with newArena<vectorOp>()
+    store.surfaces.restore(index, $record)
+    const box = vectorInk(&store, &ops)
+    returnVectorOps(&store, id, $ops)
+    box
+}
+
+/// Writes the pages kept so far as a PDF or SVG document and lets their operations go.
+fn finishCanvasSurface(&store canvasStore, id u32, generation u32) void {
+    const index = u64.From(id)
+    const taken = store.surfaces.take(index) else { return }
+    var record = taken
+    if !record.live || record.generation != generation || record.vector.finished || (record.kind != surfacePdf() && record.kind != surfaceSvg()) {
+        store.surfaces.restore(index, $record)
+        return
+    }
+    const kind = record.kind
+    if record.vector.ops.len() > 0 || record.vector.pages.len() == 0 { closeVectorPage(&record.vector) }
+    var vector = replace record.vector with newVectorSurface("", 0.0, 0.0, true)
+    store.surfaces.restore(index, $record)
+    var status = 0
+    var output = ""
+    if kind == surfacePdf() {
+        if !writePdfDocument(&store, &vector) { status = 11 }
+    } else {
+        output = svgDocument(&store, &vector)
+        if vector.path != "" && !writeCanvasFile(vector.path, bytes.FromText(output)) { status = 11 }
+    }
+    const again = store.surfaces.take(index) else { return }
+    var finished = again
+    finished.status = status
+    finished.vector.finished = true
+    finished.vector.output = output
+    store.surfaces.restore(index, $finished)
+    dropVectorSurface(&store, $vector)
+}
+
+fn vectorImageSurface(kind u8, $vector vectorSurface) own ImageSurface {
+    var record = newCanvasSurface(0, 0)
+    record.kind = kind
+    record.vector = vector
+    keptSurface($record)
+}
+
+/// cairo_pdf_surface_create: a PDF document whose first page measures width by height points.
+fn NewPdfSurface(path String, width f64, height f64) own ImageSurface {
+    vectorImageSurface(surfacePdf(), $newVectorSurface(path, width, height, true))
+}
+
+/// cairo_svg_surface_create; an empty path keeps the document for SvgText.
+fn NewSvgSurface(path String, width f64, height f64) own ImageSurface {
+    vectorImageSurface(surfaceSvg(), $newVectorSurface(path, width, height, true))
+}
+
+/// cairo_recording_surface_create without extents: keeps what is drawn, to be drawn again at any size.
+fn NewRecordingSurface() own ImageSurface {
+    vectorImageSurface(surfaceRecording(), $newVectorSurface("", 0.0, 0.0, false))
+}
+
+/// cairo_recording_surface_create with extents.
+fn NewBoundedRecordingSurface(x f64, y f64, width f64, height f64) own ImageSurface {
+    var vector = newVectorSurface("", width, height, true)
+    vector.originX = x
+    vector.originY = y
+    vectorImageSurface(surfaceRecording(), $vector)
+}
+
+/// cairo_image_surface_create: Rgb24 starts opaque black, the others transparent.
+fn NewImageSurfaceOf(format SurfaceFormat, width i32, height i32) own ImageSurface {
+    var record = newCanvasSurface(width, height)
+    record.format = match format {
+        Argb32: 0
+        Rgb24: 1
+        A8: 2
+    }
+    if record.format == 1 {
+        var y = 0
+        while y < record.pixels.height {
+            var x = 0
+            while x < record.pixels.width {
+                fillPixelAlpha(&record.pixels, x, y)
+                x += 1
+            }
+            y += 1
+        }
+        record.inked = [0, 0, record.pixels.width, record.pixels.height]
+    }
+    keptSurface($record)
+}
+
+/// cairo_pattern_create_for_surface.
+fn NewSurfacePattern(surface ImageSurface) own Pattern {
+    const id = surface.id
+    const generation = surface.generation
+    const pattern = canvases.Edit(fn(&store canvasStore) u32 capture(id, generation) { surfacePatternIn(&store, id, generation, identityMatrix(), 0, 1) })
+    own Pattern { id = pattern owned = true }
+}
+
+/// cairo_pattern_create_rgba.
+fn NewSolidPattern(red f64, green f64, blue f64, alpha f64) own Pattern {
+    const color = [reals.Clamped(red, 0.0, 1.0), reals.Clamped(green, 0.0, 1.0), reals.Clamped(blue, 0.0, 1.0), reals.Clamped(alpha, 0.0, 1.0)]
+    const pattern = canvases.Edit(fn(&store canvasStore) u32 capture(color) { solidPatternIn(&store, color) })
+    own Pattern { id = pattern owned = true }
+}
+
+fn fillPixelAlpha(&pixels texturePixels, x i32, y i32) void {
+    var pixel = surfacePixelAt(&pixels, x, y)
+    pixel[3] = 255
+    setSurfacePixel(&pixels, x, y, pixel)
+}
+
+/// The alpha bytes of an A8 surface, rows padded to four bytes.
+fn alphaRows(&pixels texturePixels) own bytes.Bytes {
+    const stride = (pixels.width + 3) / 4 * 4
+    const size = u64.From(largerInt(stride * pixels.height, 0)) else { 0 }
+    const opened = bytes.NewBuilder(size + 1) else { return bytes.FromText("") }
+    var builder = opened
+    var y = 0
+    while y < pixels.height {
+        var x = 0
+        while x < stride {
+            const value = if x < pixels.width { texturePixelAt(&pixels, x, y)[3] } else { 0 }
+            discard builder.WriteByte(u64.From(value))
+            x += 1
+        }
+        y += 1
+    }
+    const rows = builder.Finish() else { return bytes.FromText("") }
+    rows
+}
+
+fn setAlphaRows(&pixels texturePixels, data bytes.Bytes, stride u64) void {
+    var y = 0
+    while y < pixels.height {
+        var x = 0
+        while x < pixels.width {
+            setTexturePixel(&pixels, x, y, [0, 0, 0, byteOf(memoryByte(data, wideOfInt(y) * stride + wideOfInt(x)))])
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn blendChannel(source f64, dest f64, operator u8) f64 {
+    if operator == 15 return source * dest
+    if operator == 16 return blendChannel(dest, source, 21)
+    if operator == 17 return reals.Smaller(source, dest)
+    if operator == 18 return reals.Larger(source, dest)
+    if operator == 19 {
+        if dest <= 0.0 return 0.0
+        if source >= 1.0 return 1.0
+        return reals.Smaller(1.0, dest / (1.0 - source))
+    }
+    if operator == 20 {
+        if dest >= 1.0 return 1.0
+        if source <= 0.0 return 0.0
+        return 1.0 - reals.Smaller(1.0, (1.0 - dest) / source)
+    }
+    if operator == 21 {
+        if source <= 0.5 return 2.0 * source * dest
+        const twice = 2.0 * source - 1.0
+        return twice + dest - twice * dest
+    }
+    if operator == 22 {
+        if source <= 0.5 return dest - (1.0 - 2.0 * source) * dest * (1.0 - dest)
+        const curve = if dest <= 0.25 { ((16.0 * dest - 12.0) * dest + 4.0) * dest } else { reals.Sqrt(dest) }
+        return dest + (2.0 * source - 1.0) * (curve - dest)
+    }
+    if operator == 23 return reals.Abs(dest - source)
+    if operator == 24 return dest + source - 2.0 * dest * source
+    source
+}
+
+fn colorLuminosity(color [3]f64) f64 {
+    0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
+}
+
+fn colorSaturation(color [3]f64) f64 {
+    reals.Larger(color[0], reals.Larger(color[1], color[2])) - reals.Smaller(color[0], reals.Smaller(color[1], color[2]))
+}
+
+fn withLuminosity(color [3]f64, level f64) [3]f64 {
+    const shift = level - colorLuminosity(color)
+    var out = [color[0] + shift, color[1] + shift, color[2] + shift]
+    const light = colorLuminosity(out)
+    const low = reals.Smaller(out[0], reals.Smaller(out[1], out[2]))
+    const high = reals.Larger(out[0], reals.Larger(out[1], out[2]))
+    var index usize = 0
+    while index < 3 {
+        if low < 0.0 && light > low { out[index] = light + (out[index] - light) * light / (light - low) }
+        if high > 1.0 && high > light { out[index] = light + (out[index] - light) * (1.0 - light) / (high - light) }
+        index += 1
+    }
+    out
+}
+
+fn withSaturation(color [3]f64, level f64) [3]f64 {
+    const low = reals.Smaller(color[0], reals.Smaller(color[1], color[2]))
+    const range = colorSaturation(color)
+    if range <= 0.0 return [0.0, 0.0, 0.0]
+    [(color[0] - low) * level / range, (color[1] - low) * level / range, (color[2] - low) * level / range]
+}
+
+fn blendColor(source [3]f64, dest [3]f64, operator u8) [3]f64 {
+    if operator == 25 return withLuminosity(withSaturation(source, colorSaturation(dest)), colorLuminosity(dest))
+    if operator == 26 return withLuminosity(withSaturation(dest, colorSaturation(source)), colorLuminosity(dest))
+    if operator == 27 return withLuminosity(source, colorLuminosity(dest))
+    if operator == 28 return withLuminosity(dest, colorLuminosity(source))
+    [blendChannel(source[0], dest[0], operator), blendChannel(source[1], dest[1], operator), blendChannel(source[2], dest[2], operator)]
+}
+
+/// The parts of source and destination a Porter-Duff operator keeps.
+fn operatorFactors(operator u8, sourceAlpha f64, destAlpha f64) [2]f64 {
+    if operator == 4 return [destAlpha, 0.0]
+    if operator == 5 return [1.0 - destAlpha, 0.0]
+    if operator == 6 return [destAlpha, 1.0 - sourceAlpha]
+    if operator == 8 return [1.0 - destAlpha, 1.0]
+    if operator == 9 return [0.0, sourceAlpha]
+    if operator == 10 return [0.0, 1.0 - sourceAlpha]
+    if operator == 11 return [1.0 - destAlpha, sourceAlpha]
+    if operator == 12 return [1.0 - destAlpha, 1.0 - sourceAlpha]
+    if operator == 14 {
+        if sourceAlpha <= 0.0 return [1.0, 1.0]
+        return [reals.Smaller(1.0, (1.0 - destAlpha) / sourceAlpha), 1.0]
+    }
+    [1.0, 1.0]
+}
+
+/// One pixel of the operators past the basic four: the source under amount, the clip mixing old and new.
+fn blendCanvasPixel(&pixels texturePixels, x i32, y i32, color [4]f64, amount f64, clip f64, operator u8) void {
+    const old = surfacePixelAt(&pixels, x, y)
+    const dest = [byteUnit(old[2]), byteUnit(old[1]), byteUnit(old[0]), byteUnit(old[3])]
+    const source = [color[0] * amount, color[1] * amount, color[2] * amount, color[3] * amount]
+    var out = [0.0, 0.0, 0.0, 0.0]
+    var channel usize = 0
+    if operator < 15 {
+        const parts = operatorFactors(operator, source[3], dest[3])
+        while channel < 4 {
+            out[channel] = source[channel] * parts[0] + dest[channel] * parts[1]
+            channel += 1
+        }
+    } else {
+        var plain = [0.0, 0.0, 0.0]
+        var under = [0.0, 0.0, 0.0]
+        while channel < 3 {
+            if source[3] > 0.0 { plain[channel] = reals.Clamped(source[channel] / source[3], 0.0, 1.0) }
+            if dest[3] > 0.0 { under[channel] = reals.Clamped(dest[channel] / dest[3], 0.0, 1.0) }
+            channel += 1
+        }
+        const mixed = blendColor(plain, under, operator)
+        channel = 0
+        while channel < 3 {
+            out[channel] = source[channel] * (1.0 - dest[3]) + dest[channel] * (1.0 - source[3]) + source[3] * dest[3] * mixed[channel]
+            channel += 1
+        }
+        out[3] = source[3] + dest[3] - source[3] * dest[3]
+    }
+    channel = 0
+    while channel < 4 {
+        out[channel] = dest[channel] + (reals.Clamped(out[channel], 0.0, 1.0) - dest[channel]) * clip
+        channel += 1
+    }
+    setSurfacePixel(&pixels, x, y, [roundedByte(out[2]), roundedByte(out[1]), roundedByte(out[0]), roundedByte(out[3])])
+}
+
+fn roundedByte(value f64) u32 {
+    const whole = u32.From(reals.Whole(reals.Clamped(value, 0.0, 1.0) * 255.0 + 0.5)) else { 0 }
+    whole
+}

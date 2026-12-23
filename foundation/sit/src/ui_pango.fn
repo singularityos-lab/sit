@@ -76,9 +76,24 @@ struct FontDescription {
     stretch i32
     size i32
     absolute bool
+    smallCaps bool = false
+    variations String = ""
 
     fn Copy(self) FontDescription {
-        FontDescription { family = text.Copy(self.family) weight = self.weight style = self.style stretch = self.stretch size = self.size absolute = self.absolute }
+        FontDescription {
+            family = text.Copy(self.family) weight = self.weight style = self.style stretch = self.stretch size = self.size absolute = self.absolute
+            smallCaps = self.smallCaps variations = text.Copy(self.variations)
+        }
+    }
+
+    /// pango_font_description_set_variant with PANGO_VARIANT_SMALL_CAPS or PANGO_VARIANT_NORMAL.
+    fn SetSmallCaps(&self, smallCaps bool) void {
+        self.smallCaps = smallCaps
+    }
+
+    /// pango_font_description_set_variations: axes such as "wght=200,wdth=5".
+    fn SetVariations(&self, variations String) void {
+        self.variations = text.Copy(variations)
     }
 
     fn SetFamily(&self, family String) void {
@@ -140,6 +155,7 @@ struct FontDescription {
         discard builder.Write(fontWeightWord(self.weight))
         discard builder.Write(style)
         discard builder.Write(fontStretchWord(self.stretch))
+        if self.smallCaps { discard builder.Write(" Small-Caps") }
         if self.size > 0 {
             discard builder.Write(" ")
             discard builder.Write(reals.General(reals.Of(i64.From(self.size)) / 1024.0, 6))
@@ -147,6 +163,7 @@ struct FontDescription {
                 discard builder.Write("px")
             }
         }
+        if self.variations != "" { discard builder.Write(" @" + self.variations) }
         const written = builder.Finish() else { return text.Copy(self.family) }
         written
     }
@@ -196,6 +213,7 @@ fn ParseFontDescription(value String) FontDescription {
     const parsed = parseFontDescription(value)
     var result = NewFontDescription()
     result.family = text.Copy(parsed.family)
+    result.variations = fontAxes(value)
     if parsed.size > 0.0 {
         result.size = wholeInt(reals.Rounded(parsed.size * 1024.0))
         result.absolute = parsed.absolute
@@ -208,6 +226,7 @@ fn ParseFontDescription(value String) FontDescription {
             if isFontStyleWord(word) {
                 result.stretch = fontStretch(word, result.stretch)
                 result.weight = layoutWeight(word, result.weight)
+                if word == "small-caps" { result.smallCaps = true }
                 const code = cssFontStyleCode(word) else { result.style }
                 result.style = code
             }
@@ -442,7 +461,7 @@ struct builtLayout {
 }
 
 fn canvasBaseAttrs(spec layoutSpec) tvAttrs {
-    const black = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    const black = sourceRgba()
     tvAttrs {
         familyTag = noWidget()
         featuresTag = noWidget()
@@ -512,45 +531,14 @@ struct canvasGlyph {
     glyph u32
     x f64
     y f64
+    start u32
+    end u32
+    offsetX f64 = 0.0
 }
 
 struct canvasLayoutGlyphs {
     glyphs own arena<canvasGlyph>
     fonts own arena<layoutFont>
-}
-
-fn layoutGlyphsOf(&state UiState, &built builtLayout) canvasLayoutGlyphs {
-    var glyphs = newArena<canvasGlyph>()
-    var fonts = newArena<layoutFont>()
-    var index u64 = 0
-    while index < built.layout.fonts.len() {
-        discard fonts.add(layoutFontAt(&built.layout.fonts, index))
-        index += 1
-    }
-    index = 0
-    while index < built.layout.fragments.len() {
-        const part = visitArena<layoutRun, layoutRun>(&built.layout.fragments, index, fn(item layoutRun) layoutRun { item })
-        index += 1
-        if part.tab || part.missing != 0 continue
-        const line = visitArena<textLine, textLine>(&built.layout.lines, part.line, fn(item textLine) textLine { item })
-        const font = layoutFontAt(&built.layout.fonts, part.font)
-        const piece = layoutFragmentText(built.value, part, font)
-        if piece == "" continue
-        var pen = reals.Of(line.x + part.x + part.offset) / 1024.0
-        const baseline = reals.Of(line.baseline - part.style.rise) / 1024.0
-        const faceIndex = part.style.face
-        var face = takeFace(&state, faceIndex)
-        var shaped = face.ShapeDirected(piece, part.rtl)
-        state.faces.restore(faceIndex, $face)
-        var glyph u64 = 0
-        while glyph < shaped.len() {
-            const item = visitArena<shapedGlyph, shapedGlyph>(&shaped, glyph, fn(entry shapedGlyph) shapedGlyph { entry })
-            glyph += 1
-            discard glyphs.add(canvasGlyph { face = faceIndex font = part.font glyph = item.glyph x = pen + item.offsetX y = baseline - item.offsetY })
-            pen += item.advance
-        }
-    }
-    canvasLayoutGlyphs { glyphs = glyphs fonts = fonts }
 }
 
 /// The current point in user space and the transformation of the canvas.
@@ -605,16 +593,17 @@ fn uprightScale(matrix svgMatrix) Option<f64> {
     .Some(matrix.a)
 }
 
-fn rasterizeLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvasTextSpot, scale f64) own arena<placedBitmap> {
+fn rasterizeLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvasTextSpot, scale f64, first u64, last u64) own arena<placedBitmap> {
     var placed = newArena<placedBitmap>()
-    var index u64 = 0
-    while index < glyphs.glyphs.len() {
+    var index = first
+    while index < last {
         const item = visitArena<canvasGlyph, canvasGlyph>(&glyphs.glyphs, index, fn(entry canvasGlyph) canvasGlyph { entry })
         index += 1
         var faceIndex = item.face
         if scale != 1.0 {
             const font = layoutFontAt(&glyphs.fonts, item.font)
-            const scaled = cachedTextFaceIn(&state, font.family, font.weight, font.fontStyle, font.size, font.features, scale, scale, true, font.stretch, font.language, font.gravity, font.fontPath, font.fontGlyph)
+            const hinted = faceHinted(&state, item.face)
+            const scaled = cachedTextFaceIn(&state, font.family, font.weight, font.fontStyle, font.size, font.features, scale, scale, hinted, font.stretch, font.language, font.gravity, font.fontPath, font.fontGlyph)
             const scaledIndex = scaled else { item.face }
             faceIndex = scaledIndex
         }
@@ -632,10 +621,10 @@ fn rasterizeLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvas
     placed
 }
 
-fn outlineLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvasTextSpot) own arena<outlinePoint> {
+fn outlineLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvasTextSpot, first u64, last u64) own arena<outlinePoint> {
     var points = newArena<outlinePoint>()
-    var index u64 = 0
-    while index < glyphs.glyphs.len() {
+    var index = first
+    while index < last {
         const item = visitArena<canvasGlyph, canvasGlyph>(&glyphs.glyphs, index, fn(entry canvasGlyph) canvasGlyph { entry })
         index += 1
         var face = takeFace(&state, item.face)
@@ -767,95 +756,15 @@ fn appendOutlinePoints(&path fixedPath, &state canvasGstate, &points arena<outli
     }
 }
 
-fn layoutOutline(canvas Canvas, &layout Layout) own arena<outlinePoint> {
-    const spot = canvasTextSpotOf(canvas)
-    var pending Option<layoutSpec> = .Some(layout.spec())
-    ui.Edit(fn(&state UiState) own arena<outlinePoint> capture(&pending, spot) {
-        const moved = replace pending with .None
-        const taken = moved else { return newArena<outlinePoint>() }
-        var spec = taken
-        var built = buildCanvasLayout(&state, &spec)
-        var glyphs = layoutGlyphsOf(&state, &built)
-        outlineLayoutGlyphs(&state, &glyphs, spot)
-    })
-}
-
 /// pango_cairo_layout_path: the outlines of the layout's glyphs join the current path, the layout's top left at the
 /// current point.
 fn LayoutPath(canvas Canvas, &layout Layout) void {
-    var points = layoutOutline(canvas, &layout)
-    var pending Option<own arena<outlinePoint>> = .Some(points)
-    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pending) {
-        const moved = replace pending with .None
-        const taken = moved else { return }
-        var outline = taken
-        appendOutlinePoints(&context.path, &state, &outline)
-    })
+    appendDrawingPath(canvas, canvasTextSpotOf(canvas), $layoutDrawing(&layout, .None))
 }
 
-/// pango_cairo_show_layout: the layout drawn with the current source, its top left at the current point. Upright
-/// text uses hinted glyph images at cairo's quarter-pixel phases; any other transformation fills the outlines.
+/// pango_cairo_show_layout: the layout drawn with the current source, its top left at the current point.
 fn ShowLayout(canvas Canvas, &layout Layout) void {
-    const spot = canvasTextSpotOf(canvas)
-    if canvasIsPdf(canvas) {
-        var pdfPoints = layoutOutline(canvas, &layout)
-        var pdfPending Option<own arena<outlinePoint>> = .Some(pdfPoints)
-        editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pdfPending) {
-            const pdfMoved = replace pdfPending with .None
-            const pdfOutline = pdfMoved else { return }
-            var pdfPointsList = pdfOutline
-            var pdfSaved = replace context.path with newFixedPath()
-            appendOutlinePoints(&context.path, &state, &pdfPointsList)
-            const pdfEvenOdd = state.evenOdd
-            state.evenOdd = false
-            pdfPaintContext(&store, &context, &state, 0, 1.0)
-            state.evenOdd = pdfEvenOdd
-            context.path = pdfSaved
-        })
-    }
-    const upright = uprightScale(spot.matrix)
-    match upright {
-        None: {
-            var points = layoutOutline(canvas, &layout)
-            var pending Option<own arena<outlinePoint>> = .Some(points)
-            editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pending) {
-                const moved = replace pending with .None
-                const taken = moved else { return }
-                var outline = taken
-                var saved = replace context.path with newFixedPath()
-                appendOutlinePoints(&context.path, &state, &outline)
-                const evenOdd = state.evenOdd
-                state.evenOdd = false
-                var coverage = fillCoverageOf(&context, &state, &store)
-                state.evenOdd = evenOdd
-                compositeCoverage(&store, &context, &state, &coverage, 1.0)
-                context.path = saved
-            })
-        }
-        Some(scale): {
-            var pending Option<layoutSpec> = .Some(layout.spec())
-            var bitmaps = ui.Edit(fn(&state UiState) own arena<placedBitmap> capture(&pending, spot, scale) {
-                const moved = replace pending with .None
-                const taken = moved else { return newArena<placedBitmap>() }
-                var spec = taken
-                var built = buildCanvasLayout(&state, &spec)
-                var glyphs = layoutGlyphsOf(&state, &built)
-                rasterizeLayoutGlyphs(&state, &glyphs, spot, scale)
-            })
-            var placed Option<own arena<placedBitmap>> = .Some(bitmaps)
-            editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&placed) {
-                const moved = replace placed with .None
-                const taken = moved else { return }
-                var images = taken
-                const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
-                if size[0] <= 0 || size[1] <= 0 return
-                var mask = newNativeGrid(size[0], size[1])
-                addGlyphCoverage(&mask, &images, size[0], size[1])
-                compositeCoverage(&store, &context, &state, &mask, 1.0)
-                compositeColorGlyphs(&store, &context, &state, &images)
-            })
-        }
-    }
+    drawTextAt(canvas, canvasTextSpotOf(canvas), $layoutDrawing(&layout, .None))
 }
 
 /// cairo's glyph mask: every glyph's coverage added into one mask, saturating.

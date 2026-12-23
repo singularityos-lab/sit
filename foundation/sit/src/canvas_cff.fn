@@ -1,0 +1,337 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+/// A growing run of bytes.
+struct byteSink {
+    builder own bytes.Builder
+    length u64
+
+    fn put(&self, value u32) void {
+        discard self.builder.WriteByte(u64.From(value & 255))
+        self.length += 1
+    }
+
+    fn put16(&self, value u32) void {
+        self.put(value >> 8)
+        self.put(value)
+    }
+
+    fn put32(&self, value u32) void {
+        self.put16(value >> 16)
+        self.put16(value & 65535)
+    }
+
+    fn write(&self, data bytes.Bytes) void {
+        const length = data.Len() else { return }
+        discard self.builder.Write(data)
+        self.length += length
+    }
+
+    fn writeText(&self, value String) void {
+        discard self.builder.Write(bytes.FromText(value))
+        self.length += text.ByteLen(value)
+    }
+
+    fn finish(&self) own bytes.Bytes {
+        const done = self.builder.Finish() else { return bytes.FromText("") }
+        done
+    }
+}
+
+fn newByteSink() byteSink {
+    const builder = bytes.NewBuilder(2147483647) else { panic("out of memory") }
+    byteSink { builder = builder length = 0 }
+}
+
+fn bitsOf32(value i64) u32 {
+    const masked = if value < 0 { value + 4294967296 } else { value }
+    const narrowed = u32.From(masked) else { return 0 }
+    narrowed
+}
+
+/// A Type 2 charstring number; a value with a fraction takes the 16.16 form.
+fn cffNumber(&sink byteSink, value f64) void {
+    const whole = reals.Rounded(value)
+    if reals.Abs(value - whole) > 0.004 && reals.Abs(value) < 32000.0 {
+        sink.put(255)
+        sink.put32(bitsOf32(reals.Whole(reals.Rounded(value * 65536.0))))
+        return
+    }
+    const number = wholeInt(whole)
+    if number >= -107 && number <= 107 {
+        sink.put(bitsOf32(i64.From(number + 139)))
+        return
+    }
+    if number >= 108 && number <= 1131 {
+        const rest = bitsOf32(i64.From(number - 108))
+        sink.put(247 + (rest >> 8))
+        sink.put(rest)
+        return
+    }
+    if number <= -108 && number >= -1131 {
+        const rest = bitsOf32(i64.From(-108 - number))
+        sink.put(251 + (rest >> 8))
+        sink.put(rest)
+        return
+    }
+    sink.put(28)
+    sink.put16(bitsOf32(i64.From(number)) & 65535)
+}
+
+/// A DICT integer in its longest form, so offsets keep the size of the dictionary.
+fn cffOffset(&sink byteSink, value u64) void {
+    const number = u32.From(value) else { 0 }
+    sink.put(29)
+    sink.put32(number)
+}
+
+fn cffPoint(value f64) f64 {
+    reals.Rounded(value * 65536.0) / 65536.0
+}
+
+/// The pen of a charstring: operators take distances from the last point.
+struct cffPen {
+    sink byteSink
+    x f64
+    y f64
+
+    fn move(&self, x f64, y f64) void {
+        const dx = x - self.x
+        const dy = y - self.y
+        cffNumber(&self.sink, dx)
+        cffNumber(&self.sink, dy)
+        self.sink.put(21)
+        self.x = x
+        self.y = y
+    }
+
+    fn line(&self, x f64, y f64) void {
+        const dx = x - self.x
+        const dy = y - self.y
+        cffNumber(&self.sink, dx)
+        cffNumber(&self.sink, dy)
+        self.sink.put(5)
+        self.x = x
+        self.y = y
+    }
+
+    fn curve(&self, points [6]f64) void {
+        var index usize = 0
+        while index < 6 {
+            const dx = points[index] - self.x
+            const dy = points[index + 1] - self.y
+            cffNumber(&self.sink, dx)
+            cffNumber(&self.sink, dy)
+            self.x = points[index]
+            self.y = points[index + 1]
+            index += 2
+        }
+        self.sink.put(8)
+    }
+
+    fn conic(&self, control [2]f64, end [2]f64) void {
+        const from = [self.x, self.y]
+        self.curve([
+            cffPoint(from[0] + 2.0 / 3.0 * (control[0] - from[0])), cffPoint(from[1] + 2.0 / 3.0 * (control[1] - from[1])),
+            cffPoint(end[0] + 2.0 / 3.0 * (control[0] - end[0])), cffPoint(end[1] + 2.0 / 3.0 * (control[1] - end[1])),
+            end[0], end[1]
+        ])
+    }
+}
+
+/// The charstring of one outline whose em measures a thousand units.
+fn cffCharstring(&outline arena<outlinePoint>, advance f64) own bytes.Bytes {
+    var pen = cffPen { sink = newByteSink() x = 0.0 y = 0.0 }
+    cffNumber(&pen.sink, advance)
+    var first u64 = 0
+    var index u64 = 0
+    while index < outline.len() {
+        if outlineAt(&outline, index).last {
+            cffContour(&pen, &outline, first, index)
+            first = index + 1
+        }
+        index += 1
+    }
+    pen.sink.put(14)
+    pen.sink.finish()
+}
+
+fn cffContour(&pen cffPen, &outline arena<outlinePoint>, first u64, last u64) void {
+    const head = outlineAt(&outline, first)
+    if head.kind == 2 return
+    var start = [head.x, head.y]
+    var position = first + 1
+    var limit = last
+    if head.kind == 1 {
+        const tail = outlineAt(&outline, last)
+        start = outlineMiddle(head, tail)
+        position = first
+        if tail.kind == 0 {
+            start = [tail.x, tail.y]
+            if limit > first { limit -= 1 }
+        }
+    }
+    pen.move(start[0], start[1])
+    while position <= limit {
+        const point = outlineAt(&outline, position)
+        if point.kind == 0 {
+            pen.line(point.x, point.y)
+            position += 1
+            continue
+        }
+        if point.kind == 2 {
+            if position + 1 > limit return
+            const second = outlineAt(&outline, position + 1)
+            position += 2
+            var end = start
+            if position <= limit {
+                const target = outlineAt(&outline, position)
+                end = [target.x, target.y]
+                position += 1
+            }
+            pen.curve([point.x, point.y, second.x, second.y, end[0], end[1]])
+            continue
+        }
+        position += 1
+        if position > limit {
+            pen.conic([point.x, point.y], start)
+            return
+        }
+        const next = outlineAt(&outline, position)
+        if next.kind == 0 {
+            pen.conic([point.x, point.y], [next.x, next.y])
+            position += 1
+        } else {
+            pen.conic([point.x, point.y], [cffPoint((point.x + next.x) / 2.0), cffPoint((point.y + next.y) / 2.0)])
+        }
+    }
+}
+
+fn cffIndex(&sink byteSink, &items arena<own bytes.Bytes>) void {
+    const count = u32.From(items.len()) else { 0 }
+    sink.put16(count)
+    if count == 0 return
+    sink.put(4)
+    var offset u32 = 1
+    sink.put32(offset)
+    var index u64 = 0
+    while index < items.len() {
+        const length = readArenaOwned<bytes.Bytes, u64>(items, index, fn(item bytes.Bytes) u64 { bytesLength(item) })
+        const step = u32.From(length) else { 0 }
+        offset += step
+        sink.put32(offset)
+        index += 1
+    }
+    index = 0
+    while index < items.len() {
+        const taken = items.take(index) else {
+            index += 1
+            continue
+        }
+        sink.write(taken)
+        items.restore(index, $taken)
+        index += 1
+    }
+}
+
+fn bytesLength(data bytes.Bytes) u64 {
+    const length = data.Len() else { return 0 }
+    length
+}
+
+fn cffSingleIndex(&sink byteSink, $item own bytes.Bytes) void {
+    var items = newArena<own bytes.Bytes>()
+    discard items.add($item)
+    cffIndex(&sink, &items)
+}
+
+/// A CID keyed CFF font: glyph n is character n, the em a thousand units, bounds left, bottom, right and top.
+fn cffFont(name String, &charstrings arena<own bytes.Bytes>, bounds [4]i32) own bytes.Bytes {
+    const count = charstrings.len()
+    var strings = newArena<own bytes.Bytes>()
+    discard strings.add($bytes.FromText("Adobe"))
+    discard strings.add($bytes.FromText("Identity"))
+    var stringIndex = newByteSink()
+    cffIndex(&stringIndex, &strings)
+    const stringBytes = stringIndex.finish()
+    var nameIndex = newByteSink()
+    cffSingleIndex(&nameIndex, $bytes.FromText(name))
+    const nameBytes = nameIndex.finish()
+    var glyphIndex = newByteSink()
+    cffIndex(&glyphIndex, &charstrings)
+    const glyphBytes = glyphIndex.finish()
+    const probe = cffTopDict(count, bounds, [0, 0, 0, 0])
+    var probeIndex = newByteSink()
+    cffSingleIndex(&probeIndex, $probe)
+    const topLength = probeIndex.length
+    const charsetAt u64 = 4 + bytesLength(nameBytes) + topLength + bytesLength(stringBytes) + 2
+    const charsetSize u64 = if count > 1 { 5 } else { 1 }
+    const selectAt = charsetAt + charsetSize
+    const glyphsAt = selectAt + 8
+    const fontsAt = glyphsAt + bytesLength(glyphBytes)
+    const fontDictLength u64 = 11
+    const privateAt = fontsAt + 2 + 1 + 8 + fontDictLength
+    var out = newByteSink()
+    out.put(1)
+    out.put(0)
+    out.put(4)
+    out.put(4)
+    out.write(nameBytes)
+    cffSingleIndex(&out, $cffTopDict(count, bounds, [charsetAt, selectAt, glyphsAt, fontsAt]))
+    out.write(stringBytes)
+    out.put16(0)
+    if count > 1 {
+        const rest = u32.From(count - 2) else { 0 }
+        out.put(2)
+        out.put16(1)
+        out.put16(rest)
+    } else {
+        out.put(0)
+    }
+    const total = u32.From(count) else { 0 }
+    out.put(3)
+    out.put16(1)
+    out.put16(0)
+    out.put(0)
+    out.put16(total)
+    out.write(glyphBytes)
+    var fontDict = newByteSink()
+    cffOffset(&fontDict, 0)
+    cffOffset(&fontDict, privateAt)
+    fontDict.put(18)
+    cffSingleIndex(&out, $fontDict.finish())
+    out.finish()
+}
+
+fn cffTopDict(count u64, bounds [4]i32, offsets [4]u64) own bytes.Bytes {
+    var top = newByteSink()
+    cffDictNumber(&top, 391)
+    cffDictNumber(&top, 392)
+    cffDictNumber(&top, 0)
+    top.put(12)
+    top.put(30)
+    for edge in bounds { cffDictNumber(&top, edge) }
+    top.put(5)
+    cffOffset(&top, count)
+    top.put(12)
+    top.put(34)
+    cffOffset(&top, offsets[0])
+    top.put(15)
+    cffOffset(&top, offsets[1])
+    top.put(12)
+    top.put(37)
+    cffOffset(&top, offsets[2])
+    top.put(17)
+    cffOffset(&top, offsets[3])
+    top.put(12)
+    top.put(36)
+    top.finish()
+}
+
+fn cffDictNumber(&sink byteSink, value i32) void {
+    sink.put(28)
+    sink.put16(bitsOf32(i64.From(value)) & 65535)
+}

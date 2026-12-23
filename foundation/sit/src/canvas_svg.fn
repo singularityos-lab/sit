@@ -1,0 +1,409 @@
+package sit
+
+import reals
+import std.bytes
+import std.format
+import std.text
+
+/// The SVG document being written: its shared definitions and its drawing.
+struct svgWriter {
+    defs own text.Builder
+    body own text.Builder
+    next u64
+    glyphs own arena<[3]u64>
+    images own arena<pdfImageEntry>
+}
+
+fn svgPut(&writer svgWriter, piece String) void {
+    discard writer.body.Write(piece)
+}
+
+fn svgDefine(&writer svgWriter, piece String) void {
+    discard writer.defs.Write(piece)
+}
+
+fn svgName(&writer svgWriter, prefix String) String {
+    writer.next += 1
+    prefix + "-" + format.U64(writer.next)
+}
+
+fn svgPathText(&path fixedPath) String {
+    var out = text.NewBuilder()
+    var index u64 = 0
+    while index < path.ops.len() {
+        const op = fixedOpAt(&path, index)
+        if index > 0 { discard out.Write(" ") }
+        index += 1
+        if op.kind == 3 {
+            discard out.Write("Z")
+            continue
+        }
+        discard out.Write(if op.kind == 0 { "M" } else { if op.kind == 1 { "L" } else { "C" } })
+        const last usize = if op.kind == 2 { 6 } else { 2 }
+        var point usize = 0
+        while point < last {
+            discard out.Write(" ")
+            discard out.Write(pdfReal(fixedToDouble(op.points[point])))
+            point += 1
+        }
+    }
+    const built = out.Finish() else { return "" }
+    built
+}
+
+fn svgMatrixText(matrix svgMatrix) String {
+    "matrix(" + pdfReal(matrix.a) + ", " + pdfReal(matrix.b) + ", " + pdfReal(matrix.c) + ", " + pdfReal(matrix.d) + ", " + pdfReal(matrix.e) + ", " + pdfReal(matrix.f) + ")"
+}
+
+fn svgColorText(red f64, green f64, blue f64) String {
+    "rgb(" + pdfReal(red * 100.0) + "%, " + pdfReal(green * 100.0) + "%, " + pdfReal(blue * 100.0) + "%)"
+}
+
+fn svgBoxText(box [4]f64) String {
+    "x=\"" + pdfReal(box[0]) + "\" y=\"" + pdfReal(box[1]) + "\" width=\"" + pdfReal(box[2] - box[0]) + "\" height=\"" + pdfReal(box[3] - box[1]) + "\""
+}
+
+/// What an operation paints with: a paint value with its opacity, or an element placed under a matrix.
+struct svgSourcePaint {
+    value String
+    opacity f64
+    element String
+    empty bool
+}
+
+/// The document of a paginated surface; pages after the first follow as page elements of a page set.
+fn svgDocument(&store canvasStore, &vector vectorSurface) String {
+    var writer = svgWriter { defs = text.NewBuilder() body = text.NewBuilder() next = 0 glyphs = newArena<[3]u64>() images = newArena<pdfImageEntry>() }
+    const several = vector.pages.len() > 1
+    var width = vector.width
+    var height = vector.height
+    var index u64 = 0
+    while index < vector.pages.len() {
+        const taken = vector.pages.take(index) else {
+            index += 1
+            continue
+        }
+        var page = taken
+        if index == 0 {
+            width = page.width
+            height = page.height
+        }
+        if several { svgPut(&writer, "<page>\n") }
+        const box = [0.0, 0.0, page.width, page.height]
+        const dpi = vector.dpi
+        svgWriteOps(&store, &writer, &page.ops, box, dpi)
+        if several { svgPut(&writer, "</page>\n") }
+        vector.pages.restore(index, $page)
+        index += 1
+    }
+    const defs = writer.defs.Finish() else { "" }
+    const body = writer.body.Finish() else { "" }
+    const size = pdfReal(width)
+    const tall = pdfReal(height)
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"" + size + "pt\" height=\"" + tall + "pt\" viewBox=\"0 0 " + size + " " + tall + "\" version=\"1.1\">\n" + if defs == "" { "" } else { "<defs>\n" + defs + "</defs>\n" } + if several { "<pageSet>\n" + body + "</pageSet>\n" } else { body } + "</svg>\n"
+}
+
+fn svgWriteOps(&store canvasStore, &writer svgWriter, &ops arena<vectorOp>, box [4]f64, dpi f64) void {
+    var flattened u64 = 0
+    var index u64 = 0
+    while index < ops.len() {
+        const known = visitArena<vectorOp, bool>(&ops, index, fn(op vectorOp) bool { vectorOpAlways(op.kind) || pdfOperatorKnown(op.state.operator) })
+        index += 1
+        if !known { flattened = index }
+    }
+    if flattened > 0 {
+        const scale = dpi / 72.0
+        const width = largerInt(wholeInt(reals.Ceil((box[2] - box[0]) * scale)), 1)
+        const height = largerInt(wholeInt(reals.Ceil((box[3] - box[1]) * scale)), 1)
+        const place = multiplyMatrix(scaleMatrix(scale, scale), translateMatrix(0.0 - box[0], 0.0 - box[1]))
+        const image = addCanvasSurface(&store, $newCanvasSurface(width, height))
+        replayOps(&store, &ops, flattened, image, place, .None)
+        const name = svgImage(&store, &writer, image[0], image[1])
+        svgPut(&writer, "<use xlink:href=\"#" + name + "\" transform=\"" + svgMatrixText(inverseOrIdentity(place)) + "\"/>\n")
+        releaseCanvasSurface(&store, image[0], image[1])
+    }
+    index = flattened
+    while index < ops.len() {
+        const taken = ops.take(index) else {
+            index += 1
+            continue
+        }
+        var op = taken
+        if !vectorOpAlways(op.kind) && op.state.operator != 7 { svgWriteOp(&store, &writer, &op, box, dpi) }
+        ops.restore(index, $op)
+        index += 1
+    }
+}
+
+/// Opens one group per clip of the state and answers how many it opened.
+fn svgOpenClips(&writer svgWriter, &state canvasGstate) i32 {
+    var opened = 0
+    var index u64 = 0
+    while index < state.clips.len() {
+        const taken = state.clips.take(index) else {
+            index += 1
+            continue
+        }
+        var clip = taken
+        const name = svgName(&writer, "clip")
+        svgDefine(&writer, "<clipPath id=\"" + name + "\">\n<path clip-rule=\"" + if clip.evenOdd { "evenodd" } else { "nonzero" } + "\" d=\"" + svgPathText(&clip.path) + "\"/>\n</clipPath>\n")
+        svgPut(&writer, "<g clip-path=\"url(#" + name + ")\">\n")
+        state.clips.restore(index, $clip)
+        opened += 1
+        index += 1
+    }
+    opened
+}
+
+fn svgBlendStyle(operator u8) String {
+    if operator <= 2 return ""
+    var name = pdfBlendName(operator)
+    var css = ""
+    var index u64 = 0
+    while index < text.ByteLen(name) {
+        const byte = xmlByte(name, index)
+        if byte >= 65 && byte <= 90 && index > 0 { css = css + "-" }
+        css = css + asciiLower(byteSlice(name, index, index + 1))
+        index += 1
+    }
+    " style=\"mix-blend-mode:" + css + "\""
+}
+
+fn svgWriteOp(&store canvasStore, &writer svgWriter, &op vectorOp, box [4]f64, dpi f64) void {
+    var clips = svgOpenClips(&writer, &op.state)
+    const paint = svgPaintOf(&store, &writer, op.state.source, op.state.sourceInverse, op.kind == vectorPaint() || op.kind == vectorFill() || op.kind == vectorMask(), box, dpi)
+    if !paint.empty { svgPaintOp(&store, &writer, &op, paint, box, dpi) }
+    while clips > 0 {
+        svgPut(&writer, "</g>\n")
+        clips -= 1
+    }
+}
+
+fn svgPaintOp(&store canvasStore, &writer svgWriter, &op vectorOp, paint svgSourcePaint, box [4]f64, dpi f64) void {
+    const blend = svgBlendStyle(op.state.operator)
+    const opacity = pdfReal(paint.opacity * op.alpha)
+    const fill = "fill=\"" + paint.value + "\" fill-opacity=\"" + opacity + "\""
+    if op.kind == vectorMask() {
+        const mask = svgName(&writer, "mask")
+        const through = svgPaintOf(&store, &writer, op.mask, op.maskInverse, true, box, dpi)
+        const shape = if through.element != "" { text.Copy(through.element) } else { "<rect " + svgBoxText(box) + " fill=\"" + through.value + "\" fill-opacity=\"" + pdfReal(through.opacity) + "\"/>\n" }
+        svgDefine(&writer, "<mask id=\"" + mask + "\" mask-type=\"alpha\" style=\"mask-type:alpha\" maskUnits=\"userSpaceOnUse\" " + svgBoxText(box) + ">\n" + shape + "</mask>\n")
+        svgPut(&writer, "<g mask=\"url(#" + mask + ")\"" + blend + ">\n" + if paint.element != "" { text.Copy(paint.element) } else { "<rect " + svgBoxText(box) + " " + fill + "/>\n" } + "</g>\n")
+        return
+    }
+    if op.kind == vectorPaint() {
+        if paint.element == "" {
+            svgPut(&writer, "<rect " + svgBoxText(box) + " " + fill + blend + "/>\n")
+            return
+        }
+        const plain = op.alpha >= 1.0 && blend == ""
+        svgPut(&writer, if plain { text.Copy(paint.element) } else { "<g opacity=\"" + pdfReal(op.alpha) + "\"" + blend + ">\n" + paint.element + "</g>\n" })
+        return
+    }
+    if op.kind == vectorFill() {
+        const rule = if op.state.evenOdd { "evenodd" } else { "nonzero" }
+        if paint.element == "" {
+            svgPut(&writer, "<path fill-rule=\"" + rule + "\" " + fill + blend + " d=\"" + svgPathText(&op.path) + "\"/>\n")
+            return
+        }
+        const clip = svgName(&writer, "clip")
+        svgDefine(&writer, "<clipPath id=\"" + clip + "\">\n<path clip-rule=\"" + rule + "\" d=\"" + svgPathText(&op.path) + "\"/>\n</clipPath>\n")
+        svgPut(&writer, "<g clip-path=\"url(#" + clip + ")\" opacity=\"" + pdfReal(op.alpha) + "\"" + blend + ">\n" + paint.element + "</g>\n")
+        return
+    }
+    if op.kind == vectorStroke() {
+        svgWriteStroke(&writer, &op, paint, opacity, blend)
+        return
+    }
+    svgWriteGlyphs(&writer, &op, fill + blend)
+}
+
+fn svgWriteStroke(&writer svgWriter, &op vectorOp, paint svgSourcePaint, opacity String, blend String) void {
+    const scale = deviceScale(op.state.matrix)
+    const even = matrixKeepsShape(op.state.matrix) || scale == 0.0
+    const unit = if even { scale } else { 1.0 }
+    const cap = if op.state.cap == capRound() { "round" } else { if op.state.cap == capSquare() { "square" } else { "butt" } }
+    const join = if op.state.join == joinRound() { "round" } else { if op.state.join == joinBevel() { "bevel" } else { "miter" } }
+    var out = "<path fill=\"none\" stroke-width=\"" + pdfReal(op.state.lineWidth * unit) + "\" stroke-linecap=\"" + cap + "\" stroke-linejoin=\"" + join + "\" stroke=\"" + paint.value + "\" stroke-opacity=\"" + opacity + "\" stroke-miterlimit=\"" + pdfReal(op.state.miterLimit) + "\""
+    if op.state.dashes.len() > 0 {
+        out = out + " stroke-dasharray=\""
+        var index u64 = 0
+        while index < op.state.dashes.len() {
+            out = out + if index > 0 { " " } else { "" } + pdfReal(visitArena<f64, f64>(&op.state.dashes, index, fn(value f64) f64 { value }) * unit)
+            index += 1
+        }
+        out = out + "\" stroke-dashoffset=\"" + pdfReal(op.state.dashOffset * unit) + "\""
+    }
+    if even {
+        svgPut(&writer, out + blend + " d=\"" + svgPathText(&op.path) + "\"/>\n")
+        return
+    }
+    var linear = op.state.matrix
+    linear.e = 0.0
+    linear.f = 0.0
+    var path = transformedPath(&op.path, inverseOrIdentity(linear))
+    svgPut(&writer, out + blend + " d=\"" + svgPathText(&path) + "\" transform=\"" + svgMatrixText(linear) + "\"/>\n")
+}
+
+/// Glyphs as shared outlines at the size and slant they are drawn with.
+fn svgWriteGlyphs(&writer svgWriter, &op vectorOp, fill String) void {
+    var linear = op.state.matrix
+    linear.e = 0.0
+    linear.f = 0.0
+    const shape = reals.Bits(linear.a) ^ (reals.Bits(linear.b) >> 1) ^ (reals.Bits(linear.c) >> 2) ^ (reals.Bits(linear.d) >> 3) ^ (reals.Bits(op.fontSize) >> 4)
+    svgPut(&writer, "<g " + fill + ">\n")
+    var index u64 = 0
+    while index < op.glyphs.len() {
+        const glyph = vectorGlyphAt(&op.glyphs, index)
+        index += 1
+        const key = [op.face, u64.From(glyph.glyph), shape]
+        var known Option<u64> = .None
+        var place u64 = 0
+        while place < writer.glyphs.len() {
+            const entry = visitArena<[3]u64, [3]u64>(&writer.glyphs, place, fn(item [3]u64) [3]u64 { item })
+            if entry[0] == key[0] && entry[1] == key[1] && entry[2] == key[2] { known = .Some(place) }
+            place += 1
+        }
+        if known.IsNone() {
+            place = writer.glyphs.add(key)
+            known = .Some(place)
+            var one = vectorOp {
+                kind = vectorGlyphs() alpha = 1.0 state = copyGstate(&op.state) path = newFixedPath() mask = noWidget() maskInverse = identityMatrix()
+                face = op.face fontSize = op.fontSize glyphs = newArena<vectorGlyph>() content = "" attributes = ""
+            }
+            discard one.glyphs.add(vectorGlyph { glyph = glyph.glyph x = 0.0 y = 0.0 start = 0 end = 0 })
+            one.state.matrix = linear
+            var points = vectorGlyphOutline(&one)
+            var path = newFixedPath()
+            appendOutlinePoints(&path, &one.state, &points)
+            svgDefine(&writer, "<g id=\"glyph-" + format.U64(place) + "\">\n<path d=\"" + svgPathText(&path) + "\"/>\n</g>\n")
+        }
+        const slot = known else { 0 }
+        const at = applyMatrix(op.state.matrix, glyph.x, glyph.y)
+        svgPut(&writer, "<use xlink:href=\"#glyph-" + format.U64(slot) + "\" x=\"" + pdfReal(at[0]) + "\" y=\"" + pdfReal(at[1]) + "\"/>\n")
+    }
+    svgPut(&writer, "</g>\n")
+}
+
+/// The image of a surface among the definitions, written once.
+fn svgImage(&store canvasStore, &writer svgWriter, surface u32, generation u32) String {
+    var index u64 = 0
+    while index < writer.images.len() {
+        const entry = visitArena<pdfImageEntry, pdfImageEntry>(&writer.images, index, fn(item pdfImageEntry) pdfImageEntry { item })
+        if entry.surface == surface && entry.generation == generation return "image-" + format.U64(entry.object)
+        index += 1
+    }
+    var pixels = surfaceTexturePixels(&store, surface, generation)
+    const width = pixels.width
+    const height = pixels.height
+    const encoded = savePixelsToPngBytes(&pixels) else { bytes.FromText("") }
+    const data = bytes.EncodeBase64(encoded) else { "" }
+    writer.next += 1
+    const number = writer.next
+    discard writer.images.add(pdfImageEntry { surface = surface generation = generation object = number })
+    const name = "image-" + format.U64(number)
+    svgDefine(&writer, "<image id=\"" + name + "\" x=\"0\" y=\"0\" width=\"" + format.I64(i64.From(width)) + "\" height=\"" + format.I64(i64.From(height)) + "\" xlink:href=\"data:image/png;base64," + data + "\"/>\n")
+    name
+}
+
+/// The paint of a pattern: a colour, a reference to a definition, or the element itself when once allows it.
+fn svgPaintOf(&store canvasStore, &writer svgWriter, slot u32, inverse svgMatrix, once bool, box [4]f64, dpi f64) svgSourcePaint {
+    const nothing = svgSourcePaint { value = "none" opacity = 1.0 element = "" empty = true }
+    const taken = store.patterns.take(u64.From(slot)) else { return nothing }
+    var pattern = taken
+    const kind = pattern.kind
+    if kind == patternSolid() {
+        const color = pattern.color
+        store.patterns.restore(u64.From(slot), $pattern)
+        return svgSourcePaint { value = svgColorText(color[0], color[1], color[2]) opacity = color[3] element = "" empty = false }
+    }
+    const map = inverseOrIdentity(multiplyMatrix(pattern.matrix, inverse))
+    if kind != patternSurface() {
+        const name = svgGradient(&writer, &pattern, map)
+        store.patterns.restore(u64.From(slot), $pattern)
+        return svgSourcePaint { value = "url(#" + name + ")" opacity = 1.0 element = "" empty = false }
+    }
+    const surface = pattern.surface
+    const generation = pattern.surfaceGeneration
+    const extend = pattern.extend
+    store.patterns.restore(u64.From(slot), $pattern)
+    var tile = [0.0, 0.0, 0.0, 0.0]
+    var name = ""
+    if surfaceKindOf(&store, surface, generation) == surfaceImage() {
+        const size = surfaceSize(&store, surface, generation)
+        if size[0] <= 0 || size[1] <= 0 return nothing
+        tile = [0.0, 0.0, realOf(size[0]), realOf(size[1])]
+        name = svgImage(&store, &writer, surface, generation)
+    } else {
+        tile = recordingBox(&store, surface, generation)
+        if tile[2] <= tile[0] || tile[3] <= tile[1] return nothing
+        name = svgGroup(&store, &writer, surface, generation, tile, dpi)
+    }
+    if extend == 0 && once return svgSourcePaint { value = "none" opacity = 1.0 element = "<use xlink:href=\"#" + name + "\" transform=\"" + svgMatrixText(map) + "\"/>\n" empty = false }
+    var width = tile[2] - tile[0]
+    var height = tile[3] - tile[1]
+    if extend == 0 || extend == 3 {
+        const reach = matrixBounds(inverseOrIdentity(map), box)
+        width = 3.0 * width + 2.0 * (reals.Abs(reach[0]) + reals.Abs(reach[2]))
+        height = 3.0 * height + 2.0 * (reals.Abs(reach[1]) + reals.Abs(reach[3]))
+    }
+    const pattern2 = svgName(&writer, "pattern")
+    svgDefine(&writer, "<pattern id=\"" + pattern2 + "\" patternUnits=\"userSpaceOnUse\" x=\"" + pdfReal(tile[0]) + "\" y=\"" + pdfReal(tile[1]) + "\" width=\"" + pdfReal(width) + "\" height=\"" + pdfReal(height) + "\" viewBox=\"" + pdfReal(tile[0]) + " " + pdfReal(tile[1]) + " " + pdfReal(width) + " " + pdfReal(height) + "\" patternTransform=\"" + svgMatrixText(map) + "\">\n<use xlink:href=\"#" + name + "\"/>\n</pattern>\n")
+    svgSourcePaint { value = "url(#" + pattern2 + ")" opacity = 1.0 element = "" empty = false }
+}
+
+fn svgGroup(&store canvasStore, &writer svgWriter, surface u32, generation u32, box [4]f64, dpi f64) String {
+    const index = u64.From(surface)
+    const name = svgName(&writer, "source")
+    const taken = store.surfaces.take(index) else { return name }
+    var record = taken
+    if !record.live || record.generation != generation {
+        store.surfaces.restore(index, $record)
+        return name
+    }
+    var ops = replace record.vector.ops with newArena<vectorOp>()
+    store.surfaces.restore(index, $record)
+    const outer = replace writer.body with text.NewBuilder()
+    svgWriteOps(&store, &writer, &ops, box, dpi)
+    returnVectorOps(&store, surface, $ops)
+    var inner = replace writer.body with outer
+    const drawn = inner.Finish() else { "" }
+    svgDefine(&writer, "<g id=\"" + name + "\">\n" + drawn + "</g>\n")
+    name
+}
+
+fn svgGradient(&writer svgWriter, &pattern canvasPattern, map svgMatrix) String {
+    const linear = pattern.kind == patternLinear()
+    const name = svgName(&writer, if linear { "linear" } else { "radial" })
+    const spread = if pattern.extend == 1 { " spreadMethod=\"repeat\"" } else { if pattern.extend == 2 { " spreadMethod=\"reflect\"" } else { "" } }
+    const g = pattern.geometry
+    const outward = g[5] >= g[2]
+    var out = ""
+    if linear {
+        out = "<linearGradient id=\"" + name + "\" gradientUnits=\"userSpaceOnUse\" x1=\"" + pdfReal(g[0]) + "\" y1=\"" + pdfReal(g[1]) + "\" x2=\"" + pdfReal(g[2]) + "\" y2=\"" + pdfReal(g[3]) + "\""
+    } else {
+        const inner = if outward { [g[0], g[1], g[2]] } else { [g[3], g[4], g[5]] }
+        const outer = if outward { [g[3], g[4], g[5]] } else { [g[0], g[1], g[2]] }
+        out = "<radialGradient id=\"" + name + "\" gradientUnits=\"userSpaceOnUse\" cx=\"" + pdfReal(outer[0]) + "\" cy=\"" + pdfReal(outer[1]) + "\" fx=\"" + pdfReal(inner[0]) + "\" fy=\"" + pdfReal(inner[1]) + "\" r=\"" + pdfReal(outer[2]) + "\""
+        if inner[2] > 0.0 { out = out + " fr=\"" + pdfReal(inner[2]) + "\"" }
+    }
+    out = out + spread + " gradientTransform=\"" + svgMatrixText(map) + "\">\n"
+    const count = pattern.stops.len()
+    if pattern.extend == 0 && count > 0 {
+        const first = gradientStop(&pattern.stops, if linear || outward { 0 } else { count - 1 })
+        out = out + "<stop offset=\"0\" stop-color=\"" + svgColorText(first[1], first[2], first[3]) + "\" stop-opacity=\"0\"/>\n"
+    }
+    var index u64 = 0
+    while index < count {
+        const stop = gradientStop(&pattern.stops, if linear || outward { index } else { count - 1 - index })
+        const offset = if linear || outward { stop[0] } else { 1.0 - stop[0] }
+        out = out + "<stop offset=\"" + pdfReal(offset) + "\" stop-color=\"" + svgColorText(stop[1], stop[2], stop[3]) + "\" stop-opacity=\"" + pdfReal(stop[4]) + "\"/>\n"
+        index += 1
+    }
+    if pattern.extend == 0 && count > 0 {
+        const last = gradientStop(&pattern.stops, if linear || outward { count - 1 } else { 0 })
+        out = out + "<stop offset=\"1\" stop-color=\"" + svgColorText(last[1], last[2], last[3]) + "\" stop-opacity=\"0\"/>\n"
+    }
+    svgDefine(&writer, out + if linear { "</linearGradient>\n" } else { "</radialGradient>\n" })
+    name
+}

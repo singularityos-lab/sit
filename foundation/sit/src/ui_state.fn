@@ -44,6 +44,8 @@ struct UiState {
     faces own arena<own textFace>
     faceKeys nameIndex
     gridRuns own gridStore
+    /// Faces are matched without hinting, for text laid out at the size of the page.
+    typesetting bool = false
     atlas own GlyphAtlas
     quitRequested bool
     icons own iconThemeState

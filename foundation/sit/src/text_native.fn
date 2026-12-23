@@ -256,6 +256,9 @@ struct textFace {
     pixelSize f64
     features u64
     featureCount u32
+    /// The file the face comes from and its index in it.
+    path String = ""
+    index i32 = 0
 
     fn Metrics(self) faceMetrics {
         var extents = HarfBuzzFontExtents {
@@ -816,6 +819,7 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
             languageId = pointerAddress(hbLanguageNative(pointerFromAddress<*const u8>(usize.From(name.address)), -1))
         }
     }
+    applyFontAxes(face, font, source.face, features)
     const parsed = parseFaceFeatures(features)
     .Some(own textFace {
         family = text.Copy(file.family) bold = file.bold slant = file.slant hinting = file.hinting
@@ -828,6 +832,7 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
         pixelSize = pixelSize
         features = parsed.address
         featureCount = parsed.count
+        path = text.Copy(file.path) index = file.index
     })
 }
 

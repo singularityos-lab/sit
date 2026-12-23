@@ -151,7 +151,7 @@ fn isFontStyleWord(word String) bool {
 /// or with px absolute, and the family before the trailing style words.
 fn parseFontDescription(value String) fontDescription {
     var description = fontDescription { family = "" size = 0.0 absolute = false }
-    var end = text.ByteLen(value)
+    var end = text.ByteLen(value) - fontAxesLength(value)
     while end > 0 && fontByte(value, end - 1) == 32 {
         end -= 1
     }
@@ -190,6 +190,39 @@ fn parseFontDescription(value String) fontDescription {
     }
     description.family = byteSlice(value, 0, end)
     description
+}
+
+/// The length of a last word with font axes, such as "@wght=200"; 0 without one.
+fn fontAxesLength(value String) u64 {
+    const length = text.ByteLen(value)
+    var start = length
+    while start > 0 && fontByte(value, start - 1) != 32 {
+        start -= 1
+    }
+    if start == length || fontByte(value, start) != 64 return 0
+    length - start
+}
+
+/// The axes of a font description, without the @; "" when it names none.
+fn fontAxes(value String) String {
+    const length = fontAxesLength(value)
+    if length == 0 return ""
+    byteSlice(value, text.ByteLen(value) - length + 1, text.ByteLen(value))
+}
+
+/// The axes as font settings that no OpenType feature can be taken for.
+fn axisSettings(axes String) String {
+    var out = ""
+    var start u64 = 0
+    var cursor u64 = 0
+    while cursor <= text.ByteLen(axes) {
+        if cursor == text.ByteLen(axes) || fontByte(axes, cursor) == 44 {
+            if cursor > start { out = out + ",@" + byteSlice(axes, start, cursor) }
+            start = cursor + 1
+        }
+        cursor += 1
+    }
+    out
 }
 
 fn fontByte(value String, index u64) u64 {
