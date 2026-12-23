@@ -13,12 +13,19 @@ struct gridPiece {
     glyphs own arena<shapedGlyph>
 }
 
+/// A character no font has, drawn as a box with its code.
+struct gridBox {
+    run labelRun
+    font layoutFont
+}
+
 /// A shaped run of text on a fixed grid, kept while a recorded snapshot uses it and for a while after.
 struct gridRun {
     key String
     uses u32
     stamp u64
     pieces own arena<gridPiece>
+    boxes own arena<gridBox>
 }
 
 /// The shaped grid runs by their text, font and advance.
@@ -55,7 +62,7 @@ fn gridColumn(value String, limit u64) u64 {
     count
 }
 
-fn buildGridPieces(&state UiState, value String, font FontDescription, advance f64) own arena<gridPiece> {
+fn buildGridPieces(&state UiState, value String, font FontDescription, advance f64, &boxes arena<gridBox>) own arena<gridPiece> {
     var pieces = newArena<gridPiece>()
     var spec = layoutSpec {
         value = text.Copy(value) markup = false font = font.Copy() fontPath = "" width = -1 wrap = .Word
@@ -66,8 +73,25 @@ fn buildGridPieces(&state UiState, value String, font FontDescription, advance f
     while index < built.layout.fragments.len() {
         const part = visitArena<layoutRun, layoutRun>(&built.layout.fragments, index, fn(item layoutRun) layoutRun { item })
         index += 1
-        if part.tab || part.missing != 0 continue
+        if part.tab continue
         const used = layoutFontAt(&built.layout.fonts, part.font)
+        if part.missing != 0 {
+            var left = reals.Of(part.x + part.offset) / 1024.0
+            var width = reals.Of(part.width) / 1024.0
+            if advance > 0.0 {
+                const steps = i64.From(gridColumn(built.value, u64.From(part.start))) else { 0 }
+                left = reals.Of(steps) * advance
+                width = advance
+            }
+            discard boxes.add(gridBox {
+                run = labelRun {
+                    rtl = false missing = part.missing font = part.font offset = 0.0 value = "" x = left baseline = 0.0 width = width
+                    style = part.style scaled = part.style.face
+                }
+                font = used
+            })
+            continue
+        }
         const piece = layoutFragmentText(built.value, part, used)
         if piece == "" continue
         const start = gridColumn(built.value, u64.From(part.start))
@@ -139,8 +163,9 @@ fn holdGridRun(&state UiState, value String, font FontDescription, advance f64) 
         None: {}
     }
     trimGridRuns(&state)
-    var pieces = buildGridPieces(&state, value, font, advance)
-    var made = gridRun { key = text.Copy(key) uses = 1 stamp = state.gridRuns.stamp pieces = $pieces }
+    var boxes = newArena<gridBox>()
+    var pieces = buildGridPieces(&state, value, font, advance, &boxes)
+    var made = gridRun { key = text.Copy(key) uses = 1 stamp = state.gridRuns.stamp pieces = $pieces boxes = $boxes }
     state.gridRuns.live += 1
     const free = state.gridRuns.vacant.len()
     if free > 0 {
@@ -187,6 +212,19 @@ fn gridRunNodes(&state UiState, &nodes arena<GpuNode>, op gridOp, x f64, baselin
         discard TextRunNodesMapped(&nodes, &state.atlas, $glyphs, &face, faceId, x, baseline, op.color, .Unclipped, raster)
         state.faces.restore(faceIndex, $face)
         run.pieces.restore(index, $piece)
+        index += 1
+    }
+    index = 0
+    while index < run.boxes.len() {
+        const held = run.boxes.take(index) else { break }
+        var box = held
+        const left = box.run.x
+        box.run.x = left + x
+        box.run.baseline = baseline
+        box.run.style.fg = op.color
+        drawMissingGlyph(&state, &nodes, .Unclipped, box.run, box.font, raster)
+        box.run.x = left
+        run.boxes.restore(index, $box)
         index += 1
     }
     state.gridRuns.runs.restore(op.run, $run)
