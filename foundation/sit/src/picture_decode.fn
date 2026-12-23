@@ -1,0 +1,103 @@
+package sit
+
+import std.bytes
+
+/// The pixels of a picture file: straight RGBA rows, turned upright.
+struct DecodedPicture {
+    Width i32
+    Height i32
+    Stride u64
+    Data own bytes.Bytes
+}
+
+fn exifNumber(data bytes.Bytes, at u64, count u64, little bool) u64 {
+    var value u64 = 0
+    var index u64 = 0
+    while index < count {
+        const place = if little { at + count - 1 - index } else { at + index }
+        const part = data.At(place) else { return 0 }
+        value = value * 256 + part
+        index += 1
+    }
+    value
+}
+
+fn exifOrientation(data bytes.Bytes, tiff u64) i32 {
+    const little = byteAtOr(data, tiff) == 73
+    const table = tiff + exifNumber(data, tiff + 4, 4, little)
+    const count = exifNumber(data, table, 2, little)
+    var index u64 = 0
+    while index < count {
+        const entry = table + 2 + index * 12
+        index += 1
+        if exifNumber(data, entry, 2, little) != 274 continue
+        const value = i32.From(exifNumber(data, entry + 8, 2, little)) else { return 1 }
+        if value < 1 || value > 8 return 1
+        return value
+    }
+    1
+}
+
+/// The EXIF orientation of a JPEG file, from 1, upright, to 8; 1 for other files.
+fn PictureOrientation(data bytes.Bytes) i32 {
+    if !isJpegData(data) return 1
+    const length = data.Len() else { return 1 }
+    var at u64 = 2
+    while at + 4 <= length {
+        if byteAtOr(data, at) != 255 return 1
+        const marker = byteAtOr(data, at + 1)
+        if marker == 218 || marker == 217 return 1
+        const size = exifNumber(data, at + 2, 2, false)
+        if size < 2 return 1
+        if marker == 225 && exifNumber(data, at + 4, 4, false) == 1165519206 return exifOrientation(data, at + 10)
+        at += size + 2
+    }
+    1
+}
+
+fn uprightPlace(orientation i32, x i32, y i32, right i32, below i32) [2]i32 {
+    if orientation == 2 return [right, y]
+    if orientation == 3 return [right, below]
+    if orientation == 4 return [x, below]
+    if orientation == 5 return [y, x]
+    if orientation == 6 return [below, x]
+    if orientation == 7 return [below, right]
+    if orientation == 8 return [y, right]
+    [x, y]
+}
+
+fn uprightPixels(&pixels texturePixels, orientation i32) own texturePixels {
+    const width = pixels.width
+    const height = pixels.height
+    const turned = orientation >= 5
+    var upright = newTexturePixels(if turned { height } else { width }, if turned { width } else { height })
+    var y = 0
+    while y < height {
+        var x = 0
+        while x < width {
+            const right = width - 1 - x
+            const below = height - 1 - y
+            const place = uprightPlace(orientation, x, y, right, below)
+            setTexturePixel(&upright, place[0], place[1], texturePixelAt(&pixels, x, y))
+            x += 1
+        }
+        y += 1
+    }
+    upright
+}
+
+fn decodedPicture(&pixels texturePixels) Option<DecodedPicture> {
+    const straight = textureDownloadPixels(&pixels, .R8G8B8A8) else { return .None }
+    const DownloadedPixels { Data Stride } = straight
+    .Some(DecodedPicture { Width = pixels.width Height = pixels.height Stride = Stride Data = $Data })
+}
+
+/// Decodes a picture file held in memory, upright as its EXIF orientation asks. It may run on any thread.
+fn DecodePicture(data bytes.Bytes) Option<DecodedPicture> {
+    const decoded = decodeTextureOrSvg(data) else { return .None }
+    var pixels = decoded
+    const orientation = PictureOrientation(data)
+    if orientation == 1 return decodedPicture(&pixels)
+    var upright = uprightPixels(&pixels, orientation)
+    decodedPicture(&upright)
+}
