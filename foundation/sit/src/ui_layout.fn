@@ -1413,20 +1413,26 @@ fn labelCachedLayout(&state UiState, slot u32, key String) Option<textLayout> {
 /// sentence and the widest digit rounded to whole pixels.
 fn labelCharPixels(&state UiState, slot u32) i64 {
     withFace<i64>(&state, slot, fn(&face textFace) i64 {
-        var sample = textClusters(&face, "The quick brown fox jumps over the lazy dog.")
-        var digits = textClusters(&face, "0123456789")
-        const charWidth = fullWidth(&sample) / 44
-        var digitWidth i64 = 0
-        var index u64 = 0
-        while index < digits.len() {
-            const advance = clusterAt(&digits, index).advance
-            const rounded = (advance + pangoScale() / 2) / pangoScale() * pangoScale()
-            if rounded > digitWidth { digitWidth = rounded }
-            index += 1
-        }
-        if charWidth > digitWidth return charWidth
-        digitWidth
+        if face.charPixels == 0 { face.charPixels = faceCharPixels(&face) }
+        face.charPixels
     })
+}
+
+/// pango_font_metrics_get_approximate_char_width or the digit width, whichever is larger, as sit_label_get_char_pixels.
+fn faceCharPixels(&face textFace) i64 {
+    var sample = textClustersUnmarked(&face, "The quick brown fox jumps over the lazy dog.")
+    var digits = textClustersUnmarked(&face, "0123456789")
+    const charWidth = fullWidth(&sample) / 44
+    var digitWidth i64 = 0
+    var index u64 = 0
+    while index < digits.len() {
+        const advance = clusterAt(&digits, index).advance
+        const rounded = (advance + pangoScale() / 2) / pangoScale() * pangoScale()
+        if rounded > digitWidth { digitWidth = rounded }
+        index += 1
+    }
+    if charWidth > digitWidth return charWidth
+    digitWidth
 }
 
 fn labelDefaultWidths(&state UiState, slot u32) [2]i64 {

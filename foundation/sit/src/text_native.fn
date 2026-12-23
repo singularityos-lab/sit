@@ -262,6 +262,8 @@ struct textFace {
     index i32 = 0
     /// Whether the face has every printable ASCII character.
     latin bool = true
+    /// The approximate width of a character in Pango units, 0 until a label asks for it.
+    charPixels i64 = 0
 
     fn Metrics(self) faceMetrics {
         var extents = HarfBuzzFontExtents {
