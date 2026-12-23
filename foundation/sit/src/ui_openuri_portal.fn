@@ -239,6 +239,9 @@ fn portalAuthenticate(fd i32) bool {
         line = portalReadLine(fd)
     }
     if !text.StartsWith(line, "OK ") return false
+    if !portalSendText(fd, "NEGOTIATE_UNIX_FD\r\n") return false
+    const agreed = portalReadLine(fd)
+    if !text.StartsWith(agreed, "AGREE_UNIX_FD") && !text.StartsWith(agreed, "ERROR") return false
     portalSendText(fd, "BEGIN\r\n")
 }
 
