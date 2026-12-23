@@ -1,6 +1,7 @@
 package sit
 
 import std.concurrent
+import reals
 import std.text
 
 fn eventColorDialogButtonActivate() u8 {
@@ -501,6 +502,10 @@ struct fontButtonState {
     fontLabel WidgetId
     sizeLabel WidgetId
     fontSizeBox WidgetId
+    hasDialog bool
+    dialog u64
+    pending bool
+    chosen Option<FontDescription>
 }
 
 fn fontButtonOf(&state UiState, slot u32) Option<fontButtonState> {
@@ -535,6 +540,17 @@ fn copyFontButtonState(value fontButtonState) fontButtonState {
         fontLabel = value.fontLabel
         sizeLabel = value.sizeLabel
         fontSizeBox = value.fontSizeBox
+        hasDialog = value.hasDialog
+        dialog = value.dialog
+        pending = value.pending
+        chosen = copyFontChoice(value.chosen)
+    }
+}
+
+fn copyFontChoice(value Option<FontDescription>) Option<FontDescription> {
+    match value {
+        Some(font): .Some(font.Copy())
+        None: .None
     }
 }
 
@@ -651,6 +667,69 @@ fn fontButtonActivate(id WidgetId) void {
     discard widgetActivate(inner)
 }
 
+/// update_button_sensitivity: the button waits for its dialog.
+fn fontButtonUpdateSensitivity(&state UiState, button fontButtonState) void {
+    const inner = liveSlot(&state, button.button) else { return }
+    setWidgetSensitive(&state, inner, button.hasDialog && !button.pending)
+}
+
+/// apply_use_font: the label shows the chosen font itself, in its size when asked for.
+fn fontButtonApplyFont(&state UiState, button fontButtonState) void {
+    const label = liveSlot(&state, button.fontLabel) else { return }
+    var attributes = NewAttrList()
+    if button.useFont {
+        match copyFontChoice(button.chosen) {
+            Some(font): {
+                var shown = font.Copy()
+                if !button.useSize { shown.size = 0 }
+                attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .Fallback(false) })
+                attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .FontDesc(shown.ToString()) })
+            }
+            None: {}
+        }
+    }
+    var node = takeWidget(&state, label)
+    node.labelAttrs = attributes.Copy()
+    restoreWidget(&state, label, $node)
+    queueResize(&state, label)
+}
+
+fn fontButtonPending(id WidgetId, pending bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, pending) {
+        const slot = liveSlot(&state, id) else { return }
+        const found = fontButtonOf(&state, slot) else { return }
+        var button = found
+        button.pending = pending
+        fontButtonUpdateSensitivity(&state, button)
+        storeFontButton(&state, slot, button)
+    })
+    flushStateChanges()
+}
+
+/// button_clicked: asks the dialog for a font at the level of the button.
+fn fontButtonClicked(id WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<fontButtonState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        fontButtonOf(&state, slot)
+    })
+    const button = found else { return }
+    if !button.hasDialog || button.pending return
+    fontButtonPending(id, true)
+    var parent Option<Window> = .None
+    match widgetRefOfId(id).GetRoot() {
+        Some(root): { parent = root.AsWindow() }
+        None: {}
+    }
+    FontDialog { index = button.dialog thread = currentUiThread() }.Choose(parent, button.level, copyFontChoice(button.chosen), fn(result Result<FontDescription, DialogError>) void capture(id) {
+        if !widgetAlive(id) return
+        match result {
+            Ok(font): { FontDialogButton { id = id thread = currentUiThread() }.SetFontDesc(font) }
+            Err(problem): { discard problem }
+        }
+        fontButtonPending(id, false)
+    })
+}
+
 /// GtkFontDialogButton: a button showing the chosen font that opens a FontDialog.
 struct FontDialogButton implements Widget {
     id WidgetId
@@ -672,6 +751,95 @@ struct FontDialogButton implements Widget {
             storeFontButton(&state, slot, button)
             notifyProperty(id, "level")
         })
+    }
+
+    /// gtk_font_dialog_button_set_dialog.
+    fn SetDialog(self, dialog FontDialog) void {
+        const index = dialog.index
+        self.change("dialog", fn(&state UiState, &button fontButtonState) bool capture(index) {
+            if button.hasDialog && button.dialog == index return false
+            button.hasDialog = true
+            button.dialog = index
+            fontButtonUpdateSensitivity(&state, button)
+            true
+        })
+    }
+
+    /// gtk_font_dialog_button_set_font_desc.
+    fn SetFontDesc(self, font FontDescription) void {
+        self.change("font-desc", fn(&state UiState, &button fontButtonState) bool capture(font) {
+            match copyFontChoice(button.chosen) {
+                Some(current): { if current.ToString() == font.ToString() return false }
+                None: {}
+            }
+            button.chosen = .Some(font.Copy())
+            button.desc = fontDialogDescription {
+                family = text.Copy(font.family) weight = font.weight italic = font.style != 0
+                size = reals.Of(i64.From(font.size)) / 1024.0 sizeIsAbsolute = font.absolute
+            }
+            fontButtonUpdateFontData(&button)
+            fontButtonUpdateFontInfo(&state, &button)
+            fontButtonApplyFont(&state, button)
+            true
+        })
+    }
+
+    /// gtk_font_dialog_button_get_font_desc.
+    fn GetFontDesc(self) Option<FontDescription> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<FontDescription> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const button = fontButtonOf(&state, slot) else { return .None }
+            copyFontChoice(button.chosen)
+        })
+    }
+
+    /// gtk_font_dialog_button_set_use_font: whether the label is written in the chosen font.
+    fn SetUseFont(self, useFont bool) void {
+        self.change("use-font", fn(&state UiState, &button fontButtonState) bool capture(useFont) {
+            if button.useFont == useFont return false
+            button.useFont = useFont
+            fontButtonApplyFont(&state, button)
+            true
+        })
+    }
+
+    /// gtk_font_dialog_button_get_use_font.
+    fn GetUseFont(self) bool { self.read(fn(button fontButtonState) bool { button.useFont }) }
+
+    /// gtk_font_dialog_button_set_use_size: whether the label is written in the chosen size.
+    fn SetUseSize(self, useSize bool) void {
+        self.change("use-size", fn(&state UiState, &button fontButtonState) bool capture(useSize) {
+            if button.useSize == useSize return false
+            button.useSize = useSize
+            fontButtonApplyFont(&state, button)
+            true
+        })
+    }
+
+    /// gtk_font_dialog_button_get_use_size.
+    fn GetUseSize(self) bool { self.read(fn(button fontButtonState) bool { button.useSize }) }
+
+    fn read(self, look fn(fontButtonState) bool) bool {
+        const id = self.id
+        ui.Edit(fn(&state UiState) bool capture(id, look) {
+            const slot = liveSlot(&state, id) else { return false }
+            const button = fontButtonOf(&state, slot) else { return false }
+            look(button)
+        })
+    }
+
+    fn change(self, property String, alter fn(&UiState, &fontButtonState) bool) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, property, alter) {
+            const slot = liveSlot(&state, id) else { return }
+            const found = fontButtonOf(&state, slot) else { return }
+            var button = found
+            if !alter(&state, &button) return
+            storeFontButton(&state, slot, button)
+            notifyProperty(id, property)
+        })
+        flushStateChanges()
     }
 
     /// gtk_font_dialog_button_get_level.
@@ -721,6 +889,10 @@ fn NewFontDialogButton() FontDialogButton {
             fontLabel = fontLabel.id
             sizeLabel = sizeLabel.id
             fontSizeBox = fontSizeBox.id
+            hasDialog = false
+            dialog = 0
+            pending = false
+            chosen = .None
         })
         attachExtra(&state, slot, $data)
         const initialFound = fontButtonOf(&state, slot) else { return }
@@ -731,8 +903,10 @@ fn NewFontDialogButton() FontDialogButton {
         storeFontButton(&state, slot, initial)
         notifyProperty(id, "font-desc")
         addWidgetClass(&state, button, "font")
+        fontButtonUpdateSensitivity(&state, initial)
         a11yUpdateProperty(&state, inner.id, .HasPopup, AccessibleBoolean(true))
     })
+    discard inner.OnClicked(fn() void capture(id) { fontButtonClicked(id) })
     flushStateChanges()
     FontDialogButton { id = id thread = currentUiThread() }
 }

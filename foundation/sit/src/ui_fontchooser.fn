@@ -1,0 +1,713 @@
+package sit
+
+import reals
+import sit.gio
+import std.text
+
+/// What a font chooser window holds besides its widgets.
+struct fontChooserRecord {
+    window WidgetId
+    level FontLevel
+    desc FontDescription
+    faces own arena<FontFace>
+    shown own arena<u64>
+    typed bool
+    quiet bool
+    languages own arena<fontLanguage>
+    shownLanguages own arena<u64>
+    /// The code of the language the font list is limited to, or an empty text.
+    language String
+    /// The language chosen last, which the preview keeps when the filter goes away.
+    previewLanguage String
+}
+
+struct fontChooserTable {
+    records own arena<fontChooserRecord>
+}
+
+@threadlocal
+var fontChoosers fontChooserTable = fontChooserTable { records = newArena<fontChooserRecord>() }
+
+/// The widgets of a font chooser window that change while it is open.
+struct fontChooserParts {
+    window WidgetId
+    search SearchEntry
+    monospace CheckButton
+    language CheckButton
+    languageSearch SearchEntry
+    languageNames StringList
+    languageChoice SingleSelection
+    names StringList
+    selection SingleSelection
+    list ListView
+    pages Stack
+    preview Entry
+    sizeLabel Label
+    slider Scale
+    sliderSize Adjustment
+    spin SpinButton
+}
+
+fn fontChooserIndex(window WidgetId) Option<u64> {
+    fontChoosers.Edit(fn(&table fontChooserTable) Option<u64> capture(window) {
+        var index u64 = 0
+        while index < table.records.len() {
+            const owner = visitArena<fontChooserRecord, WidgetId>(&table.records, index, fn(record fontChooserRecord) WidgetId { record.window })
+            if sameWidget(owner, window) return .Some(index)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn editFontChooser<R>(window WidgetId, $fallback R, alter fn(&fontChooserRecord) R) R {
+    const index = fontChooserIndex(window) else { return fallback }
+    fontChoosers.Edit(fn(&table fontChooserTable) R capture(index, alter) { editArena<fontChooserRecord, R>(&table.records, index, alter) })
+}
+
+fn addFontChooser(window WidgetId, level FontLevel) void {
+    var faces = listFontFaces()
+    if fontLevelRank(level) == 0 {
+        var families = newArena<FontFace>()
+        var index u64 = 0
+        while index < faces.len() {
+            const face = visitArena<FontFace, FontFace>(&faces, index, fn(value FontFace) FontFace { copyFontFace(value) })
+            index += 1
+            if face.regular { discard families.add(copyFontFace(face)) }
+        }
+        faces = $families
+    }
+    var languages = faceLanguages(&faces)
+    var pending Option<fontChooserRecord> = .Some(fontChooserRecord {
+        window = window level = level desc = NewFontDescription() faces = $faces shown = newArena<u64>() typed = false quiet = false
+        languages = $languages shownLanguages = newArena<u64>() language = "" previewLanguage = ""
+    })
+    fontChoosers.Edit(fn(&table fontChooserTable) void capture(&pending) {
+        const record = replace pending with .None else { return }
+        discard table.records.add($record)
+    })
+}
+
+fn dropFontChooser(window WidgetId) void {
+    discard editFontChooser<bool>(window, false, fn(&record fontChooserRecord) bool {
+        record.window = noWidgetId()
+        record.faces.truncate(0)
+        record.shown.truncate(0)
+        record.languages.truncate(0)
+        record.shownLanguages.truncate(0)
+        true
+    })
+}
+
+fn fontFaceTitle(face FontFace, level FontLevel) String {
+    if fontLevelRank(level) == 0 return text.Copy(face.Family)
+    face.Family + " " + face.Name
+}
+
+/// The face shown at a row of the list.
+fn fontChooserFace(window WidgetId, row u32) Option<FontFace> {
+    editFontChooser<Option<FontFace>>(window, .None, fn(&record fontChooserRecord) Option<FontFace> capture(row) {
+        const at = u64.From(row)
+        if at >= record.shown.len() return .None
+        const index = visitArena<u64, u64>(&record.shown, at, fn(value u64) u64 { value })
+        .Some(visitArena<FontFace, FontFace>(&record.faces, index, fn(value FontFace) FontFace { copyFontFace(value) }))
+    })
+}
+
+fn fontChooserDescription(window WidgetId) FontDescription {
+    editFontChooser<FontDescription>(window, NewFontDescription(), fn(&record fontChooserRecord) FontDescription { record.desc.Copy() })
+}
+
+/// The filters of the list: the words of the search entry and the monospace button.
+fn fontChooserFilter(parts fontChooserParts) void {
+    const wanted = asciiLower(parts.search.GetText())
+    const monospace = parts.monospace.GetActive()
+    var titles = newArena<String>()
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(wanted, monospace, &titles) {
+        record.shown.truncate(0)
+        record.quiet = true
+        var index u64 = 0
+        while index < record.faces.len() {
+            const face = visitArena<FontFace, FontFace>(&record.faces, index, fn(value FontFace) FontFace { copyFontFace(value) })
+            const title = fontFaceTitle(face, record.level)
+            if (!monospace || face.Monospace) && (record.language == "" || text.Contains(face.languages, "|" + record.language + "|")) && (wanted == "" || text.Contains(asciiLower(title), wanted)) {
+                discard record.shown.add(index)
+                discard titles.add(text.Copy(title))
+            }
+            index += 1
+        }
+        true
+    })
+    parts.selection.SetSelected(InvalidListPosition())
+    parts.names.Splice(0, parts.names.GetNItems(), [])
+    var index u64 = 0
+    while index < titles.len() {
+        parts.names.Append(visitArena<String, String>(&titles, index, fn(value String) String { text.Copy(value) }))
+        index += 1
+    }
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool {
+        record.quiet = false
+        true
+    })
+    fontChooserMatch(parts)
+    parts.pages.SetVisibleChildName("empty" if titles.len() == 0 else "list")
+}
+
+/// sit_font_chooser_widget_ensure_matching_selection: selects the row that describes the current font.
+fn fontChooserMatch(parts fontChooserParts) void {
+    const found = editFontChooser<Option<u32>>(parts.window, .None, fn(&record fontChooserRecord) Option<u32> {
+        if record.desc.family == "" return .None
+        const wanted = asciiLower(record.desc.family)
+        var row u32 = 0
+        while u64.From(row) < record.shown.len() {
+            const index = visitArena<u64, u64>(&record.shown, u64.From(row), fn(value u64) u64 { value })
+            const face = visitArena<FontFace, FontFace>(&record.faces, index, fn(value FontFace) FontFace { copyFontFace(value) })
+            if asciiLower(face.Family) == wanted {
+                if fontLevelRank(record.level) == 0 return .Some(row)
+                const same = face.Description.weight == record.desc.weight && face.Description.style == record.desc.style && face.Description.stretch == record.desc.stretch
+                if same return .Some(row)
+            }
+            row += 1
+        }
+        .None
+    })
+    const row = found else {
+        parts.selection.SetSelected(InvalidListPosition())
+        return
+    }
+    parts.list.ScrollTo(row, ListScrollSelect() | ListScrollFocus(), NewScrollInfo())
+}
+
+/// sit_font_chooser_widget_update_preview_attributes.
+fn fontChooserPreview(parts fontChooserParts) void {
+    var attributes = NewAttrList()
+    attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .Fallback(false) })
+    attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .FontDesc(fontChooserDescription(parts.window).ToString()) })
+    const language = editFontChooser<String>(parts.window, "", fn(&record fontChooserRecord) String { text.Copy(record.previewLanguage) })
+    if language != "" { attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .Language(language) }) }
+    parts.preview.SetAttributes(&attributes)
+}
+
+fn fontChooserSizes() [14]f64 {
+    [6.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 20.0, 24.0, 36.0, 48.0, 72.0]
+}
+
+/// sit_font_chooser_widget_update_marks: the slider follows the size of the spin button inside its marks.
+fn fontChooserMarks(parts fontChooserParts) void {
+    var size = parts.spin.GetValue()
+    if size < 6.0 { size = 6.0 }
+    if size > 72.0 { size = 72.0 }
+    fontChooserQuiet(parts.window, true)
+    parts.sliderSize.Configure(size, 6.0, 72.0, 1.0, 10.0, 0.0)
+    fontChooserQuiet(parts.window, false)
+    parts.slider.ClearMarks()
+    for mark in fontChooserSizes() { parts.slider.AddMark(mark, .Bottom, .None) }
+}
+
+fn fontChooserQuiet(window WidgetId, quiet bool) void {
+    discard editFontChooser<bool>(window, false, fn(&record fontChooserRecord) bool capture(quiet) {
+        record.quiet = quiet
+        true
+    })
+}
+
+fn fontChooserIsQuiet(window WidgetId) bool {
+    editFontChooser<bool>(window, true, fn(&record fontChooserRecord) bool { record.quiet })
+}
+
+/// size_change_cb: a new size from the slider or the spin button.
+fn fontChooserResize(parts fontChooserParts, size f64) void {
+    if fontChooserIsQuiet(parts.window) return
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(size) {
+        const units = wholeInt(reals.Rounded(size * 1024.0))
+        const absolute = record.desc.absolute
+        record.desc.size = units
+        record.desc.absolute = absolute
+        true
+    })
+    fontChooserQuiet(parts.window, true)
+    parts.sliderSize.SetValue(size)
+    parts.spin.SetValue(size)
+    fontChooserQuiet(parts.window, false)
+    fontChooserPreview(parts)
+}
+
+/// selection_changed_cb: the chosen face replaces the family and the style of the font.
+fn fontChooserSelected(parts fontChooserParts) void {
+    if fontChooserIsQuiet(parts.window) return
+    const face = fontChooserFace(parts.window, parts.selection.GetSelected()) else { return }
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(face) {
+        const size = record.desc.size
+        const absolute = record.desc.absolute
+        record.desc = face.Description.Copy()
+        record.desc.size = size
+        record.desc.absolute = absolute
+        true
+    })
+    fontChooserMarks(parts)
+    fontChooserPreview(parts)
+    const typed = editFontChooser<bool>(parts.window, true, fn(&record fontChooserRecord) bool { record.typed })
+    if typed return
+    parts.preview.SetText(fontChooserSample(parts.window))
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool {
+        record.typed = false
+        true
+    })
+}
+
+/// sit_font_chooser_set_font_desc.
+fn fontChooserSetFont(parts fontChooserParts, font FontDescription) void {
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(font) {
+        const before = record.desc.Copy()
+        record.desc = font.Copy()
+        if font.size <= 0 {
+            record.desc.size = before.size
+            record.desc.absolute = before.absolute
+        }
+        true
+    })
+    const size = reals.Of(i64.From(fontChooserDescription(parts.window).size)) / 1024.0
+    fontChooserQuiet(parts.window, true)
+    parts.spin.SetValue(size)
+    fontChooserQuiet(parts.window, false)
+    fontChooserMarks(parts)
+    fontChooserPreview(parts)
+    fontChooserMatch(parts)
+}
+
+/// maybe_update_preview_text: the sample of the language in the filter, or the one of the desktop.
+fn fontChooserSample(window WidgetId) String {
+    const language = editFontChooser<String>(window, "", fn(&record fontChooserRecord) String { text.Copy(record.language) })
+    languageSample(language if language != "" else desktopLanguage())
+}
+
+/// update_language_filters_idle: the languages whose name or code holds the words of the search entry.
+fn fontChooserLanguages(parts fontChooserParts) void {
+    const wanted = gio.Utf8Casefold(parts.languageSearch.GetText())
+    const chosen = fontChooserLanguage(parts)
+    var titles = newArena<String>()
+    var kept Option<u64> = .None
+    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(wanted, chosen, &titles, &kept) {
+        record.shownLanguages.truncate(0)
+        record.quiet = true
+        var index u64 = 0
+        while index < record.languages.len() {
+            const code = visitArena<fontLanguage, String>(&record.languages, index, fn(value fontLanguage) String { text.Copy(value.code) })
+            const name = visitArena<fontLanguage, String>(&record.languages, index, fn(value fontLanguage) String { text.Copy(value.name) })
+            if wanted == "" || text.Contains(gio.Utf8Casefold(name), wanted) || text.Contains(code, wanted) {
+                if code == chosen { kept = .Some(titles.len()) }
+                discard record.shownLanguages.add(index)
+                discard titles.add(text.Copy(name))
+            }
+            index += 1
+        }
+        true
+    })
+    parts.languageNames.Splice(0, parts.languageNames.GetNItems(), [])
+    var index u64 = 0
+    while index < titles.len() {
+        parts.languageNames.Append(visitArena<String, String>(&titles, index, fn(value String) String { text.Copy(value) }))
+        index += 1
+    }
+    var row = InvalidListPosition()
+    match kept {
+        Some(at): {
+            const place = u32.From(at) else { InvalidListPosition() }
+            row = place
+        }
+        None: {}
+    }
+    parts.languageChoice.SetSelected(row)
+    fontChooserQuiet(parts.window, false)
+    if chosen != fontChooserLanguage(parts) { fontChooserLanguageFilter(parts) }
+}
+
+/// The code of the selected language, or an empty text.
+fn fontChooserLanguage(parts fontChooserParts) String {
+    const row = u64.From(parts.languageChoice.GetSelected())
+    editFontChooser<String>(parts.window, "", fn(&record fontChooserRecord) String capture(row) {
+        if row >= record.shownLanguages.len() return ""
+        const index = visitArena<u64, u64>(&record.shownLanguages, row, fn(value u64) u64 { value })
+        visitArena<fontLanguage, String>(&record.languages, index, fn(value fontLanguage) String { text.Copy(value.code) })
+    })
+}
+
+/// Selects a language when a font can write it.
+fn fontChooserSelectLanguage(parts fontChooserParts, code String) void {
+    const row = editFontChooser<u32>(parts.window, InvalidListPosition(), fn(&record fontChooserRecord) u32 capture(code) {
+        var index u64 = 0
+        while index < record.languages.len() {
+            if visitArena<fontLanguage, bool>(&record.languages, index, fn(value fontLanguage) bool capture(code) { text.Equal(value.code, code) }) {
+                const place = u32.From(index) else { InvalidListPosition() }
+                return place
+            }
+            index += 1
+        }
+        InvalidListPosition()
+    })
+    parts.languageChoice.SetSelected(row)
+}
+
+/// update_filter_language_idle: limits the fonts to the ones that can write the selected language.
+fn fontChooserLanguageFilter(parts fontChooserParts) void {
+    if fontChooserIsQuiet(parts.window) return
+    const language = fontChooserLanguage(parts) if parts.language.GetActive() else ""
+    const changed = editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(language) {
+        const other = record.language != language
+        record.language = text.Copy(language)
+        if language != "" { record.previewLanguage = text.Copy(language) }
+        other
+    })
+    if !changed return
+    fontChooserFilter(parts)
+    fontChooserPreview(parts)
+}
+
+/// The search entry and the list of languages of the filter popover.
+fn fontChooserLanguageFrame(search SearchEntry, names StringList, choice SingleSelection, check CheckButton) Frame {
+    const factory = NewSignalListItemFactory()
+    discard factory.OnSetup(fn(item ListItem) void {
+        const label = NewLabel("")
+        label.SetXalign(0.0)
+        item.SetChild(label)
+    })
+    discard factory.OnBind(fn(item ListItem) void capture(names) {
+        const child = item.GetChild() else { return }
+        const label = child.AsLabel() else { return }
+        label.SetText(names.GetString(item.GetPosition()))
+    })
+    const list = NewListView(.None, .None)
+    list.SetModel(choice)
+    list.SetFactory(factory)
+    const scroller = NewScrolledWindow()
+    scroller.SetMinContentHeight(200)
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetChild(list)
+    const box = NewBox(.Vertical, 6)
+    box.Append(search)
+    box.Append(scroller)
+    const frame = NewFrame("")
+    frame.SetMarginStart(12)
+    frame.SetChild(box)
+    frame.SetSensitive(check.GetActive())
+    discard check.OnToggled(fn() void capture(frame, check) { frame.SetSensitive(check.GetActive()) })
+    frame
+}
+
+/// The filter popover of the search entry.
+fn fontChooserFilters(monospace CheckButton, language CheckButton, languages Widget) MenuButton {
+    const filters = NewMenuButton()
+    filters.SetIconName("pan-down-symbolic")
+    filters.SetTooltipText("Filters")
+    const box = NewBox(.Vertical, 6)
+    const title = NewLabel("Filter by")
+    title.SetWidthChars(20)
+    title.SetMarginBottom(10)
+    title.AddCssClass("title-4")
+    box.Append(title)
+    box.Append(monospace)
+    box.Append(language)
+    box.Append(languages)
+    const popover = NewPopover()
+    popover.SetChild(box)
+    filters.SetPopover(popover)
+    filters
+}
+
+/// Fills the rows of a chooser with the name of each font in the font itself.
+fn fontChooserBind(list ListView, window WidgetId) void {
+    const factory = NewSignalListItemFactory()
+    discard factory.OnSetup(fn(item ListItem) void {
+        const label = NewLabel("")
+        label.SetMarginStart(20)
+        label.SetMarginEnd(20)
+        label.SetMarginTop(10)
+        label.SetMarginBottom(10)
+        label.SetEllipsize(.End)
+        label.SetXalign(0.0)
+        item.SetChild(label)
+    })
+    discard factory.OnBind(fn(item ListItem) void capture(window) {
+        const child = item.GetChild() else { return }
+        const label = child.AsLabel() else { return }
+        const face = fontChooserFace(window, item.GetPosition()) else { return }
+        const level = editFontChooser<FontLevel>(window, .Family, fn(&record fontChooserRecord) FontLevel { record.level })
+        label.SetText(fontFaceTitle(face, level))
+        var attributes = NewAttrList()
+        attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .FontDesc(face.Description.ToString()) })
+        label.SetAttributes(&attributes)
+    })
+    list.SetFactory(factory)
+}
+
+fn fontChooserEmptyPage() Grid {
+    const page = NewGrid()
+    page.SetRowSpacing(12)
+    page.SetHexpand(true)
+    page.SetVexpand(true)
+    page.SetHalign(.Center)
+    page.SetValign(.Center)
+    page.AddCssClass("dim-label")
+    const icon = NewImageFromIconName("font-x-generic-symbolic")
+    icon.SetPixelSize(64)
+    page.Attach(icon, 0, 0, 1, 1)
+    const title = NewLabel("No Fonts Found")
+    var attributes = NewAttrList()
+    attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .Weight(700) })
+    attributes.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .Scale(1.2) })
+    title.SetAttributes(&attributes)
+    page.Attach(title, 0, 1, 1, 1)
+    page
+}
+
+/// A horizontal scroll over the preview or the slider changes the size.
+fn fontChooserScroll(widget Widget, spin SpinButton) void {
+    const controller = NewEventControllerScroll(EventControllerScrollFlagsHorizontal())
+    discard controller.OnScroll(fn(dx f64, dy f64) bool capture(spin) {
+        discard dy
+        spin.SetValue(spin.GetValue() + dx)
+        false
+    })
+    widget.AddController(controller)
+}
+
+/// sit_font_chooser_dialog_new with the widget of sitfontchooserwidget.ui, at one level of detail.
+fn newFontChooser(title String, level FontLevel) fontChooserParts {
+    const window = newDialogWindow()
+    const id = window.id
+    window.SetTitle(title)
+    window.SetDefaultSize(400, 500)
+    window.AddCssClass("fontchooser")
+    addFontChooser(id, level)
+    const record = dialogValue(id) else { panic("dialog record is missing") }
+    const content = Box { id = record.contentArea thread = currentUiThread() }
+    content.SetSpacing(2)
+    content.SetMarginStart(5)
+    content.SetMarginEnd(5)
+    content.SetMarginTop(5)
+    content.SetMarginBottom(5)
+    const search = NewSearchEntry()
+    search.SetHexpand(true)
+    search.SetActivatesDefault(true)
+    search.SetPlaceholderText("Search font name")
+    const monospace = NewCheckButtonWithLabel("Monospace")
+    const language = NewCheckButtonWithLabel("Language")
+    const languageSearch = NewSearchEntry()
+    const languageNames = NewStringList([])
+    const languageChoice = NewSingleSelection(languageNames)
+    languageChoice.SetAutoselect(false)
+    const names = NewStringList([])
+    const selection = NewSingleSelection(names)
+    selection.SetAutoselect(false)
+    const list = NewListView(.None, .None)
+    list.SetModel(selection)
+    list.SetTabBehavior(.Item)
+    fontChooserBind(list, id)
+    const preview = NewEntry()
+    preview.SetTooltipText("Preview Font")
+    const sliderSize = NewAdjustment(12.0, 6.0, 72.0, 1.0, 10.0, 0.0)
+    const slider = NewScale(.Horizontal, .Some(sliderSize))
+    slider.SetHexpand(true)
+    const spin = NewSpinButton(NewAdjustment(12.0, 1.0, 2097151.0, 1.0, 10.0, 0.0), 0.0, 0)
+    spin.SetValign(.Center)
+    discard spin.OnOutput(fn() bool capture(spin) {
+        spin.SetText(fontSizeText(spin.GetValue()))
+        true
+    })
+    const sizeLabel = NewLabel("Size")
+    sizeLabel.SetXalign(0.0)
+    sizeLabel.SetValign(.BaselineFill)
+    const pages = NewStack()
+    const parts = fontChooserParts {
+        window = id search = search monospace = monospace
+        language = language languageSearch = languageSearch languageNames = languageNames languageChoice = languageChoice
+        names = names selection = selection list = list pages = pages
+        preview = preview sizeLabel = sizeLabel slider = slider sliderSize = sliderSize spin = spin
+    }
+    const head = NewBox(.Horizontal, 0)
+    head.AddCssClass("linked")
+    head.Append(search)
+    head.Append(fontChooserFilters(monospace, language, fontChooserLanguageFrame(languageSearch, languageNames, languageChoice, language)))
+    const scroller = NewScrolledWindow()
+    scroller.SetHexpand(true)
+    scroller.SetVexpand(true)
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetHasFrame(true)
+    scroller.SetChild(list)
+    const page = NewGrid()
+    page.SetRowSpacing(6)
+    page.SetColumnSpacing(6)
+    page.Attach(scroller, 0, 1, 3, 1)
+    page.Attach(preview, 0, 2, 3, 1)
+    page.Attach(sizeLabel, 0, 3, 1, 1)
+    page.Attach(slider, 1, 3, 1, 1)
+    page.Attach(spin, 2, 3, 1, 1)
+    discard pages.AddNamed(page, "list")
+    discard pages.AddNamed(fontChooserEmptyPage(), "empty")
+    const grid = NewGrid()
+    grid.SetRowSpacing(6)
+    grid.SetColumnSpacing(6)
+    grid.SetVexpand(true)
+    grid.Attach(head, 0, 0, 1, 1)
+    grid.Attach(pages, 0, 1, 1, 1)
+    content.Append(grid)
+    const sized = fontLevelRank(level) >= fontLevelRank(.Font)
+    sizeLabel.SetVisible(sized)
+    slider.SetVisible(sized)
+    spin.SetVisible(sized)
+    fontChooserScroll(preview, spin)
+    fontChooserScroll(slider, spin)
+    const cancelButton = NewButtonWithMnemonic("_Cancel")
+    const selectButton = NewButtonWithMnemonic("_Select")
+    dialogAddActionWidget(id, cancelButton, ResponseCancel())
+    dialogAddActionWidget(id, selectButton, ResponseOk())
+    selectButton.AddCssClass("default")
+    window.SetDefaultWidget(selectButton)
+    const selectId = selectButton.id
+    ui.Edit(fn(&state UiState) void capture(id, selectId) {
+        const index = dialogIndex(&state, id) else { return }
+        editArena<dialogRecord, void>(&state.objects.dialogs, index, fn(&entry dialogRecord) void capture(selectId) { entry.defaultWidget = selectId })
+    })
+    selectButton.SetSensitive(false)
+    discard selection.OnSelectedNotify(fn() void capture(parts, selectButton) {
+        fontChooserSelected(parts)
+        selectButton.SetSensitive(parts.selection.GetSelected() != InvalidListPosition())
+    })
+    discard search.OnSearchChanged(fn() void capture(parts) { fontChooserFilter(parts) })
+    discard search.OnStopSearch(fn() void capture(parts, cancelButton) {
+        if parts.search.GetText() != "" {
+            parts.search.SetText("")
+            return
+        }
+        discard cancelButton.Activate()
+    })
+    discard monospace.OnToggled(fn() void capture(parts) { fontChooserFilter(parts) })
+    discard language.OnToggled(fn() void capture(parts) { fontChooserLanguageFilter(parts) })
+    discard languageSearch.OnSearchChanged(fn() void capture(parts) { fontChooserLanguages(parts) })
+    discard languageChoice.OnSelectedNotify(fn() void capture(parts) { fontChooserLanguageFilter(parts) })
+    discard list.OnActivate(fn(row u32) void capture(id) {
+        discard row
+        dialogResponse(id, ResponseOk())
+    })
+    discard preview.OnChanged(fn() void capture(parts) {
+        const written = parts.preview.GetText()
+        const sample = fontChooserSample(parts.window)
+        discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(written, sample) {
+            record.typed = written != sample
+            true
+        })
+    })
+    discard sliderSize.OnValueChanged(fn() void capture(parts) { fontChooserResize(parts, reals.Rounded(parts.sliderSize.GetValue())) })
+    discard spin.OnValueChanged(fn() void capture(parts) { fontChooserResize(parts, parts.spin.GetValue()) })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { dropFontChooser(id) })
+    preview.SetText(languageSample(desktopLanguage()))
+    fontChooserLanguages(parts)
+    fontChooserSelectLanguage(parts, desktopLanguage())
+    fontChooserFilter(parts)
+    fontChooserSetFont(parts, ParseFontDescription("Sans 10"))
+    parts
+}
+
+struct fontDialogRecord {
+    title String
+    modal bool
+}
+
+struct fontDialogTable {
+    records own arena<fontDialogRecord>
+}
+
+@threadlocal
+var fontDialogs fontDialogTable = fontDialogTable { records = newArena<fontDialogRecord>() }
+
+/// GtkFontDialog: asks for a font in a window of its own.
+struct FontDialog {
+    index u64
+    thread UiThread
+
+    fn value(self) fontDialogRecord {
+        const index = self.index
+        fontDialogs.Edit(fn(&table fontDialogTable) fontDialogRecord capture(index) {
+            visitArena<fontDialogRecord, fontDialogRecord>(&table.records, index, fn(record fontDialogRecord) fontDialogRecord {
+                fontDialogRecord { title = text.Copy(record.title) modal = record.modal }
+            })
+        })
+    }
+
+    fn change(self, alter fn(&fontDialogRecord) void) void {
+        const index = self.index
+        fontDialogs.Edit(fn(&table fontDialogTable) void capture(index, alter) { editArena<fontDialogRecord, void>(&table.records, index, alter) })
+    }
+
+    /// gtk_font_dialog_get_title.
+    fn GetTitle(self) String {
+        const record = self.value()
+        text.Copy(record.title)
+    }
+
+    /// gtk_font_dialog_set_title.
+    fn SetTitle(self, title String) void {
+        self.change(fn(&record fontDialogRecord) void capture(title) { record.title = text.Copy(title) })
+    }
+
+    /// gtk_font_dialog_get_modal.
+    fn GetModal(self) bool { self.value().modal }
+
+    /// gtk_font_dialog_set_modal.
+    fn SetModal(self, modal bool) void {
+        self.change(fn(&record fontDialogRecord) void capture(modal) { record.modal = modal })
+    }
+
+    /// gtk_font_dialog_choose_family, choose_face and choose_font: the font is given with the detail of level.
+    fn Choose(self, parent Option<Window>, level FontLevel, initial Option<FontDescription>, $ready fn(Result<FontDescription, DialogError>) void) void {
+        const settings = self.value()
+        const parts = newFontChooser("Pick a Font" if settings.title == "" else text.Copy(settings.title), level)
+        const id = parts.window
+        const window = Window { id = id thread = currentUiThread() }
+        match parent {
+            Some(owner): { window.SetTransientFor(owner) }
+            None: {}
+        }
+        window.SetModal(settings.modal)
+        match initial {
+            Some(font): { fontChooserSetFont(parts, font) }
+            None: {}
+        }
+        discard subscribeValues(id, eventDialogResponse(), fn(response i64, second i64, third i64) void capture(id, level, $ready) {
+            discard second
+            discard third
+            const code = i32.From(response) else { return }
+            const chosen = fontChoiceResult(id, level, code)
+            Window { id = id thread = currentUiThread() }.Destroy()
+            ready(chosen)
+        })
+        window.Present()
+    }
+}
+
+/// response_cb of gtkfontdialog.c.
+fn fontChoiceResult(window WidgetId, level FontLevel, response i32) Result<FontDescription, DialogError> {
+    if response == ResponseOk() {
+        const font = fontChooserDescription(window)
+        if fontLevelRank(level) == 0 {
+            var family = NewFontDescription()
+            family.SetFamily(font.family)
+            return .Ok(family)
+        }
+        if fontLevelRank(level) == 1 {
+            var face = font.Copy()
+            face.size = 0
+            return .Ok(face)
+        }
+        return .Ok(font)
+    }
+    if response == ResponseClose() return .Err(.Cancelled)
+    if response == ResponseCancel() || response == ResponseDeleteEvent() return .Err(.Dismissed)
+    .Err(.Failed("Unknown failure (" + decimalSigned(i64.From(response)) + ")"))
+}
+
+/// gtk_font_dialog_new.
+fn NewFontDialog() FontDialog {
+    const index = fontDialogs.Edit(fn(&table fontDialogTable) u64 { table.records.add(fontDialogRecord { title = "" modal = true }) })
+    FontDialog { index = index thread = currentUiThread() }
+}

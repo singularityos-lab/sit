@@ -1,0 +1,259 @@
+package sit
+
+import sinty.collections
+import std.text
+
+/// One face of a font family, as PangoFontFace describes it.
+struct FontFace {
+    Family String
+    Name String
+    /// The pango_font_face_describe description, without a size.
+    Description FontDescription
+    /// Whether the family has one width for every character.
+    Monospace bool
+    order i32
+    slant i32
+    regular bool
+    /// The codes of the languages the font can write, each between two bars.
+    languages String
+}
+
+fn copyFontFace(value FontFace) FontFace {
+    FontFace {
+        Family = text.Copy(value.Family) Name = text.Copy(value.Name) Description = value.Description.Copy()
+        Monospace = value.Monospace order = value.order slant = value.slant regular = value.regular languages = text.Copy(value.languages)
+    }
+}
+
+fn plainFontFace(family String, name String, bold bool, italic bool, monospace bool, languages String) FontFace {
+    var description = NewFontDescription()
+    description.SetFamily(family)
+    if bold { description.weight = 700 }
+    if italic { description.style = 1 }
+    FontFace {
+        Family = text.Copy(family) Name = text.Copy(name) Description = description Monospace = monospace
+        order = 200 if bold else 80 slant = 100 if italic else 0 regular = !bold && !italic languages = text.Copy(languages)
+    }
+}
+
+/// The faces of every scalable font that is installed, in the order of fontconfig.
+fn installedFaces() own arena<FontFace> {
+    var faces = newArena<FontFace>()
+    // SAFETY: the pattern, the object set and the font set are created and destroyed inside this block; the names belong
+    // to the font set and are copied before it goes.
+    unsafe {
+        discard fcInitNative()
+        const pattern = fcPatternCreateNative()
+        const wanted = fcObjectSetCreateNative()
+        if !isNull(pattern) && !isNull(wanted) {
+            discard fcObjectSetAddNative(wanted, cString("family"))
+            discard fcObjectSetAddNative(wanted, cString("style"))
+            discard fcObjectSetAddNative(wanted, cString("weight"))
+            discard fcObjectSetAddNative(wanted, cString("slant"))
+            discard fcObjectSetAddNative(wanted, cString("width"))
+            discard fcObjectSetAddNative(wanted, cString("spacing"))
+            discard fcObjectSetAddNative(wanted, cString("scalable"))
+            discard fcObjectSetAddNative(wanted, cString("variable"))
+            discard fcObjectSetAddNative(wanted, cString("lang"))
+            const found = fcFontListNative(null<*void>(), pattern, wanted)
+            if !isNull(found) {
+                const head = pointerCast<*FontSetHead>(found)
+                const count = usize.From((*head).Count) else { 0 }
+                var index usize = 0
+                while index < count {
+                    const font = *((*head).Fonts + index)
+                    index += 1
+                    var scalable i32 = 0
+                    discard fcPatternGetBoolNative(font, cString("scalable"), 0, addressOf(scalable))
+                    var variable i32 = 0
+                    discard fcPatternGetBoolNative(font, cString("variable"), 0, addressOf(variable))
+                    var family = null<*u8>()
+                    if scalable == 0 || variable != 0 || fcPatternGetStringNative(font, cString("family"), 0, addressOf(family)) != 0 continue
+                    var weight i32 = 100
+                    var slant i32 = 0
+                    var width i32 = 100
+                    var spacing i32 = 0
+                    discard fcPatternGetIntegerNative(font, cString("weight"), 0, addressOf(weight))
+                    discard fcPatternGetIntegerNative(font, cString("slant"), 0, addressOf(slant))
+                    discard fcPatternGetIntegerNative(font, cString("width"), 0, addressOf(width))
+                    discard fcPatternGetIntegerNative(font, cString("spacing"), 0, addressOf(spacing))
+                    const bold = weight > 100
+                    const italic = slant != 0
+                    var face = plainFontFace(wlTextAt(u64.From(pointerAddress(family))), pangoFaceName(700 if bold else 400, italic), bold, italic, spacing == 90 || spacing == 100 || spacing == 110, patternLanguages(font))
+                    var style = null<*u8>()
+                    if fcPatternGetStringNative(font, cString("style"), 0, addressOf(style)) == 0 {
+                        face.Name = wlTextAt(u64.From(pointerAddress(style)))
+                    }
+                    const openWeight = u32.From(fcWeightToOpenTypeNative(weight)) else { 400 }
+                    face.Description.weight = openWeight
+                    face.Description.style = 1 if slant == 100 else (2 if slant == 110 else 0)
+                    face.Description.stretch = width
+                    face.order = weight
+                    face.slant = slant
+                    face.regular = false
+                    discard faces.add($face)
+                }
+                fcFontSetDestroyNative(found)
+            }
+        }
+        if !isNull(wanted) { fcObjectSetDestroyNative(wanted) }
+        if !isNull(pattern) { fcPatternDestroyNative(pattern) }
+    }
+    faces
+}
+
+/// compare_face: by weight, then by slant, then by name.
+fn fontFaceBefore(left FontFace, right FontFace) bool {
+    if left.order != right.order return left.order < right.order
+    if left.slant != right.slant return left.slant < right.slant
+    textBefore(left.Name, right.Name)
+}
+
+fn textBefore(left String, right String) bool {
+    var index u64 = 0
+    while index < text.ByteLen(left) && index < text.ByteLen(right) {
+        const a = xmlByte(left, index)
+        const b = xmlByte(right, index)
+        if a != b return a < b
+        index += 1
+    }
+    text.ByteLen(left) < text.ByteLen(right)
+}
+
+/// Adds the faces of one family as ensure_faces does: the missing styles are made up, the regular face is marked.
+fn addFamilyFaces(&family arena<FontFace>, &result arena<FontFace>) void {
+    if family.len() == 0 return
+    var hasRegular = false
+    var hasItalic = false
+    var hasBold = false
+    var hasBoldItalic = false
+    var regularWeight = 0
+    var regularAt Option<u64> = .None
+    var index u64 = 0
+    var name = ""
+    var languages = ""
+    var monospace = false
+    while index < family.len() {
+        const face = visitArena<FontFace, FontFace>(&family, index, fn(value FontFace) FontFace { copyFontFace(value) })
+        name = text.Copy(face.Family)
+        if languages == "" || face.Name == "Regular" { languages = text.Copy(face.languages) }
+        monospace = monospace || face.Monospace
+        if face.Name == "Regular" {
+            regularWeight = 100
+            regularAt = .Some(index)
+        }
+        if face.order <= 100 {
+            if face.slant == 0 {
+                hasRegular = true
+                if face.order > regularWeight {
+                    regularWeight = face.order
+                    regularAt = .Some(index)
+                }
+            } else {
+                hasItalic = true
+            }
+        } else {
+            if face.slant == 0 { hasBold = true } else { hasBoldItalic = true }
+        }
+        index += 1
+    }
+    match regularAt {
+        Some(at): editArena<FontFace, void>(&family, at, fn(&value FontFace) void { value.regular = true })
+        None: {}
+    }
+    if hasRegular && !hasItalic { discard family.add(plainFontFace(name, "Italic", false, true, monospace, languages)) }
+    if hasRegular && !hasBold { discard family.add(plainFontFace(name, "Bold", true, false, monospace, languages)) }
+    if (hasRegular || hasItalic || hasBold) && !hasBoldItalic { discard family.add(plainFontFace(name, "Bold Italic", true, true, monospace, languages)) }
+    var placed = newArena<u64>()
+    while placed.len() < family.len() {
+        var bestAt Option<u64> = .None
+        var next u64 = 0
+        while next < family.len() {
+            const at = next
+            next += 1
+            if arenaHasNumber(&placed, at) continue
+            const face = visitArena<FontFace, FontFace>(&family, at, fn(value FontFace) FontFace { copyFontFace(value) })
+            const better = match bestAt {
+                Some(current): fontFaceBefore(face, visitArena<FontFace, FontFace>(&family, current, fn(value FontFace) FontFace { copyFontFace(value) }))
+                None: true
+            }
+            if better { bestAt = .Some(at) }
+        }
+        const chosen = bestAt else { return }
+        discard placed.add(chosen)
+        discard result.add(visitArena<FontFace, FontFace>(&family, chosen, fn(value FontFace) FontFace { copyFontFace(value) }))
+    }
+}
+
+fn arenaHasNumber(&values arena<u64>, wanted u64) bool {
+    var index u64 = 0
+    while index < values.len() {
+        if visitArena<u64, u64>(&values, index, fn(value u64) u64 { value }) == wanted return true
+        index += 1
+    }
+    false
+}
+
+struct installedFamily {
+    faces own arena<FontFace>
+}
+
+/// The faces of every family of the default font map, family by family, the generic families last.
+fn listFontFaces() own arena<FontFace> {
+    var installed = installedFaces()
+    var families = newArena<installedFamily>()
+    var places = collections.NewMap<u64>()
+    var index u64 = 0
+    while index < installed.len() {
+        const face = visitArena<FontFace, FontFace>(&installed, index, fn(value FontFace) FontFace { copyFontFace(value) })
+        index += 1
+        const key = asciiLower(face.Family)
+        var known Option<u64> = .None
+        discard places.Visit(key, fn(at u64) void capture(&known) { known = .Some(at) })
+        const place = match known {
+            Some(at): at
+            None: {
+                const at = families.add(installedFamily { faces = newArena<FontFace>() })
+                places.Set(key, at)
+                at
+            }
+        }
+        editArena<installedFamily, void>(&families, place, fn(&family installedFamily) void capture(face) { discard family.faces.add(copyFontFace(face)) })
+    }
+    var result = newArena<FontFace>()
+    index = 0
+    while index < families.len() {
+        editArena<installedFamily, void>(&families, index, fn(&family installedFamily) void capture(&result) { addFamilyFaces(&family.faces, &result) })
+        index += 1
+    }
+    for generic in ["Sans", "Serif", "Monospace", "System-ui"] {
+        const monospace = generic == "Monospace"
+        const languages = matchedLanguages(generic)
+        discard result.add(plainFontFace(generic, "Regular", false, false, monospace, languages))
+        discard result.add(plainFontFace(generic, "Bold", true, false, monospace, languages))
+        discard result.add(plainFontFace(generic, "Italic", false, true, monospace, languages))
+        discard result.add(plainFontFace(generic, "Bold Italic", true, true, monospace, languages))
+    }
+    result
+}
+
+/// pango_language_get_sample_string for a language code.
+fn languageSample(language String) String {
+    if language == "it" return "Ma la volpe, col suo balzo, ha raggiunto il quieto Fido."
+    if language == "de" return "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich."
+    if language == "es" return "Jovencillo emponzoñado de whisky: ¡qué figurota exhibe!"
+    if language == "fr" return "Voix ambiguë d’un cœur qui, au zéphyr, préfère les jattes de kiwis."
+    if language == "pt" return "Vejam a bruxa da raposa Salta-Pocinhas e o cão feliz que dorme regalado."
+    if language == "nl" return "Pa’s wijze lynx bezag vroom het fikse aquaduct."
+    if language == "pl" return "Pchnąć w tę łódź jeża lub ośm skrzyń fig."
+    if language == "sv" return "Flygande bäckasiner söka strax hwila på mjuka tuvor."
+    if language == "cs" return "Příliš žluťoučký kůň úpěl ďábelské ódy."
+    if language == "ru" return "В чащах юга жил бы цитрус? Да, но фальшивый экземпляр!"
+    if language == "uk" return "Чуєш їх, доцю, га? Кумедна ж ти, прощайся без ґольфів!"
+    if language == "el" return "Θέλει αρετή και τόλμη η ελευθερία. (Ανδρέας Κάλβος)"
+    if language == "tr" return "Pijamalı hasta yağız şoföre çabucak güvendi."
+    if language == "ja" return "いろはにほへと ちりぬるを 色は匂へど 散りぬるを"
+    if language == "zh" return "我能吞下玻璃而不伤身体。"
+    if language == "ko" return "다람쥐 헌 쳇바퀴에 타고파"
+    "The quick brown fox jumps over the lazy dog."
+}

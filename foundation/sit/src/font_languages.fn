@@ -1,0 +1,248 @@
+package sit
+
+import sinty.collections
+import sit.gio
+import std.text
+import texts
+
+extern c fn fcPatternGetLangSetNative(pattern *void, name *const u8, index i32, value **void) i32 as FcPatternGetLangSet
+extern c fn fcLangSetGetLangsNative(set *void) *void as FcLangSetGetLangs
+extern c fn fcStrListCreateNative(set *void) *void as FcStrListCreate
+extern c fn fcStrListNextNative(list *void) *const u8 as FcStrListNext
+extern c fn fcStrListDoneNative(list *void) void as FcStrListDone
+extern c fn fcStrSetDestroyNative(set *void) void as FcStrSetDestroy
+extern c fn languageBindDomainNative(domain *const u8, directory *const u8) *const u8 as bindtextdomain
+extern c fn languageBindCodesetNative(domain *const u8, codeset *const u8) *const u8 as bind_textdomain_codeset
+
+/// A language some installed font can write.
+struct fontLanguage {
+    code String
+    name String
+}
+
+struct languageTable {
+    loaded bool
+    names collections.Map<String>
+}
+
+@threadlocal
+var languageNames languageTable = languageTable { loaded = false names = collections.NewMap<String>() }
+
+/// pango_font_get_languages: the codes of the languages of a font pattern, each between two bars.
+fn patternLanguages(pattern *void) String {
+    // SAFETY: every caller hands over a live pattern; the set of names is destroyed after its last use.
+    unsafe {
+        var set = null<*void>()
+        if fcPatternGetLangSetNative(pattern, cString("lang"), 0, addressOf(set)) != 0 || isNull(set) return ""
+        const names = fcLangSetGetLangsNative(set)
+        if isNull(names) return ""
+        const list = fcStrListCreateNative(names)
+        var all = "|"
+        if !isNull(list) {
+            while true {
+                const name = fcStrListNextNative(list)
+                if isNull(name) break
+                all += wlTextAt(u64.From(pointerAddress(name))) + "|"
+            }
+            fcStrListDoneNative(list)
+        }
+        fcStrSetDestroyNative(names)
+        return all
+    }
+}
+
+/// The languages of the font fontconfig picks for a family name.
+fn matchedLanguages(family String) String {
+    const wanted = texts.NewCText(family)
+    // SAFETY: both patterns are created and destroyed here; the names are NUL-terminated and outlive the calls.
+    unsafe {
+        discard fcInitNative()
+        const pattern = fcPatternCreateNative()
+        if isNull(pattern) return ""
+        discard fcPatternAddStringNative(pattern, cString("family"), wanted.Pointer())
+        discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
+        fcDefaultSubstituteNative(pattern)
+        var outcome i32 = 0
+        const found = fcFontMatchNative(null<*void>(), pattern, addressOf(outcome))
+        var languages = ""
+        if !isNull(found) {
+            languages = patternLanguages(found)
+            fcPatternDestroyNative(found)
+        }
+        fcPatternDestroyNative(pattern)
+        return languages
+    }
+}
+
+/// The value of an attribute inside one XML tag, or an empty text.
+fn isoAttribute(tag String, name String) String {
+    const mark = name + "=\""
+    var from u64 = 0
+    while from < text.ByteLen(tag) {
+        const rest = byteSlice(tag, from, text.ByteLen(tag))
+        const at = text.Find(rest, mark) else { return "" }
+        const begin = from + at + text.ByteLen(mark)
+        if from + at == 0 || !isoSpace(byteSlice(tag, from + at - 1, from + at)) {
+            from = begin
+            continue
+        }
+        const value = byteSlice(tag, begin, text.ByteLen(tag))
+        const end = text.Find(value, "\"") else { return "" }
+        return isoPlain(byteSlice(value, 0, end))
+    }
+    ""
+}
+
+fn isoSpace(value String) bool { value == " " || value == "\n" || value == "\t" || value == "\r" }
+
+fn isoPlain(value String) String {
+    if !text.Contains(value, "&") return text.Copy(value)
+    var plain = texts.Replace(value, "&quot;", "\"")
+    plain = texts.Replace(plain, "&apos;", "'")
+    plain = texts.Replace(plain, "&#39;", "'")
+    plain = texts.Replace(plain, "&lt;", "<")
+    plain = texts.Replace(plain, "&gt;", ">")
+    texts.Replace(plain, "&amp;", "&")
+}
+
+/// get_display_name with the fixed names of the language table.
+fn languageDisplayName(domain String, name String) String {
+    const translated = gio.Dgettext(domain, name)
+    var shown = text.Copy(translated)
+    match text.Find(translated, "; ") {
+        Some(at): { shown = byteSlice(translated, 0, at) }
+        None: {}
+    }
+    if shown == "" return ""
+    var first u64 = 1
+    const lead = text.ByteAt(shown, 0) else { 0 }
+    if lead >= 240 { first = 4 } else {
+        if lead >= 224 { first = 3 } else {
+            if lead >= 192 { first = 2 }
+        }
+    }
+    if first > text.ByteLen(shown) return shown
+    shown = gio.Utf8Strup(byteSlice(shown, 0, first)) + byteSlice(shown, first, text.ByteLen(shown))
+    for long in ["Dogri", "Greek, Modern", "Interlingua", "Konkani", "Tonga", "Turkish, Ottoman"] {
+        if text.StartsWith(shown, long) { shown = text.Copy(long) }
+    }
+    shown
+}
+
+/// languages_variant_init: the names of one list of the iso-codes package.
+fn readLanguageNames(variant String, &names collections.Map<String>) void {
+    const domain = texts.NewCText(variant)
+    const directory = texts.NewCText("/usr/share/locale")
+    const codeset = texts.NewCText("UTF-8")
+    // SAFETY: the domain, directory and codeset are NUL-terminated and outlive the calls.
+    unsafe {
+        discard languageBindDomainNative(domain.Pointer(), directory.Pointer())
+        discard languageBindCodesetNative(domain.Pointer(), codeset.Pointer())
+    }
+    const data = gio.FileGetContents("/usr/share/xml/iso-codes/" + variant + ".xml") else { return }
+    const list = data.Text() else { return }
+    addLanguageNames(variant, list, &names)
+}
+
+fn addLanguageNames(variant String, list String, &names collections.Map<String>) void {
+    const mark = "<" + variant + "_entry"
+    var from u64 = 0
+    while from < text.ByteLen(list) {
+        const rest = text.Slice(list, from, text.ByteLen(list)) else { return }
+        const at = text.Find(rest, mark) else { return }
+        const begin = from + at + text.ByteLen(mark)
+        const open = text.Slice(list, begin, text.ByteLen(list)) else { return }
+        const end = text.Find(open, ">") else { return }
+        const tag = byteSlice(list, begin, begin + end)
+        from = begin + end
+        const name = isoAttribute(tag, "name")
+        if name == "" continue
+        const shown = languageDisplayName(variant, name)
+        for key in ["iso_639_1_code", "iso_639_2B_code", "iso_639_2T_code", "id"] {
+            const code = isoAttribute(tag, key)
+            if code != "" { names.Set(asciiLower(code), text.Copy(shown)) }
+        }
+    }
+}
+
+/// get_language_name: the name of a language code in the language of the desktop, or an empty text.
+fn languageName(code String) String {
+    languageNames.Edit(fn(&table languageTable) String capture(code) {
+        if !table.loaded {
+            table.loaded = true
+            readLanguageNames("iso_639", &table.names)
+            readLanguageNames("iso_639_3", &table.names)
+        }
+        var name = ""
+        discard table.names.Visit(code, fn(value String) void capture(&name) { name = text.Copy(value) })
+        name
+    })
+}
+
+/// The codes of a list made by patternLanguages, added once each to codes.
+fn addLanguageCodes(list String, &seen collections.Map<bool>, &found arena<fontLanguage>) void {
+    var start u64 = 1
+    var at u64 = 1
+    const size = text.ByteLen(list)
+    while at < size {
+        const byte = text.ByteAt(list, at) else { return }
+        at += 1
+        if byte != 124 continue
+        const code = byteSlice(list, start, at - 1)
+        start = at
+        if seen.Has(code) continue
+        seen.Set(code, true)
+        const name = languageName(code)
+        if name != "" { discard found.add(fontLanguage { code = code name = name }) }
+    }
+}
+
+/// The languages of the listed fonts that have a name, in the order of their names.
+fn faceLanguages(&faces arena<FontFace>) own arena<fontLanguage> {
+    var seen = collections.NewMap<bool>()
+    var found = newArena<fontLanguage>()
+    var index u64 = 0
+    while index < faces.len() {
+        const list = visitArena<FontFace, String>(&faces, index, fn(value FontFace) String { text.Copy(value.languages) })
+        addLanguageCodes(list, &seen, &found)
+        index += 1
+    }
+    var placed = newArena<u64>()
+    var sorted = newArena<fontLanguage>()
+    while placed.len() < found.len() {
+        var best Option<u64> = .None
+        var lowest = ""
+        var next u64 = 0
+        while next < found.len() {
+            const at = next
+            next += 1
+            if arenaHasNumber(&placed, at) continue
+            const name = visitArena<fontLanguage, String>(&found, at, fn(value fontLanguage) String { text.Copy(value.name) })
+            if best.IsNone() || gio.Utf8Collate(name, lowest) < 0 {
+                best = .Some(at)
+                lowest = name
+            }
+        }
+        const chosen = best else { return sorted }
+        discard placed.add(chosen)
+        discard sorted.add(visitArena<fontLanguage, fontLanguage>(&found, chosen, fn(value fontLanguage) fontLanguage {
+            fontLanguage { code = text.Copy(value.code) name = text.Copy(value.name) }
+        }))
+    }
+    sorted
+}
+
+/// The language part of the locale of the desktop.
+fn desktopLanguage() String {
+    var locale = environmentValue("LC_ALL")
+    if locale == "" { locale = environmentValue("LC_CTYPE") }
+    if locale == "" { locale = environmentValue("LANG") }
+    var end u64 = 0
+    while end < text.ByteLen(locale) {
+        const byte = text.ByteAt(locale, end) else { break }
+        if byte < 97 || byte > 122 break
+        end += 1
+    }
+    if end < 2 || end > 3 return "en"
+    byteSlice(locale, 0, end)
+}
