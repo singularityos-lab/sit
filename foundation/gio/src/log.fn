@@ -17,11 +17,10 @@ fn SetLogWriter($writer fn(String, String, String) void) void {
 }
 
 fn tapLog(domain String, level String, message String) void {
-    var held = logWriter.Edit(fn(&tap logTap) Option<fn(String, String, String) void> { replace tap.writer with .None })
-    match held {
-        Some(writer): writer(domain, level, message)
-        None: { return }
-    }
+    const taken = logWriter.Edit(fn(&tap logTap) Option<fn(String, String, String) void> { replace tap.writer with .None })
+    const writer = taken else { return }
+    writer(domain, level, message)
+    var held Option<fn(String, String, String) void> = .Some(writer)
     logWriter.Edit(fn(&tap logTap) void capture(&held) {
         if tap.writer.IsNone() { tap.writer = replace held with .None }
     })

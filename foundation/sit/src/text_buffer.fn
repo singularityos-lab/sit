@@ -1190,7 +1190,7 @@ fn bufferCommitNotify(buffer TextBuffer, flags u32, position u32, length u32) vo
     })
     var index u64 = 0
     while index < count {
-        var held = ui.Edit(fn(&state UiState) Option<textCommitFunc> capture(buffer, flags, index) {
+        const held = ui.Edit(fn(&state UiState) Option<textCommitFunc> capture(buffer, flags, index) {
             if !textBufferLive(&state, buffer.index, buffer.generation) return .None
             var record = takeTextBuffer(&state, buffer.index)
             var lent Option<textCommitFunc> = .None
@@ -1203,25 +1203,18 @@ fn bufferCommitNotify(buffer TextBuffer, flags u32, position u32, length u32) vo
             restoreTextBuffer(&state, buffer.index, $record)
             lent
         })
-        const running = match held {
-            None: false
-            Some(found): {
-                callCommit(found.callback, buffer, flags, position, length)
-                held = .Some(found)
-                true
-            }
-        }
-        if running {
-            ui.Edit(fn(&state UiState) void capture(buffer, index, &held) {
-                const back = replace held with .None
-                const found = back else { return }
-                if !textBufferLive(&state, buffer.index, buffer.generation) return
-                var record = takeTextBuffer(&state, buffer.index)
-                record.commits.restore(index, $found)
-                restoreTextBuffer(&state, buffer.index, $record)
-            })
-        }
         index += 1
+        const found = held else { continue }
+        callCommit(found.callback, buffer, flags, position, length)
+        const at = index - 1
+        var back Option<textCommitFunc> = .Some(found)
+        ui.Edit(fn(&state UiState) void capture(buffer, at, &back) {
+            const returned = replace back with .None else { return }
+            if !textBufferLive(&state, buffer.index, buffer.generation) return
+            var record = takeTextBuffer(&state, buffer.index)
+            record.commits.restore(at, $returned)
+            restoreTextBuffer(&state, buffer.index, $record)
+        })
     }
     discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
         record.inCommitNotify = false
