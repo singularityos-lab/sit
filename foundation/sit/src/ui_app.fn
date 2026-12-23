@@ -1492,6 +1492,8 @@ fn InitCheck() bool {
 /// g_main_context_iteration on the UI thread's context: dispatches what is ready (input, the frame, the
 /// bus, timeouts and idles by priority), waiting for something when block is set. Called from a handler
 /// that the loop is dispatching, it runs the timeouts and idles only, since the display is in use.
+/// Without Init or an application it needs no display: bus messages, descriptors, signals, timeouts and
+/// idles are served, as a service without windows needs.
 fn Iterate(block bool) bool {
     var held = takeLoopSession()
     const session = replace held with .None else { return iterateSources(block) }
@@ -1505,6 +1507,22 @@ fn Iterate(block bool) bool {
 
 fn iterateSources(block bool) bool {
     if dispatchTimeouts() return true
+    const input = borrowUiPostReceiver() else { return waitForTimeouts(block) }
+    joinDeferredTasks()
+    var wait u64 = 0
+    if block { wait = headlessWait() }
+    const receiving = spawn receiveHeadlessPost($input, wait)
+    const received = $receiving.wait()
+    const headlessPost { input as restored post } = received
+    restoreUiPostReceiver($restored)
+    const arrived = post else { return dispatchTimeouts() }
+    runUiPost(arrived)
+    joinDeferredTasks()
+    discard dispatchTimeouts()
+    true
+}
+
+fn waitForTimeouts(block bool) bool {
     if !block return false
     const deadline = nextTimeoutDeadline()
     if deadline == 0 return false
@@ -1514,6 +1532,54 @@ fn iterateSources(block bool) bool {
         $sleeping.wait()
     }
     dispatchTimeouts()
+}
+
+/// The post receiver and what arrived on it while a loop without a display waited.
+struct headlessPost {
+    input Receiver<uiPost>
+    post Option<uiPost>
+}
+
+fn headlessWait() u64 {
+    const deadline = nextTimeoutDeadline()
+    if deadline == 0 return 3600000000000
+    const now = monotonicNanoseconds()
+    if deadline <= now return 0
+    deadline - now
+}
+
+task receiveHeadlessPost($input Receiver<uiPost>, wait u64) headlessPost {
+    var post Option<uiPost> = .None
+    select {
+        const got = input.receive(): { post = .Some($got) }
+        timeout wait: {}
+        else error: { discard error }
+    }
+    headlessPost { input = $input post = $post }
+}
+
+/// The post receiver when no display session holds it: the loop then runs without a display.
+fn borrowUiPostReceiver() Option<Receiver<uiPost>> {
+    ensureUiPostChannel()
+    uiPosts.Edit(fn(&links uiPostLinks) Option<Receiver<uiPost>> { replace links.receiver with .None })
+}
+
+fn restoreUiPostReceiver($input Receiver<uiPost>) void {
+    var pending Option<Receiver<uiPost>> = .Some($input)
+    uiPosts.Edit(fn(&links uiPostLinks) void capture(&pending) { links.receiver = replace pending with .None })
+}
+
+fn joinDeferredTasks() void {
+    var deferred = takeDeferredTasks()
+    var joined u64 = 0
+    while joined < deferred.len() {
+        const lent = deferred.take(joined) else {
+            joined += 1
+            continue
+        }
+        joined += 1
+        $lent.wait()
+    }
 }
 
 task sleepNanoseconds(duration u64) void {

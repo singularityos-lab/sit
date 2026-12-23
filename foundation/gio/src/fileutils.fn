@@ -348,3 +348,11 @@ fn ReadTextFile(path String, limit u64) Result<String, fs.HostError> {
 fn ReadBytesFile(path String, limit u64) Result<own bytes.Bytes, fs.HostError> {
     fs.ReadBytesSync(FollowPath(path), limit)
 }
+
+/// The account name of a user id, as getpwuid gives it.
+fn UserNameOf(uid u32) Option<String> {
+    var entry = userByIdNativeNull()
+    // SAFETY: getpwuid returns a static entry or null.
+    unsafe { entry = userByIdNative(uid) }
+    passwdName(entry)
+}
