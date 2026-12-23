@@ -22,4 +22,74 @@ fn GetPosition(self) Option<EventPosition> {
 fn GetPointerEmulated(self) bool {
     self.emulatingPointer
 }
+
+/// gdk_event_get_modifier_state.
+fn GetModifierState(self) u32 {
+    self.modifiers
+}
+
+/// gdk_event_get_time.
+fn GetTime(self) u32 {
+    self.time
+}
+
+/// gdk_device_get_source of the device of the event.
+fn GetSource(self) InputSource {
+    self.source
+}
+
+/// gdk_button_event_get_button.
+fn GetButton(self) u32 {
+    self.button
+}
+
+/// gdk_key_event_get_keyval.
+fn GetKeyval(self) u32 {
+    self.keyval
+}
+
+/// gdk_key_event_get_keycode.
+fn GetKeycode(self) u32 {
+    self.keycode
+}
+
+/// gdk_event_get_event_sequence, zero for the pointer.
+fn GetSequence(self) u64 {
+    self.sequence
+}
+
+/// gdk_scroll_event_get_direction.
+fn GetScrollDirection(self) ScrollDirection {
+    self.scrollDirection
+}
+
+/// gdk_scroll_event_get_unit.
+fn GetScrollUnit(self) ScrollUnit {
+    self.scrollUnit
+}
+
+/// gdk_scroll_event_is_stop.
+fn IsScrollStop(self) bool {
+    self.scrollStop
+}
+
+/// gdk_scroll_event_get_deltas and gdk_touchpad_event_get_deltas.
+fn GetDeltas(self) [2]f64 {
+    [self.deltaX, self.deltaY]
+}
+
+/// gdk_touchpad_event_get_gesture_phase.
+fn GetGesturePhase(self) TouchpadPhase {
+    self.touchpadPhase
+}
+
+/// gdk_touchpad_event_get_n_fingers.
+fn GetFingers(self) u32 {
+    self.fingers
+}
+
+/// gdk_touchpad_event_get_pinch_scale.
+fn GetPinchScale(self) f64 {
+    self.scale
+}
 }

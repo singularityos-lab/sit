@@ -1,0 +1,190 @@
+package sit
+
+import std.bytes
+import std.format
+import std.text
+
+extern c fn cursorMemoryNative(name *const u8, flags u32) i32 as memfd_create
+extern c fn cursorTruncateNative(fd i32, size i64) i32 as ftruncate
+extern c fn cursorMapNative(address *void, length usize, protection i32, flags i32, fd i32, offset i64) *void as mmap
+extern c fn cursorUnmapNative(address *void, length usize) i32 as munmap
+extern c fn cursorCloseNative(fd i32) i32 as close
+
+/// A cursor drawn from pixels and the surface that shows it, made when it is first used.
+struct textureCursor {
+    serial u32
+    texture Texture
+    hotspotX i32
+    hotspotY i32
+    fallback String
+    surface u64
+    buffer u64
+}
+
+/// The shared memory of the display and the cursors made from textures.
+struct textureCursors {
+    shm u64
+    compositor u64
+    next u32
+    entries own arena<textureCursor>
+}
+
+@threadlocal
+var cursorTextures textureCursors = textureCursors { shm = 0 compositor = 0 next = 1 entries = newArena<textureCursor>() }
+
+fn textureCursorPrefix() String { "texture:" }
+
+/// How many cursors made from textures are kept; an older one shows the default cursor.
+fn textureCursorLimit() u32 { 64 }
+
+/// The code of a texture cursor among the shapes shown; shapes of the compositor stay far below.
+fn textureCursorShape(serial u32) u32 { 0x40000000 + serial }
+
+fn setCursorMemory(compositor u64, shm u64) void {
+    cursorTextures.Edit(fn(&table textureCursors) void capture(compositor, shm) {
+        table.compositor = compositor
+        table.shm = shm
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index)
+            match taken {
+                None: {}
+                Some(found): {
+                    var entry = found
+                    entry.surface = 0
+                    entry.buffer = 0
+                    table.entries.restore(index, $entry)
+                }
+            }
+            index += 1
+        }
+    })
+}
+
+/// The number in the name of a texture cursor, zero for a named one.
+fn textureCursorSerial(name String) u32 {
+    const prefix = text.ByteLen(textureCursorPrefix())
+    if !text.StartsWith(name, textureCursorPrefix()) return 0
+    var serial u32 = 0
+    var index = prefix
+    while index < text.ByteLen(name) {
+        const byte = text.ByteAt(name, index) else { return 0 }
+        if byte < 48 || byte > 57 return 0
+        const digit = u32.From(byte - 48) else { return 0 }
+        serial = serial * 10 + digit
+        index += 1
+    }
+    serial
+}
+
+fn releaseCursorSurface(entry textureCursor) void {
+    if entry.surface != 0 {
+        wlSurface { raw = entry.surface }.Destroy()
+    }
+    if entry.buffer != 0 {
+        wlBuffer { raw = entry.buffer }.Destroy()
+    }
+}
+
+/// gdk_cursor_new_from_texture: a cursor with the pixels of texture; fallback takes its place where pixels cannot be shown.
+fn NewCursorFromTexture(texture Texture, hotspotX i32, hotspotY i32, fallback Option<Cursor>) Cursor {
+    var other = "default"
+    match fallback {
+        None: {}
+        Some(found): { other = found.GetName() }
+    }
+    const serial = cursorTextures.Edit(fn(&table textureCursors) u32 capture(texture, hotspotX, hotspotY, other) {
+        const serial = table.next
+        table.next = serial + 1
+        const slot = u64.From((serial - 1) % textureCursorLimit())
+        const entry = textureCursor {
+            serial = serial texture = texture hotspotX = hotspotX hotspotY = hotspotY fallback = text.Copy(other) surface = 0 buffer = 0
+        }
+        if slot >= table.entries.len() {
+            discard table.entries.add($entry)
+            return serial
+        }
+        const old = table.entries.take(slot)
+        match old {
+            None: {}
+            Some(previous): { releaseCursorSurface(previous) }
+        }
+        table.entries.restore(slot, $entry)
+        serial
+    })
+    NewCursorFromName(textureCursorPrefix() + format.U32(serial))
+}
+
+fn cursorPixelBuffer(shm u64, texture Texture) u64 {
+    const width = texture.GetWidth()
+    const height = texture.GetHeight()
+    const pixels = texture.Download(.B8G8R8A8_PREMULTIPLIED) else { return 0 }
+    const size = pixels.Data.Len() else { return 0 }
+    const length = usize.From(size)
+    const total = i32.From(size) else { return 0 }
+    const extent = i64.From(size) else { return 0 }
+    const stride = i32.From(pixels.Stride) else { return 0 }
+    // SAFETY: the mapping covers size bytes of a private file of that size and is unmapped before the file is closed.
+    unsafe {
+        const fd = cursorMemoryNative(cString("cursor"), 1)
+        if fd < 0 return 0
+        if cursorTruncateNative(fd, extent) != 0 {
+            discard cursorCloseNative(fd)
+            return 0
+        }
+        const memory = cursorMapNative(null<*void>(), length, 3, 1, fd, 0)
+        if pointerAddress(memory) == 18446744073709551615 {
+            discard cursorCloseNative(fd)
+            return 0
+        }
+        const copied = fillCursor(pixels.Data, pointerCast<*u8>(memory), size)
+        discard cursorUnmapNative(memory, length)
+        var buffer u64 = 0
+        if copied {
+            const pool = wlShm { raw = shm }.CreatePool(fd, total)
+            buffer = pool.CreateBuffer(0, width, height, stride, 0).raw
+            pool.Destroy()
+        }
+        discard cursorCloseNative(fd)
+        return buffer
+    }
+}
+
+/// Points the pointer at a texture cursor, or returns the name to show in its place.
+fn showTextureCursor(pointer Option<wlPointer>, serial u32, cursor u32) Option<String> {
+    const found = pointer else { return .Some("default") }
+    const slot = u64.From((cursor - 1) % textureCursorLimit())
+    cursorTextures.Edit(fn(&table textureCursors) Option<String> capture(found, serial, cursor, slot) {
+        const taken = table.entries.take(slot) else { return .Some("default") }
+        var entry = taken
+        if entry.serial != cursor {
+            table.entries.restore(slot, $entry)
+            return .Some("default")
+        }
+        if entry.surface == 0 && table.shm != 0 && table.compositor != 0 {
+            const buffer = cursorPixelBuffer(table.shm, entry.texture)
+            if buffer != 0 {
+                const surface = wlCompositor { raw = table.compositor }.CreateSurface()
+                surface.Attach(.Some(wlBuffer { raw = buffer }), 0, 0)
+                surface.DamageBuffer(0, 0, entry.texture.GetWidth(), entry.texture.GetHeight())
+                surface.Commit()
+                entry.surface = surface.raw
+                entry.buffer = buffer
+            }
+        }
+        var other Option<String> = .None
+        if entry.surface == 0 {
+            other = .Some(text.Copy(entry.fallback))
+        }
+        if entry.surface != 0 {
+            found.SetCursor(serial, .Some(wlSurface { raw = entry.surface }), entry.hotspotX, entry.hotspotY)
+        }
+        table.entries.restore(slot, $entry)
+        other
+    })
+}
+
+fn fillCursor(pixels bytes.Bytes, memory *u8, size u64) bool {
+    pixels.CopyToRaw(memory, size) else { return false }
+    true
+}

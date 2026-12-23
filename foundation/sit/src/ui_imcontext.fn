@@ -232,6 +232,7 @@ fn imRetrieveSurrounding(&state UiState, index u64) void {
         textImRetrieveSurrounding(&state, widget.Slot, index)
         return
     }
+    if client == imClientCustom() return
     textViewImRetrieveSurrounding(&state, widget.Slot, index)
 }
 
@@ -752,6 +753,10 @@ fn imAfterCommit(widget WidgetId) void {
 }
 
 fn imClientCommit(widget WidgetId, client u8, value String) void {
+    if client == imClientCustom() {
+        customImCommit(widget, value)
+        return
+    }
     if client == imClientText() {
         textImCommit(widget, value)
         return
@@ -760,6 +765,10 @@ fn imClientCommit(widget WidgetId, client u8, value String) void {
 }
 
 fn imClientDeleteSurrounding(widget WidgetId, client u8, offset i32, length i32) void {
+    if client == imClientCustom() {
+        customImDelete(widget, offset, length)
+        return
+    }
     if client == imClientText() {
         textImDeleteSurrounding(widget, offset, length)
         return
@@ -768,6 +777,10 @@ fn imClientDeleteSurrounding(widget WidgetId, client u8, offset i32, length i32)
 }
 
 fn imClientPreeditStart(widget WidgetId, client u8) void {
+    if client == imClientCustom() {
+        customImPreeditStart(widget)
+        return
+    }
     if client == imClientText() {
         textImPreeditStart(widget)
         return
@@ -776,6 +789,10 @@ fn imClientPreeditStart(widget WidgetId, client u8) void {
 }
 
 fn imClientPreeditChanged(widget WidgetId, client u8) void {
+    if client == imClientCustom() {
+        customImPreeditChanged(widget)
+        return
+    }
     if client == imClientText() {
         textImPreeditChanged(widget)
         return

@@ -188,6 +188,11 @@ methods Label {
         labelCurrentUri(self.id, -1)
     }
 
+    /// GtkLabel::activate-link: runs with the address of the link; true keeps it from being opened.
+    fn OnActivateLink(self, $handler fn(String) bool) Subscription {
+        subscribeCallback(self.id, eventLabelActivateLink(), .ActivateLink(handler))
+    }
+
     /// gtk_label_get_layout_offsets.
     fn GetLayoutOffsets(self) [2]i32 {
         const id = self.id

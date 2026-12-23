@@ -1,0 +1,226 @@
+package sit
+
+import std.text
+
+fn imClientCustom() u8 {
+    3
+}
+
+/// The callbacks of one input method client; they run outside every borrow of the toolkit state.
+struct imClientHandlers {
+    id WidgetId
+    commit Option<fn(String) void>
+    delete Option<fn(i32, i32) void>
+    start Option<fn() void>
+    changed Option<fn() void>
+}
+
+struct imClientTable {
+    entries own arena<imClientHandlers>
+}
+
+@threadlocal
+var imClients imClientTable = imClientTable { entries = newArena<imClientHandlers>() }
+
+fn takeImClient(id WidgetId) Option<imClientHandlers> {
+    imClients.Edit(fn(&table imClientTable) Option<imClientHandlers> capture(id) {
+        var index u64 = 0
+        while index < table.entries.len() {
+            const matches = readArenaOr<imClientHandlers, bool>(table.entries, index, false, fn(entry imClientHandlers) bool capture(id) {
+                entry.id.Slot == id.Slot && entry.id.Generation == id.Generation
+            })
+            if matches return table.entries.take(index)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn restoreImClient($handlers imClientHandlers) void {
+    var pending Option<imClientHandlers> = .Some(handlers)
+    imClients.Edit(fn(&table imClientTable) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                table.entries.restore(index, $value)
+                return
+            }
+            table.entries.restore(index, $taken)
+            index += 1
+        }
+        discard table.entries.add($value)
+    })
+}
+
+fn editImClient(id WidgetId, change fn(&imClientHandlers) void) void {
+    const found = takeImClient(id) else { return }
+    var handlers = found
+    change(&handlers)
+    restoreImClient($handlers)
+}
+
+fn customImCommit(id WidgetId, value String) void {
+    const found = takeImClient(id) else { return }
+    var handlers = found
+    match replace handlers.commit with .None {
+        None: {}
+        Some(callback): {
+            callback(value)
+            handlers.commit = .Some($callback)
+        }
+    }
+    restoreImClient($handlers)
+}
+
+fn customImDelete(id WidgetId, offset i32, length i32) void {
+    const found = takeImClient(id) else { return }
+    var handlers = found
+    match replace handlers.delete with .None {
+        None: {}
+        Some(callback): {
+            callback(offset, length)
+            handlers.delete = .Some($callback)
+        }
+    }
+    restoreImClient($handlers)
+}
+
+fn customImPreeditStart(id WidgetId) void {
+    const found = takeImClient(id) else { return }
+    var handlers = found
+    match replace handlers.start with .None {
+        None: {}
+        Some(callback): {
+            callback()
+            handlers.start = .Some($callback)
+        }
+    }
+    restoreImClient($handlers)
+}
+
+fn customImPreeditChanged(id WidgetId) void {
+    const found = takeImClient(id) else { return }
+    var handlers = found
+    match replace handlers.changed with .None {
+        None: {}
+        Some(callback): {
+            callback()
+            handlers.changed = .Some($callback)
+        }
+    }
+    restoreImClient($handlers)
+}
+
+/// The text being composed and the cursor in characters.
+struct InputPreedit {
+    Text String
+    Cursor i32
+}
+
+/// The input method context of a custom widget: gtk_im_multicontext_new with its client widget.
+struct InputMethodContext {
+    widget WidgetId
+
+    /// ::commit.
+    fn OnCommit(self, $callback fn(String) void) void {
+        var pending Option<fn(String) void> = .Some(callback)
+        editImClient(self.widget, fn(&handlers imClientHandlers) void capture(&pending) { handlers.commit = replace pending with .None })
+    }
+
+    /// ::delete-surrounding: the offset from the cursor and the length, in characters.
+    fn OnDeleteSurrounding(self, $callback fn(i32, i32) void) void {
+        var pending Option<fn(i32, i32) void> = .Some(callback)
+        editImClient(self.widget, fn(&handlers imClientHandlers) void capture(&pending) { handlers.delete = replace pending with .None })
+    }
+
+    /// ::preedit-start.
+    fn OnPreeditStart(self, $callback fn() void) void {
+        var pending Option<fn() void> = .Some(callback)
+        editImClient(self.widget, fn(&handlers imClientHandlers) void capture(&pending) { handlers.start = replace pending with .None })
+    }
+
+    /// ::preedit-changed.
+    fn OnPreeditChanged(self, $callback fn() void) void {
+        var pending Option<fn() void> = .Some(callback)
+        editImClient(self.widget, fn(&handlers imClientHandlers) void capture(&pending) { handlers.changed = replace pending with .None })
+    }
+
+    /// gtk_im_context_focus_in.
+    fn FocusIn(self) void {
+        const widget = self.widget
+        ui.Edit(fn(&state UiState) void capture(widget) { imFocusIn(&state, widget, imClientCustom()) })
+    }
+
+    /// gtk_im_context_focus_out.
+    fn FocusOut(self) void {
+        const widget = self.widget
+        const cleared = ui.Edit(fn(&state UiState) bool capture(widget) { imFocusOut(&state, widget) })
+        imFlushSignals()
+        if cleared {
+            customImPreeditChanged(widget)
+        }
+    }
+
+    /// gtk_im_context_reset.
+    fn Reset(self) void {
+        const widget = self.widget
+        ui.Edit(fn(&state UiState) void capture(widget) { imReset(&state, widget) })
+        imFlushSignals()
+    }
+
+    /// gtk_im_context_set_cursor_location, in widget coordinates.
+    fn SetCursorLocation(self, x i32, y i32, width i32, height i32) void {
+        const widget = self.widget
+        ui.Edit(fn(&state UiState) void capture(widget, x, y, width, height) {
+            imSetCursorLocation(&state, widget, imClientCustom(), [x, y, width, height])
+            const index = imContextIndex(&state, widget) else { return }
+            if !imWaylandActive(&state, widget) return
+            imNotifyCursor(&state, index)
+            imCommitState(&state, index)
+        })
+    }
+
+    /// gtk_im_context_set_surrounding_with_selection: cursor and anchor in bytes.
+    fn SetSurrounding(self, value String, cursor i32, anchor i32) void {
+        const widget = self.widget
+        ui.Edit(fn(&state UiState) void capture(widget, value, cursor, anchor) {
+            const index = imContextOf(&state, widget, imClientCustom())
+            imSetSurrounding(&state, index, value, cursor, anchor)
+        })
+    }
+
+    /// The input-purpose and input-hints properties.
+    fn SetContentType(self, purpose InputPurpose, hints u32) void {
+        const widget = self.widget
+        ui.Edit(fn(&state UiState) void capture(widget, purpose, hints) {
+            imSetContentType(&state, widget, imClientCustom(), hints, purpose)
+        })
+    }
+
+    /// gtk_im_context_get_preedit_string.
+    fn GetPreedit(self) InputPreedit {
+        const widget = self.widget
+        ui.Edit(fn(&state UiState) InputPreedit capture(widget) {
+            const shown = imPreeditOf(&state, widget)
+            InputPreedit { Text = text.Copy(shown.value) Cursor = shown.cursor }
+        })
+    }
+
+    /// gtk_im_context_filter_keypress.
+    fn FilterKeypress(self, event InputEvent) bool {
+        imFilterKeypress(self.widget, imClientCustom(), event)
+    }
+}
+
+/// The input method context of client, released with the widget.
+fn NewInputMethodContext(client Widget) InputMethodContext {
+    const id = client.Id()
+    restoreImClient($imClientHandlers { id = id commit = .None delete = .None start = .None changed = .None })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) {
+        discard takeImClient(id)
+        ui.Edit(fn(&state UiState) void capture(id) { imRemoveClient(&state, id) })
+    })
+    InputMethodContext { widget = id }
+}

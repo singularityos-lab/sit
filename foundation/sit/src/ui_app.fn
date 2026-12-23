@@ -156,6 +156,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     var fractionalName u32 = 0
     var viewporterName u32 = 0
     var presentationName u32 = 0
+    var shmName u32 = 0
     while true {
         const event = connection.NextEvent() else { break }
         match event {
@@ -224,6 +225,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
                 if global.interface == "wp_fractional_scale_manager_v1" {
                     fractionalName = global.name
                 }
+                if global.interface == "wl_shm" { shmName = global.name }
                 if global.interface == "wp_presentation" { presentationName = global.name }
                 if global.interface == "wp_viewporter" {
                     viewporterName = global.name
@@ -235,6 +237,9 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     if compositorName == 0 || wmName == 0 return .None
     const compositor = connection.Bind(compositorName, wlCompositorId(), smallerVersion(compositorVersion, 6))
     const wmBase = connection.Bind(wmName, xdgWmBaseId(), smallerVersion(wmVersion, 7))
+    var shm u64 = 0
+    if shmName != 0 { shm = connection.Bind(shmName, wlShmId(), 1).raw }
+    setCursorMemory(compositor.raw, shm)
     var seat Option<wlSeat> = .None
     var fractionalScale Option<wpFractionalScaleManagerV1> = .None
     if fractionalName != 0 {
@@ -1100,12 +1105,17 @@ fn recordIndexOfSlot(&records arena<own windowRecord>, slot u32) Option<u64> {
 /// the shape now shown.
 fn showCursor(&globals platformGlobals, window u32, x f64, y f64, serial u32, shown u32) u32 {
     const version = globals.cursorShapesVersion
-    const shape = ui.Edit(fn(&state UiState) u32 capture(window, x, y, version) {
+    var name = ui.Edit(fn(&state UiState) String capture(window, x, y) {
         const hovered = focusEffectiveTarget(&state, window, 1, pointerSequence())
-        const name = cursorNameAt(&state, window, hovered, x, y)
-        cursorShapeFor(name, version)
+        cursorNameAt(&state, window, hovered, x, y)
     })
-    var wanted = shape
+    const drawn = textureCursorSerial(name)
+    if drawn != 0 {
+        if textureCursorShape(drawn) == shown return shown
+        const other = showTextureCursor(globals.pointer, serial, drawn) else { return textureCursorShape(drawn) }
+        name = other
+    }
+    var wanted = cursorShapeFor(name, version)
     if wanted == 0 {
         wanted = 1
     }
