@@ -1381,7 +1381,7 @@ fn createSearchEntry() WidgetId {
         const textSlot = liveSlot(&state, textId) else { return }
         const searchSlot = liveSlot(&state, searchId) else { return }
         const clearSlot = liveSlot(&state, clearId) else { return }
-        setChildVisible(&state, clearSlot, false)
+        setChildVisibleIn(&state, clearSlot, false)
         var value = newEntryState()
         value.text = textSlot
         value.searchIcon = searchSlot
@@ -1452,7 +1452,7 @@ fn searchEntryChanged(id WidgetId) void {
     const empty = entryWith<bool>(id, true, fn(&state UiState, slot u32) bool {
         const value = entryOf(&state, slot)
         const isEmpty = textBufferLength(&state, value.text) == 0
-        setChildVisible(&state, value.clearIcon, !isEmpty)
+        setChildVisibleIn(&state, value.clearIcon, !isEmpty)
         queueAllocate(&state, slot)
         isEmpty
     })

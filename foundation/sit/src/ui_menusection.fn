@@ -183,7 +183,7 @@ fn menuStackAddNamedIn(&state UiState, stack u32, child u32, name String) void {
     const tail = widgetLink(&state, stack, 4)
     insertWidgetAfter(&state, child, stack, tail)
     storeStackPage(&state, child, namedPage(name, "", true))
-    setChildVisible(&state, child, false)
+    setChildVisibleIn(&state, child, false)
     var effects = noStackEffects()
     if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)

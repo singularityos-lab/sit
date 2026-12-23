@@ -882,7 +882,7 @@ fn textUpdatePlaceholderVisibility(&state UiState, slot u32) void {
     const value = textOf(&state, slot)
     if value.placeholder == noWidget() return
     const visible = value.preeditLength == 0 && textBufferLength(&state, slot) == 0
-    setChildVisible(&state, value.placeholder, visible)
+    setChildVisibleIn(&state, value.placeholder, visible)
 }
 
 fn textSettingNumber(&state UiState, name String) i64 {

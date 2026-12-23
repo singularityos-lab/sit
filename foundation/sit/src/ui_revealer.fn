@@ -159,12 +159,6 @@ fn childIsVisible(&state UiState, slot u32) bool {
     visible
 }
 
-fn setChildVisible(&state UiState, slot u32, visible bool) void {
-    var node = takeWidget(&state, slot)
-    node.childVisible = visible
-    restoreWidget(&state, slot, $node)
-}
-
 fn setWidgetOverflow(&state UiState, slot u32, overflow Overflow) void {
     var node = takeWidget(&state, slot)
     node.overflow = overflow
@@ -180,7 +174,7 @@ fn revealerSetPosition(&state UiState, slot u32, position f64) bool {
     const shown = position != 0.0
     const child = revealerChild(&state, slot)
     if child != noWidget() && shown != childIsVisible(&state, child) {
-        setChildVisible(&state, child, shown)
+        setChildVisibleIn(&state, child, shown)
         queueResize(&state, slot)
     }
     const transition = effectiveTransition(&state, slot)
@@ -599,7 +593,7 @@ fn setRevealerChild(revealer WidgetId, child WidgetId) void {
         if replacement != noWidget() {
             insertWidgetAfter(&state, replacement, slot, noWidget())
             const shown = revealerOf(&state, slot).current != 0.0
-            setChildVisible(&state, replacement, shown)
+            setChildVisibleIn(&state, replacement, shown)
         }
         queueResize(&state, slot)
     })

@@ -528,7 +528,7 @@ fn notebookStackAdd(&state UiState, slot u32, stack u32, child u32) void {
     const tail = widgetLink(&state, stack, 4)
     insertWidgetAfter(&state, child, stack, tail)
     storeStackPage(&state, child, newStackPageInfo())
-    setChildVisible(&state, child, false)
+    setChildVisibleIn(&state, child, false)
     if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)
         const lookup489512 = stackSetVisibleChild(&state, stack, child, value.transition)

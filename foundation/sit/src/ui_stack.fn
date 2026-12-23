@@ -400,7 +400,7 @@ fn stackProgressUpdated(&state UiState, slot u32) void {
     if progressState(stack.tracker) != .After return
     const last = stackLast(&state, slot)
     if last == noWidget() return
-    setChildVisible(&state, last, false)
+    setChildVisibleIn(&state, last, false)
     stack.lastVisibleChild = noWidgetId()
     storeStack(&state, slot, stack)
 }
@@ -472,7 +472,7 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
     var stack = stackOf(&state, slot)
     const previousLast = stackLast(&state, slot)
     if previousLast != noWidget() {
-        setChildVisible(&state, previousLast, false)
+        setChildVisibleIn(&state, previousLast, false)
         const page = a11yPageOf(widgetIdOf(&state, previousLast))
         a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(true))
     }
@@ -484,7 +484,7 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
             stack.lastWidth = geometry[2]
             stack.lastHeight = geometry[3]
         } else {
-            setChildVisible(&state, current, false)
+            setChildVisibleIn(&state, current, false)
         }
         const page = a11yPageOf(widgetIdOf(&state, current))
         a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(true))
@@ -495,7 +495,7 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
     }
     storeStack(&state, slot, stack)
     if target != noWidget() {
-        setChildVisible(&state, target, true)
+        setChildVisibleIn(&state, target, true)
         const page = a11yPageOf(widgetIdOf(&state, target))
         a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(false))
         if containsFocus {
@@ -632,7 +632,7 @@ fn stackUpdateChildVisible(&state UiState, slot u32, child u32) stackEffects {
         }
     }
     if child == stackLast(&state, slot) {
-        setChildVisible(&state, child, false)
+        setChildVisibleIn(&state, child, false)
         var cleared = stackOf(&state, slot)
         cleared.lastVisibleChild = noWidgetId()
         storeStack(&state, slot, cleared)
@@ -690,7 +690,7 @@ fn stackAddPage(stack WidgetId, child WidgetId, page stackPageInfo) bool {
         const tail = widgetLink(&state, slot, 4)
         insertWidgetAfter(&state, added, slot, tail)
         storeStackPage(&state, added, page)
-        setChildVisible(&state, added, false)
+        setChildVisibleIn(&state, added, false)
         queueResize(&state, slot)
         if stackVisible(&state, slot) == noWidget() && shouldLayout(&state, added) {
             const value = stackOf(&state, slot)
