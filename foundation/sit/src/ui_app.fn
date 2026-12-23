@@ -1457,7 +1457,11 @@ fn uiLoop(identifier String, $serve Option<fn() void>) i32 {
             state.objects.application.registered = true
             state.objects.application.remote = true
         })
-        return applicationRunRemote($remoteConnection, identifier, flags)
+        const status = applicationRunRemote($remoteConnection, identifier, flags)
+        const opened = releaseLoopSession() else { return status }
+        const closing = spawn closeLoopSession($opened)
+        discard $closing.wait()
+        return status
     }
     ui.Edit(fn(&state UiState) void capture(identifier, available, unique) {
         state.objects.application.registered = true
@@ -1465,6 +1469,7 @@ fn uiLoop(identifier String, $serve Option<fn() void>) i32 {
         state.objects.application.busAvailable = available
         state.objects.application.busUnique = text.Copy(unique)
     })
+    applicationBusKeepPath(applicationObjectPath(identifier))
     var hosted = releaseLoopSession()
     const starting = spawn startLoopSession(text.Copy(identifier), $sessionBus, $hosted)
     var started = $starting.wait()

@@ -1804,10 +1804,11 @@ var applicationBusRaw applicationBusRawLinks = applicationBusRawLinks { sender =
 struct applicationBusLibraryLinks {
     inbox Option<Sender<ApplicationBusEvent>>
     paths own arena<String>
+    application String
 }
 
 @threadlocal
-var applicationBusLibrary applicationBusLibraryLinks = applicationBusLibraryLinks { inbox = .None paths = newArena<String>() }
+var applicationBusLibrary applicationBusLibraryLinks = applicationBusLibraryLinks { inbox = .None paths = newArena<String>() application = "" }
 
 /// Whether the UI's application session bus can be shared by libraries.
 fn ApplicationBusAvailable() bool {
@@ -1834,6 +1835,39 @@ fn ApplicationBusClaimPath(path String) void {
     applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(path) {
         discard links.paths.add(text.Copy(path))
     })
+}
+
+/// Remembers the object path of the application, where its own interfaces stay answered by sit.
+fn applicationBusKeepPath(path String) void {
+    applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(path) {
+        links.application = text.Copy(path)
+    })
+}
+
+/// Whether name is an interface GApplication and GtkApplication export on the application path.
+fn applicationBusOwnInterface(name String) bool {
+    name == "org.gtk.Application" || name == "org.freedesktop.Application" || name == "org.gtk.Actions"
+}
+
+/// Whether a call on a path a library claimed is still for the application itself.
+fn applicationBusForApplication(event busEvent) bool {
+    const path = text.Copy(event.path)
+    const home = applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) bool capture(path) {
+        links.application != "" && links.application == text.Copy(path)
+    })
+    if !home return false
+    if applicationBusOwnInterface(event.interface) return true
+    if event.interface != "org.freedesktop.DBus.Properties" return false
+    if event.arguments.Len() == 0 || !event.arguments.Child(0).Is("s") return false
+    applicationBusOwnInterface(event.arguments.Child(0).Text())
+}
+
+/// The description of the interfaces the application itself exports on path, for a library that answers Introspect there.
+fn ApplicationBusInterfaces(path String) String {
+    const home = applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) bool capture(path) {
+        links.application != "" && links.application == text.Copy(path)
+    })
+    if home { applicationInterfaces() } else { "" }
 }
 
 /// Gives back one claim of path.
@@ -2256,7 +2290,7 @@ task applicationBusLoop($inbound Option<own dbus.Inbound>, $outbound Option<own 
         }
         var forLibrary = event.kind == busEventReturn() || event.kind == busEventError() || event.kind == busEventSignal()
         var forUi = applicationBusNeedsUi(event)
-        if event.kind == busEventCall() && applicationBusLibraryOwnsPath(event.path) {
+        if event.kind == busEventCall() && applicationBusLibraryOwnsPath(event.path) && !applicationBusForApplication(event) {
             forLibrary = true
             forUi = false
         }
@@ -2281,6 +2315,13 @@ task applicationBusLoop($inbound Option<own dbus.Inbound>, $outbound Option<own 
     discard portal
 }
 
+/// The interfaces of GApplication and GtkApplication, as introspection data.
+fn applicationInterfaces() String {
+    "  <interface name=\"org.gtk.Application\"><method name=\"Activate\"><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"Open\"><arg type=\"as\" name=\"uris\" direction=\"in\"/><arg type=\"s\" name=\"hint\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"CommandLine\"><arg type=\"o\" name=\"path\" direction=\"in\"/><arg type=\"aay\" name=\"arguments\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/><arg type=\"i\" name=\"exit-status\" direction=\"out\"/></method><property type=\"b\" name=\"Busy\" access=\"read\"/></interface>\n" +
+    "  <interface name=\"org.freedesktop.Application\"><method name=\"Activate\"><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"Open\"><arg type=\"as\" name=\"uris\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"ActivateAction\"><arg type=\"s\" name=\"action-name\" direction=\"in\"/><arg type=\"av\" name=\"parameter\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method></interface>\n" +
+    "  <interface name=\"org.gtk.Actions\"><method name=\"List\"><arg type=\"as\" name=\"list\" direction=\"out\"/></method><method name=\"Describe\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"(bgav)\" name=\"description\" direction=\"out\"/></method><method name=\"DescribeAll\"><arg type=\"a{s(bgav)}\" name=\"descriptions\" direction=\"out\"/></method><method name=\"Activate\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"av\" name=\"parameter\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform_data\" direction=\"in\"/></method><method name=\"SetState\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"v\" name=\"value\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform_data\" direction=\"in\"/></method><signal name=\"Changed\"><arg type=\"as\" name=\"removals\"/><arg type=\"a{sb}\" name=\"enable_changes\"/><arg type=\"a{sv}\" name=\"state_changes\"/><arg type=\"a{s(bgav)}\" name=\"additions\"/></signal></interface>\n"
+}
+
 /// The introspection data of the objects the application exports.
 fn applicationIntrospection(children String) String {
     "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n" +
@@ -2288,9 +2329,7 @@ fn applicationIntrospection(children String) String {
     "  <interface name=\"org.freedesktop.DBus.Properties\"><method name=\"Get\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method><method name=\"GetAll\"><arg type=\"s\" direction=\"in\"/><arg type=\"a{sv}\" direction=\"out\"/></method></interface>\n" +
     "  <interface name=\"org.freedesktop.DBus.Introspectable\"><method name=\"Introspect\"><arg type=\"s\" direction=\"out\"/></method></interface>\n" +
     "  <interface name=\"org.freedesktop.DBus.Peer\"><method name=\"Ping\"/><method name=\"GetMachineId\"><arg type=\"s\" direction=\"out\"/></method></interface>\n" +
-    "  <interface name=\"org.gtk.Application\"><method name=\"Activate\"><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"Open\"><arg type=\"as\" name=\"uris\" direction=\"in\"/><arg type=\"s\" name=\"hint\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"CommandLine\"><arg type=\"o\" name=\"path\" direction=\"in\"/><arg type=\"aay\" name=\"arguments\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/><arg type=\"i\" name=\"exit-status\" direction=\"out\"/></method><property type=\"b\" name=\"Busy\" access=\"read\"/></interface>\n" +
-    "  <interface name=\"org.freedesktop.Application\"><method name=\"Activate\"><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"Open\"><arg type=\"as\" name=\"uris\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method><method name=\"ActivateAction\"><arg type=\"s\" name=\"action-name\" direction=\"in\"/><arg type=\"av\" name=\"parameter\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform-data\" direction=\"in\"/></method></interface>\n" +
-    "  <interface name=\"org.gtk.Actions\"><method name=\"List\"><arg type=\"as\" name=\"list\" direction=\"out\"/></method><method name=\"Describe\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"(bgav)\" name=\"description\" direction=\"out\"/></method><method name=\"DescribeAll\"><arg type=\"a{s(bgav)}\" name=\"descriptions\" direction=\"out\"/></method><method name=\"Activate\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"av\" name=\"parameter\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform_data\" direction=\"in\"/></method><method name=\"SetState\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"v\" name=\"value\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform_data\" direction=\"in\"/></method><signal name=\"Changed\"><arg type=\"as\" name=\"removals\"/><arg type=\"a{sb}\" name=\"enable_changes\"/><arg type=\"a{sv}\" name=\"state_changes\"/><arg type=\"a{s(bgav)}\" name=\"additions\"/></signal></interface>\n" +
+    applicationInterfaces() +
     children + "</node>\n"
 }
 
