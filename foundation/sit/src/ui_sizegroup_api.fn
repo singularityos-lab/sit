@@ -1,0 +1,47 @@
+package sit
+
+/// GtkSizeGroupMode without the unused none.
+enum SizeGroupMode {
+    Horizontal
+    Vertical
+    Both
+}
+
+/// GtkSizeGroup: widgets that ask for the same size. Copies name the same group.
+struct SizeGroup {
+    group u32
+
+    fn apply(self, widget Widget, work fn(&UiState, u32, u32) void) void {
+        const id = widget.Id()
+        const group = self.group
+        ui.Edit(fn(&state UiState) void capture(id, group, work) {
+            const slot = liveSlot(&state, id) else { return }
+            work(&state, group, slot)
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_size_group_add_widget.
+    fn AddWidget(self, widget Widget) void { self.apply(widget, fn(&state UiState, group u32, slot u32) void { sizeGroupAddWidget(&state, group, slot) }) }
+
+    /// gtk_size_group_remove_widget.
+    fn RemoveWidget(self, widget Widget) void { self.apply(widget, fn(&state UiState, group u32, slot u32) void { sizeGroupRemoveWidget(&state, group, slot) }) }
+
+    /// Gives the group back and lets go of the widgets still in it.
+    fn Release(self) void {
+        const group = self.group
+        ui.Edit(fn(&state UiState) void capture(group) { sizeGroupUnref(&state, group) })
+        flushStateChanges()
+    }
+}
+
+/// gtk_size_group_new.
+fn NewSizeGroup(mode SizeGroupMode) SizeGroup {
+    var code = sizeGroupHorizontal() | sizeGroupVertical()
+    match mode {
+        Horizontal: { code = sizeGroupHorizontal() }
+        Vertical: { code = sizeGroupVertical() }
+        Both: {}
+    }
+    SizeGroup { group = ui.Edit(fn(&state UiState) u32 capture(code) { sizeGroupNew(&state, code) }) }
+}
