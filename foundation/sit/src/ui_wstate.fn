@@ -261,6 +261,19 @@ fn takeWindowDefaultSizeRequest(&state UiState, window u32, bounds [2]i32) Optio
     .Some(size)
 }
 
+/// toplevel_compute_size after a relayout: a floating window grows to its new minimum size.
+fn takeWindowGrownSize(&state UiState, window u32, bounds [2]i32, width i32, height i32) Option<[2]i32> {
+    const node = takeWidget(&state, window)
+    const apply = (node.toplevelState & windowFixedSizeStates()) == 0 && (node.resizeQueued || node.allocNeeded || node.allocNeededOnChild)
+    restoreWidget(&state, window, $node)
+    if !apply || width <= 0 || height <= 0 return .None
+    const computed = windowComputeSize(&state, window, width, height, windowBound(bounds[0]), windowBound(bounds[1]))
+    if computed[0] <= width && computed[1] <= height return .None
+    const size = [largerInt(width, computed[0]), largerInt(height, computed[1])]
+    windowSizeChanged(&state, window, size[0], size[1])
+    .Some(size)
+}
+
 fn windowBound(bound i32) i32 {
     if bound <= 0 return 1073741823
     bound

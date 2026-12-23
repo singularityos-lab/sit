@@ -2073,7 +2073,20 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
                     record.width = size[0]
                     record.height = size[1]
                 }
-                None: {}
+                None: {
+                    const across = record.width
+                    const down = record.height
+                    const grown = ui.Edit(fn(&state UiState) Option< [2]i32> capture(slot, bounds, across, down) {
+                        takeWindowGrownSize(&state, slot, bounds, across, down)
+                    })
+                    match grown {
+                        Some(size): {
+                            record.width = size[0]
+                            record.height = size[1]
+                        }
+                        None: {}
+                    }
+                }
             }
         }
         const laidShadow = surfaceShadowOf(record.slot)
