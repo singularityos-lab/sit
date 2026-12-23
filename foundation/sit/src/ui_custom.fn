@@ -127,6 +127,7 @@ struct customState {
     ops own arena<snapOp>
     drawStale bool
     drawnSize [2]i32
+    hasText bool
     scrolls bool
     adjustments [2]Adjustment
 }
@@ -147,6 +148,7 @@ fn newCustomState() customState {
         ops = newArena<snapOp>()
         drawStale = true
         drawnSize = [-1, -1]
+        hasText = false
         scrolls = false
         adjustments = [noAdjustment(), noAdjustment()]
     }
@@ -159,6 +161,7 @@ struct customHandlers {
     measure Option<fn(Orientation, i32) CustomMeasure>
     allocate Option<fn(i32, i32, i32) void>
     contains Option<fn(f64, f64) bool>
+    texts Option<CustomText>
 }
 
 struct customTable {
@@ -1552,6 +1555,15 @@ struct CustomWidget implements Widget {
         editCustomState(self.id, fn(&record customState) void { record.hasContains = true })
     }
 
+    /// Makes the widget a GtkAccessibleText. Call it before the widget is shown.
+    fn SetAccessibleText(self, $texts CustomText) void {
+        var pending Option<CustomText> = .Some(texts)
+        editCustomHandlers(self.id, fn(&handlers customHandlers) void capture(&pending) {
+            handlers.texts = replace pending with .None
+        })
+        editCustomState(self.id, fn(&record customState) void { record.hasText = true })
+    }
+
     /// Makes the widget a GtkScrollable: a scrolled window gives it its adjustments instead of putting it in a viewport.
     /// Call it before the widget gets a scrolled window as parent.
     fn SetScrollable(self) void {
@@ -1595,7 +1607,7 @@ fn NewCustomWidget(cssName String) CustomWidget {
         attachExtra(&state, created.Slot, $record)
         created
     })
-    restoreCustomHandlers($customHandlers { id = id draw = .None measure = .None allocate = .None contains = .None })
+    restoreCustomHandlers($customHandlers { id = id draw = .None measure = .None allocate = .None contains = .None texts = .None })
     discard subscribe(id, eventDestroy(), fn() void capture(id) { dropCustomHandlers(id) })
     CustomWidget { id = id thread = currentUiThread() }
 }

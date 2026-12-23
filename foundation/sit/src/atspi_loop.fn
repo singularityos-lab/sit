@@ -17,6 +17,7 @@ fn atspiPerform(call atspiDeferred) atspiReply {
         const valued = atspiPerformValue(call) else { return atspiReplyNone() }
         return valued
     }
+    if code == atspiPerformCustomText() return performCustomText(call)
     const edited = atspiPerformText(call) else { return atspiReplyNone() }
     edited
 }

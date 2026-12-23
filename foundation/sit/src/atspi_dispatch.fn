@@ -13,10 +13,11 @@ struct atspiDeferred {
     first i32
     second i32
     value String
+    third i32
 }
 
 fn noAtspiDeferred() atspiDeferred {
-    atspiDeferred { code = 0 widget = noWidgetId() name = "" number = 0.0 first = 0 second = 0 value = "" }
+    atspiDeferred { code = 0 widget = noWidgetId() name = "" number = 0.0 first = 0 second = 0 value = "" third = 0 }
 }
 
 /// What a handler answers: nothing (the call stays unanswered), a value, an error, or a deferred operation.
@@ -299,7 +300,13 @@ fn atspiPropertiesCall(&state UiState, target atspiTarget, member String, signat
     if !isGet && !isSet && !isGetAll return .None
     const interface = arguments.Child(0).Text()
     if !atspiListHas(&interfaces, interface) return .Some(atspiReplyError(busErrorInvalidArgs(), busNoSuchInterface(interface)))
-    if isGetAll return .Some(atspiGetAll(&state, target, interface))
+    if isGetAll {
+        if interface == "org.a11y.atspi.Text" && target.link < 0 {
+            const slot = slotOrNone(&state, target.widget)
+            if slot != noWidget() && customHasText(&state, slot) return .Some(customTextDeferred(target.widget, "GetAll", 0, 0, 0))
+        }
+        return .Some(atspiGetAll(&state, target, interface))
+    }
     const property = arguments.Child(1).Text()
     const info = atspiFindProperty(interface, property) else { return .Some(atspiReplyError(busErrorInvalidArgs(), busNoSuchProperty(property))) }
     if isGet {

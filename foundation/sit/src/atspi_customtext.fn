@@ -1,0 +1,241 @@
+package sit
+
+import gvariant
+import std.text
+
+/// A piece of an accessible text and where it starts and ends, in characters.
+struct AccessibleSpan {
+    Text String
+    Start i32
+    End i32
+}
+
+/// The GtkAccessibleText implementation of a custom widget. Offsets count characters and an end of -1 stands for the end
+/// of the text.
+struct CustomText {
+    Contents fn(i32, i32) String
+    ContentsAt fn(i32, AccessibleTextGranularity) AccessibleSpan
+    Caret fn() i32
+    Selection fn() Option<[2]i32>
+    Extents fn(i32, i32) Option<WidgetBounds>
+    OffsetAt fn(f64, f64) Option<i32>
+    SetCaret fn(i32) bool
+    SetSelection fn(i32, i32) bool
+}
+
+fn atspiPerformCustomText() u16 { 70 }
+
+/// Whether slot is a custom widget with a text of its own.
+fn customHasText(&state UiState, slot u32) bool {
+    if !isCustomSlot(&state, slot) return false
+    readExtra<bool>(&state, slot, fn(data extraData) bool {
+        match data {
+            Custom(value): value.hasText
+            _: panic("custom widget without custom data")
+        }
+    })
+}
+
+fn customTextDeferred(widget WidgetId, member String, first i32, second i32, third i32) atspiReply {
+    var call = noAtspiDeferred()
+    call.code = atspiPerformCustomText()
+    call.widget = widget
+    call.name = text.Copy(member)
+    call.first = first
+    call.second = second
+    call.third = third
+    atspiReplyDeferred($call)
+}
+
+/// accessible_text_handle_method for a custom widget: what needs its callbacks is answered outside the state edit.
+fn customTextMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    if member == "GetText" {
+        const start = atspiArgumentI32(arguments, 0)
+        const end = atspiArgumentI32(arguments, 1)
+        if end >= 0 && end < start return atspiReplySingle(gvariant.String(""))
+        return customTextDeferred(widget, member, start, end, 0)
+    }
+    if member == "GetTextBeforeOffset" || member == "GetTextAtOffset" || member == "GetTextAfterOffset" {
+        return atspiNotSupportedMessage("This method is deprecated in favor of GetStringAtOffset")
+    }
+    if member == "GetAttributes" || member == "GetAttributeRun" {
+        var empty = newAttributeTable()
+        const end = if member == "GetAttributes" { atspiIntMax() } else { 0 }
+        return atspiAttributesRangeReply(&empty, 0, end)
+    }
+    if member == "GetAttributeValue" return atspiReplySingle(gvariant.String(""))
+    if member == "GetDefaultAttributes" || member == "GetDefaultAttributeSet" {
+        var empty = newAttributeTable()
+        return atspiReplySingle(atspiAttributesVariant(&empty))
+    }
+    if member == "GetStringAtOffset" {
+        const granularity = i32.From(atspiUnsignedArgument(arguments, 1)) else { 0 }
+        return customTextDeferred(widget, member, atspiArgumentI32(arguments, 0), granularity, 0)
+    }
+    if member == "GetOffsetAtPoint" {
+        const coordinates = u64.From(atspiUnsignedArgument(arguments, 2))
+        if coordinates != atspiCoordParent() && coordinates != atspiCoordWindow() return atspiNotSupportedMessage("Unsupported coordinate space")
+        const local = atspiToAccessible(&state, widget, coordinates, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1))
+        return customTextDeferred(widget, member, local[0], local[1], 0)
+    }
+    if member == "SetSelection" {
+        if atspiArgumentI32(arguments, 0) != 0 return atspiBoolReply(false)
+        return customTextDeferred(widget, member, atspiArgumentI32(arguments, 1), atspiArgumentI32(arguments, 2), 0)
+    }
+    if member == "GetCharacterExtents" || member == "GetRangeExtents" {
+        const ranged = member == "GetRangeExtents"
+        const place u64 = if ranged { 2 } else { 1 }
+        const coordinates = atspiUnsignedArgument(arguments, place)
+        if u64.From(coordinates) != atspiCoordParent() && u64.From(coordinates) != atspiCoordWindow() return atspiNotSupportedMessage("Unsupported coordinate space")
+        const start = atspiArgumentI32(arguments, 0)
+        const end = if ranged { atspiArgumentI32(arguments, 1) } else { start + 1 }
+        const space = i32.From(coordinates) else { 0 }
+        return customTextDeferred(widget, "GetRangeExtents", start, end, space)
+    }
+    if member == "GetBoundedRanges" || member == "ScrollSubstringTo" || member == "ScrollSubstringToPoint" return atspiNotSupported()
+    if member == "GetCaretOffset" || member == "GetNSelections" return customTextDeferred(widget, member, 0, 0, 0)
+    if member == "SetCaretOffset" || member == "GetCharacterAtOffset" || member == "GetSelection" || member == "RemoveSelection" return customTextDeferred(widget, member, atspiArgumentI32(arguments, 0), 0, 0)
+    if member == "AddSelection" return customTextDeferred(widget, member, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1), 0)
+    atspiReplyNone()
+}
+
+fn callTextRange(call fn(i32, i32) String, start i32, end i32) String { call(start, end) }
+
+fn callTextUnit(call fn(i32, AccessibleTextGranularity) AccessibleSpan, offset i32, granularity AccessibleTextGranularity) AccessibleSpan { call(offset, granularity) }
+
+fn callTextCaret(call fn() i32) i32 { call() }
+
+fn callTextSelection(call fn() Option<[2]i32>) Option<[2]i32> { call() }
+
+fn callTextExtents(call fn(i32, i32) Option<WidgetBounds>, start i32, end i32) Option<WidgetBounds> { call(start, end) }
+
+fn callTextPoint(call fn(f64, f64) Option<i32>, x f64, y f64) Option<i32> { call(x, y) }
+
+fn callTextMove(call fn(i32) bool, offset i32) bool { call(offset) }
+
+fn callTextSelect(call fn(i32, i32) bool, start i32, end i32) bool { call(start, end) }
+
+/// Takes the text callbacks of a custom widget for one call; the widget keeps its other callbacks meanwhile.
+fn takeCustomText(id WidgetId) Option<CustomText> {
+    var taken Option<CustomText> = .None
+    editCustomHandlers(id, fn(&handlers customHandlers) void capture(&taken) { taken = replace handlers.texts with .None })
+    taken
+}
+
+fn restoreCustomText(id WidgetId, $value CustomText) void {
+    var pending Option<CustomText> = .Some(value)
+    editCustomHandlers(id, fn(&handlers customHandlers) void capture(&pending) { handlers.texts = replace pending with .None })
+}
+
+/// The calls customTextMethod put off, and the two properties of the interface.
+fn performCustomText(call atspiDeferred) atspiReply {
+    const found = takeCustomText(call.widget) else { return atspiReplyNone() }
+    var texts = found
+    const reply = customTextAnswer(texts, call)
+    restoreCustomText(call.widget, $texts)
+    reply
+}
+
+fn customTextAnswer(texts CustomText, call atspiDeferred) atspiReply {
+    const member = text.Copy(call.name)
+    const first = call.first
+    if member == "GetText" return atspiReplySingle(gvariant.String(callTextRange(texts.Contents, first, call.second)))
+    if member == "GetCaretOffset" return atspiIntReply(callTextCaret(texts.Caret))
+    if member == "CaretOffset" return atspiReplySingle(gvariant.Wrap(gvariant.Int32(callTextCaret(texts.Caret))))
+    if member == "CharacterCount" return atspiReplySingle(gvariant.Wrap(gvariant.Int32(utf8Length(callTextRange(texts.Contents, 0, -1)))))
+    if member == "GetAll" {
+        var entries = gvariant.NewArray()
+        entries.Add(optionEntry("CharacterCount", gvariant.Int32(utf8Length(callTextRange(texts.Contents, 0, -1)))))
+        entries.Add(optionEntry("CaretOffset", gvariant.Int32(callTextCaret(texts.Caret))))
+        return atspiReplySingle(entries.Array("{sv}"))
+    }
+    if member == "SetCaretOffset" return atspiBoolReply(callTextMove(texts.SetCaret, first))
+    if member == "GetCharacterAtOffset" {
+        const piece = callTextRange(texts.Contents, first, first + 1)
+        if utf8Length(piece) == 0 return atspiIntReply(0)
+        const symbol = i32.From(utf8CharAt(piece, 0)) else { 0 }
+        return atspiIntReply(symbol)
+    }
+    if member == "GetStringAtOffset" {
+        const span = callTextUnit(texts.ContentsAt, first, AccessibleTextGranularityFrom(call.second))
+        return atspiStringRangeReply(span.Text, span.Start, span.End)
+    }
+    if member == "GetOffsetAtPoint" {
+        const offset = callTextPoint(texts.OffsetAt, f64.From(first), f64.From(call.second)) else { return atspiReplyError(busErrorFailed(), "Could not determine offset") }
+        return atspiIntReply(offset)
+    }
+    if member == "GetRangeExtents" {
+        const bounds = callTextExtents(texts.Extents, first, call.second) else { return atspiReplyError(busErrorFailed(), "Could not determine extents") }
+        const widget = call.widget
+        const coordinates = u64.From(call.third) else { 0 }
+        const x = wholeInt(bounds.X)
+        const y = wholeInt(bounds.Y)
+        const position = ui.Edit(fn(&state UiState) [2]i32 capture(widget, coordinates, x, y) { atspiFromAccessible(&state, widget, coordinates, x, y) })
+        return atspiRectangleReply(position[0], position[1], wholeInt(bounds.Width), wholeInt(bounds.Height))
+    }
+    if member == "SetSelection" return atspiBoolReply(callTextSelect(texts.SetSelection, first, call.second))
+    var selected = false
+    var range = [0, 0]
+    match callTextSelection(texts.Selection) {
+        Some(value): {
+            selected = true
+            range = value
+        }
+        None: {}
+    }
+    if member == "GetNSelections" return atspiIntReply(if selected { 1 } else { 0 })
+    if member == "GetSelection" {
+        if first != 0 || !selected return atspiInvalidArgs("Not a valid selection: " + atspiIntegerText(i64.From(first)))
+        return atspiPairReply(range[0], range[1])
+    }
+    if member == "AddSelection" {
+        if selected return atspiBoolReply(false)
+        return atspiBoolReply(callTextSelect(texts.SetSelection, first, call.second))
+    }
+    if first != 0 || !selected return atspiBoolReply(false)
+    atspiBoolReply(callTextMove(texts.SetCaret, range[1]))
+}
+
+/// gtk_accessible_text_update_caret_position for a custom widget; offset runs only when something listens.
+fn UpdateAccessibleCaret(accessible Widget, offset fn() i32) void {
+    const widget = accessible.Id()
+    if !customTextListened(widget) return
+    const place = offset()
+    ui.Edit(fn(&state UiState) void capture(widget, place) {
+        const path = atspiPathOf(&state, widget)
+        if text.ByteLen(path) == 0 return
+        const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextCaretMoved", atspiEventArguments("", place, 0, gvariant.Int32(0)))
+        atspiSend(&state, $message)
+    })
+}
+
+/// gtk_accessible_text_update_selection_bound for a custom widget.
+fn UpdateAccessibleSelection(accessible Widget) void {
+    const widget = accessible.Id()
+    if !customTextListened(widget) return
+    ui.Edit(fn(&state UiState) void capture(widget) { atspiTextSelectionBoundChanged(&state, widget) })
+}
+
+/// gtk_accessible_text_update_contents for a custom widget; an end of -1 is the end of the text and contents runs only when
+/// something listens.
+fn UpdateAccessibleContents(accessible Widget, change AccessibleTextContentChange, start i32, end i32, contents fn(i32, i32) String) void {
+    const widget = accessible.Id()
+    if !customTextListened(widget) return
+    const value = contents(start, end)
+    const length = if end < 0 { utf8Length(value) - start } else { end - start }
+    const name = if change == .Insert { "insert" } else { "delete" }
+    ui.Edit(fn(&state UiState) void capture(widget, value, length, name, start) {
+        const path = atspiPathOf(&state, widget)
+        if text.ByteLen(path) == 0 return
+        const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextChanged", atspiEventArguments(name, start, length, gvariant.String(value)))
+        atspiSend(&state, $message)
+    })
+}
+
+fn customTextListened(widget WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(widget) {
+        if !atspiCanEmit(&state) return false
+        const slot = liveSlot(&state, widget) else { return false }
+        customHasText(&state, slot)
+    })
+}

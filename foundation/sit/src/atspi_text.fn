@@ -1091,6 +1091,7 @@ fn atspiAppendEntries(&entries gvariant.Builder, &table attributeTable) void {
 /// The method handler of org.a11y.atspi.Text.
 fn atspiTextMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
     const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    if customHasText(&state, slot) return customTextMethod(&state, widget, member, arguments)
     const kind = atspiTextKindOf(&state, slot)
     if kind == atspiTextNone() return atspiReplyNone()
     if kind == atspiTextEditable() return atspiEditableTextMethod2(&state, widget, slot, member, arguments)
@@ -1100,6 +1101,7 @@ fn atspiTextMethod(&state UiState, widget WidgetId, member String, arguments gva
 /// accessible_text_get_property and editable_get_property.
 fn atspiTextProperty(&state UiState, widget WidgetId, property String) atspiReply {
     const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    if customHasText(&state, slot) return customTextDeferred(widget, property, 0, 0, 0)
     const kind = atspiTextKindOf(&state, slot)
     if kind == atspiTextNone() return atspiReplyNone()
     if kind == atspiTextEditable() {

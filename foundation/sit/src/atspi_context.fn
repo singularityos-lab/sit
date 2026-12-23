@@ -254,7 +254,7 @@ fn atspiInterfacesFor(&state UiState, widget WidgetId) own arena<String> {
     if a11yIsPage(widget) return interfaces
     const slot = liveSlot(&state, widget) else { return interfaces }
     const kind = widgetKindOf(&state, slot)
-    if atspiKindHasText(kind) {
+    if atspiKindHasText(kind) || customHasText(&state, slot) {
         discard interfaces.add("org.a11y.atspi.Text")
     }
     if atspiKindIsEditable(kind) || atspiKindIs(kind, .TextView) {
