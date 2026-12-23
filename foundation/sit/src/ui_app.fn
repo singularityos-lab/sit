@@ -1419,7 +1419,7 @@ struct sessionBusParts {
 
 /// Runs on the caller's stack: a task doing this could be resumed by the wait of another task and would
 /// then hold that one below it until the application ends.
-fn uiLoop(identifier String) i32 {
+fn uiLoop(identifier String, $serve Option<fn() void>) i32 {
     if displayIsClosing() return 1
     const flags = ui.Edit(fn(&state UiState) u32 { state.objects.application.flags })
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus(identifier, flags)
@@ -1443,6 +1443,10 @@ fn uiLoop(identifier String) i32 {
     var started = $starting.wait()
     const session = replace started with .None else { return 1 }
     hostLoopSession($session)
+    match serve {
+        Some(program): { program() }
+        None: {}
+    }
     while loopSessionRunning() {
         discard Iterate(true)
     }

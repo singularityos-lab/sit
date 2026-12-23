@@ -1062,7 +1062,7 @@ struct Application implements IsActionGroup, IsApplication {
             discard stored.add(text.Copy(args[index]))
             index += 1
         }
-        applicationRunStored($stored)
+        applicationRunStored($stored, .None)
     }
 
     /// g_application_run with the arguments in a list.
@@ -1075,17 +1075,31 @@ struct Application implements IsActionGroup, IsApplication {
             discard stored.add($value)
             index += 1
         }
-        applicationRunStored($stored)
+        applicationRunStored($stored, .None)
+    }
+
+    /// Runs like RunWithArguments, with serve called once after startup outside any event: it drives the loop
+    /// with Iterate and the application goes on until Quit.
+    fn RunServing(self, $arguments own collections.List<String>, $serve fn() void) i32 {
+        var values = arguments
+        var stored = newArena<String>()
+        var index i32 = 0
+        while index < values.Len() {
+            const value = values.At(index, fn(value String) String { text.Copy(value) }) else { "" }
+            discard stored.add($value)
+            index += 1
+        }
+        applicationRunStored($stored, .Some($serve))
     }
 }
 
-fn applicationRunStored($arguments own arena<String>) i32 {
+fn applicationRunStored($arguments own arena<String>, $serve Option<fn() void>) i32 {
     var stored = arguments
     ui.Edit(fn(&state UiState) void capture(&stored) {
         state.objects.application.arguments = replace stored with newArena<String>()
     })
     const identifier = ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
-    uiLoop(identifier)
+    uiLoop(identifier, $serve)
 }
 
 /// gtk_application_new: an invalid id is treated as none.
