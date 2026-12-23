@@ -1,0 +1,60 @@
+package sit
+
+/// Whether the class shortcuts of kind hold keyval with modifiers.
+fn classHasShortcut(kind widgetKind, keyval u32, modifiers u32) bool {
+    var list = classShortcutsOf(kind)
+    var index u64 = 0
+    while index < list.len() {
+        const entry = visitArena<classShortcut, classShortcut>(&list, index, fn(item classShortcut) classShortcut { item })
+        index += 1
+        if entry.keyval == keyval && entry.modifiers == modifiers return true
+    }
+    false
+}
+
+test "scrolled windows know the navigation keys and their keypad twins" {
+    const control = ModifierTypeControlMask()
+    expect(classHasShortcut(.ScrolledWindow, keysymHome(), 0))
+    expect(classHasShortcut(.ScrolledWindow, keyvalKpHome(), 0))
+    expect(classHasShortcut(.ScrolledWindow, keysymEnd(), control))
+    expect(classHasShortcut(.ScrolledWindow, keyvalKpEnd(), control))
+    expect(classHasShortcut(.ScrolledWindow, keyvalKpPageUp(), 0))
+    expect(classHasShortcut(.ScrolledWindow, keyvalKpPageDown(), 0))
+    expect(classHasShortcut(.ScrolledWindow, keyvalKpLeft(), control))
+    expect(classHasShortcut(.ScrolledWindow, keyvalKpDown(), control))
+}
+
+test "menus move with arrows and tabs and open with return" {
+    expect(classHasShortcut(.PopoverMenu, keyvalUp(), 0))
+    expect(classHasShortcut(.PopoverMenu, keyvalKpUp(), 0))
+    expect(classHasShortcut(.PopoverMenu, keyvalKpRight(), 0))
+    expect(classHasShortcut(.PopoverMenu, keyvalTab(), ModifierTypeShiftMask()))
+    expect(classHasShortcut(.PopoverMenu, keyvalReturn(), 0))
+    expect(classHasShortcut(.Popover, keyvalTab(), 0))
+    expect(classHasShortcut(.ModelButton, keyvalReturn(), 0))
+    expect(classHasShortcut(.ModelButton, keyvalSpace(), 0))
+}
+
+test "lists move with the navigation keys" {
+    const extend = ModifierTypeShiftMask()
+    expect(classHasShortcut(.ListBox, keysymHome(), extend))
+    expect(classHasShortcut(.ListBox, keyvalKpEnd(), 0))
+    expect(classHasShortcut(.FlowBox, keyvalKpLeft(), extend))
+    expect(classHasShortcut(.FlowBox, keysymPageDown(), 0))
+    expect(classHasShortcut(.ListView, keyvalDown(), 0))
+    expect(classHasShortcut(.GridView, keyvalDown(), 0))
+    expect(classHasShortcut(.ListItemWidget, keyvalReturn(), 0))
+}
+
+test "the other classes with keys build their shortcuts" {
+    expect(classHasShortcut(.Paned, keysymHome(), 0))
+    expect(classHasShortcut(.Paned, keyvalKpPageDown(), 0))
+    expect(classHasShortcut(.Window, keyvalKpLeft(), 0))
+    expect(classShortcutsOf(.Scale).len() > 0)
+    expect(classShortcutsOf(.ScaleButton).len() > 0)
+    expect(classShortcutsOf(.Notebook).len() > 0)
+    expect(classShortcutsOf(.Text).len() > 0)
+    expect(classShortcutsOf(.SearchEntry).len() > 0)
+    expect(classShortcutsOf(.SpinButton).len() > 0)
+    expect(classShortcutsOf(.TextView).len() > 0)
+}

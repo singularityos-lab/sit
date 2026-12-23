@@ -1973,7 +1973,7 @@ fn scrolledShortcutEffect(scroll ScrollType, horizontal bool) u8 {
 }
 
 fn addScrollBinding(&list arena<classShortcut>, keyval u32, mask u32, scroll ScrollType, horizontal bool) void {
-    const keypad = keyval - keyvalLeft() + keyvalKpLeft()
+    const keypad = keyval + keyvalKpLeft() - keyvalLeft()
     addClassShortcut(&list, keyval, mask, scrolledShortcutEffect(scroll, horizontal), .TabForward)
     addClassShortcut(&list, keypad, mask, scrolledShortcutEffect(scroll, horizontal), .TabForward)
 }

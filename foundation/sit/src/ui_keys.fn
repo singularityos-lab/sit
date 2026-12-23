@@ -242,7 +242,7 @@ fn addClassShortcut(&list arena<classShortcut>, keyval u32, modifiers u32, effec
 
 /// add_arrow_bindings.
 fn addArrowShortcuts(&list arena<classShortcut>, keyval u32, direction DirectionType) void {
-    const keypad = keyval - keyvalLeft() + keyvalKpLeft()
+    const keypad = keyval + keyvalKpLeft() - keyvalLeft()
     addClassShortcut(&list, keyval, 0, shortcutMoveFocus(), direction)
     addClassShortcut(&list, keyval, ModifierTypeControlMask(), shortcutMoveFocus(), direction)
     addClassShortcut(&list, keypad, 0, shortcutMoveFocus(), direction)

@@ -1,0 +1,61 @@
+package sit
+
+/// Runs every class shortcut of widget once, with the signals it queues, and answers how many there are.
+fn runEveryShortcut(widget WidgetId) u64 {
+    const kind = ui.Edit(fn(&state UiState) widgetKind capture(widget) { widgetKindOf(&state, widget.Slot) })
+    var list = classShortcutsOf(kind)
+    var index u64 = 0
+    while index < list.len() {
+        const entry = visitArena<classShortcut, classShortcut>(&list, index, fn(item classShortcut) classShortcut { item })
+        index += 1
+        discard ui.Edit(fn(&state UiState) bool capture(widget, entry) { runClassShortcut(&state, widget.Slot, entry) })
+        flushStateChanges()
+    }
+    list.len()
+}
+
+test "a scrolled window takes all its keys" {
+    const window = NewScrolledWindow()
+    window.SetChild(NewLabel("text"))
+    expect(runEveryShortcut(window.Id()) > 20)
+}
+
+test "a pane takes all its keys" {
+    const paned = NewPaned(.Horizontal)
+    paned.SetStartChild(NewLabel("start"))
+    paned.SetEndChild(NewLabel("end"))
+    expect(runEveryShortcut(paned.Id()) > 20)
+}
+
+test "a list box takes all its keys, empty and with rows" {
+    const box = NewListBox()
+    expect(runEveryShortcut(box.Id()) > 20)
+    box.SetSelectionMode(.Multiple)
+    box.Append(NewLabel("one"))
+    box.Append(NewLabel("two"))
+    box.Append(NewLabel("three"))
+    expect(runEveryShortcut(box.Id()) > 20)
+}
+
+test "a flow box takes all its keys, empty and with children" {
+    const box = NewFlowBox()
+    expect(runEveryShortcut(box.Id()) > 20)
+    box.SetSelectionMode(.Multiple)
+    box.Append(NewLabel("one"))
+    box.Append(NewLabel("two"))
+    box.Append(NewLabel("three"))
+    expect(runEveryShortcut(box.Id()) > 20)
+}
+
+test "popovers and menus take all their keys" {
+    const popover = NewPopover()
+    popover.SetChild(NewButtonWithLabel("button"))
+    expect(runEveryShortcut(popover.Id()) > 0)
+    const menu = WidgetRef { id = createPopoverMenu() thread = currentUiThread() }
+    expect(runEveryShortcut(menu.Id()) > 10)
+    const entry = ui.Edit(fn(&state UiState) WidgetId {
+        const slot = createModelButtonIn(&state)
+        widgetIdOf(&state, slot)
+    })
+    expect(runEveryShortcut(entry) == 5)
+}
