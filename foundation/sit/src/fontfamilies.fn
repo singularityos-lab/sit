@@ -52,3 +52,35 @@ fn VisitFontFamilies(visit fn(String) void) void {
     visit("Monospace")
     visit("System-ui")
 }
+
+/// Hands the path of every font file of a family to visit; a file with several faces comes more than once.
+fn VisitFontFiles(family String, visit fn(String) void) void {
+    const name = wlCString(family)
+    // SAFETY: the pattern, the object set and the font set are created and destroyed inside this block; the paths belong
+    // to the font set and are copied before it goes.
+    unsafe {
+        discard fcInitNative()
+        const pattern = fcPatternCreateNative()
+        const wanted = fcObjectSetCreateNative()
+        if !isNull(pattern) && !isNull(wanted) {
+            discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
+            discard fcObjectSetAddNative(wanted, cString("file"))
+            const found = fcFontListNative(null<*void>(), pattern, wanted)
+            if !isNull(found) {
+                const head = pointerCast<*FontSetHead>(found)
+                const count = usize.From((*head).Count) else { 0 }
+                var index usize = 0
+                while index < count {
+                    var path = null<*u8>()
+                    if fcPatternGetStringNative(*((*head).Fonts + index), cString("file"), 0, addressOf(path)) == 0 {
+                        visit(wlTextAt(u64.From(pointerAddress(path))))
+                    }
+                    index += 1
+                }
+                fcFontSetDestroyNative(found)
+            }
+        }
+        if !isNull(wanted) { fcObjectSetDestroyNative(wanted) }
+        if !isNull(pattern) { fcPatternDestroyNative(pattern) }
+    }
+}

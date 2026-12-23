@@ -1927,6 +1927,19 @@ struct Pattern {
         self.AddColorStopRgba(offset, red, green, blue, 1.0)
     }
 
+    /// cairo_pattern_get_rgba: the colour of a solid pattern, nothing for the other kinds.
+    fn SolidColor(self) Option<Rgba> {
+        const id = self.id
+        canvases.Edit(fn(&store canvasStore) Option<Rgba> capture(id) {
+            const taken = store.patterns.take(u64.From(id)) else { return .None }
+            const color = taken.color
+            const solid = taken.kind == patternSolid()
+            store.patterns.restore(u64.From(id), $taken)
+            if !solid return .None
+            .Some(Rgba { Red = color[0] Green = color[1] Blue = color[2] Alpha = color[3] })
+        })
+    }
+
     fn ColorStopCount(self) i32 {
         const id = self.id
         canvases.Edit(fn(&store canvasStore) i32 capture(id) {
@@ -2503,6 +2516,11 @@ fn NewImageSurfaceFromPng(path String) own ImageSurface {
         None: { return NewImageSurface(0, 0) }
         Some(value): value
     }
+    surfaceOfPixels(&decoded)
+}
+
+/// An image surface holding decoded pixels.
+fn surfaceOfPixels(&decoded texturePixels) own ImageSurface {
     const width = decoded.width
     const height = decoded.height
     if width <= 0 || height <= 0 return NewImageSurface(0, 0)
