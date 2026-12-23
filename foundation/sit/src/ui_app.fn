@@ -3639,6 +3639,21 @@ fn closeWindowRecord($record own windowRecord) void {
     retireWindowRecord($record, false)
 }
 
+/// Destroys the popup or toplevel and its xdg_surface under the lock that render threads present with: a
+/// buffer committed between the two requests is a protocol error that ends the connection.
+fn destroyShellRole(popup popupSurface, toplevel xdgToplevel, shell xdgSurface) void {
+    const shared = vulkanSharedAddress()
+    lockVulkan(shared)
+    if popup.active {
+        popup.proxy.Destroy()
+    }
+    if toplevel.raw != 0 {
+        toplevel.Destroy()
+    }
+    shell.Destroy()
+    unlockVulkan(shared)
+}
+
 fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
     const windowRecord { slot generation key surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
     forgetWaylandTouchSurface(nativeDisplayHandle(WidgetId { Slot = slot Generation = generation }), surface.raw)
@@ -3684,14 +3699,8 @@ fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
         None: {}
         Some(found): found.Release()
     }
-    if popup.active {
-        popup.proxy.Destroy()
-    }
-    if toplevel.raw != 0 {
-        toplevel.Destroy()
-    }
     if shell.raw != 0 {
-        shell.Destroy()
+        destroyShellRole(popup, toplevel, shell)
     }
     surfaceExtrasReleaseRole(WidgetId { Slot = slot Generation = generation }, retainSurface)
     if retainSurface {
