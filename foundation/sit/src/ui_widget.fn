@@ -1126,6 +1126,12 @@ contract Widget {
         subscribeNotify(self.Id(), property, $handler)
     }
 
+    /// g_object_notify: runs the OnNotify handlers of a property that is kept outside the toolkit.
+    fn Notify(self, property String) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(property) { queueNotifyIn(&state, slot, property) })
+        flushWidgetNotifies()
+    }
+
     /// ::realize.
     fn OnRealize(self, $handler fn() void) Subscription {
         subscribe(self.Id(), eventRealize(), $handler)
