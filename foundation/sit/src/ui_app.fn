@@ -2450,6 +2450,14 @@ fn routeDisplayCompletion(&displays arena<loopDisplaySource>, event displayEvent
     }
 }
 
+extern c fn processLeave(status i32) void as _exit
+
+/// gdk_wayland_poll_source_dispatch: nothing can be shown any more, so the program ends at once with status 1.
+fn leaveLostDisplay() void {
+    // SAFETY: ends the process without touching the broken connection.
+    unsafe { processLeave(1) }
+}
+
 struct displayResume {
     displays own arena<loopDisplaySource>
     found bool
@@ -2473,7 +2481,7 @@ task resumeDisplaySource($entered own arena<loopDisplaySource>, handle u32) disp
         const pendingDispatch = display.connection.DispatchPending()
         if pendingDispatch < 0 || display.connection.Error() != 0 {
             print("sit: lost the Wayland display after a protocol or connection error")
-            failed = true
+            leaveLostDisplay()
         }
         const resumed = resumeSender.send(1)
         match resumed {
