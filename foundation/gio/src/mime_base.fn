@@ -808,6 +808,9 @@ fn mimeFilenameToUri(path String) String {
     return "file://" + escaped
 }
 
+/// g_filename_to_uri: the file URI of an absolute path.
+fn FilenameToUri(path String) String { mimeFilenameToUri(path) }
+
 /// g_filename_from_uri or None.
 fn mimeFilenameFromUri(uri String) Option<String> {
     const found = FilenameFromUri(uri) else { return .None }
