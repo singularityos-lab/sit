@@ -678,6 +678,7 @@ fn replayOps(&store canvasStore, &ops arena<vectorOp>, count u64, target [2]u32,
             Some(box): { discard state.clips.add($canvasClip { path = boxPath(box, matrix) evenOdd = false antialias = 0 }) }
         }
         var context = canvasContext {
+            owners = 1
             generation = 0 live = true surface = target[0] surfaceGeneration = target[1]
             path = newFixedPath() states = newArena<canvasGstate>() groups = newArena<[2]u32>()
         }

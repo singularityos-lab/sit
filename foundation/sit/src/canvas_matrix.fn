@@ -139,11 +139,11 @@ fn NewCanvasPath() CanvasPath {
     CanvasPath { elements = newArena<PathElement>() }
 }
 
-fn copiedPath(canvas Canvas, flat bool) CanvasPath {
+fn copiedPath(canvas Canvas, flat bool, tolerance f64) CanvasPath {
     var path = NewCanvasPath()
-    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&path, flat) {
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&path, flat, tolerance) {
         const back = inverseOrIdentity(state.matrix)
-        const slack = flattenTolerance() * flattenTolerance()
+        const slack = tolerance * tolerance
         var last = [0.0, 0.0]
         var start = [0.0, 0.0]
         var index u64 = 0
@@ -529,4 +529,16 @@ fn blendCanvasPixel(&pixels texturePixels, x i32, y i32, color [4]f64, amount f6
 fn roundedByte(value f64) u32 {
     const whole = u32.From(reals.Whole(reals.Clamped(value, 0.0, 1.0) * 255.0 + 0.5)) else { 0 }
     whole
+}
+
+/// cairo_status_to_string for the states a surface can be in.
+fn CanvasStatusText(status i32) String {
+    if status == 0 return "no error has occurred"
+    if status == 1 return "out of memory"
+    if status == 10 return "error while reading from input stream"
+    if status == 11 return "error while writing to output stream"
+    if status == 12 return "the target surface has been finished"
+    if status == 18 return "file not found"
+    if status == 32 return "invalid value (typically too big) for the size of the input (surface, pattern, etc.)"
+    "<unknown error status>"
 }

@@ -182,6 +182,7 @@ struct canvasGstate {
 struct canvasContext {
     generation u32
     live bool
+    owners u32
     surface u32
     surfaceGeneration u32
     path fixedPath
@@ -1214,6 +1215,11 @@ struct Canvas {
             const index = u64.From(id)
             const taken = store.contexts.take(index) else { return }
             var context = taken
+            if context.live && context.generation == generation && context.owners > 1 {
+                context.owners -= 1
+                store.contexts.restore(index, $context)
+                return
+            }
             if context.live && context.generation == generation {
                 context.live = false
                 while context.states.len() > 0 {
@@ -1231,6 +1237,12 @@ struct Canvas {
             }
             store.contexts.restore(index, $context)
         })
+    }
+
+    /// cairo_reference: another owner of the same canvas.
+    fn Share(self) own Canvas {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { context.owners += 1 })
+        own Canvas { id = self.id generation = self.generation }
     }
 
     fn MoveTo(self, x f64, y f64) void {
@@ -1643,12 +1655,17 @@ struct Canvas {
 
     /// cairo_copy_path: the current path in user space.
     fn CopyPath(self) CanvasPath {
-        copiedPath(self, false)
+        copiedPath(self, false, flattenTolerance())
     }
 
     /// cairo_copy_path_flat: the current path in user space with its curves as lines.
     fn CopyPathFlat(self) CanvasPath {
-        copiedPath(self, true)
+        copiedPath(self, true, flattenTolerance())
+    }
+
+    /// cairo_copy_path_flat under cairo_set_tolerance.
+    fn CopyPathFlatWithin(self, tolerance f64) CanvasPath {
+        copiedPath(self, true, tolerance)
     }
 
     fn AppendPath(self, &path CanvasPath) void {
@@ -1862,7 +1879,7 @@ fn NewCanvas(surface ImageSurface) own Canvas {
         retainCanvasSurface(&store, surfaceId, surfaceGeneration)
         var states = newArena<canvasGstate>()
         discard states.add(defaultGstate(&store))
-        const record = canvasContext { generation = 1 live = true surface = surfaceId surfaceGeneration = surfaceGeneration path = newFixedPath() states = states groups = newArena<[2]u32>() }
+        const record = canvasContext { generation = 1 live = true owners = 1 surface = surfaceId surfaceGeneration = surfaceGeneration path = newFixedPath() states = states groups = newArena<[2]u32>() }
         var index u64 = 0
         while index < store.contexts.len() {
             const taken = store.contexts.take(index) else {

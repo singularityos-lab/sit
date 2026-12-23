@@ -146,6 +146,11 @@ struct TextAttribute {
         attrKind(self.Value)
     }
 
+    /// The value alone, for an attribute over another range.
+    fn CopyValue(self) TextAttr {
+        copyTextAttr(self.Value)
+    }
+
     fn range(self, first u32, last u32) TextAttribute {
         TextAttribute { Start = first End = last Value = copyTextAttr(self.Value) }
     }

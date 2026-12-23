@@ -1,0 +1,38 @@
+package sit
+
+import std.collections
+
+/// The characters between first and last, both included, that the best matching font of a family can draw; nothing when
+/// no font is installed: pango_context_load_font with pango_font_has_char.
+fn FontCharacters(family String, first u32, last u32) Option<own collections.List<u32>> {
+    const name = wlCString(family)
+    var found = collections.NewList<u32>()
+    var known = false
+    // SAFETY: the pattern and the match are created and destroyed inside this block; the coverage belongs to the match
+    // and is read before it goes.
+    unsafe {
+        discard fcInitNative()
+        const pattern = fcPatternCreateNative()
+        if isNull(pattern) return .None
+        discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
+        discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
+        fcDefaultSubstituteNative(pattern)
+        var result i32 = 0
+        const matched = fcFontMatchNative(null<*void>(), pattern, addressOf(result))
+        fcPatternDestroyNative(pattern)
+        if isNull(matched) return .None
+        var coverage = null<*void>()
+        if fcPatternGetCharSetNative(matched, cString("charset"), 0, addressOf(coverage)) == 0 {
+            known = true
+            var code = last
+            while code >= first {
+                if fcCharSetHasCharNative(coverage, code) != 0 { found.PushFront(code) }
+                if code == first break
+                code -= 1
+            }
+        }
+        fcPatternDestroyNative(matched)
+    }
+    if !known return .None
+    .Some($found)
+}
