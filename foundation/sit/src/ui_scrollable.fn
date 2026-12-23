@@ -25,6 +25,7 @@ fn scrollableAdjustmentIn(&state UiState, slot u32, orientation Orientation) Adj
             if orientation == .Horizontal return column.hadjustment
             listBaseOf(&state, column.list).adjustments[1]
         }
+        Gizmo: customAdjustmentIn(&state, slot, orientation)
         _: noAdjustment()
     }
 }
@@ -172,7 +173,7 @@ fn ScrollableOf(widget Widget) Option<Scrollable> {
 fn widgetAsScrollable(id WidgetId) Option<Scrollable> {
     const matches = ui.Edit(fn(&state UiState) bool capture(id) {
         const slot = liveSlot(&state, id) else { return false }
-        kindIsScrollable(widgetKindOf(&state, slot))
+        slotIsScrollable(&state, slot)
     })
     if !matches return .None
     .Some(Scrollable { id = id thread = currentUiThread() })

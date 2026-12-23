@@ -2290,7 +2290,7 @@ fn scrolledSetChild(id WidgetId, child WidgetId) void {
     const current = scrolledValue(id) else { return }
     const scrollable = ui.Edit(fn(&state UiState) bool capture(child) {
         const childSlot = slotOrNone(&state, child)
-        kindIsScrollable(widgetKindOf(&state, childSlot))
+        slotIsScrollable(&state, childSlot)
     })
     var scrollableChild = child
     if !scrollable {

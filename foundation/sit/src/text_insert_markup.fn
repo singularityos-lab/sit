@@ -1,0 +1,133 @@
+package sit
+
+import reals
+import std.text
+
+/// gtk_text_buffer_insert_markup: inserts the text of a Pango markup at an iterator and gives it tags for its attributes.
+/// Markup with an error inserts nothing. Returns the end of the inserted text.
+fn TextBufferInsertMarkup(buffer TextBuffer, at TextIter, markup String) TextIter {
+    var parsed = ParseMarkup(markup, false)
+    if parsed.Error != 0 return at
+    const size = text.ByteLen(parsed.Text)
+    const mark = TextBufferCreateMark(buffer, at, false)
+    var runs = parsed.Attributes.Iterator()
+    var here = at
+    while true {
+        const from = u64.From(runs.Start)
+        const until = u64.From(runs.End)
+        const first = here
+        TextBufferInsertAt(buffer, first, byteSlice(parsed.Text, from, if until < size { until } else { size }))
+        here = TextBufferIterAtMark(buffer, mark)
+        tagInsertedRun(buffer, &runs, first, here)
+        if !runs.Next(&parsed.Attributes) break
+    }
+    buffer.DeleteMark(mark)
+    here
+}
+
+/// Applies one tag for each attribute in force on a run; tags are shared through their names in the table.
+fn tagInsertedRun(buffer TextBuffer, &runs AttrIterator, start TextIter, end TextIter) void {
+    var foregroundAlpha = 1.0
+    var backgroundAlpha = 1.0
+    var index u64 = 0
+    while index < runs.active.Count() {
+        match runs.active.At(index).CopyValue() {
+            ForegroundAlpha(value): { foregroundAlpha = f64.From(value) / 65535.0 }
+            BackgroundAlpha(value): { backgroundAlpha = f64.From(value) / 65535.0 }
+            _: {}
+        }
+        index += 1
+    }
+    index = 0
+    while index < runs.active.Count() {
+        const item = runs.active.At(index)
+        index += 1
+        if attrIsReplaced(&runs, index, item.Kind()) continue
+        insertedTag(buffer, item.CopyValue(), foregroundAlpha, backgroundAlpha, start, end)
+    }
+}
+
+/// Whether a later attribute of the same kind hides this one; fonts and scripts add up instead.
+fn attrIsReplaced(&runs AttrIterator, from u64, kind String) bool {
+    if kind == "font-desc" || kind == "baseline-shift" || kind == "font-scale" return false
+    var index = from
+    while index < runs.active.Count() {
+        if runs.active.At(index).Kind() == kind return true
+        index += 1
+    }
+    false
+}
+
+fn insertedTag(buffer TextBuffer, value TextAttr, foregroundAlpha f64, backgroundAlpha f64, start TextIter, end TextIter) void {
+    match value {
+        Language(name): insertedText(buffer, "language", name, start, end)
+        Family(name): insertedText(buffer, "family", name, start, end)
+        FontFeatures(name): insertedText(buffer, "font-features", name, start, end)
+        FontDesc(name): insertedText(buffer, "font", name, start, end)
+        Style(name): insertedNumber(buffer, "style", attrNameCode(name, ["normal", "oblique", "italic"]), start, end)
+        Variant(name): insertedNumber(buffer, "variant", attrNameCode(name, ["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "title-caps"]), start, end)
+        Stretch(name): insertedNumber(buffer, "stretch", attrNameCode(name, ["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "normal", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"]), start, end)
+        TextTransform(name): insertedNumber(buffer, "text-transform", attrNameCode(name, ["none", "lowercase", "uppercase", "capitalize"]), start, end)
+        Underline(name): insertedNumber(buffer, "underline", underlineCode(name), start, end)
+        Overline(name): insertedNumber(buffer, "overline", attrNameCode(name, ["none", "single"]), start, end)
+        Weight(weight): insertedNumber(buffer, "weight", f64.From(weight), start, end)
+        Show(flags): insertedNumber(buffer, "show-spaces", f64.From(flags), start, end)
+        Size(size): insertedNumber(buffer, "size", reals.Of(size), start, end)
+        Rise(rise): insertedNumber(buffer, "rise", reals.Of(rise), start, end)
+        LetterSpacing(spacing): insertedNumber(buffer, "letter-spacing", reals.Of(spacing), start, end)
+        Scale(scale): insertedNumber(buffer, "scale", scale, start, end)
+        LineHeight(height): insertedNumber(buffer, "line-height", height, start, end)
+        Strikethrough(on): insertedFlag(buffer, "strikethrough", on, start, end)
+        Fallback(on): insertedFlag(buffer, "fallback", on, start, end)
+        AllowBreaks(on): insertedFlag(buffer, "allow-breaks", on, start, end)
+        InsertHyphens(on): insertedFlag(buffer, "insert-hyphens", on, start, end)
+        Word(_): insertedFlag(buffer, "word", true, start, end)
+        Sentence(_): insertedFlag(buffer, "sentence", true, start, end)
+        Foreground(rgb): insertedColor(buffer, "foreground-rgba", layoutRgb(rgb, foregroundAlpha), start, end)
+        Background(rgb): insertedColor(buffer, "background-rgba", layoutRgb(rgb, backgroundAlpha), start, end)
+        UnderlineColor(rgb): insertedColor(buffer, "underline-rgba", layoutRgb(rgb, foregroundAlpha), start, end)
+        OverlineColor(rgb): insertedColor(buffer, "overline-rgba", layoutRgb(rgb, foregroundAlpha), start, end)
+        StrikethroughColor(rgb): insertedColor(buffer, "strikethrough-rgba", layoutRgb(rgb, foregroundAlpha), start, end)
+        _: {}
+    }
+}
+
+fn attrNameCode(name String, names [String]) f64 {
+    var code = 0.0
+    for known in names {
+        if known == name return code
+        code += 1.0
+    }
+    0.0
+}
+
+/// Applies the tag of a name, made and filled the first time.
+fn applyInsertedTag(buffer TextBuffer, name String, start TextIter, end TextIter, fill fn(TextTag) void) void {
+    const known = buffer.GetTagTable().Lookup(name)
+    match known {
+        Some(tag): TextBufferApplyTag(buffer, tag, start, end)
+        None: {
+            const tag = NewTextTag(name)
+            fill(tag)
+            discard buffer.GetTagTable().Add(tag)
+            TextBufferApplyTag(buffer, tag, start, end)
+        }
+    }
+}
+
+fn insertedText(buffer TextBuffer, property String, value String, start TextIter, end TextIter) void {
+    applyInsertedTag(buffer, property + "=" + value, start, end, fn(tag TextTag) void capture(property, value) { tag.SetStringProperty(property, value) })
+}
+
+fn insertedNumber(buffer TextBuffer, property String, value f64, start TextIter, end TextIter) void {
+    applyInsertedTag(buffer, property + "=" + reals.General(value, 6), start, end, fn(tag TextTag) void capture(property, value) { tag.SetNumberProperty(property, value) })
+}
+
+fn insertedFlag(buffer TextBuffer, property String, value bool, start TextIter, end TextIter) void {
+    applyInsertedTag(buffer, property + (if value { "=1" } else { "=0" }), start, end, fn(tag TextTag) void capture(property, value) { tag.SetBoolProperty(property, value) })
+}
+
+fn insertedColor(buffer TextBuffer, property String, color Rgba, start TextIter, end TextIter) void {
+    const name = property + "=" + inspectorCssColor(color)
+    applyInsertedTag(buffer, name, start, end, fn(tag TextTag) void capture(property, color) { tag.SetRgbaProperty(property, color) })
+}

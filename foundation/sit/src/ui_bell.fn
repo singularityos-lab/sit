@@ -18,6 +18,9 @@ fn widgetErrorBell(id WidgetId) void {
     })
 }
 
+/// gtk_widget_error_bell.
+fn ErrorBell(widget Widget) void { widgetErrorBell(widget.Id()) }
+
 fn widgetErrorBellIn(&state UiState, slot u32) void {
     if !settingFlag(&state, "sit-error-bell") return
     const native = widgetNativeSlot(&state, slot)

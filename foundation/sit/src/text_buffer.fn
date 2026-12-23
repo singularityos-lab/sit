@@ -2897,6 +2897,32 @@ fn textTagSetNumber(tag TextTag, name String, value f64) void {
             props.setMask = props.setMask | tagPropLineHeight()
             return true
         }
+        if text.Equal(name, "variant") {
+            props.variant = small
+            props.setMask = props.setMask | tagPropVariant()
+            return true
+        }
+        if text.Equal(name, "stretch") {
+            props.stretch = small
+            props.setMask = props.setMask | tagPropStretch()
+            return true
+        }
+        if text.Equal(name, "overline") {
+            props.overline = small
+            props.setMask = props.setMask | tagPropOverline()
+            return true
+        }
+        if text.Equal(name, "text-transform") {
+            props.textTransform = small
+            props.setMask = props.setMask | tagPropTextTransform()
+            return true
+        }
+        if text.Equal(name, "show-spaces") {
+            const flags = u32.From(whole) else { 0 }
+            props.showSpaces = flags
+            props.setMask = props.setMask | tagPropShowSpaces()
+            return true
+        }
         false
     })
 }

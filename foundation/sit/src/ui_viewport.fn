@@ -54,6 +54,12 @@ fn kindIsScrollable(kind widgetKind) bool {
     }
 }
 
+/// Whether the widget in slot implements GtkScrollable.
+fn slotIsScrollable(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    kindIsScrollable(widgetKindOf(&state, slot)) || customScrolls(&state, slot)
+}
+
 /// gtk_scrollable_set_hadjustment and gtk_scrollable_set_vadjustment; noAdjustment unsets.
 fn scrollableSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, adjustment Adjustment) void {
     if slot == noWidget() return
@@ -63,6 +69,7 @@ fn scrollableSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, 
         ListView: listBaseSetAdjustmentIn(&state, slot, orientation, adjustment)
         GridView: listBaseSetAdjustmentIn(&state, slot, orientation, adjustment)
         ColumnView: columnViewSetAdjustmentIn(&state, slot, orientation, adjustment)
+        Gizmo: customSetAdjustmentIn(&state, slot, orientation, adjustment)
         _: {}
     }
 }

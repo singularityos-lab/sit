@@ -110,6 +110,7 @@ fn releaseExtra(&state UiState, slot u32) void {
     const index = extraIndexOf(&state, slot)
     if index == noWidget() return
     releaseCustomCairo(&state, slot)
+    customDropAdjustments(&state, slot)
     const taken = state.extras.take(u64.From(index)) else { panic("extra record is lent") }
     const extraBox { data as data } = taken
     state.extras.restore(u64.From(index), own extraBox { data = .None })

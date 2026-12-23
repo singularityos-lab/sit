@@ -12,6 +12,18 @@ fn Unparent(widget Widget) void {
     widget.Unparent()
 }
 
+/// The last g_object_unref of a widget taken out of its parent: at the next turn of the loop the widget and its children
+/// end, ::destroy runs and their handlers go, unless the widget has a parent again by then.
+fn ReleaseWidget(widget Widget) void {
+    const id = widget.Id()
+    discard AddIdle(0, fn() bool capture(id) {
+        widgetDo(id, fn(&state UiState, slot u32) void {
+            if widgetLink(&state, slot, 0) == noWidget() { destroyWidget(&state, slot) }
+        })
+        false
+    })
+}
+
 fn SetParent(widget Widget, parent Widget) void {
     widget.SetParent(parent)
 }

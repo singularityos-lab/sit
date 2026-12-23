@@ -127,6 +127,8 @@ struct customState {
     ops own arena<snapOp>
     drawStale bool
     drawnSize [2]i32
+    scrolls bool
+    adjustments [2]Adjustment
 }
 
 fn newCustomState() customState {
@@ -145,6 +147,8 @@ fn newCustomState() customState {
         ops = newArena<snapOp>()
         drawStale = true
         drawnSize = [-1, -1]
+        scrolls = false
+        adjustments = [noAdjustment(), noAdjustment()]
     }
 }
 
@@ -205,6 +209,55 @@ fn customHasContains(&state UiState, slot u32) bool {
             _: panic("custom widget without custom data")
         }
     })
+}
+
+/// Whether slot is a custom widget that stands for a GtkScrollable subclass.
+fn customScrolls(&state UiState, slot u32) bool {
+    if !isCustomSlot(&state, slot) return false
+    readExtra<bool>(&state, slot, fn(data extraData) bool {
+        match data {
+            Custom(value): value.scrolls
+            _: panic("custom widget without custom data")
+        }
+    })
+}
+
+fn customAdjustmentIn(&state UiState, slot u32, orientation Orientation) Adjustment {
+    if !customScrolls(&state, slot) return noAdjustment()
+    const axis = usize.From(viewportAxis(orientation))
+    readExtra<Adjustment>(&state, slot, fn(data extraData) Adjustment capture(axis) {
+        match data {
+            Custom(value): value.adjustments[axis]
+            _: panic("custom widget without custom data")
+        }
+    })
+}
+
+/// Hands an adjustment to a scrollable custom widget and tells it through notify::hadjustment or notify::vadjustment.
+fn customSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, adjustment Adjustment) void {
+    if !customScrolls(&state, slot) return
+    const axis = usize.From(viewportAxis(orientation))
+    const found = takeCustom(&state, slot) else { return }
+    var record = found
+    const current = record.adjustments[axis]
+    record.adjustments[axis] = adjustment
+    storeCustom(&state, slot, $record)
+    if adjustment.generation != 0 { adjustmentRetain(&state, adjustment) }
+    if current.generation != 0 { adjustmentRelease(&state, current) }
+    if orientation == .Horizontal {
+        queueNotifyIn(&state, slot, "hadjustment")
+        return
+    }
+    queueNotifyIn(&state, slot, "vadjustment")
+}
+
+/// The dispose of a scrollable custom widget: both adjustments are let go.
+fn customDropAdjustments(&state UiState, slot u32) void {
+    if !customScrolls(&state, slot) return
+    const across = customAdjustmentIn(&state, slot, .Horizontal)
+    const along = customAdjustmentIn(&state, slot, .Vertical)
+    if across.generation != 0 { adjustmentRelease(&state, across) }
+    if along.generation != 0 { adjustmentRelease(&state, along) }
 }
 
 fn storeCustom(&state UiState, slot u32, $value customState) void {
@@ -1497,6 +1550,18 @@ struct CustomWidget implements Widget {
             handlers.contains = replace pending with .None
         })
         editCustomState(self.id, fn(&record customState) void { record.hasContains = true })
+    }
+
+    /// Makes the widget a GtkScrollable: a scrolled window gives it its adjustments instead of putting it in a viewport.
+    /// Call it before the widget gets a scrolled window as parent.
+    fn SetScrollable(self) void {
+        editCustomState(self.id, fn(&record customState) void { record.scrolls = true })
+    }
+
+    /// Returns the adjustment a scrolled window gave the widget; OnNotify with "hadjustment" and "vadjustment" tells when it
+    /// changes.
+    fn GetAdjustment(self, orientation Orientation) Option<Adjustment> {
+        getScrollableAdjustment(self.id, orientation)
     }
 
     /// The get_request_mode vfunc as a fixed mode.
