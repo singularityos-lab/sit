@@ -6,6 +6,9 @@ struct drawingAreaEntry {
     contentWidth i32
     contentHeight i32
     texture PaintableId
+    resized Option<fn(i32, i32) void>
+    width i32
+    height i32
 }
 
 struct drawingAreaTable {
@@ -80,6 +83,29 @@ fn swapDrawingAreaTexture(id WidgetId, texture PaintableId) void {
         if previous.Slot == texture.Slot && previous.Generation == texture.Generation return
         releasePaintable(&state, previous)
     })
+}
+
+/// Tells the resize handlers of a drawing area when its content box has another size.
+fn noteDrawingAreaSize(id WidgetId, width i32, height i32) void {
+    const found = takeDrawingArea(id) else { return }
+    var entry = found
+    const changed = entry.width != width || entry.height != height
+    entry.width = width
+    entry.height = height
+    if !changed {
+        restoreDrawingArea($entry)
+        return
+    }
+    const taken = replace entry.resized with .None
+    restoreDrawingArea($entry)
+    const handler = taken else { return }
+    handler(width, height)
+    const back = takeDrawingArea(id) else { return }
+    var restored = back
+    if restored.resized.IsNone() {
+        restored.resized = .Some(handler)
+    }
+    restoreDrawingArea($restored)
 }
 
 /// gtk_drawing_area_snapshot: the draw function paints a surface the size of the content box at the window's scale,
@@ -162,6 +188,28 @@ struct DrawingArea implements Widget {
         }
     }
 
+    /// ::resize: handler runs with the content width and height each time the area is given another size.
+    fn OnResize(self, $handler fn(i32, i32) void) void {
+        const id = self.id
+        const found = takeDrawingArea(id) else { return }
+        var entry = found
+        const before = replace entry.resized with .None
+        match before {
+            Some(earlier): {
+                entry.resized = .Some(fn(width i32, height i32) void capture($earlier, $handler) {
+                    earlier(width, height)
+                    handler(width, height)
+                })
+            }
+            None: { entry.resized = .Some(handler) }
+        }
+        restoreDrawingArea($entry)
+        CustomWidget { id = id thread = self.thread }.OnAllocate(fn(width i32, height i32, baseline i32) void capture(id) {
+            discard baseline
+            noteDrawingAreaSize(id, width, height)
+        })
+    }
+
     fn GetContentWidth(self) i32 {
         drawingAreaContentSize(self.id)[0]
     }
@@ -175,7 +223,7 @@ struct DrawingArea implements Widget {
 fn NewDrawingArea() DrawingArea {
     const custom = NewCustomWidget("widget")
     const id = custom.Id()
-    restoreDrawingArea($drawingAreaEntry { id = id draw = .None contentWidth = 0 contentHeight = 0 texture = noPaintableId() })
+    restoreDrawingArea($drawingAreaEntry { id = id draw = .None contentWidth = 0 contentHeight = 0 texture = noPaintableId() resized = .None width = 0 height = 0 })
     custom.OnMeasure(fn(orientation Orientation, forSize i32) CustomMeasure capture(id) {
         discard forSize
         const size = drawingAreaContentSize(id)
