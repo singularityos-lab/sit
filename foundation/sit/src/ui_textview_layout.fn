@@ -41,6 +41,11 @@ struct tvAttrs {
     pgBg Rgba
     pgBgSet bool
     tabWidth i32
+    /// A multiple of the font height for the lines, and a height in pango units; 0 keeps the height of the font.
+    lineHeight f64 = 0.0
+    lineHeightUnits i64 = 0
+    /// 1 is uppercase, 2 lowercase, 3 capitalize.
+    transform u8 = 0
 }
 
 /// The view fields the layout reads: the layout's default style, screen width and cursor settings.

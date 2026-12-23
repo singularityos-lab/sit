@@ -103,7 +103,8 @@ fn cssChangeAffectsOf(&old cssStyle, &now cssStyle) cssChangeAffects {
         old.minWidth != now.minWidth || old.minHeight != now.minHeight || old.borderSpacingX != now.borderSpacingX ||
         old.borderSpacingY != now.borderSpacingY || old.iconSize != now.iconSize || old.fontSize != now.fontSize
     const textSize = !text.Equal(old.fontFamily, now.fontFamily) || old.fontSize != now.fontSize || old.fontStyle != now.fontStyle ||
-        old.fontWeight != now.fontWeight || old.letterSpacing != now.letterSpacing || old.textTransform != now.textTransform ||
+        old.fontWeight != now.fontWeight || old.letterSpacing != now.letterSpacing || old.lineHeight != now.lineHeight ||
+        old.lineHeightAbsolute != now.lineHeightAbsolute || old.textTransform != now.textTransform ||
         !text.Equal(old.fontFeatures, now.fontFeatures)
     const transform = !cssTransformsEqual(old.transforms, now.transforms)
     const inherited = !cssRgbaEqual(old.color, now.color) || textSize || !cssRgbaEqual(old.caretColor, now.caretColor) ||

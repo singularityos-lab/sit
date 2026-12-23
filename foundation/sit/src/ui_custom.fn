@@ -295,21 +295,33 @@ fn customMeasureFound(&entries arena<customMeasureEntry>, horizontal bool, forSi
     .None
 }
 
-/// The result a custom widget gave before its size was queued again: the one for the same size, else the last one
-/// along the same axis, else zero for a widget never measured.
-fn customFormerMeasure(&entries arena<customMeasureEntry>, horizontal bool, forSize i32) sizeRequest {
-    const same = customMeasureFound(&entries, horizontal, forSize)
+/// What a custom widget reads as until its callback runs: the result for the same size before its size was queued
+/// again, else the last one along the same axis, which keeps the scroll position of a viewport that changes width,
+/// else zero for a widget never measured.
+fn customFormerMeasure(&record customState, horizontal bool, forSize i32) sizeRequest {
+    const same = customMeasureFound(&record.former, horizontal, forSize)
     match same {
         Some(result): { return result }
         None: {}
     }
+    match customLastMeasure(&record.measures, horizontal) {
+        Some(result): { return result }
+        None: {}
+    }
+    match customLastMeasure(&record.former, horizontal) {
+        Some(result): result
+        None: sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    }
+}
+
+fn customLastMeasure(&entries arena<customMeasureEntry>, horizontal bool) Option<sizeRequest> {
     var index = entries.len()
     while index > 0 {
         index -= 1
         const entry = visitArena<customMeasureEntry, customMeasureEntry>(&entries, index, fn(value customMeasureEntry) customMeasureEntry { value })
-        if entry.horizontal == horizontal return entry.result
+        if entry.horizontal == horizontal return .Some(entry.result)
     }
-    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    .None
 }
 
 /// The measure vfunc of a custom widget. Without a measure callback the children are measured as a bin does; with
@@ -339,7 +351,7 @@ fn customMeasure(&state UiState, slot u32, orientation Orientation, forSize i32)
         }
         Some(pending): { discard pending }
     }
-    const former = customFormerMeasure(&record.former, horizontal, forSize)
+    const former = customFormerMeasure(&record, horizontal, forSize)
     queueCustomWork(&state, slot, &record)
     storeCustom(&state, slot, $record)
     former

@@ -181,6 +181,7 @@ fn inspectorCssFieldsOf(&style cssStyle) own arena<inspectorCssField> {
     inspectorAddCssField(&fields, "font-size", inspectorCssPixels(style.fontSize))
     inspectorAddCssField(&fields, "font-weight", format.U32(style.fontWeight))
     inspectorAddCssField(&fields, "letter-spacing", inspectorCssPixels(style.letterSpacing))
+    inspectorAddCssField(&fields, "line-height", if style.lineHeightAbsolute { inspectorCssPixels(style.lineHeight) } else { if style.lineHeight == 0.0 { "normal" } else { format.F64(style.lineHeight) } })
     inspectorAddCssField(&fields, "margin-bottom", inspectorCssPixels(style.margin.bottom))
     inspectorAddCssField(&fields, "margin-left", inspectorCssPixels(style.margin.left))
     inspectorAddCssField(&fields, "margin-right", inspectorCssPixels(style.margin.right))

@@ -193,6 +193,7 @@ fn cssFontEqual(left cssStyle, right cssStyle) bool {
     if !text.Equal(left.fontFamily, right.fontFamily) || left.fontSize != right.fontSize || left.fontStyle != right.fontStyle return false
     if left.fontWeight != right.fontWeight || !text.Equal(left.fontFeatures, right.fontFeatures) return false
     if left.letterSpacing != right.letterSpacing || left.textTransform != right.textTransform return false
+    if left.lineHeight != right.lineHeight || left.lineHeightAbsolute != right.lineHeightAbsolute return false
     if left.textDecorationLine != right.textDecorationLine || left.textDecorationStyle != right.textDecorationStyle return false
     if left.textDecorationCurrent != right.textDecorationCurrent || !cssRgbaEqual(left.textDecorationColor, right.textDecorationColor) return false
     if left.caretCurrent != right.caretCurrent || !cssRgbaEqual(left.caretColor, right.caretColor) return false

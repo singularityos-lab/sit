@@ -84,6 +84,7 @@ enum cssProperty {
     FontWeight
     FontFeatureSettings
     LetterSpacing
+    LineHeight
     TextDecoration
     TextDecorationLine
     TextDecorationColor
@@ -154,6 +155,9 @@ struct cssStyle {
     fontWeight u32
     fontFeatures String
     letterSpacing f64
+    /// A multiple of the font height, or pixels when lineHeightAbsolute is set; 0 is normal.
+    lineHeight f64
+    lineHeightAbsolute bool
     textDecorationLine u8
     textDecorationColor Rgba
     textDecorationCurrent bool
@@ -308,6 +312,8 @@ fn initialCssStyle(fontFamily String, fontSize f64) cssStyle {
         fontWeight = 400
         fontFeatures = ""
         letterSpacing = 0.0
+        lineHeight = 0.0
+        lineHeightAbsolute = false
         textDecorationLine = 0
         textDecorationColor = blackRgba()
         textDecorationCurrent = true
@@ -451,6 +457,10 @@ fn copyCssProperty(&style cssStyle, &source cssStyle, property cssProperty) void
             copyCssProperty(&style, &source, .FontWeight)
         }
         LetterSpacing: { style.letterSpacing = source.letterSpacing }
+        LineHeight: {
+            style.lineHeight = source.lineHeight
+            style.lineHeightAbsolute = source.lineHeightAbsolute
+        }
         TextDecorationLine: { style.textDecorationLine = source.textDecorationLine }
         TextDecorationColor: {
             style.textDecorationColor = source.textDecorationColor
@@ -519,6 +529,7 @@ fn cssPropertyInherited(property cssProperty) bool {
         FontWeight: true
         FontFeatureSettings: true
         LetterSpacing: true
+        LineHeight: true
         TextShadow: true
         TextTransform: true
         CaretColor: true
@@ -534,6 +545,7 @@ fn cssInheritedProperties() own arena<cssProperty> {
     discard list.add(.Font)
     discard list.add(.FontFeatureSettings)
     discard list.add(.LetterSpacing)
+    discard list.add(.LineHeight)
     discard list.add(.TextShadow)
     discard list.add(.TextTransform)
     discard list.add(.CaretColor)
@@ -674,6 +686,7 @@ fn cssPropertyCode(name String) cssProperty {
     if name == "font-weight" return .FontWeight
     if name == "font-feature-settings" return .FontFeatureSettings
     if name == "letter-spacing" return .LetterSpacing
+    if name == "line-height" return .LineHeight
     if name == "text-decoration" return .TextDecoration
     if name == "text-decoration-line" return .TextDecorationLine
     if name == "text-decoration-color" return .TextDecorationColor
@@ -843,6 +856,31 @@ fn cssSingleLength(&tokens arena<cssToken>, fontSize f64) Option<f64> {
     }
     if !cssAtEnd(&tokens, &index) return .None
     .Some(resolveCssLength(length, fontSize, 0.0))
+}
+
+/// Reads line-height: normal, a number that multiplies the font height, a length or a percentage of the font size.
+fn applyCssLineHeight(&style cssStyle, &tokens arena<cssToken>, fontSize f64) bool {
+    if cssKeywordAt(&tokens) == "normal" {
+        style.lineHeight = 0.0
+        style.lineHeightAbsolute = false
+        return true
+    }
+    var index u64 = 0
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) == 6 {
+        const factor = cssSingleNumber(&tokens) else { return false }
+        if factor < 0.0 return false
+        style.lineHeight = factor
+        style.lineHeightAbsolute = false
+        return true
+    }
+    const length = evalCssLength(&tokens, &index) else { return false }
+    if !cssAtEnd(&tokens, &index) return false
+    const height = resolveCssLength(length, fontSize, fontSize)
+    if height < 0.0 return false
+    style.lineHeight = height
+    style.lineHeightAbsolute = true
+    true
 }
 
 fn cssSingleNumber(&tokens arena<cssToken>) Option<f64> {
@@ -2237,6 +2275,7 @@ fn applyCssDeclaration(
                 }
             }
         }
+        LineHeight: applyCssLineHeight(&style, &tokens, fontSize)
         TextDecoration: applyCssDecoration(&style, &tokens, &colors, lenient)
         TextDecorationLine: applyCssDecorationLine(&style, &tokens)
         TextDecorationColor: {

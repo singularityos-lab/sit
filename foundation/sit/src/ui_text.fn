@@ -366,10 +366,10 @@ fn textRunOf(&state UiState, slot u32) textRun {
         }
     }
     var textNode = takeWidget(&state, slot)
-    const hasAttributes = textNode.textAttrsId != 0
+    const carried = textNode.textAttrsId != 0
     var attributes = textNode.textAttrs.Copy()
     restoreWidget(&state, slot, $textNode)
-    if hasAttributes {
+    if carried || cssTextStyled(&state, slot) {
         if preeditEnd > preeditStart {
             const start = u32.From(preeditStart) else { 0 }
             const length = u32.From(preeditEnd - preeditStart) else { 0 }

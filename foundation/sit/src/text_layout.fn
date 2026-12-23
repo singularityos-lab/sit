@@ -315,6 +315,29 @@ fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode
     layoutAttributedText(&state, slot, &content, width, wrap, mode, ellipsize, 0, -1, false, false)
 }
 
+/// Whether the style of slot asks for more than a font and a color, which a plain run of glyphs cannot show.
+fn cssTextStyled(&state UiState, slot u32) bool {
+    withStyle<bool>(&state, slot, fn(&css cssStyle) bool {
+        css.letterSpacing != 0.0 || css.lineHeight != 0.0 || css.textTransform != 0 || css.textDecorationLine != 0
+    })
+}
+
+/// Adds the line height and the letter case of the style of slot to attrs.
+fn cssTextAttrs(&state UiState, slot u32, attrs tvAttrs) tvAttrs {
+    withStyle<tvAttrs>(&state, slot, fn(&css cssStyle) tvAttrs capture(attrs) {
+        var styled = attrs
+        styled.transform = css.textTransform
+        if css.textTransform == 1 { styled.transform = 2 }
+        if css.textTransform == 2 { styled.transform = 1 }
+        if css.lineHeightAbsolute {
+            styled.lineHeightUnits = reals.Whole(css.lineHeight * 1024.0)
+        } else {
+            styled.lineHeight = css.lineHeight
+        }
+        styled
+    })
+}
+
 /// What a layout takes from its owner: the default style, primary family, font features, tab stops and whether
 /// cells are kept for selection.
 struct layoutBase {
@@ -351,7 +374,8 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
     if mode == wrapChar() { params.wrapMode = .Char }
     if mode == wrapWordChar() { params.wrapMode = .WordChar }
     if justify == 3 { params.justification = .Fill }
-    const attrs = tvDefaultAttrs(&state, slot, params)
+    const plain = tvDefaultAttrs(&state, slot, params)
+    const attrs = cssTextAttrs(&state, slot, plain)
     const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
     const features = tvFeaturesOf(&state, slot, attrs)
     var base = layoutBase { attrs = attrs fontPath = fontPath family = family features = features interactive = interactive tabs = tabs }

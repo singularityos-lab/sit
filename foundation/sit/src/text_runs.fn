@@ -116,11 +116,9 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     var language = ""
     var separate = false
     var script = "none"
-    var transform u8 = 0
+    var transform = attrs.transform
     var show u32 = 0
     var index u64 = 0
-    var lineHeight = 0.0
-    var absoluteHeight i64 = 0
     while index < iter.active.Count() {
         const item = iter.active.At(index)
         index += 1
@@ -166,6 +164,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
                 }
             }
             TextTransform(value): {
+                if value == "none" { transform = 0 }
                 if value == "uppercase" { transform = 1 }
                 if value == "lowercase" { transform = 2 }
                 if value == "capitalize" { transform = 3 }
@@ -209,8 +208,8 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
             }
             Rise(value): { attrs.rise += value }
             LetterSpacing(value): { attrs.letterSpacing = value }
-            LineHeight(value): { lineHeight = value }
-            AbsoluteLineHeight(value): { absoluteHeight = value }
+            LineHeight(value): { attrs.lineHeight = value }
+            AbsoluteLineHeight(value): { attrs.lineHeightUnits = value }
             Foreground(value): { attrs.fg = layoutRgb(value, attrs.fg.Alpha) }
             ForegroundAlpha(value): { attrs.fg.Alpha = f64.From(value) / 65535.0 }
             Background(value): {
@@ -269,7 +268,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
         gravity = gravity stretch = stretch language = language fontPath = text.Copy(fontPath)
         separate = separate transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
     })
-    layoutLineHeight(&style, lineHeight, absoluteHeight)
+    layoutLineHeight(&style, attrs.lineHeight, attrs.lineHeightUnits)
     layoutAppearance { style = style attrs = attrs }
 }
 
@@ -309,7 +308,7 @@ fn layoutLatin(&state UiState, id u64) bool {
     latin
 }
 
-fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, emoji bool, &iter AttrIterator) u32 {
+fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, emoji bool) u32 {
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
     var family = text.Copy(font.family)
     const language = if emoji { "und-zsye" } else { text.Copy(font.language) }
@@ -330,21 +329,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
         id = privateFace
     }
     var style = textRunStyle(&state, attrs, id, false)
-    var relative = 0.0
-    var absolute i64 = 0
-    var index u64 = 0
-    while index < iter.active.Count() {
-        const TextAttribute { Start as rangeStart End as rangeEnd Value as attr } = iter.active.At(index)
-        discard rangeStart
-        discard rangeEnd
-        match attr {
-            LineHeight(height): { relative = height }
-            AbsoluteLineHeight(height): { absolute = height }
-            _: {}
-        }
-        index += 1
-    }
-    layoutLineHeight(&style, relative, absolute)
+    layoutLineHeight(&style, attrs.lineHeight, attrs.lineHeightUnits)
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
         stretch = font.stretch language = text.Copy(language)
@@ -409,7 +394,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         const drawnColored = fallback && emojiAt(display.layoutText, pos, end)
         if drawnColored {
             if emojiStyle == primary || !layoutCoverage(&state, tvStyleAt(&display.styles, u64.From(emojiStyle)).face, code) {
-                emojiStyle = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, true, &iter)
+                emojiStyle = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, true)
             }
             selected = emojiStyle
         }
@@ -417,7 +402,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         if fallback && !colored && (probe >= 128 || (!latin && probe > 32 && probe < 127)) && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
             selected = current
             if current == primary || !layoutCoverage(&state, style.face, probe) {
-                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, false, &iter)
+                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, false)
             }
         }
         const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
