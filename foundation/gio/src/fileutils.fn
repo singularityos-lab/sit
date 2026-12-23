@@ -356,3 +356,13 @@ fn UserNameOf(uid u32) Option<String> {
     unsafe { entry = userByIdNative(uid) }
     passwdName(entry)
 }
+
+/// The user id of an account name, as getpwnam gives it.
+fn UserIdOf(name String) Option<u32> {
+    const native = texts.NewCText(name)
+    var entry = userByIdNativeNull()
+    // SAFETY: getpwnam returns a static entry or null, and the name lives across the lookup.
+    unsafe { entry = userByNameNative(native.Pointer()) }
+    if isNull(entry) return .None
+    .Some(passwdUid(entry))
+}

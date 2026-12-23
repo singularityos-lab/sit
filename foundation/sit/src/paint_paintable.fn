@@ -992,6 +992,17 @@ fn NewTextureFromBytes(data bytes.Bytes) Result<Texture, TextureError> {
     .Ok(Texture { id = id thread = currentUiThread() })
 }
 
+/// gdk_texture_new_from_bytes, with an SVG drawn at the size where it fits width by height, or covers it.
+fn NewTextureFromBytesAt(data bytes.Bytes, width i32, height i32, cover bool) Result<Texture, TextureError> {
+    const decoded = decodeTextureAt(data, width, height, cover) else { return .Err(textureError("Unknown image format.")) }
+    var pixels = decoded
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        createTexture(&state, $moved, true)
+    })
+    .Ok(Texture { id = id thread = currentUiThread() })
+}
+
 /// gdk_memory_texture_new: rows stride bytes apart, converted to premultiplied RGBA as
 /// gdk_memory_convert does.
 fn NewMemoryTexture(width i32, height i32, format MemoryFormat, data bytes.Bytes, stride u64) Texture {
