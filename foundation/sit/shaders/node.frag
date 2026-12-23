@@ -323,21 +323,21 @@ vec4 gradientAt(float t) {
     if (color.z > 0.5) {
         t = t - floor(t);
     }
-    vec4 previous = stops[2 * first];
+    vec4 previous = premultiply(stops[2 * first]);
     float previousOffset = stops[2 * first + 1].x;
     if (t < previousOffset) {
-        return premultiply(previous);
+        return previous;
     }
     for (int i = 1; i < count; i++) {
-        vec4 next = stops[2 * (first + i)];
+        vec4 next = premultiply(stops[2 * (first + i)]);
         float nextOffset = stops[2 * (first + i) + 1].x;
         if (t < nextOffset) {
-            return premultiply(mix(previous, next, (t - previousOffset) / (nextOffset - previousOffset)));
+            return mix(previous, next, (t - previousOffset) / (nextOffset - previousOffset));
         }
         previous = next;
         previousOffset = nextOffset;
     }
-    return premultiply(previous);
+    return previous;
 }
 
 float spanCoverage(float local, float size, float width) {
