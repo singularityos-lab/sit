@@ -2400,6 +2400,9 @@ struct TextMark {
         found.visible
     }
 
+    /// Returns the number that tells this mark from every other one.
+    fn Identity(self) u64 { (u64.From(self.index) << 32) | u64.From(self.generation) }
+
     /// gtk_text_mark_set_visible: a visible mark draws as a cursor in the views of its buffer.
     fn SetVisible(self, setting bool) void {
         const mark = self.handle()

@@ -66,6 +66,16 @@ fn TextViewIterLocation(textView IsTextView, iter TextIter) Rectangle {
     Rectangle { X = location[0] Y = location[1] Width = location[2] Height = location[3] }
 }
 
+/// gtk_text_view_scroll_to_iter: scrolls at once, by the least needed or to the given alignment; false when it did not move.
+fn TextViewScrollToIter(textView IsTextView, iter TextIter, withinMargin f64, useAlign bool, xalign f64, yalign f64) bool {
+    const offset = iter.offset
+    const moved = tvWith<bool>(textView.Id(), false, fn(&state UiState, slot u32) bool capture(offset, withinMargin, useAlign, xalign, yalign) {
+        tvScrollToOffset(&state, slot, offset, withinMargin, useAlign, xalign, yalign)
+    })
+    flushAdjustmentSignals()
+    moved
+}
+
 /// gtk_text_view_get_line_at_y.
 fn TextViewLineAtY(textView IsTextView, y i32) TextLineAt {
     const id = textView.Id()
