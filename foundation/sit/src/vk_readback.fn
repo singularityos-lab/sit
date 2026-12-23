@@ -136,9 +136,9 @@ fn readbackSenderFor(window WidgetId) Option<Sender<ReadbackRequest>> {
     })
 }
 
-task RenderLoopWithReadback(shared u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
+task RenderLoopWithReadback(shared u64, gate u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
     const finished = ready.clone()
-    const running = spawn vulkanLoop(shared, display, surface, key, $frames, $ready, $readback)
+    const running = spawn vulkanLoop(shared, gate, display, surface, key, $frames, $ready, $readback)
     $running.wait()
     finished.send(renderFinishedCode(key)) else error {
         discard error

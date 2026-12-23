@@ -81,6 +81,7 @@ struct windowRecord {
     slot u32
     generation u32
     key i32
+    gate u64
     surface wlSurface
     shell xdgSurface
     toplevel xdgToplevel
@@ -554,8 +555,9 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     launchStateWindowAdd(id, surface.raw, !layerConfig.enabled)
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
+    const gate = newSurfaceGate()
     const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
+    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), gate, connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     registerReadbackChannel(id, $readbackSender)
     if layerConfig.enabled {
         const createdLayer = layerCreateSurface(surface, &globals, layerConfig)
@@ -565,6 +567,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
                     slot = id.Slot
                     generation = id.Generation
                     key = key
+                    gate = gate
                     surface = surface
                     shell = xdgSurface { raw = 0 }
                     toplevel = xdgToplevel { raw = 0 }
@@ -636,6 +639,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         slot = id.Slot
         generation = id.Generation
         key = key
+        gate = gate
         surface = surface
         shell = shell
         toplevel = toplevel
@@ -2218,7 +2222,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         }
         const expectsPresentation = frame.presentationTag != 0
         const atlasVersion = frame.AtlasVersion
-        const windowRecord { slot generation key surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+        const windowRecord { slot generation key gate surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
         discard renderReady
         discard presenting
         discard dirty
@@ -2235,6 +2239,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
             slot = slot
             generation = generation
             key = key
+            gate = gate
             surface = surface
             shell = shell
             toplevel = toplevel
@@ -3567,6 +3572,7 @@ fn markWindowsDirty(&records arena<own windowRecord>) void {
 /// once the thread reports it has left, so the UI thread never waits on a present in progress.
 struct retiredRender {
     key i32
+    gate u64
     pool own worker.Pool
     surface wlSurface
 }
@@ -3578,8 +3584,8 @@ struct retiredRenders {
 @threadlocal
 var retiredRenderPools retiredRenders = retiredRenders { entries = newArena<retiredRender>() }
 
-fn retireRender(key i32, $pool own worker.Pool, surface wlSurface) void {
-    var pending Option<retiredRender> = .Some(retiredRender { key = key pool = $pool surface = surface })
+fn retireRender(key i32, gate u64, $pool own worker.Pool, surface wlSurface) void {
+    var pending Option<retiredRender> = .Some(retiredRender { key = key gate = gate pool = $pool surface = surface })
     retiredRenderPools.Edit(fn(&held retiredRenders) void capture(&pending) {
         const moved = replace pending with .None else { return }
         discard held.entries.add($moved)
@@ -3616,9 +3622,10 @@ fn finishRetired($entries own arena<retiredRender>) void {
             index += 1
             continue
         }
-        const retiredRender { key pool surface } = entry
+        const retiredRender { key gate pool surface } = entry
         discard key
         pool.Cancel()
+        freeSurfaceGate(gate)
         surface.Destroy()
         index += 1
     }
@@ -3639,23 +3646,9 @@ fn closeWindowRecord($record own windowRecord) void {
     retireWindowRecord($record, false)
 }
 
-/// Destroys the popup or toplevel and its xdg_surface under the lock that render threads present with: a
-/// buffer committed between the two requests is a protocol error that ends the connection.
-fn destroyShellRole(popup popupSurface, toplevel xdgToplevel, shell xdgSurface) void {
-    const shared = vulkanSharedAddress()
-    lockVulkan(shared)
-    if popup.active {
-        popup.proxy.Destroy()
-    }
-    if toplevel.raw != 0 {
-        toplevel.Destroy()
-    }
-    shell.Destroy()
-    unlockVulkan(shared)
-}
-
 fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
-    const windowRecord { slot generation key surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+    const windowRecord { slot generation key gate surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+    closeSurfaceGate(vulkanSharedAddress(), gate)
     forgetWaylandTouchSurface(nativeDisplayHandle(WidgetId { Slot = slot Generation = generation }), surface.raw)
     discard bounds
     discard hints
@@ -3699,16 +3692,23 @@ fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
         None: {}
         Some(found): found.Release()
     }
+    if popup.active {
+        popup.proxy.Destroy()
+    }
+    if toplevel.raw != 0 {
+        toplevel.Destroy()
+    }
     if shell.raw != 0 {
-        destroyShellRole(popup, toplevel, shell)
+        shell.Destroy()
     }
     surfaceExtrasReleaseRole(WidgetId { Slot = slot Generation = generation }, retainSurface)
     if retainSurface {
         discard key
         pool.Cancel()
+        freeSurfaceGate(gate)
         surface.Attach(.None, 0, 0)
         surface.Commit()
         return
     }
-    retireRender(key, $pool, surface)
+    retireRender(key, gate, $pool, surface)
 }

@@ -49,6 +49,34 @@ fn unlockVulkan(shared u64) void {
     unsafe { discard vulkanUnlockNative(pointerFromAddress<*void>(usize.From(shared))) }
 }
 
+/// The word a surface shares with its render thread: once closed, no frame is committed to the surface any more.
+fn newSurfaceGate() u64 {
+    // SAFETY: the block is zeroed, which is an open gate, and freeSurfaceGate releases it.
+    unsafe { return u64.From(pointerAddress(nativeZeroed(8))) }
+}
+
+/// Closes the gate of a surface about to lose its role. The present lock is held, so a commit in progress ends
+/// first and none starts later.
+fn closeSurfaceGate(shared u64, gate u64) void {
+    lockVulkan(shared)
+    // SAFETY: the gate lives until its render thread has left.
+    unsafe { *pointerFromAddress<*u64>(usize.From(gate)) = 1 }
+    unlockVulkan(shared)
+}
+
+/// Whether the surface refuses frames; the caller holds the present lock.
+fn surfaceGateClosed(gate u64) bool {
+    if gate == 0 return false
+    // SAFETY: the gate outlives the render thread that asks.
+    unsafe { return *pointerFromAddress<*u64>(usize.From(gate)) != 0 }
+}
+
+/// Releases a gate whose render thread has left.
+fn freeSurfaceGate(gate u64) void {
+    // SAFETY: nothing reads the gate once the render thread has been joined.
+    unsafe { nativeRelease(pointerFromAddress<*void>(usize.From(gate))) }
+}
+
 /// Waits until the queue has consumed everything this renderer gave it.
 fn waitVulkan(&renderer VulkanRenderer) void {
     lockVulkan(renderer.shared)

@@ -36,6 +36,8 @@ fn wholeColor() VkImageSubresourceRange {
 /// Every Vulkan object one panel window needs; it lives on the render thread only.
 struct VulkanRenderer {
     shared u64
+    // The gate of the surface, closed before its role goes; zero when nothing closes it.
+    gate u64
     ownsDevice bool
     ownsPipelines bool
     // Whether the last frame reached the compositor, which then answers its frame callback.
@@ -1193,6 +1195,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32, sha
     const instance = noVulkanHandle()
     var renderer = VulkanRenderer {
         shared = shared
+        gate = 0
         ownsDevice = false
         ownsPipelines = false
         committed = false
@@ -2147,6 +2150,12 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         }
         const presentStart = monotonicNanoseconds()
         lockVulkan(renderer.shared)
+        if surfaceGateClosed(renderer.gate) {
+            unlockVulkan(renderer.shared)
+            if feedback.raw != 0 { feedback.Release() }
+            if callback.raw != 0 { callback.Release() }
+            return waited
+        }
         const presented = vkQueuePresentKHR(renderer.queue, addressOf(present))
         unlockVulkan(renderer.shared)
         renderer.committed = presented == 0 || presented == 1000001003

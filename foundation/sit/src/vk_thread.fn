@@ -61,7 +61,7 @@ fn recordFrame(&stats FrameStats, name String, builtAt u64, drawStart u64, waite
     stats = newStats()
 }
 
-task vulkanLoop(shared u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
+task vulkanLoop(shared u64, gate u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
     const readyLater = ready.clone()
     ready.send(key) else error {
         discard error
@@ -95,6 +95,7 @@ task vulkanLoop(shared u64, display u64, surface u64, key i32, $frames Receiver<
             return
         }
     }
+    renderer.gate = gate
     if frameTimingsWanted() {
         LogLine("sit-open vulkan open_us=" + fmt.U64((monotonicNanoseconds() - opening) / 1000) + " size=" + fmt.U64(u64.From(width)) + "x" + fmt.U64(u64.From(height)))
     }
@@ -166,9 +167,9 @@ task vulkanServe($owned VulkanRenderer, key i32, $first RenderFrame, $readyLater
 }
 
 /// The render thread: asks the UI thread for a frame whenever the GPU can take one.
-task RenderLoop(shared u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
+task RenderLoop(shared u64, gate u64, display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
     const Channel { sender as unusedReadback receiver as readback } = channel<ReadbackRequest>(0)
-    const running = spawn vulkanLoop(shared, display, surface, key, $frames, $ready, $readback)
+    const running = spawn vulkanLoop(shared, gate, display, surface, key, $frames, $ready, $readback)
     $running.wait()
     discard unusedReadback
 }

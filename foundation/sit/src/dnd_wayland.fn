@@ -283,8 +283,9 @@ fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32
     const surface = wlSurface { raw = wish.surface }
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
+    const gate = newSurfaceGate()
     const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
+    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), gate, connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     const id = WidgetId { Slot = wish.slot Generation = wish.generation }
     registerReadbackChannel(id, $readbackSender)
     launchStateWindowAdd(id, surface.raw, false)
@@ -292,6 +293,7 @@ fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32
         slot = wish.slot
         generation = wish.generation
         key = key
+        gate = gate
         surface = surface
         shell = xdgSurface { raw = 0 }
         toplevel = xdgToplevel { raw = 0 }

@@ -418,8 +418,9 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
     surface.Commit()
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
+    const gate = newSurfaceGate()
     const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
+    pool.Start(spawn RenderLoopWithReadback(vulkanSharedAddress(), gate, connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     registerReadbackChannel(wish.id, $readbackSender)
     launchStateWindowAdd(wish.id, surface.raw, false)
     var created = noPopupSurface()
@@ -435,6 +436,7 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
         slot = wish.id.Slot
         generation = wish.id.Generation
         key = key
+        gate = gate
         surface = surface
         shell = shell
         toplevel = xdgToplevel { raw = 0 }
