@@ -1,0 +1,12 @@
+package sit
+
+/// Returns a paintable as the texture it is, or nothing for other kinds of paintables.
+fn TextureOf(paintable IsPaintable) Option<Texture> {
+    const id = paintable.PaintableId()
+    const real = ui.Edit(fn(&state UiState) bool capture(id) {
+        const record = paintableRecordOf(&state, id) else { return false }
+        record.kind == paintableKindTexture()
+    })
+    if !real return .None
+    .Some(Texture { id = id thread = paintableHandleThread() })
+}
