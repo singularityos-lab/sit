@@ -193,7 +193,7 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         }
     }
     AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
-    AppendCssBorder(&nodes, &style, &boxes, clip)
+    AppendCssBorder(&state, &nodes, &scene, &style, &boxes, clip)
     const color = style.color
     restoreStyle(&state, slot, $style)
     match node.kind {
@@ -260,7 +260,7 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     }
     extraSnapshotAfterChildren(&state, slot, node.kind, &nodes, &scene, clip)
     var outlineStyle = takeStyle(&state, slot)
-    AppendCssOutline(&nodes, &outlineStyle, &boxes, clip)
+    AppendCssOutline(&state, &nodes, &scene, &outlineStyle, &boxes, clip)
     restoreStyle(&state, slot, $outlineStyle)
 }
 

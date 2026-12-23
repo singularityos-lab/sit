@@ -193,6 +193,6 @@ fn snapshotLabelRange(&state UiState, &nodes arena<GpuNode>, &scene snapshotScen
     }
     if outline && found {
         var rect = cssNodeBoxes(&style, x + realOf(bounds[0]), y + realOf(bounds[1]), realOf(bounds[2] - bounds[0]), realOf(bounds[3] - bounds[1]))
-        AppendCssOutline(&nodes, &style, &rect, clip)
+        AppendCssOutline(&state, &nodes, &scene, &style, &rect, clip)
     }
 }

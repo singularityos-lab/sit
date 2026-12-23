@@ -296,7 +296,7 @@ fn snapshotCssNodeBox(&state UiState, owner u32, css u32, &nodes arena<GpuNode>,
     var style = cssNodeStyleIn(&state, owner, css)
     var boxes = cssNodeBoxes(&style, realOf(x), realOf(y), realOf(width), realOf(height))
     AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
-    AppendCssBorder(&nodes, &style, &boxes, clip)
+    AppendCssBorder(&state, &nodes, &scene, &style, &boxes, clip)
 }
 
 fn keysymHome() u32 {

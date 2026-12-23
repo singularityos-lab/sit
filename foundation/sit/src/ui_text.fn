@@ -1294,13 +1294,13 @@ fn textDrawUndershoot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
         var style = textNodeStyle(&state, slot, value.undershoot[0])
         var boxes = cssNodeBoxes(&style, realOf(geometry[0]), realOf(geometry[1]), realOf(size), realOf(geometry[3]))
         AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
-        AppendCssBorder(&nodes, &style, &boxes, clip)
+        AppendCssBorder(&state, &nodes, &scene, &style, &boxes, clip)
     }
     if value.scrollOffset < limits[1] {
         var style = textNodeStyle(&state, slot, value.undershoot[1])
         var boxes = cssNodeBoxes(&style, realOf(geometry[0] + geometry[2] - size), realOf(geometry[1]), realOf(size), realOf(geometry[3]))
         AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
-        AppendCssBorder(&nodes, &style, &boxes, clip)
+        AppendCssBorder(&state, &nodes, &scene, &style, &boxes, clip)
     }
 }
 

@@ -1,0 +1,339 @@
+package sit
+
+import reals
+
+/// A border drawn with strokes, kept as a texture while it is in use.
+struct strokedBorder {
+    box RoundedBox
+    widths [4]f32
+    colors [4]Rgba
+    hidden [4]bool
+    style u8
+    scale i32
+    texture PaintableId
+    used u64
+}
+
+struct strokedBorderStore {
+    borders own arena<strokedBorder>
+    clock u64
+}
+
+@threadlocal
+var strokedBorders strokedBorderStore = strokedBorderStore { borders = newArena<strokedBorder>() clock = 0 }
+
+fn strokedBorderLimit() u64 { 48 }
+
+fn sameReals(first [4]f32, second [4]f32) bool {
+    first[0] == second[0] && first[1] == second[1] && first[2] == second[2] && first[3] == second[3]
+}
+
+fn sameStrokedBorder(&first strokedBorder, second strokedBorder) bool {
+    if first.style != second.style || first.scale != second.scale return false
+    if first.box.Width != second.box.Width || first.box.Height != second.box.Height return false
+    if !sameReals(first.box.Widths, second.box.Widths) || !sameReals(first.box.Heights, second.box.Heights) return false
+    if !sameReals(first.widths, second.widths) return false
+    var side usize = 0
+    while side < 4 {
+        if first.hidden[side] != second.hidden[side] || !sameRgba(first.colors[side], second.colors[side]) return false
+        side += 1
+    }
+    true
+}
+
+/// The solid look of the sides that are drawn and transparent for the others.
+fn visibleSides(colors [4]Rgba, hidden [4]bool) [4]Rgba {
+    var shown = colors
+    var side usize = 0
+    while side < 4 {
+        if hidden[side] { shown[side] = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } }
+        side += 1
+    }
+    shown
+}
+
+/// _cairo_ellipsis and its negative form.
+fn ellipseArc(canvas Canvas, x f64, y f64, radiusX f64, radiusY f64, from f64, to f64, negative bool) void {
+    if radiusX <= 0.0 || radiusY <= 0.0 {
+        canvas.LineTo(x, y)
+        return
+    }
+    canvas.Translate(x, y)
+    canvas.Scale(radiusX, radiusY)
+    if negative { canvas.ArcNegative(0.0, 0.0, 1.0, from, to) } else { canvas.Arc(0.0, 0.0, 1.0, from, to) }
+    canvas.Scale(1.0 / radiusX, 1.0 / radiusY)
+    canvas.Translate(-x, -y)
+}
+
+/// An arc of one corner, counted from the top left one clockwise.
+fn cornerArc(canvas Canvas, box RoundedBox, corner usize, from f64, to f64, negative bool) void {
+    const radiusX = f64.From(box.Widths[corner])
+    const radiusY = f64.From(box.Heights[corner])
+    const right = corner == 1 || corner == 2
+    const bottom = corner == 2 || corner == 3
+    const x = if right { f64.From(box.X) + f64.From(box.Width) - radiusX } else { f64.From(box.X) + radiusX }
+    const y = if bottom { f64.From(box.Y) + f64.From(box.Height) - radiusY } else { f64.From(box.Y) + radiusY }
+    ellipseArc(canvas, x, y, radiusX, radiusY, from, to, negative)
+}
+
+fn eighth(count f64) f64 { count * piValue() / 4.0 }
+
+/// The angle at the middle of a side, counted from the top one clockwise.
+fn sideAngle(side usize) f64 {
+    if side == 0 return eighth(6.0)
+    if side == 1 return 0.0
+    if side == 2 return eighth(2.0)
+    eighth(4.0)
+}
+
+fn followingSide(side usize) usize { if side == 3 { 0 } else { side + 1 } }
+
+/// sit_rounded_rect_path.
+fn wholeBoxPath(canvas Canvas, box RoundedBox) void {
+    canvas.NewSubPath()
+    var corner usize = 0
+    while corner < 4 {
+        const start = sideAngle(corner) - eighth(2.0)
+        cornerArc(canvas, box, corner, start, start + eighth(2.0), false)
+        corner += 1
+    }
+    canvas.ClosePath()
+}
+
+/// _sit_rounded_box_path_side.
+fn sidePath(canvas Canvas, box RoundedBox, side usize) void {
+    const middle = sideAngle(side)
+    cornerArc(canvas, box, side, middle - eighth(1.0), middle, false)
+    cornerArc(canvas, box, followingSide(side), middle, middle + eighth(1.0), false)
+}
+
+/// The area between two boxes that belongs to one side, _sit_rounded_box_path_top and the other three.
+fn sideArea(canvas Canvas, outer RoundedBox, inner RoundedBox, side usize, widths [4]f32) void {
+    const after = followingSide(side)
+    var before usize = 3
+    if side > 0 { before = side - 1 }
+    const middle = sideAngle(side)
+    const start = if widths[before] == 0.0 { middle - eighth(2.0) } else { middle - eighth(1.0) }
+    const end = if widths[after] == 0.0 { middle + eighth(2.0) } else { middle + eighth(1.0) }
+    canvas.NewSubPath()
+    cornerArc(canvas, outer, side, start, middle, false)
+    cornerArc(canvas, outer, after, middle, end, false)
+    cornerArc(canvas, inner, after, end, middle, true)
+    cornerArc(canvas, inner, side, middle, start, true)
+    canvas.ClosePath()
+}
+
+/// _sit_rounded_box_guess_length.
+fn sideLength(box RoundedBox, side usize) f64 {
+    const after = followingSide(side)
+    const vertical = side == 1 || side == 3
+    const straight = if vertical {
+        f64.From(box.Height) - f64.From(box.Heights[side]) - f64.From(box.Heights[after])
+    } else { f64.From(box.Width) - f64.From(box.Widths[side]) - f64.From(box.Widths[after]) }
+    straight + piValue() * 0.125 * (f64.From(box.Widths[side]) + f64.From(box.Heights[side]) + f64.From(box.Widths[after]) + f64.From(box.Heights[after]))
+}
+
+fn nearestWhole(value f64) f64 { reals.Floor(value + 0.5) }
+
+/// set_stroke_style of sitrenderborder.c.
+fn setBorderStroke(canvas Canvas, width f64, style u8, length f64) void {
+    canvas.SetLineWidth(width)
+    if style == 5 {
+        const count = nearestWhole(0.5 * length / width)
+        const step = if count > 0.0 { length / count } else { 2.0 }
+        canvas.SetDash([0.0, step], 0.0)
+        canvas.SetLineCap(.Round)
+        canvas.SetLineJoin(.Round)
+        return
+    }
+    const parts = length / width
+    var dash = width
+    if parts != nearestWhole(parts) {
+        const count = nearestWhole(parts / 3.0)
+        dash = if count > 0.0 { length / 3.0 / count } else { 1.0 }
+    }
+    canvas.SetDash([dash, 2.0 * dash], 0.0)
+    canvas.SetLineCap(.Square)
+    canvas.SetLineJoin(.Miter)
+}
+
+fn setBorderColor(canvas Canvas, color Rgba) void { canvas.SetSourceRgba(color.Red, color.Green, color.Blue, color.Alpha) }
+
+/// render_frame_stroke of sitrenderborder.c, for a box at the origin.
+fn strokeBorder(canvas Canvas, border strokedBorder) void {
+    const widths = border.widths
+    const colors = border.colors
+    const middle = shrinkRoundedBox(border.box, [widths[0] / 2.0, widths[1] / 2.0, widths[2] / 2.0, widths[3] / 2.0])
+    const sameColors = sameRgba(colors[0], colors[1]) && sameRgba(colors[0], colors[2]) && sameRgba(colors[0], colors[3])
+    const sameWidths = widths[0] == widths[1] && widths[0] == widths[2] && widths[0] == widths[3]
+    const complete = !border.hidden[0] && !border.hidden[1] && !border.hidden[2] && !border.hidden[3]
+    if sameColors && sameWidths && complete {
+        wholeBoxPath(canvas, middle)
+        setBorderColor(canvas, colors[0])
+        setBorderStroke(canvas, f64.From(widths[0]), border.style, sideLength(middle, 0) + sideLength(middle, 1) + sideLength(middle, 2) + sideLength(middle, 3))
+        canvas.Stroke()
+        return
+    }
+    const inner = shrinkRoundedBox(border.box, widths)
+    var side usize = 0
+    while side < 4 {
+        if !border.hidden[side] && widths[side] > 0.0 {
+            canvas.Save()
+            sideArea(canvas, border.box, inner, side, widths)
+            canvas.Clip()
+            sidePath(canvas, middle, side)
+            setBorderColor(canvas, colors[side])
+            setBorderStroke(canvas, f64.From(widths[side]), border.style, sideLength(middle, side))
+            canvas.Stroke()
+            canvas.Restore()
+        }
+        side += 1
+    }
+}
+
+fn knownStrokedBorder(wanted strokedBorder) Option<PaintableId> {
+    strokedBorders.Edit(fn(&store strokedBorderStore) Option<PaintableId> capture(wanted) {
+        store.clock += 1
+        const now = store.clock
+        var found Option<PaintableId> = .None
+        var index u64 = 0
+        while index < store.borders.len() && found.IsNone() {
+            found = editArena<strokedBorder, Option<PaintableId>>(&store.borders, index, fn(&kept strokedBorder) Option<PaintableId> capture(wanted, now) {
+                if !sameStrokedBorder(&kept, wanted) return .None
+                kept.used = now
+                .Some(kept.texture)
+            })
+            index += 1
+        }
+        found
+    })
+}
+
+/// Keeps a border and gives back the texture that made room for it.
+fn keepStrokedBorder(made strokedBorder) Option<PaintableId> {
+    strokedBorders.Edit(fn(&store strokedBorderStore) Option<PaintableId> capture(made) {
+        var added = made
+        added.used = store.clock
+        if store.borders.len() < strokedBorderLimit() {
+            discard store.borders.add(added)
+            return .None
+        }
+        var oldest u64 = 0
+        var oldestUse = store.clock
+        var index u64 = 0
+        while index < store.borders.len() {
+            const used = visitArena<strokedBorder, u64>(&store.borders, index, fn(kept strokedBorder) u64 { kept.used })
+            if used < oldestUse {
+                oldest = index
+                oldestUse = used
+            }
+            index += 1
+        }
+        .Some(editArena<strokedBorder, PaintableId>(&store.borders, oldest, fn(&kept strokedBorder) PaintableId capture(added) {
+            const texture = kept.texture
+            kept = added
+            texture
+        }))
+    })
+}
+
+/// snapshot_frame_stroke: a dotted or dashed border as a texture over the box.
+fn appendStrokedBorder(
+    &state UiState, &nodes arena<GpuNode>, &scene snapshotScene, box RoundedBox, widths [4]f32, colors [4]Rgba, hidden [4]bool, style u8, clip NodeClip
+) void {
+    const width = f64.From(box.Width)
+    const height = f64.From(box.Height)
+    if width <= 0.0 || height <= 0.0 return
+    const scale = largerInt(ceilInt(scene.scale), 1)
+    var placed = box
+    placed.X = 0.0
+    placed.Y = 0.0
+    const border = strokedBorder { box = placed widths = widths colors = colors hidden = hidden style = style scale = scale texture = noPaintableId() used = 0 }
+    const texture = match knownStrokedBorder(border) {
+        Some(kept): kept
+        None: {
+            const pixelWidth = ceilInt(width * realOf(scale))
+            const pixelHeight = ceilInt(height * realOf(scale))
+            const surface = NewImageSurface(pixelWidth, pixelHeight)
+            const canvas = NewCanvas(surface)
+            canvas.Scale(realOf(pixelWidth) / width, realOf(pixelHeight) / height)
+            strokeBorder(canvas, border)
+            const surfaceId = surface.id
+            const surfaceGeneration = surface.generation
+            var pixels = canvases.Edit(fn(&store canvasStore) own texturePixels capture(surfaceId, surfaceGeneration) {
+                surfaceTexturePixels(&store, surfaceId, surfaceGeneration)
+            })
+            const made = createTexture(&state, $pixels, false)
+            retainPaintable(&state, made)
+            var added = border
+            added.texture = made
+            const finished = added
+            match keepStrokedBorder(finished) {
+                Some(old): { releasePaintable(&state, old) }
+                None: {}
+            }
+            made
+        }
+    }
+    snapshotPaintable(&state, texture, &nodes, &scene, clip, placementAt(f64.From(box.X), f64.From(box.Y)), width, height, colors[0])
+}
+
+/// snapshot_border of sitrenderborder.c: every border style, side by side.
+fn appendBorderStyles(
+    &state UiState, &nodes arena<GpuNode>, &scene snapshotScene, box RoundedBox, widths [4]f32, given [4]Rgba, styles [4]u8, clip NodeClip
+) void {
+    if styles[0] <= 1 && styles[1] <= 1 && styles[2] <= 1 && styles[3] <= 1 {
+        AppendBorder(&nodes, box, widths, given, clip)
+        return
+    }
+    var colors = given
+    var hidden [4]bool = [false, false, false, false]
+    var side usize = 0
+    while side < 4 {
+        const style = styles[side]
+        const lighter = side == 0 || side == 3
+        if hidden[side] || widths[side] < 0.0009765625 {
+            side += 1
+            continue
+        }
+        if (style == 2 && !lighter) || (style == 3 && lighter) { colors[side] = shadeRgba(colors[side], 1.8) }
+        if style == 5 || style == 6 {
+            var others = hidden
+            var index usize = 0
+            while index < 4 {
+                if styles[index] == style { hidden[index] = true } else { others[index] = true }
+                index += 1
+            }
+            appendStrokedBorder(&state, &nodes, &scene, box, widths, colors, others, style, clip)
+        }
+        if style == 7 {
+            var others = hidden
+            var index usize = 0
+            while index < 4 {
+                if styles[index] == 7 { hidden[index] = true } else { others[index] = true }
+                index += 1
+            }
+            const third [4]f32 = [widths[0] / 3.0, widths[1] / 3.0, widths[2] / 3.0, widths[3] / 3.0]
+            const shown = visibleSides(colors, others)
+            AppendBorder(&nodes, box, third, shown, clip)
+            AppendBorder(&nodes, shrinkRoundedBox(box, [third[0] * 2.0, third[1] * 2.0, third[2] * 2.0, third[3] * 2.0]), third, shown, clip)
+        }
+        if style == 8 || style == 9 {
+            var others = hidden
+            var inside = colors
+            var index usize = 0
+            while index < 4 {
+                const upper = index == 0 || index == 3
+                if upper != (styles[index] == 9) { inside[index] = shadeRgba(inside[index], 1.8) } else { colors[index] = shadeRgba(colors[index], 1.8) }
+                if styles[index] == 8 || styles[index] == 9 { hidden[index] = true } else { others[index] = true }
+                index += 1
+            }
+            const half [4]f32 = [widths[0] / 2.0, widths[1] / 2.0, widths[2] / 2.0, widths[3] / 2.0]
+            AppendBorder(&nodes, box, half, visibleSides(colors, others), clip)
+            AppendBorder(&nodes, shrinkRoundedBox(box, half), half, visibleSides(inside, others), clip)
+        }
+        side += 1
+    }
+    if hidden[0] && hidden[1] && hidden[2] && hidden[3] return
+    AppendBorder(&nodes, box, widths, visibleSides(colors, hidden), clip)
+}
