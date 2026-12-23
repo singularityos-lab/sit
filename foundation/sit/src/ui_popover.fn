@@ -288,7 +288,7 @@ fn roundedInt(value f64) i32 {
 
 /// The border widths of a CSS style, top, right, bottom, left, truncated as gtk_css_number_value_get is.
 fn styleBorderInts(&style cssStyle) [4]i32 {
-    [wholeInt(style.borderWidth.top), wholeInt(style.borderWidth.right), wholeInt(style.borderWidth.bottom), wholeInt(style.borderWidth.left)]
+    [wholeInt(cssEffectiveBorderWidth(style.borderStyles.top, style.borderWidth.top)), wholeInt(cssEffectiveBorderWidth(style.borderStyles.right, style.borderWidth.right)), wholeInt(cssEffectiveBorderWidth(style.borderStyles.bottom, style.borderWidth.bottom)), wholeInt(cssEffectiveBorderWidth(style.borderStyles.left, style.borderWidth.left))]
 }
 
 /// The border box of slot in the coordinates of the surface it draws into.

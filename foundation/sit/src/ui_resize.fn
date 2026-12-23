@@ -63,10 +63,10 @@ fn wholeOf(value f64) i32 {
 fn windowResizeHandle(&state UiState, window u32) windowBorder {
     var handle = withStyle<windowBorder>(&state, window, fn(&style cssStyle) windowBorder {
         windowBorder {
-            top = wholeOf(style.borderWidth.top) + wholeOf(style.padding.top)
-            right = wholeOf(style.borderWidth.right) + wholeOf(style.padding.right)
-            bottom = wholeOf(style.borderWidth.bottom) + wholeOf(style.padding.bottom)
-            left = wholeOf(style.borderWidth.left) + wholeOf(style.padding.left)
+            top = wholeOf(cssEffectiveBorderWidth(style.borderStyles.top, style.borderWidth.top)) + wholeOf(style.padding.top)
+            right = wholeOf(cssEffectiveBorderWidth(style.borderStyles.right, style.borderWidth.right)) + wholeOf(style.padding.right)
+            bottom = wholeOf(cssEffectiveBorderWidth(style.borderStyles.bottom, style.borderWidth.bottom)) + wholeOf(style.padding.bottom)
+            left = wholeOf(cssEffectiveBorderWidth(style.borderStyles.left, style.borderWidth.left)) + wholeOf(style.padding.left)
         }
     })
     const shadowed = readWidget<bool>(&state, window, fn(node widgetNode) bool { node.useClientShadow })

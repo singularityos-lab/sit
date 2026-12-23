@@ -1668,7 +1668,7 @@ fn notebookShortcutMenuPopup() u8 {
 }
 
 fn notebookKpOf(keyval u32) u32 {
-    keyval - keyvalLeft() + keyvalKpLeft()
+    keyval + keyvalKpLeft() - keyvalLeft()
 }
 
 /// gtk_notebook_class_init: the bindings of select-page, focus-tab, menu.popup, change-current-page,
