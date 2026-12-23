@@ -320,7 +320,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
         id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, language, font.gravity)
     }
     if !emoji && font.fontPath == "" {
-        family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
+        family = fallbackFamily(&state, font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
         if family == "" || family == font.family return primary
         id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity)
     }

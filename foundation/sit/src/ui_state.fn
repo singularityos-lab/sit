@@ -43,6 +43,8 @@ struct UiState {
     measures own arena<own arena<measureEntry>>
     faces own arena<own textFace>
     faceKeys nameIndex
+    /// The fontconfig sets of fallback fonts by font description.
+    sortedFonts nameIndex
     gridRuns own gridStore
     /// Faces are matched without hinting, for text laid out at the size of the page.
     typesetting bool = false
@@ -167,6 +169,7 @@ fn newUiState() UiState {
         measures = measures
         faces = newArena<own textFace>()
         faceKeys = newNameIndex()
+        sortedFonts = newNameIndex()
         gridRuns = newGridStore()
         atlas = NewGlyphAtlas(AtlasSize())
         quitRequested = false

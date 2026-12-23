@@ -2,6 +2,7 @@ package sit
 
 import reals
 import std.bytes
+import std.format
 import std.text
 
 @layout(c)
@@ -533,9 +534,9 @@ extern c fn fcSortedSetDestroyNative(set *void) void as FcFontSetDestroy
 fn fontFormatSupported(font *void) bool {
     // SAFETY: the callers pass a live pattern, which owns the format text that is copied here.
     unsafe {
-        var format = null<*u8>()
-        if fcPatternGetStringNative(font, cString("fontformat"), 0, addressOf(format)) != 0 return false
-        const name = wlTextAt(u64.From(pointerAddress(format)))
+        var kind = null<*u8>()
+        if fcPatternGetStringNative(font, cString("fontformat"), 0, addressOf(kind)) != 0 return false
+        const name = wlTextAt(u64.From(pointerAddress(kind)))
         return name == "TrueType" || name == "CFF"
     }
 }
@@ -876,22 +877,21 @@ fn fontHasLatin(font *void) bool {
     true
 }
 
-fn fallbackFamily(family String, weight u32, italic bool, code u32, stretch i32, language String) String {
+/// The fonts for a description sorted as pango_fc_fontset does, without asking for a character; the address of the
+/// FcFontSet, which stays alive with the state, or zero.
+fn sortedFonts(&state UiState, family String, weight u32, italic bool, stretch i32, language String) u64 {
+    const key = format.I32(stretch) + "|" + language + "|" + format.U32(weight) + "|" + (if italic { "1" } else { "0" }) + "|" + family
+    match nameIndexFind(&state.sortedFonts, key) {
+        Some(address): { return address }
+        None: {}
+    }
     const name = wlCString(family)
     const lang = wlCString(language)
-    var chosen = ""
-    // SAFETY: strings outlive the pattern and the family is copied before the match is freed.
+    var address u64 = 0
+    // SAFETY: the strings outlive the pattern, which is destroyed here; the sorted set belongs to the caller.
     unsafe {
         const pattern = fcPatternCreateNative()
-        if isNull(pattern) return ""
-        const charset = fcCharSetCreateNative()
-        if isNull(charset) {
-            fcPatternDestroyNative(pattern)
-            return ""
-        }
-        discard fcCharSetAddCharNative(charset, code)
-        discard fcPatternAddCharSetNative(pattern, cString("charset"), charset)
-        fcCharSetDestroyNative(charset)
+        if isNull(pattern) return 0
         discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
         discard fcPatternAddDoubleNative(pattern, cString("weight"), fcWeightFromOpenTypeNative(f64.From(weight)))
         discard fcPatternAddIntegerNative(pattern, cString("width"), stretch)
@@ -901,14 +901,33 @@ fn fallbackFamily(family String, weight u32, italic bool, code u32, stretch i32,
         }
         discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
         fcDefaultSubstituteNative(pattern)
-        const matched = matchShapedFont(null<*void>(), pattern, code)
+        var result i32 = 0
+        address = u64.From(pointerAddress(fcFontSortNative(null<*void>(), pattern, 1, null<**void>(), addressOf(result))))
         fcPatternDestroyNative(pattern)
-        if isNull(matched) return ""
-        var selected = null<*u8>()
-        if fcPatternGetStringNative(matched, cString("family"), 0, addressOf(selected)) == 0 {
-            chosen = wlTextAt(u64.From(pointerAddress(selected)))
-        }
-        fcPatternDestroyNative(matched)
     }
-    chosen
+    nameIndexSet(&state.sortedFonts, key, address)
+    address
+}
+
+/// The family of the first sorted font that has a character, as pango_fc_fontset_get_font picks it; empty when none has.
+fn fallbackFamily(&state UiState, family String, weight u32, italic bool, code u32, stretch i32, language String) String {
+    const address = sortedFonts(&state, family, weight, italic, stretch, language)
+    if address == 0 return ""
+    // SAFETY: the set lives as long as the state; it starts with its count and its room, followed by the pointer to
+    // the fonts, and the family is copied.
+    unsafe {
+        const sorted = pointerFromAddress<*void>(usize.From(address))
+        const count = usize.From(*pointerCast<*i32>(sorted)) else { 0 }
+        const fonts = *(pointerCast<***void>(sorted) + 1)
+        var index usize = 0
+        while index < count {
+            const font = *(fonts + index)
+            index += 1
+            if !fontFormatSupported(font) || !patternCovers(font, code) continue
+            var selected = null<*u8>()
+            if fcPatternGetStringNative(font, cString("family"), 0, addressOf(selected)) != 0 continue
+            return wlTextAt(u64.From(pointerAddress(selected)))
+        }
+    }
+    ""
 }
