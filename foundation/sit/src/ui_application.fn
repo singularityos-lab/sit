@@ -1049,6 +1049,11 @@ struct Application implements IsActionGroup, IsApplication {
         })
     }
 
+    /// Tells whether Quit was called, for a loop nested in the application loop.
+    fn Quitting(self) bool {
+        ui.Edit(fn(&state UiState) bool { state.objects.application.mustQuit })
+    }
+
     /// g_application_activate.
     fn Activate(self) void {
         applicationActivate()

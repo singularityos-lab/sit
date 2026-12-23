@@ -362,6 +362,18 @@ struct Layout {
         self.GetLineCount()
     }
 
+    /// pango_layout_get_unknown_glyphs_count: the characters no font can draw.
+    fn GetUnknownGlyphsCount(&self) i32 {
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) i32 capture(&pending) {
+            const taken = replace pending with .None else { return 0 }
+            var spec = taken
+            const built = buildCanvasLayout(&state, &spec)
+            const count = i32.From(built.layout.unknownGlyphs) else { 0 }
+            count
+        })
+    }
+
     fn GetLineCount(&self) i32 {
         var pending Option<layoutSpec> = .Some(self.spec())
         ui.Edit(fn(&state UiState) i32 capture(&pending) {

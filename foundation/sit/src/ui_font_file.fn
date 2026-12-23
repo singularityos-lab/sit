@@ -53,3 +53,10 @@ fn SetLabelFontFile(label Label, file FontFile, points f64) void {
         node.labelAttrs.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .FontDesc(text.Copy(description)) })
     })
 }
+
+methods Layout {
+    /// Lays the text out with a private font file instead of the desktop fonts; the description keeps its size.
+    fn SetFontFile(&self, file FontFile) void {
+        self.fontPath = text.Copy(file.path)
+    }
+}

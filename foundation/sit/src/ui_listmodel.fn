@@ -537,6 +537,17 @@ struct ListStore implements IsListModel {
         storeSplice(self.handle, position, nRemovals, $items)
     }
 
+    /// Splice with count items that make returns, for additions known only at run time.
+    fn SpliceWith(self, position u32, nRemovals u32, count u32, make fn(u32) ModelItem) void {
+        var items = newArena<ModelItem>()
+        var index u32 = 0
+        while index < count {
+            discard items.add(make(index))
+            index += 1
+        }
+        storeSplice(self.handle, position, nRemovals, $items)
+    }
+
     /// g_list_store_find: the first position holding item.
     fn Find(self, item ModelItem) Option<u32> {
         const handle = self.handle
