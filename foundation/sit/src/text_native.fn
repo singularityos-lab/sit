@@ -520,6 +520,53 @@ struct fontFile {
     index i32
 }
 
+extern c fn fcFontSortNative(config *void, pattern *void, trim i32, charset **void, result *i32) *void as FcFontSort
+extern c fn fcFontRenderPrepareNative(config *void, pattern *void, font *void) *void as FcFontRenderPrepare
+extern c fn fcSortedSetDestroyNative(set *void) void as FcFontSetDestroy
+
+/// pango_fc_is_supported_font_format: only TrueType and CFF fonts can be shaped.
+fn fontFormatSupported(font *void) bool {
+    // SAFETY: the callers pass a live pattern, which owns the format text that is copied here.
+    unsafe {
+        var format = null<*u8>()
+        if fcPatternGetStringNative(font, cString("fontformat"), 0, addressOf(format)) != 0 return false
+        const name = wlTextAt(u64.From(pointerAddress(format)))
+        return name == "TrueType" || name == "CFF"
+    }
+}
+
+/// The best font for a substituted pattern that can be shaped and, when code is not zero, has that character.
+fn matchShapedFont(config *void, pattern *void, code u32) *void {
+    // SAFETY: the config and the pattern are live; the caller destroys the returned pattern and the sorted set goes here;
+    // an FcFontSet starts with its count and its room, followed by the pointer to the fonts.
+    unsafe {
+        var result i32 = 0
+        const first = fcFontMatchNative(config, pattern, addressOf(result))
+        if isNull(first) || fontFormatSupported(first) return first
+        const sorted = fcFontSortNative(config, pattern, 0, null<**void>(), addressOf(result))
+        if isNull(sorted) return first
+        const count = usize.From(*pointerCast<*i32>(sorted)) else { 0 }
+        const fonts = *(pointerCast<***void>(sorted) + 1)
+        var index usize = 0
+        while index < count {
+            const font = *(fonts + index)
+            index += 1
+            if !fontFormatSupported(font) continue
+            if code != 0 {
+                var coverage = null<*void>()
+                if fcPatternGetCharSetNative(font, cString("charset"), 0, addressOf(coverage)) != 0 || fcCharSetHasCharNative(coverage, code) == 0 continue
+            }
+            const prepared = fcFontRenderPrepareNative(config, pattern, font)
+            if isNull(prepared) continue
+            fcSortedSetDestroyNative(sorted)
+            fcPatternDestroyNative(first)
+            return prepared
+        }
+        fcSortedSetDestroyNative(sorted)
+        return first
+    }
+}
+
 fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
     matchFontPattern(family, weight, italic, 100, "")
 }
@@ -577,8 +624,7 @@ fn matchFontPatternIn(family String, weight f64, italic bool, stretch i32, langu
         }
         discard fcConfigSubstituteNative(config, pattern, 0)
         fcDefaultSubstituteNative(pattern)
-        var result i32 = 0
-        const matched = fcFontMatchNative(config, pattern, addressOf(result))
+        const matched = matchShapedFont(config, pattern, glyph)
         fcPatternDestroyNative(pattern)
         if !isNull(config) { fcConfigDestroyNative(config) }
         if isNull(matched) return .None
@@ -824,8 +870,7 @@ fn fallbackFamily(family String, weight u32, italic bool, code u32, stretch i32,
         }
         discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
         fcDefaultSubstituteNative(pattern)
-        var result i32 = 0
-        const matched = fcFontMatchNative(null<*void>(), pattern, addressOf(result))
+        const matched = matchShapedFont(null<*void>(), pattern, code)
         fcPatternDestroyNative(pattern)
         if isNull(matched) return ""
         var selected = null<*u8>()
