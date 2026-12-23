@@ -121,7 +121,7 @@ fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
             var parent = takeStyle(&state, slot)
             var style = computeUiStyle(&state, link.css, &parent)
             restoreStyle(&state, slot, $parent)
-            snapshotLabelRange(&state, &nodes, &scene, clip, geometry, &placed, &runs, &style, link.start, link.end, false)
+            snapshotLabelRange(&state, slot, &nodes, &scene, clip, geometry, &placed, &runs, &style, link.start, link.end, false)
         }
     }
     match focused {
@@ -132,7 +132,7 @@ fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
                 var parent = takeStyle(&state, slot)
                 var style = computeUiStyle(&state, link.css, &parent)
                 restoreStyle(&state, slot, $parent)
-                snapshotLabelRange(&state, &nodes, &scene, clip, geometry, &placed, &runs, &style, link.start, link.end, true)
+                snapshotLabelRange(&state, slot, &nodes, &scene, clip, geometry, &placed, &runs, &style, link.start, link.end, true)
             }
         }
     }
@@ -151,10 +151,36 @@ fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         return
     }
     var style = textNodeStyle(&state, slot, css)
-    snapshotLabelRange(&state, &nodes, &scene, clip, geometry, &placed, &runs, &style, first, last, false)
+    snapshotLabelRange(&state, slot, &nodes, &scene, clip, geometry, &placed, &runs, &style, first, last, false)
 }
 
-fn snapshotLabelRange(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, &placed labelPlaced, &runs arena<labelRun>, &style cssStyle, first u32, last u32, outline bool) void {
+/// The width set on the layout of a label in pango units, or -1 when its text neither wraps nor is shortened.
+fn labelSetWidth(&state UiState, slot u32, width i32) i64 {
+    const node = nodeOf(&state, slot)
+    if node.wrap || node.ellipsize != 0 return i64.From(width) * pangoScale()
+    -1
+}
+
+/// The space beside the text of each line that pango_layout_line_get_x_ranges adds to a range that goes on
+/// before the line or after it, as left, top, right and bottom in pixels.
+fn labelRangeSides(&layout textLayout, first u32, last u32, width i64) own arena<[4]i32> {
+    var sides = newArena<[4]i32>()
+    var row u64 = 0
+    while row < layout.lines.len() {
+        const line = labelLineAt(&layout, row)
+        row += 1
+        if last < line.start || first > line.end continue
+        const top = roundPixels(line.y)
+        const bottom = roundPixels(line.y + line.height)
+        const before = if line.rtl { last > line.end } else { first < line.start }
+        const after = if line.rtl { first < line.start } else { last > line.end }
+        if before && line.x > 0 { discard sides.add([0, top, roundPixels(line.x), bottom]) }
+        if after && line.x + line.width < width { discard sides.add([roundPixels(line.x + line.width), top, roundPixels(width), bottom]) }
+    }
+    sides
+}
+
+fn snapshotLabelRange(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, &placed labelPlaced, &runs arena<labelRun>, &style cssStyle, first u32, last u32, outline bool) void {
     const x = realOf(geometry[0]) + placed.x
     const y = realOf(geometry[1]) + placed.y
     var bounds [4]i32 = [0, 0, 0, 0]
@@ -190,6 +216,18 @@ fn snapshotLabelRange(&state UiState, &nodes arena<GpuNode>, &scene snapshotScen
         AppendCssBackground(&state, &nodes, &scene, &style, &boxes, area)
         const raster = scene.raster
         drawLabelRuns(&state, &nodes, &placed.layout, &runs, area, raster, .Some(style.color))
+    }
+    var sides = labelRangeSides(&placed.layout, first, last, labelSetWidth(&state, slot, geometry[2]))
+    index = 0
+    while index < sides.len() {
+        const side = visitArena<[4]i32, [4]i32>(&sides, index, fn(item [4]i32) [4]i32 { item })
+        index += 1
+        if outline {
+            if found { bounds = [smallerInt(bounds[0], side[0]), smallerInt(bounds[1], side[1]), largerInt(bounds[2], side[2]), largerInt(bounds[3], side[3])] }
+            continue
+        }
+        const area = textClipRect(clip, x + realOf(side[0]), y + realOf(side[1]), realOf(side[2] - side[0]), realOf(side[3] - side[1]))
+        AppendCssBackground(&state, &nodes, &scene, &style, &boxes, area)
     }
     if outline && found {
         var rect = cssNodeBoxes(&style, x + realOf(bounds[0]), y + realOf(bounds[1]), realOf(bounds[2] - bounds[0]), realOf(bounds[3] - bounds[1]))
