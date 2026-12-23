@@ -26,12 +26,18 @@ fn windowCloseRequestDefault(id WidgetId) bool {
 fn windowEmitCloseRequest(id WidgetId) bool {
     const busy = widgetBool(id, fn(node widgetNode) bool { node.inCloseRequest })
     if busy return true
-    widgetSet(id, fn(&node widgetNode) void { node.inCloseRequest = true })
+    changeWidget(id, .Nothing, fn(&node widgetNode) bool {
+        node.inCloseRequest = true
+        true
+    })
     var handled = emitEach(id, eventCloseRequest(), closeRequestHandler)
     if !handled {
         handled = windowCloseRequestDefault(id)
     }
-    widgetSet(id, fn(&node widgetNode) void { node.inCloseRequest = false })
+    changeWidget(id, .Nothing, fn(&node widgetNode) bool {
+        node.inCloseRequest = false
+        true
+    })
     handled
 }
 

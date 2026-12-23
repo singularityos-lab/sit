@@ -27,6 +27,29 @@ fn widgetDo(id WidgetId, work fn(&UiState, u32) void) void {
     flushStateChanges()
 }
 
+/// What a property change asks of the next frame.
+enum widgetEffect {
+    Nothing
+    Draw
+    Resize
+}
+
+/// Changes a property of the node of id; the effect is queued only when change reports a new value.
+fn changeWidget(id WidgetId, effect widgetEffect, change fn(&widgetNode) bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, effect, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        const changed = change(&node)
+        restoreWidget(&state, slot, $node)
+        if !changed return
+        match effect {
+            Nothing: {}
+            Draw: { queueDrawOf(&state, slot) }
+            Resize: { queueResize(&state, slot) }
+        }
+    })
+}
+
 /// Changes the node of id and queues its resize.
 fn widgetSet(id WidgetId, change fn(&widgetNode) void) void {
     ui.Edit(fn(&state UiState) void capture(id, change) {
@@ -116,8 +139,10 @@ fn widgetMargin(id WidgetId, side usize) i32 {
 }
 
 fn setWidgetMargin(id WidgetId, side usize, margin i32) void {
-    widgetSet(id, fn(&node widgetNode) void capture(side, margin) {
+    changeWidget(id, .Resize, fn(&node widgetNode) bool capture(side, margin) {
+        if node.margin[side] == margin return false
         node.margin[side] = margin
+        true
     })
 }
 
@@ -456,7 +481,11 @@ contract Widget {
     }
 
     fn SetHalign(self, align Align) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(align) { node.halign = align })
+        changeWidget(self.Id(), .Resize, fn(&node widgetNode) bool capture(align) {
+            if node.halign == align return false
+            node.halign = align
+            true
+        })
     }
 
     fn GetHalign(self) Align {
@@ -464,7 +493,11 @@ contract Widget {
     }
 
     fn SetValign(self, align Align) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(align) { node.valign = align })
+        changeWidget(self.Id(), .Resize, fn(&node widgetNode) bool capture(align) {
+            if node.valign == align return false
+            node.valign = align
+            true
+        })
     }
 
     fn GetValign(self) Align {
@@ -582,14 +615,16 @@ contract Widget {
     }
 
     fn SetSizeRequest(self, width i32, height i32) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(width, height) {
+        changeWidget(self.Id(), .Resize, fn(&node widgetNode) bool capture(width, height) {
+            if node.widthRequest == width && node.heightRequest == height return false
             node.widthRequest = width
             node.heightRequest = height
+            true
         })
     }
 
     fn SetOpacity(self, opacity f64) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(opacity) {
+        changeWidget(self.Id(), .Draw, fn(&node widgetNode) bool capture(opacity) {
             var clamped = opacity
             if clamped < 0.0 {
                 clamped = 0.0
@@ -597,7 +632,9 @@ contract Widget {
             if clamped > 1.0 {
                 clamped = 1.0
             }
+            if node.opacity == clamped return false
             node.opacity = clamped
+            true
         })
     }
 
@@ -631,7 +668,11 @@ contract Widget {
     }
 
     fn SetOverflow(self, overflow Overflow) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(overflow) { node.overflow = overflow })
+        changeWidget(self.Id(), .Draw, fn(&node widgetNode) bool capture(overflow) {
+            if node.overflow == overflow return false
+            node.overflow = overflow
+            true
+        })
     }
 
     fn GetOverflow(self) Overflow {
@@ -717,7 +758,11 @@ contract Widget {
     }
 
     fn SetCanFocus(self, canFocus bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(canFocus) { node.canFocus = canFocus })
+        changeWidget(self.Id(), .Nothing, fn(&node widgetNode) bool capture(canFocus) {
+            if node.canFocus == canFocus return false
+            node.canFocus = canFocus
+            true
+        })
     }
 
     fn GetCanFocus(self) bool {
@@ -727,11 +772,19 @@ contract Widget {
     /// Handles ::keynav-failed for direction: the focus stays and the error bell is not rung.
     fn SetKeynavFailedHandled(self, direction DirectionType) void {
         const bit = keynavDirectionBit(direction)
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(bit) { node.keynavHandled = node.keynavHandled | bit })
+        changeWidget(self.Id(), .Nothing, fn(&node widgetNode) bool capture(bit) {
+            if (node.keynavHandled & bit) == bit return false
+            node.keynavHandled = node.keynavHandled | bit
+            true
+        })
     }
 
     fn SetFocusOnClick(self, focusOnClick bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(focusOnClick) { node.focusOnClick = focusOnClick })
+        changeWidget(self.Id(), .Nothing, fn(&node widgetNode) bool capture(focusOnClick) {
+            if node.focusOnClick == focusOnClick return false
+            node.focusOnClick = focusOnClick
+            true
+        })
         menuButtonFocusOnClickChanged(self.Id())
     }
 
@@ -792,7 +845,11 @@ contract Widget {
     }
 
     fn SetCanTarget(self, canTarget bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(canTarget) { node.canTarget = canTarget })
+        changeWidget(self.Id(), .Draw, fn(&node widgetNode) bool capture(canTarget) {
+            if node.canTarget == canTarget return false
+            node.canTarget = canTarget
+            true
+        })
     }
 
     fn GetCanTarget(self) bool {

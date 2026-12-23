@@ -144,7 +144,11 @@ struct Box implements Widget, Orientable {
     }
 
     fn SetSpacing(self, spacing i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(spacing) { node.spacing = spacing })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(spacing) {
+            if node.spacing == spacing return false
+            node.spacing = spacing
+            true
+        })
     }
 
     fn GetSpacing(self) i32 {
@@ -189,7 +193,11 @@ struct Box implements Widget, Orientable {
     }
 
     fn SetHomogeneous(self, homogeneous bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.homogeneous = homogeneous })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(homogeneous) {
+            if node.homogeneous == homogeneous return false
+            node.homogeneous = homogeneous
+            true
+        })
     }
 
     fn GetHomogeneous(self) bool {
@@ -313,7 +321,11 @@ struct Label implements Widget {
     }
 
     fn SetXalign(self, xalign f32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(xalign) { node.xalign = xalign })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(xalign) {
+            if node.xalign == xalign return false
+            node.xalign = xalign
+            true
+        })
     }
 
     fn GetXalign(self) f32 {
@@ -322,7 +334,11 @@ struct Label implements Widget {
     }
 
     fn SetYalign(self, yalign f32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(yalign) { node.yalign = yalign })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(yalign) {
+            if node.yalign == yalign return false
+            node.yalign = yalign
+            true
+        })
     }
 
     fn GetYalign(self) f32 {
@@ -331,7 +347,11 @@ struct Label implements Widget {
     }
 
     fn SetWrap(self, wrap bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(wrap) { node.wrap = wrap })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(wrap) {
+            if node.wrap == wrap return false
+            node.wrap = wrap
+            true
+        })
     }
 
     fn GetWrap(self) bool {
@@ -339,23 +359,43 @@ struct Label implements Widget {
     }
 
     fn SetEllipsize(self, mode EllipsizeMode) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(mode) { node.ellipsize = ellipsizeCode(mode) })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(mode) {
+            if node.ellipsize == ellipsizeCode(mode) return false
+            node.ellipsize = ellipsizeCode(mode)
+            true
+        })
     }
 
     fn SetWidthChars(self, chars i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(chars) { node.widthChars = chars })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(chars) {
+            if node.widthChars == chars return false
+            node.widthChars = chars
+            true
+        })
     }
 
     fn SetMaxWidthChars(self, chars i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(chars) { node.maxWidthChars = chars })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(chars) {
+            if node.maxWidthChars == chars return false
+            node.maxWidthChars = chars
+            true
+        })
     }
 
     fn SetJustify(self, justify Justification) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(justify) { node.justify = justificationCode(justify) })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(justify) {
+            if node.justify == justificationCode(justify) return false
+            node.justify = justificationCode(justify)
+            true
+        })
     }
 
     fn SetLines(self, lines i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(lines) { node.lines = lines })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(lines) {
+            if node.lines == lines return false
+            node.lines = lines
+            true
+        })
     }
 
     fn SetWrapMode(self, mode WrapMode) void {
@@ -364,7 +404,11 @@ struct Label implements Widget {
             WordChar: wrapWordChar()
             _: wrapWord()
         }
-        widgetSet(self.id, fn(&node widgetNode) void capture(code) { node.wrapMode = code })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(code) {
+            if node.wrapMode == code return false
+            node.wrapMode = code
+            true
+        })
     }
 
     fn SetNaturalWrapMode(self, mode NaturalWrapMode) void {
@@ -373,7 +417,11 @@ struct Label implements Widget {
             None: 1
             Word: 2
         }
-        widgetSet(self.id, fn(&node widgetNode) void capture(code) { node.naturalWrapMode = code })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(code) {
+            if node.naturalWrapMode == code return false
+            node.naturalWrapMode = code
+            true
+        })
     }
 
     fn GetSelectable(self) bool {
@@ -420,7 +468,11 @@ struct Label implements Widget {
     }
 
     fn SetSingleLineMode(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.singleLineMode = setting })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(setting) {
+            if node.singleLineMode == setting return false
+            node.singleLineMode = setting
+            true
+        })
     }
 }
 
@@ -1081,7 +1133,11 @@ contract IsWindow extends Widget {
     }
 
     fn SetDecorated(self, setting bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.decorated = setting })
+        changeWidget(self.Id(), .Resize, fn(&node widgetNode) bool capture(setting) {
+            if node.decorated == setting return false
+            node.decorated = setting
+            true
+        })
     }
 
     fn GetDecorated(self) bool {
@@ -1089,13 +1145,21 @@ contract IsWindow extends Widget {
     }
 
     fn SetResizable(self, setting bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.resizable = setting })
+        changeWidget(self.Id(), .Resize, fn(&node widgetNode) bool capture(setting) {
+            if node.resizable == setting return false
+            node.resizable = setting
+            true
+        })
         windowDecorationsChanged(self.Id())
     }
 
     /// gtk_window_set_deletable.
     fn SetDeletable(self, setting bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.deletable = setting })
+        changeWidget(self.Id(), .Resize, fn(&node widgetNode) bool capture(setting) {
+            if node.deletable == setting return false
+            node.deletable = setting
+            true
+        })
         windowDecorationsChanged(self.Id())
     }
 
@@ -1349,7 +1413,11 @@ contract IsWindow extends Widget {
     }
 
     fn SetHideOnClose(self, setting bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.hideOnClose = setting })
+        changeWidget(self.Id(), .Nothing, fn(&node widgetNode) bool capture(setting) {
+            if node.hideOnClose == setting return false
+            node.hideOnClose = setting
+            true
+        })
     }
 
     fn GetHideOnClose(self) bool {

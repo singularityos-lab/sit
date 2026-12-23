@@ -1042,7 +1042,11 @@ struct Grid implements Widget, Orientable {
     }
 
     fn SetRowHomogeneous(self, homogeneous bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.gridHomogeneous[1] = homogeneous })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(homogeneous) {
+            if node.gridHomogeneous[1] == homogeneous return false
+            node.gridHomogeneous[1] = homogeneous
+            true
+        })
     }
 
     fn GetRowHomogeneous(self) bool {
@@ -1050,7 +1054,11 @@ struct Grid implements Widget, Orientable {
     }
 
     fn SetColumnHomogeneous(self, homogeneous bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.gridHomogeneous[0] = homogeneous })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(homogeneous) {
+            if node.gridHomogeneous[0] == homogeneous return false
+            node.gridHomogeneous[0] = homogeneous
+            true
+        })
     }
 
     fn GetColumnHomogeneous(self) bool {
@@ -1060,7 +1068,11 @@ struct Grid implements Widget, Orientable {
     fn SetRowSpacing(self, spacing u32) void {
         const value = i32.From(spacing) else { return }
         if value > 32767 return
-        widgetSet(self.id, fn(&node widgetNode) void capture(value) { node.gridSpacing[1] = value })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(value) {
+            if node.gridSpacing[1] == value return false
+            node.gridSpacing[1] = value
+            true
+        })
     }
 
     fn GetRowSpacing(self) u32 {
@@ -1070,7 +1082,11 @@ struct Grid implements Widget, Orientable {
     fn SetColumnSpacing(self, spacing u32) void {
         const value = i32.From(spacing) else { return }
         if value > 32767 return
-        widgetSet(self.id, fn(&node widgetNode) void capture(value) { node.gridSpacing[0] = value })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(value) {
+            if node.gridSpacing[0] == value return false
+            node.gridSpacing[0] = value
+            true
+        })
     }
 
     fn GetColumnSpacing(self) u32 {
@@ -1078,7 +1094,11 @@ struct Grid implements Widget, Orientable {
     }
 
     fn SetBaselineRow(self, row i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(row) { node.baselineRow = row })
+        changeWidget(self.id, .Resize, fn(&node widgetNode) bool capture(row) {
+            if node.baselineRow == row return false
+            node.baselineRow = row
+            true
+        })
     }
 
     fn GetBaselineRow(self) i32 {
