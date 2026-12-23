@@ -157,6 +157,13 @@ struct recentBookmark {
     modified i64
     mime Option<String>
     apps collections.Vec<recentRawApp>
+    added String
+    changed String
+    visited String
+    iconHref String
+    iconType String
+    groups collections.Vec<String>
+    hidden bool
 }
 
 struct recentAttr {
@@ -193,6 +200,7 @@ struct recentParser {
     current recentBookmark
     items collections.Vec<RecentInfo>
     seen collections.Vec<String>
+    stored collections.Vec<recentBookmark>
 }
 
 struct recentManagerState {
@@ -205,6 +213,13 @@ struct recentManagerState {
 @threadlocal
 var recentManagerState recentManagerState = recentManagerState {
     initialized = false path = "" items = collections.NewVec<RecentInfo>() monitor = .None
+}
+
+fn recentTextOr(value Option<String>, fallback String) String {
+    match value {
+        Some(item): text.Copy(item)
+        None: text.Copy(fallback)
+    }
 }
 
 fn recentCopyOption(value Option<String>) Option<String> {
@@ -246,6 +261,13 @@ fn newRecentBookmark() recentBookmark {
         modified = 0
         mime = .None
         apps = collections.NewVec<recentRawApp>()
+        added = ""
+        changed = ""
+        visited = ""
+        iconHref = ""
+        iconType = ""
+        groups = collections.NewVec<String>()
+        hidden = false
     }
 }
 
@@ -783,7 +805,8 @@ fn recentFinishBookmark(&p recentParser) void {
         index += 1
     }
     p.items.Push($info)
-    p.current = newRecentBookmark()
+    const finished = replace p.current with newRecentBookmark()
+    p.stored.Push($finished)
     p.currentActive = false
 }
 
@@ -836,6 +859,9 @@ fn recentStartBookmark(&p recentParser, attrs collections.Vec<recentAttr>) bool 
     }
     p.current = newRecentBookmark()
     p.current.uri = text.Copy(uriValue)
+    p.current.added = recentTextOr(recentAttrValue(attrs, "added"), "")
+    p.current.changed = recentTextOr(recentAttrValue(attrs, "modified"), "")
+    p.current.visited = recentTextOr(recentAttrValue(attrs, "visited"), "")
     p.seen.Push($uriValue)
     p.current.modified = modified
     p.currentActive = true
@@ -957,13 +983,14 @@ fn recentStartElement(
                 p.state = .RsGroups
             } else {
                 if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "private") {
-                    discard element
+                    p.current.hidden = true
                 } else {
                     if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "icon") {
                         const href = recentAttrValue(attrs, "href")
                         match href {
                             Some(value): {
-                                discard value
+                                p.current.iconHref = text.Copy(value)
+                                p.current.iconType = recentTextOr(recentAttrValue(attrs, "type"), "")
                                 p.state = .RsIcon
                             }
                             None: {
@@ -1073,9 +1100,18 @@ fn recentTextElement(&p recentParser, payload String) void {
         p.current.description = .Some(text.Copy(payload))
         return
     }
+    if p.state == .RsGroup && p.currentActive { p.current.groups.Push(text.Copy(payload)) }
 }
 
 fn recentParseDocument(source String) Option<collections.Vec<RecentInfo>> {
+    const document = recentReadDocument(source) else { return .None }
+    var parsed = document
+    parsed.items.Reverse()
+    const result = replace parsed.items with collections.NewVec<RecentInfo>()
+    .Some(result)
+}
+
+fn recentReadDocument(source String) Option<recentParser> {
     var parser = recentParser {
         source = text.Copy(source)
         pos = 0
@@ -1088,6 +1124,7 @@ fn recentParseDocument(source String) Option<collections.Vec<RecentInfo>> {
         current = newRecentBookmark()
         items = collections.NewVec<RecentInfo>()
         seen = collections.NewVec<String>()
+        stored = collections.NewVec<recentBookmark>()
     }
     const sourceText = text.Copy(source)
     while parser.pos < parser.size && !parser.failed {
@@ -1267,9 +1304,7 @@ fn recentParseDocument(source String) Option<collections.Vec<RecentInfo>> {
     if parser.failed return .None
     if parser.stack.Len() != 0 return .None
     if parser.state != .RsFinished return .None
-    parser.items.Reverse()
-    const result = replace parser.items with collections.NewVec<RecentInfo>()
-    .Some(result)
+    .Some(parser)
 }
 
 fn recentLoadFile(path String) collections.Vec<RecentInfo> {

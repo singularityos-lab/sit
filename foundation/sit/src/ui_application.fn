@@ -1028,6 +1028,9 @@ struct Application implements IsActionGroup, IsApplication {
         subscribeCallback(applicationHandle(), eventApplicationNameLost(), .Predicate(handler))
     }
 
+    /// Counts the holds and windows that keep the application running.
+    fn UseCount(self) u32 { ui.Edit(fn(&state UiState) u32 { state.objects.application.useCount }) }
+
     /// g_application_hold.
     fn Hold(self) void {
         ui.Edit(fn(&state UiState) void { applicationHoldIn(&state) })

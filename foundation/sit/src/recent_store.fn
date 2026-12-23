@@ -1,0 +1,283 @@
+package sit
+
+import sinty.collections
+import sit.gio as gio
+import std.bytes
+import std.format
+import std.text
+
+/// GtkRecentData: what an application stores about a resource it used.
+struct RecentData {
+    DisplayName Option<String>
+    Description Option<String>
+    MimeType String
+    AppName String
+    /// The command line that opens the resource, with %f or %u for it.
+    AppExec String
+    Groups collections.Vec<String>
+    IsPrivate bool
+}
+
+/// Makes recent data with no name, description or groups.
+fn NewRecentData(mimeType String, appName String, appExec String) RecentData {
+    RecentData {
+        DisplayName = .None
+        Description = .None
+        MimeType = text.Copy(mimeType)
+        AppName = text.Copy(appName)
+        AppExec = text.Copy(appExec)
+        Groups = collections.NewVec<String>()
+        IsPrivate = false
+    }
+}
+
+methods RecentManager {
+    /// gtk_recent_manager_add_full: adds or updates a resource; false when the data misses the type, the name or the command.
+    fn AddFull(self, uri String, data RecentData) bool {
+        discard self
+        if uri == "" || data.MimeType == "" || data.AppName == "" || data.AppExec == "" return false
+        const now = recentNow()
+        recentChange(fn(&stored collections.Vec<recentBookmark>) bool capture(uri, data, now) {
+            var index = recentFind(stored, uri)
+            if index < 0 {
+                var added = newRecentBookmark()
+                added.uri = text.Copy(uri)
+                added.added = text.Copy(now)
+                added.visited = text.Copy(now)
+                stored.Push($added)
+                index = stored.Len() - 1
+            }
+            stored.Edit(index, fn(&item recentBookmark) void capture(data, now) { recentApply(&item, data, now) })
+            true
+        })
+    }
+
+    /// gtk_recent_manager_add_item: adds a resource opened by this program, guessing its type.
+    fn AddItem(self, uri String) bool {
+        var mime = "application/octet-stream"
+        match gio.FileUriPath(uri) {
+            Some(path): {
+                const guessed = gio.ContentTypeGuess(.Some(path), .None, 0)
+                if guessed.Mime != "" { mime = text.Copy(guessed.Mime) }
+            }
+            None: {}
+        }
+        self.AddFull(uri, NewRecentData(mime, GetApplicationName(), GetProgramName() + " %u"))
+    }
+
+    /// gtk_recent_manager_has_item.
+    fn HasItem(self, uri String) bool {
+        const items = self.GetItems()
+        var found = false
+        var index = 0
+        while index < items.Len() && !found {
+            items.Visit(index, fn(item RecentInfo) void capture(uri, &found) { found = text.Equal(item.Uri, uri) })
+            index += 1
+        }
+        found
+    }
+
+    /// gtk_recent_manager_remove_item: false when the resource is not in the list.
+    fn RemoveItem(self, uri String) bool {
+        discard self
+        recentChange(fn(&stored collections.Vec<recentBookmark>) bool capture(uri) {
+            const index = recentFind(stored, uri)
+            if index < 0 return false
+            discard stored.RemoveAt(index)
+            true
+        })
+    }
+
+    /// gtk_recent_manager_purge_items: empties the list and returns how many resources it held.
+    fn PurgeItems(self) i32 {
+        discard self
+        var count = 0
+        discard recentChange(fn(&stored collections.Vec<recentBookmark>) bool capture(&count) {
+            count = stored.Len()
+            stored.Clear()
+            true
+        })
+        count
+    }
+}
+
+fn recentNow() String {
+    const now = gio.NewDateTimeNowUtc() else { return "" }
+    const written = now.FormatIso8601() else { return "" }
+    written
+}
+
+fn recentFind(stored collections.Vec<recentBookmark>, uri String) i32 {
+    var index = 0
+    var found = -1
+    while index < stored.Len() && found < 0 {
+        stored.Visit(index, fn(item recentBookmark) void capture(uri, index, &found) {
+            if text.Equal(item.uri, uri) { found = index }
+        })
+        index += 1
+    }
+    found
+}
+
+fn recentApply(&item recentBookmark, data RecentData, now String) void {
+    match recentCopyOption(data.DisplayName) {
+        Some(name): { item.title = .Some(name) }
+        None: {}
+    }
+    match recentCopyOption(data.Description) {
+        Some(description): { item.description = .Some(description) }
+        None: {}
+    }
+    item.mime = .Some(text.Copy(data.MimeType))
+    if data.Groups.Len() > 0 {
+        item.groups.Clear()
+        data.Groups.Each(fn(_ i32, group String) void capture(&item) { item.groups.Push(text.Copy(group)) })
+    }
+    item.hidden = data.IsPrivate
+    item.changed = text.Copy(now)
+    const command = gio.ShellQuote(data.AppExec)
+    const stamp = recentSeconds(now)
+    var index = 0
+    var known = false
+    while index < item.apps.Len() && !known {
+        item.apps.Edit(index, fn(&app recentRawApp) void capture(data, command, stamp, &known) {
+            if app.Name != data.AppName return
+            known = true
+            app.Exec = text.Copy(command)
+            app.Count += 1
+            app.Modified = stamp
+        })
+        index += 1
+    }
+    if !known {
+        item.apps.Push(recentRawApp { Name = text.Copy(data.AppName) Exec = command Count = 1 Modified = stamp })
+    }
+}
+
+fn recentSeconds(stamp String) i64 {
+    const parsed = gio.NewDateTimeFromIso8601(stamp, .None) else { return 0 }
+    parsed.ToUnix()
+}
+
+/// Changes the stored list and writes it, readable by its owner alone. A file that cannot be read is replaced, as GTK does.
+fn recentChange(change fn(&collections.Vec<recentBookmark>) bool) bool {
+    recentEnsure()
+    const path = recentManagerState.Edit(fn(&state recentManagerState) String { text.Copy(state.path) })
+    var stored = recentStored(path)
+    if !change(&stored) return false
+    recentLimit(&stored)
+    const written = gio.FileSetContents(path, bytes.FromText(recentDocument(stored)))
+    match written {
+        Ok: {}
+        Err(problem): {
+            Warning("Sit", "Attempting to store changes into '" + path + "', but failed: " + problem.Message)
+            return false
+        }
+    }
+    if gio.Chmod(path, 384) < 0 {
+        Warning("Sit", "Attempting to set the permissions of '" + path + "', but failed")
+    }
+    recentReload()
+    true
+}
+
+fn recentStored(path String) collections.Vec<recentBookmark> {
+    var none = collections.NewVec<recentBookmark>()
+    const source = gio.ReadTextFile(path, 16777216) else { return none }
+    const document = recentReadDocument(source) else { return none }
+    var parsed = document
+    replace parsed.stored with none
+}
+
+/// Applies the privacy settings: no list when it is off, no item older than the limit, 1000 items at most.
+fn recentLimit(&stored collections.Vec<recentBookmark>) void {
+    var enabled = true
+    var limit = 30
+    match SettingsGetDefault() {
+        Some(settings): {
+            enabled = settings.GetBool("sit-recent-files-enabled")
+            limit = settings.GetInt("sit-recent-files-max-age")
+        }
+        None: {}
+    }
+    if !enabled || limit == 0 {
+        stored.Clear()
+        return
+    }
+    if limit > 0 {
+        const now = recentSeconds(recentNow())
+        var index = stored.Len() - 1
+        while index >= 0 {
+            var days i64 = 0
+            stored.Visit(index, fn(item recentBookmark) void capture(now, &days) {
+                days = (now - recentSeconds(item.changed)) / 86400
+            })
+            if days > i64.From(limit) { discard stored.RemoveAt(index) }
+            index -= 1
+        }
+    }
+    while stored.Len() > 1000 { discard stored.RemoveAt(0) }
+}
+
+/// Writes the list in the layout of GBookmarkFile.
+fn recentDocument(stored collections.Vec<recentBookmark>) String {
+    var out = text.NewBuilder()
+    discard out.Write(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xbel version=\"1.0\"\n" +
+            "      xmlns:bookmark=\"http://www.freedesktop.org/standards/desktop-bookmarks\"\n" +
+            "      xmlns:mime=\"http://www.freedesktop.org/standards/shared-mime-info\"\n>\n"
+    )
+    stored.Each(fn(_ i32, item recentBookmark) void capture(&out) { discard out.Write(recentElement(item)) })
+    discard out.Write("</xbel>")
+    const document = out.Finish() else { return "" }
+    document
+}
+
+fn recentLine(indent String, name String, value Option<String>) String {
+    match value {
+        Some(found): indent + "<" + name + ">" + gio.MarkupEscapeText(found) + "</" + name + ">\n"
+        None: ""
+    }
+}
+
+fn recentElement(item recentBookmark) String {
+    var body = "  <bookmark href=\"" + gio.MarkupEscapeText(item.uri) + "\" added=\"" + gio.MarkupEscapeText(item.added) +
+        "\" modified=\"" + gio.MarkupEscapeText(item.changed) + "\" visited=\"" + gio.MarkupEscapeText(item.visited) + "\">\n"
+    body = body + recentLine("    ", "title", recentCopyOption(item.title))
+    body = body + recentLine("    ", "desc", recentCopyOption(item.description))
+    body = body + "    <info>\n      <metadata owner=\"http://freedesktop.org\">\n"
+    match recentCopyOption(item.mime) {
+        Some(mime): { body = body + "        <mime:mime-type type=\"" + gio.MarkupEscapeText(mime) + "\"/>\n" }
+        None: {}
+    }
+    if item.groups.Len() > 0 {
+        body = body + "        <bookmark:groups>\n"
+        item.groups.Each(fn(_ i32, group String) void capture(&body) {
+            body = body + recentLine("          ", "bookmark:group", .Some(text.Copy(group)))
+        })
+        body = body + "        </bookmark:groups>\n"
+    }
+    if item.apps.Len() > 0 {
+        body = body + "        <bookmark:applications>\n"
+        item.apps.Each(fn(_ i32, app recentRawApp) void capture(&body) { body = body + recentApplicationElement(app) })
+        body = body + "        </bookmark:applications>\n"
+    }
+    if item.iconHref != "" {
+        const kind = if item.iconType == "" { "application/octet-stream" } else { text.Copy(item.iconType) }
+        body = body + "        <bookmark:icon href=\"" + gio.MarkupEscapeText(item.iconHref) + "\" type=\"" +
+            gio.MarkupEscapeText(kind) + "\"/>\n"
+    }
+    if item.hidden { body = body + "        <bookmark:private/>\n" }
+    body + "      </metadata>\n    </info>\n  </bookmark>\n"
+}
+
+fn recentApplicationElement(app recentRawApp) String {
+    if app.Count == 0 return ""
+    var stamp = ""
+    match gio.NewDateTimeFromUnixUtc(app.Modified) {
+        Some(date): { stamp = recentTextOr(date.FormatIso8601(), "") }
+        None: {}
+    }
+    "          <bookmark:application name=\"" + gio.MarkupEscapeText(app.Name) + "\" exec=\"" +
+        gio.MarkupEscapeText(app.Exec) + "\" modified=\"" + stamp + "\" count=\"" + format.U32(app.Count) + "\"/>\n"
+}
