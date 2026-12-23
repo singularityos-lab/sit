@@ -1,0 +1,1059 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+/// A length of an SVG document: a number and its unit, "" for user units and "%" for a share.
+struct SvgLength {
+    Value f64
+    Unit String
+}
+
+/// What rsvg_handle_get_intrinsic_dimensions tells about the size of a document.
+struct SvgDimensions {
+    Width Option<SvgLength>
+    Height Option<SvgLength>
+    ViewBox Option<[4]f64>
+}
+
+/// A parsed SVG document that is drawn on canvases as paths, text and images.
+struct SvgPicture {
+    render own svgRender
+
+    /// The size attributes of the root as they are written.
+    fn Dimensions(&self) SvgDimensions {
+        SvgDimensions {
+            Width = svgLengthOf(&self.render.document, "width")
+            Height = svgLengthOf(&self.render.document, "height")
+            ViewBox = svgViewBox(&self.render.document, 0)
+        }
+    }
+
+    /// rsvg_handle_render_document: draws the whole document fitted into a rectangle.
+    fn DrawTo(&self, canvas Canvas, x f64, y f64, width f64, height f64) void {
+        if width <= 0.0 || height <= 0.0 return
+        const box = svgViewBox(&self.render.document, 0) else {
+            [0.0, 0.0, svgPixelLength(&self.render.document, 0, "width", width), svgPixelLength(&self.render.document, 0, "height", height)]
+        }
+        canvas.Save()
+        canvas.Rectangle(x, y, width, height)
+        canvas.Clip()
+        canvas.Transform(matrixOf(svgFit(&self.render.document, 0, box, [x, y, width, height])))
+        const style = computeSvgStyle(&self.render.document, 0, rootSvgStyle(), false, blackPalette())
+        drawSvgIsolated(&self.render, canvas, 0, "svg", style, fontRoot(), 0)
+        canvas.Restore()
+    }
+}
+
+/// Parses an SVG document; nothing when it is not one.
+fn NewSvgPicture(source String) Option<SvgPicture> {
+    const parsed = parseXml(source) else { return .None }
+    var document = parsed
+    if svgLocalName(document.Name(0)) != "svg" return .None
+    applySvgSheets(&document)
+    var ids = collectSvgIds(&document)
+    .Some(SvgPicture { render = own svgRender { document = document ids = ids symbolic = false palette = blackPalette() width = 0 height = 0 } })
+}
+
+fn blackPalette() [4]Rgba { [blackRgba(), blackRgba(), blackRgba(), blackRgba()] }
+
+fn svgLocalName(name String) String {
+    if text.StartsWith(name, "svg:") return byteSlice(name, 4, text.ByteLen(name))
+    text.Copy(name)
+}
+
+fn matrixOf(matrix svgMatrix) Matrix { NewMatrix(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f) }
+
+fn svgLengthOf(&document xmlDocument, name String) Option<SvgLength> {
+    const value = document.Attribute(0, name) else { return .None }
+    const trimmed = trimSvg(value)
+    var scanner = newSvgScanner(trimmed)
+    const number = scanSvgNumber(&scanner) else { return .None }
+    var unit = ""
+    for known in ["px", "in", "cm", "mm", "pt", "pc", "em", "ex", "%"] {
+        if text.EndsWith(trimmed, known) { unit = text.Copy(known) }
+    }
+    .Some(SvgLength { Value = number Unit = unit })
+}
+
+fn svgUnitFactor(value String) f64 {
+    const trimmed = trimSvg(value)
+    if text.EndsWith(trimmed, "in") return 96.0
+    if text.EndsWith(trimmed, "cm") return 96.0 / 2.54
+    if text.EndsWith(trimmed, "mm") return 96.0 / 25.4
+    if text.EndsWith(trimmed, "pt") return 96.0 / 72.0
+    if text.EndsWith(trimmed, "pc") return 16.0
+    if text.EndsWith(trimmed, "em") return 12.0
+    if text.EndsWith(trimmed, "ex") return 6.0
+    1.0
+}
+
+/// A length attribute in user units; a share is taken of whole.
+fn svgPixelLength(&document xmlDocument, element u32, name String, whole f64) f64 {
+    const value = document.Attribute(element, name) else { return whole }
+    var scanner = newSvgScanner(value)
+    const number = scanSvgNumber(&scanner) else { return whole }
+    if text.EndsWith(trimSvg(value), "%") return number / 100.0 * whole
+    number * svgUnitFactor(value)
+}
+
+fn svgViewBox(&document xmlDocument, element u32) Option<[4]f64> {
+    const value = document.Attribute(element, "viewBox") else { return .None }
+    var numbers = svgNumbers(value)
+    if numbers.len() < 4 || numberAt(&numbers, 2) <= 0.0 || numberAt(&numbers, 3) <= 0.0 return .None
+    .Some([numberAt(&numbers, 0), numberAt(&numbers, 1), numberAt(&numbers, 2), numberAt(&numbers, 3)])
+}
+
+/// The matrix that puts box into area as preserveAspectRatio of element asks.
+fn svgFit(&document xmlDocument, element u32, box [4]f64, area [4]f64) svgMatrix {
+    if box[2] <= 0.0 || box[3] <= 0.0 return translateMatrix(area[0], area[1])
+    const rule = document.Attribute(element, "preserveAspectRatio") else { "xMidYMid meet" }
+    var sx = area[2] / box[2]
+    var sy = area[3] / box[3]
+    var left = 0.0
+    var top = 0.0
+    if !text.Contains(rule, "none") {
+        const scale = reals.Larger(sx, sy) if text.Contains(rule, "slice") else reals.Smaller(sx, sy)
+        sx = scale
+        sy = scale
+        var across = 0.5
+        var down = 0.5
+        if text.Contains(rule, "xMin") { across = 0.0 }
+        if text.Contains(rule, "xMax") { across = 1.0 }
+        if text.Contains(rule, "YMin") { down = 0.0 }
+        if text.Contains(rule, "YMax") { down = 1.0 }
+        left = (area[2] - box[2] * scale) * across
+        top = (area[3] - box[3] * scale) * down
+    }
+    svgMatrix { a = sx b = 0.0 c = 0.0 d = sy e = area[0] + left - box[0] * sx f = area[1] + top - box[1] * sy }
+}
+
+/// The font properties of text, inherited down the tree.
+struct svgFont {
+    family String
+    size f64
+    bold bool
+    italic bool
+    anchor u8
+}
+
+fn fontRoot() svgFont { svgFont { family = "Sans" size = 12.0 bold = false italic = false anchor = 0 } }
+
+fn copySvgFont(font svgFont) svgFont { svgFont { family = text.Copy(font.family) size = font.size bold = font.bold italic = font.italic anchor = font.anchor } }
+
+fn svgFontOf(&document xmlDocument, element u32, parent svgFont) svgFont {
+    var font = copySvgFont(parent)
+    match svgProperty(&document, element, "font-family") {
+        None: {}
+        Some(value): {
+            var first = text.Copy(value)
+            match text.Find(value, ",") {
+                None: {}
+                Some(comma): { first = byteSlice(value, 0, comma) }
+            }
+            first = trimSvg(first)
+            if text.StartsWith(first, "\"") || text.StartsWith(first, "'") { first = byteSlice(first, 1, text.ByteLen(first) - 1) }
+            if first == "sans-serif" { first = "Sans" }
+            if first == "serif" { first = "Serif" }
+            if first == "monospace" { first = "Monospace" }
+            if first != "" && first != "inherit" { font.family = first }
+        }
+    }
+    match svgProperty(&document, element, "font-size") {
+        None: {}
+        Some(value): {
+            var scanner = newSvgScanner(value)
+            match scanSvgNumber(&scanner) {
+                None: {}
+                Some(number): {
+                    if text.EndsWith(value, "%") {
+                        font.size = parent.size * number / 100.0
+                    } else {
+                        font.size = parent.size * number if text.EndsWith(value, "em") else number * svgUnitFactor(value)
+                    }
+                }
+            }
+        }
+    }
+    match svgProperty(&document, element, "font-weight") {
+        None: {}
+        Some(value): {
+            var scanner = newSvgScanner(value)
+            const number = scanSvgNumber(&scanner) else { 0.0 }
+            font.bold = value == "bold" || value == "bolder" || number >= 600.0
+        }
+    }
+    match svgProperty(&document, element, "font-style") {
+        None: {}
+        Some(value): { font.italic = value == "italic" || value == "oblique" }
+    }
+    match svgProperty(&document, element, "text-anchor") {
+        None: {}
+        Some(value): {
+            font.anchor = 0
+            if value == "middle" { font.anchor = 1 }
+            if value == "end" { font.anchor = 2 }
+        }
+    }
+    font
+}
+
+/// Draws element and its subtree in the space of its parent.
+fn drawSvgElement(&render svgRender, canvas Canvas, element u32, parent svgStyle, parentFont svgFont, depth i32) void {
+    if depth > 64 return
+    const name = svgLocalName(render.document.Name(element))
+    if isNeverRendered(name) || !displayed(&render.document, element) return
+    const style = computeSvgStyle(&render.document, element, parent, false, blackPalette())
+    const font = svgFontOf(&render.document, element, parentFont)
+    canvas.Save()
+    canvas.Transform(matrixOf(elementTransform(&render.document, element)))
+    if name == "use" {
+        canvas.Translate(svgPixelLength(&render.document, element, "x", 0.0), svgPixelLength(&render.document, element, "y", 0.0))
+    }
+    drawSvgIsolated(&render, canvas, element, name, style, font, depth)
+    canvas.Restore()
+}
+
+/// Draws element in its own space with its clip, mask, filter and opacity.
+fn drawSvgIsolated(&render svgRender, canvas Canvas, element u32, name String, style svgStyle, font svgFont, depth i32) void {
+    const clip = referenceOf(&render.document, element, "clip-path")
+    const mask = referenceOf(&render.document, element, "mask")
+    const filter = referenceOf(&render.document, element, "filter")
+    if clip != "" {
+        match findSvgId(&render.ids, clip) {
+            None: {}
+            Some(target): { clipSvgCanvas(&render, canvas, target, element, depth) }
+        }
+    }
+    const masked = findSvgId(&render.ids, mask) if mask != "" else Option<u32>.None
+    const filtered = findSvgId(&render.ids, filter) if filter != "" else Option<u32>.None
+    if masked.IsNone() && filtered.IsNone() && style.opacity >= 1.0 {
+        drawSvgContent(&render, canvas, element, name, style, font, depth)
+        return
+    }
+    canvas.PushGroup()
+    match filtered {
+        None: { drawSvgContent(&render, canvas, element, name, style, font, depth) }
+        Some(target): { drawSvgFiltered(&render, canvas, element, name, style, font, target, depth) }
+    }
+    canvas.PopGroupToSource()
+    match masked {
+        None: { canvas.PaintWithAlpha(style.opacity) }
+        Some(target): { maskSvgCanvas(&render, canvas, element, target, style, font, depth) }
+    }
+}
+
+/// How many device pixels a unit takes, for the parts that are drawn as pictures.
+fn svgRasterScale(canvas Canvas, width f64, height f64) f64 {
+    const across = canvas.UserToDeviceDistance(1.0, 0.0)
+    const down = canvas.UserToDeviceDistance(0.0, 1.0)
+    const scale = reals.Larger(reals.Sqrt(across[0] * across[0] + across[1] * across[1]), reals.Sqrt(down[0] * down[0] + down[1] * down[1]))
+    const wanted = reals.Larger(scale * 2.0, 0.01)
+    const longest = reals.Larger(width, height)
+    if longest * wanted > 4096.0 return 4096.0 / longest
+    wanted
+}
+
+fn pictureSide(length f64, scale f64) i32 {
+    const side = i32.From(reals.Whole(reals.Ceil(length * scale))) else { return 1 }
+    largerInt(side, 1)
+}
+
+/// The space a pattern made of a picture of region at scale has to take.
+fn pictureMatrix(region [4]f64, scale f64) Matrix { NewMatrix(scale, 0.0, 0.0, scale, 0.0 - region[0] * scale, 0.0 - region[1] * scale) }
+
+/// Paints the source of canvas through the brightness of a mask element.
+fn maskSvgCanvas(&render svgRender, canvas Canvas, element u32, mask u32, style svgStyle, font svgFont, depth i32) void {
+    const bounds = svgBounds(&render, element, depth)
+    var region = svgRegion(&render.document, mask, "maskUnits", bounds)
+    const shown = canvas.ClipExtents()
+    region = overlap(region, shown)
+    if region[2] <= 0.0 || region[3] <= 0.0 return
+    const scale = svgRasterScale(canvas, region[2], region[3])
+    const surface = NewImageSurface(pictureSide(region[2], scale), pictureSide(region[3], scale))
+    const inner = NewCanvas(surface)
+    inner.Scale(scale, scale)
+    inner.Translate(0.0 - region[0], 0.0 - region[1])
+    const units = render.document.Attribute(mask, "maskContentUnits") else { "" }
+    if units == "objectBoundingBox" {
+        inner.Translate(bounds[0], bounds[1])
+        inner.Scale(bounds[2], bounds[3])
+    }
+    drawSvgChildren(&render, inner, mask, rootSvgStyle(), font, depth)
+    const strength = u32.From(reals.Whole(reals.Rounded(style.opacity * 255.0))) else { 255 }
+    surface.EditMemory(fn(memory *u8, width i32, height i32) void capture(strength) {
+        const count = usize.From(width * height) else { return }
+        // SAFETY: the memory holds four bytes for each of count pixels.
+        unsafe {
+            var index usize = 0
+            while index < count {
+                const pixel = memory + index * 4
+                const light = u32.From(*pixel) * 18 + u32.From(*(pixel + 1)) * 183 + u32.From(*(pixel + 2)) * 54
+                const alpha = u8.From(light / 255 * strength / 255) else { 255 }
+                *pixel = 0
+                *(pixel + 1) = 0
+                *(pixel + 2) = 0
+                *(pixel + 3) = alpha
+                index += 1
+            }
+        }
+    })
+    const pattern = NewSurfacePattern(surface)
+    pattern.SetMatrix(pictureMatrix(region, scale))
+    canvas.Mask(pattern)
+}
+
+fn overlap(left [4]f64, right [4]f64) [4]f64 {
+    const x = reals.Larger(left[0], right[0])
+    const y = reals.Larger(left[1], right[1])
+    [x, y, reals.Smaller(left[0] + left[2], right[2]) - x, reals.Smaller(left[1] + left[3], right[3]) - y]
+}
+
+/// The region of a mask, filter or pattern element in the space of the element it works on.
+fn svgRegion(&document xmlDocument, element u32, unitsName String, bounds [4]f64) [4]f64 {
+    const units = document.Attribute(element, unitsName) else { "" }
+    if units == "userSpaceOnUse" {
+        return [
+            attributeLength(&document, element, "x", bounds[0] - 0.1 * bounds[2], bounds[2]), attributeLength(&document, element, "y", bounds[1] - 0.1 * bounds[3], bounds[3]),
+            attributeLength(&document, element, "width", 1.2 * bounds[2], bounds[2]), attributeLength(&document, element, "height", 1.2 * bounds[3], bounds[3])
+        ]
+    }
+    [
+        bounds[0] + attributeLength(&document, element, "x", -0.1, 1.0) * bounds[2], bounds[1] + attributeLength(&document, element, "y", -0.1, 1.0) * bounds[3],
+        attributeLength(&document, element, "width", 1.2, 1.0) * bounds[2], attributeLength(&document, element, "height", 1.2, 1.0) * bounds[3]
+    ]
+}
+
+/// The bounds of element with pictures and text, which elementBounds does not know.
+fn svgBounds(&render svgRender, element u32, depth i32) [4]f64 {
+    if depth > 64 return [0.0, 0.0, 0.0, 0.0]
+    const name = svgLocalName(render.document.Name(element))
+    if name == "image" {
+        return [svgPixelLength(&render.document, element, "x", 0.0), svgPixelLength(&render.document, element, "y", 0.0), svgPixelLength(&render.document, element, "width", 0.0), svgPixelLength(&render.document, element, "height", 0.0)]
+    }
+    if name == "text" {
+        const size = svgFontOf(&render.document, element, fontRoot()).size
+        const length = f64.From(largerInt(svgCount(text.ByteLen(svgWords(render.document.Text(element)))), 1))
+        return [svgPixelLength(&render.document, element, "x", 0.0) - size * length, svgPixelLength(&render.document, element, "y", 0.0) - size * 1.5, size * length * 2.0, size * 2.5]
+    }
+    if name == "use" {
+        const reference = hrefOf(&render.document, element) else { return [0.0, 0.0, 0.0, 0.0] }
+        const target = findSvgId(&render.ids, reference) else { return [0.0, 0.0, 0.0, 0.0] }
+        const inner = transformBounds(elementTransform(&render.document, target), svgBounds(&render, target, depth + 1))
+        return [inner[0], inner[1], inner[2], inner[3]]
+    }
+    if !isContainerElement(name) && name != "symbol" return elementBounds(&render, element, depth)
+    var children = render.document.Children(element)
+    var result = [0.0, 0.0, 0.0, 0.0]
+    var have = false
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        index += 1
+        const kind = svgLocalName(render.document.Name(child))
+        if isNeverRendered(kind) continue
+        var inner = svgBounds(&render, child, depth + 1)
+        if inner[2] <= 0.0 && inner[3] <= 0.0 continue
+        if kind == "use" {
+            inner[0] = inner[0] + svgPixelLength(&render.document, child, "x", 0.0)
+            inner[1] = inner[1] + svgPixelLength(&render.document, child, "y", 0.0)
+        }
+        const box = transformBounds(elementTransform(&render.document, child), inner)
+        if have {
+            const left = reals.Smaller(result[0], box[0])
+            const top = reals.Smaller(result[1], box[1])
+            result = [left, top, reals.Larger(result[0] + result[2], box[0] + box[2]) - left, reals.Larger(result[1] + result[3], box[1] + box[3]) - top]
+        } else {
+            result = box
+        }
+        have = true
+    }
+    result
+}
+
+fn svgCount(length u64) i32 {
+    const count = i32.From(length) else { return 0 }
+    count
+}
+
+/// Draws element through a filter, which works on pixels.
+fn drawSvgFiltered(&render svgRender, canvas Canvas, element u32, name String, style svgStyle, font svgFont, filter u32, depth i32) void {
+    const bounds = svgBounds(&render, element, depth)
+    const region = svgRegion(&render.document, filter, "filterUnits", bounds)
+    if region[2] <= 0.0 || region[3] <= 0.0 return
+    const scale = svgRasterScale(canvas, region[2], region[3])
+    const width = pictureSide(region[2], scale)
+    const height = pictureSide(region[3], scale)
+    const surface = NewImageSurface(width, height)
+    const inner = NewCanvas(surface)
+    inner.Scale(scale, scale)
+    inner.Translate(0.0 - region[0], 0.0 - region[1])
+    drawSvgContent(&render, inner, element, name, style, font, depth)
+    var layer = newRgbaLayer(width, height)
+    surface.EditMemory(fn(memory *u8, across i32, down i32) void capture(&layer) { exchangeLayer(&layer, memory, across * down, true) })
+    const local = svgMatrix { a = scale b = 0.0 c = 0.0 d = scale e = 0.0 - region[0] * scale f = 0.0 - region[1] * scale }
+    const oldWidth = render.width
+    const oldHeight = render.height
+    render.width = width
+    render.height = height
+    applySvgFilter(&render, filter, local, &layer)
+    render.width = oldWidth
+    render.height = oldHeight
+    surface.EditMemory(fn(memory *u8, across i32, down i32) void capture(&layer) { exchangeLayer(&layer, memory, across * down, false) })
+    const pattern = NewSurfacePattern(surface)
+    pattern.SetMatrix(pictureMatrix(region, scale))
+    canvas.SetSource(pattern)
+    canvas.Rectangle(region[0], region[1], region[2], region[3])
+    canvas.Fill()
+}
+
+fn exchangeLayer(&layer rgbaLayer, memory *u8, pixels i32, reading bool) void {
+    const count = usize.From(pixels) else { return }
+    var index usize = 0
+    while index < count {
+        // SAFETY: the memory holds four bytes for each of count pixels.
+        unsafe {
+            const pixel = memory + index * 4
+            if reading {
+                setLayerPixel(&layer, index, [f64.From(*(pixel + 2)) / 255.0, f64.From(*(pixel + 1)) / 255.0, f64.From(*pixel) / 255.0, f64.From(*(pixel + 3)) / 255.0])
+            } else {
+                const value = layerPixel(&layer, index)
+                *pixel = unitByte(value[2])
+                *(pixel + 1) = unitByte(value[1])
+                *(pixel + 2) = unitByte(value[0])
+                *(pixel + 3) = unitByte(value[3])
+            }
+        }
+        index += 1
+    }
+}
+
+/// Clips canvas to the shapes of a clipPath element.
+fn clipSvgCanvas(&render svgRender, canvas Canvas, clip u32, element u32, depth i32) void {
+    if depth > 64 return
+    const nested = referenceOf(&render.document, clip, "clip-path")
+    if nested != "" {
+        match findSvgId(&render.ids, nested) {
+            None: {}
+            Some(target): { clipSvgCanvas(&render, canvas, target, element, depth + 1) }
+        }
+    }
+    const kept = canvas.GetMatrix()
+    canvas.NewPath()
+    canvas.Transform(matrixOf(elementTransform(&render.document, clip)))
+    const units = render.document.Attribute(clip, "clipPathUnits") else { "" }
+    if units == "objectBoundingBox" {
+        const bounds = svgBounds(&render, element, depth)
+        canvas.Translate(bounds[0], bounds[1])
+        canvas.Scale(bounds[2], bounds[3])
+    }
+    var evenOdd = false
+    var children = render.document.Children(clip)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        index += 1
+        if !displayed(&render.document, child) continue
+        const before = canvas.GetMatrix()
+        canvas.Transform(matrixOf(elementTransform(&render.document, child)))
+        var shape = child
+        if svgLocalName(render.document.Name(child)) == "use" {
+            canvas.Translate(attributeNumber(&render.document, child, "x", 0.0), attributeNumber(&render.document, child, "y", 0.0))
+            const reference = hrefOf(&render.document, child) else { "" }
+            const used = findSvgId(&render.ids, reference) else { child }
+            shape = used
+            if shape != child { canvas.Transform(matrixOf(elementTransform(&render.document, shape))) }
+        }
+        if svgLocalName(render.document.Name(shape)) == "text" {
+            drawSvgText(&render, canvas, shape, rootSvgStyle(), fontRoot(), true)
+        } else {
+            match shapePath(&render.document, shape) {
+                None: {}
+                Some(found): {
+                    var path = found
+                    traceSvgPath(canvas, &path)
+                    evenOdd = computeSvgStyle(&render.document, shape, rootSvgStyle(), false, blackPalette()).clipEvenOdd
+                }
+            }
+        }
+        canvas.SetMatrix(before)
+    }
+    canvas.SetMatrix(kept)
+    canvas.SetFillRule(.EvenOdd if evenOdd else .Winding)
+    canvas.Clip()
+    canvas.SetFillRule(.Winding)
+}
+
+fn traceSvgPath(canvas Canvas, &path svgPath) void {
+    var index u64 = 0
+    while index < path.segments.len() {
+        match segmentAt(&path, index) {
+            Move(p): canvas.MoveTo(p[0], p[1])
+            Line(p): canvas.LineTo(p[0], p[1])
+            Cubic(p): canvas.CurveTo(p[0], p[1], p[2], p[3], p[4], p[5])
+            Close: canvas.ClosePath()
+        }
+        index += 1
+    }
+}
+
+fn drawSvgChildren(&render svgRender, canvas Canvas, element u32, style svgStyle, font svgFont, depth i32) void {
+    var children = render.document.Children(element)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        drawSvgElement(&render, canvas, child, style, font, depth + 1)
+        index += 1
+    }
+}
+
+fn drawSvgContent(&render svgRender, canvas Canvas, element u32, name String, style svgStyle, font svgFont, depth i32) void {
+    if name == "use" {
+        const reference = hrefOf(&render.document, element) else { return }
+        const target = findSvgId(&render.ids, reference) else { return }
+        const kind = svgLocalName(render.document.Name(target))
+        if kind != "symbol" && kind != "svg" {
+            drawSvgElement(&render, canvas, target, style, font, depth + 1)
+            return
+        }
+        if depth > 64 return
+        const inner = computeSvgStyle(&render.document, target, style, false, blackPalette())
+        const area = [0.0, 0.0, svgPixelLength(&render.document, element, "width", 0.0), svgPixelLength(&render.document, element, "height", 0.0)]
+        drawSvgViewport(&render, canvas, target, area, inner, font, depth)
+        return
+    }
+    if name == "svg" && depth > 0 {
+        const area = [svgPixelLength(&render.document, element, "x", 0.0), svgPixelLength(&render.document, element, "y", 0.0), svgPixelLength(&render.document, element, "width", 0.0), svgPixelLength(&render.document, element, "height", 0.0)]
+        drawSvgViewport(&render, canvas, element, area, style, font, depth)
+        return
+    }
+    if isContainerElement(name) {
+        drawSvgChildren(&render, canvas, element, style, font, depth)
+        return
+    }
+    if !style.visible return
+    if name == "image" {
+        drawSvgImage(&render.document, canvas, element)
+        return
+    }
+    if name == "text" {
+        drawSvgText(&render, canvas, element, style, font, false)
+        return
+    }
+    const found = shapePath(&render.document, element) else { return }
+    var path = found
+    const bounds = pathBounds(&path)
+    canvas.NewPath()
+    traceSvgPath(canvas, &path)
+    if style.fill.kind != paintNone() && name != "line" {
+        canvas.SetFillRule(.EvenOdd if style.fillEvenOdd else .Winding)
+        if setSvgSource(&render, canvas, style.fill, style.fillOpacity, bounds, depth) { canvas.FillPreserve() }
+        canvas.SetFillRule(.Winding)
+    }
+    if style.stroke.kind != paintNone() && style.strokeWidth > 0.0 {
+        prepareSvgStroke(&render.document, canvas, element, style)
+        if setSvgSource(&render, canvas, style.stroke, style.strokeOpacity, bounds, depth) { canvas.StrokePreserve() }
+    }
+    canvas.NewPath()
+    drawSvgMarkers(&render, canvas, element, &path, style, font, depth)
+}
+
+/// Draws the children of a symbol or an inner svg element in an area; a side of 0 takes the size of the view box.
+fn drawSvgViewport(&render svgRender, canvas Canvas, element u32, area [4]f64, style svgStyle, font svgFont, depth i32) void {
+    canvas.Save()
+    match svgViewBox(&render.document, element) {
+        None: { canvas.Translate(area[0], area[1]) }
+        Some(box): {
+            const width = area[2] if area[2] > 0.0 else box[2]
+            const height = area[3] if area[3] > 0.0 else box[3]
+            const overflow = svgProperty(&render.document, element, "overflow") else { "hidden" }
+            if overflow != "visible" {
+                canvas.Rectangle(area[0], area[1], width, height)
+                canvas.Clip()
+            }
+            canvas.Transform(matrixOf(svgFit(&render.document, element, box, [area[0], area[1], width, height])))
+        }
+    }
+    drawSvgChildren(&render, canvas, element, style, font, depth)
+    canvas.Restore()
+}
+
+fn prepareSvgStroke(&document xmlDocument, canvas Canvas, element u32, style svgStyle) void {
+    canvas.SetLineWidth(style.strokeWidth)
+    canvas.SetMiterLimit(style.miterLimit)
+    canvas.SetLineCap(.Butt)
+    if style.strokeCap == capRound() { canvas.SetLineCap(.Round) }
+    if style.strokeCap == capSquare() { canvas.SetLineCap(.Square) }
+    canvas.SetLineJoin(.Miter)
+    if style.strokeJoin == joinRound() { canvas.SetLineJoin(.Round) }
+    if style.strokeJoin == joinBevel() { canvas.SetLineJoin(.Bevel) }
+    canvas.SetSolid()
+    var owner = element
+    var steps = 0
+    while steps < 64 {
+        match svgProperty(&document, owner, "stroke-dasharray") {
+            None: {}
+            Some(value): {
+                if value == "none" return
+                dashSvgCanvas(canvas, value, svgNumberProperty(&document, owner, "stroke-dashoffset", 0.0))
+                return
+            }
+        }
+        if owner == 0 return
+        owner = document.Parent(owner)
+        steps += 1
+    }
+}
+
+fn dashSvgCanvas(canvas Canvas, value String, offset f64) void {
+    var numbers = svgNumbers(value)
+    var total = 0.0
+    var index u64 = 0
+    while index < numbers.len() {
+        if numberAt(&numbers, index) < 0.0 return
+        total += numberAt(&numbers, index)
+        index += 1
+    }
+    if total <= 0.0 return
+    var pending Option<own arena<f64>> = .Some(numbers)
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pending, offset) {
+        const moved = replace pending with .None
+        const list = moved else { return }
+        state.dashes = list
+        state.dashOffset = offset
+    })
+}
+
+/// Makes a paint the source of canvas; false when it paints nothing.
+fn setSvgSource(&render svgRender, canvas Canvas, paint svgPaint, opacity f64, bounds [4]f64, depth i32) bool {
+    if paint.kind == paintUrl() {
+        match findSvgId(&render.ids, paint.reference) {
+            None: {}
+            Some(target): {
+                if svgLocalName(render.document.Name(target)) == "pattern" return setSvgPattern(&render, canvas, target, opacity, bounds, depth)
+                match resolveGradient(&render, target, depth) {
+                    None: {}
+                    Some(resolved): {
+                        var gradient = resolved
+                        return setSvgGradient(canvas, &gradient, opacity, bounds)
+                    }
+                }
+            }
+        }
+    }
+    canvas.SetSourceRgba(paint.color.Red, paint.color.Green, paint.color.Blue, paint.color.Alpha * opacity)
+    paint.color.Alpha > 0.0
+}
+
+fn setSvgGradient(canvas Canvas, &gradient svgGradient, opacity f64, bounds [4]f64) bool {
+    if gradient.stops.len() == 0 return false
+    var space = gradient.transform
+    if gradient.boundingBox {
+        if bounds[2] <= 0.0 || bounds[3] <= 0.0 return false
+        space = multiplyMatrix(svgMatrix { a = bounds[2] b = 0.0 c = 0.0 d = bounds[3] e = bounds[0] f = bounds[1] }, space)
+    }
+    const inverse = invertMatrix(space) else { return false }
+    const g = gradient.geometry
+    const pattern = NewLinearGradient(g[0], g[1], g[2], g[3]) if gradient.linear else NewRadialGradient(g[3], g[4], 0.0, g[0], g[1], g[2])
+    var index u64 = 0
+    while index < gradient.stops.len() {
+        const stop = gradientStop(&gradient.stops, index)
+        pattern.AddColorStopRgba(stop[0], stop[1], stop[2], stop[3], stop[4] * opacity)
+        index += 1
+    }
+    pattern.SetExtend(.Pad)
+    if gradient.spread == 1 { pattern.SetExtend(.Reflect) }
+    if gradient.spread == 2 { pattern.SetExtend(.Repeat) }
+    pattern.SetMatrix(matrixOf(inverse))
+    canvas.SetSource(pattern)
+    true
+}
+
+/// The element of an href chain that sets an attribute, for patterns.
+fn svgPatternOwner(&render svgRender, element u32, name String) u32 {
+    var current = element
+    var steps = 0
+    while steps < 16 {
+        if name == "" {
+            if render.document.Children(current).len() > 0 return current
+        } else {
+            match render.document.Attribute(current, name) {
+                None: {}
+                Some(value): {
+                    discard value
+                    return current
+                }
+            }
+        }
+        const reference = hrefOf(&render.document, current) else { return current }
+        const next = findSvgId(&render.ids, reference) else { return current }
+        current = next
+        steps += 1
+    }
+    current
+}
+
+fn setSvgPattern(&render svgRender, canvas Canvas, pattern u32, opacity f64, bounds [4]f64, depth i32) bool {
+    if depth > 16 return false
+    const units = render.document.Attribute(svgPatternOwner(&render, pattern, "patternUnits"), "patternUnits") else { "" }
+    var tile = [0.0, 0.0, 0.0, 0.0]
+    const names = ["x", "y", "width", "height"]
+    var side usize = 0
+    while side < 4 {
+        const owner = svgPatternOwner(&render, pattern, names[side])
+        tile[side] = attributeLength(&render.document, owner, names[side], 0.0, 1.0)
+        side += 1
+    }
+    if units != "userSpaceOnUse" {
+        tile = [bounds[0] + tile[0] * bounds[2], bounds[1] + tile[1] * bounds[3], tile[2] * bounds[2], tile[3] * bounds[3]]
+    }
+    if tile[2] <= 0.0 || tile[3] <= 0.0 return false
+    var turned = identityMatrix()
+    match render.document.Attribute(svgPatternOwner(&render, pattern, "patternTransform"), "patternTransform") {
+        None: {}
+        Some(value): { turned = parseSvgTransform(value) }
+    }
+    const scale = svgRasterScale(canvas, tile[2], tile[3])
+    const width = pictureSide(tile[2], scale)
+    const height = pictureSide(tile[3], scale)
+    const surface = NewImageSurface(width, height)
+    const inner = NewCanvas(surface)
+    const across = f64.From(width) / tile[2]
+    const down = f64.From(height) / tile[3]
+    inner.Scale(across, down)
+    const boxOwner = svgPatternOwner(&render, pattern, "viewBox")
+    match svgViewBox(&render.document, boxOwner) {
+        None: {
+            inner.Translate(0.0 - tile[0], 0.0 - tile[1])
+            const content = render.document.Attribute(svgPatternOwner(&render, pattern, "patternContentUnits"), "patternContentUnits") else { "" }
+            if content == "objectBoundingBox" {
+                inner.Translate(bounds[0], bounds[1])
+                inner.Scale(bounds[2], bounds[3])
+            }
+        }
+        Some(box): { inner.Transform(matrixOf(svgFit(&render.document, boxOwner, box, [0.0, 0.0, tile[2], tile[3]]))) }
+    }
+    if opacity < 1.0 { inner.PushGroup() }
+    const drawn = svgPatternOwner(&render, pattern, "")
+    drawSvgChildren(&render, inner, drawn, rootSvgStyle(), fontRoot(), depth + 1)
+    if opacity < 1.0 {
+        inner.PopGroupToSource()
+        inner.PaintWithAlpha(opacity)
+    }
+    const unturned = invertMatrix(turned) else { return false }
+    const source = NewSurfacePattern(surface)
+    source.SetExtend(.Repeat)
+    source.SetMatrix(matrixOf(multiplyMatrix(svgMatrix { a = across b = 0.0 c = 0.0 d = down e = 0.0 - tile[0] * across f = 0.0 - tile[1] * down }, unturned)))
+    canvas.SetSource(source)
+    true
+}
+
+fn drawSvgImage(&document xmlDocument, canvas Canvas, element u32) void {
+    const address = hrefAttribute(&document, element) else { return }
+    if !text.StartsWith(address, "data:") return
+    const comma = text.Find(address, ",") else { return }
+    if !text.Contains(byteSlice(address, 0, comma), "base64") return
+    var packed = text.NewBuilder()
+    var pieces = splitSvgWords(byteSlice(address, comma + 1, text.ByteLen(address)), " ")
+    var index u64 = 0
+    while index < pieces.len() {
+        discard packed.Write(svgWordAt(&pieces, index))
+        index += 1
+    }
+    const joined = packed.Finish() else { return }
+    const data = bytes.DecodeBase64(joined) else { return }
+    const read = decodeTextureOrSvg(data) else { return }
+    var pixels = read
+    const surface = surfaceOfPixels(&pixels)
+    const wide = f64.From(surface.Width())
+    const high = f64.From(surface.Height())
+    if wide <= 0.0 || high <= 0.0 return
+    const area = [svgPixelLength(&document, element, "x", 0.0), svgPixelLength(&document, element, "y", 0.0), svgPixelLength(&document, element, "width", wide), svgPixelLength(&document, element, "height", high)]
+    canvas.Save()
+    canvas.Rectangle(area[0], area[1], area[2], area[3])
+    canvas.Clip()
+    canvas.Transform(matrixOf(svgFit(&document, element, [0.0, 0.0, wide, high], area)))
+    canvas.SetSourceSurface(surface, 0.0, 0.0)
+    canvas.GetSource().SetExtend(.Pad)
+    canvas.Paint()
+    canvas.Restore()
+}
+
+/// Text with its runs of white space made one space each and none at the ends.
+fn svgWords(value String) String {
+    var pieces = splitSvgWords(value, " ")
+    var words = text.NewBuilder()
+    var index u64 = 0
+    while index < pieces.len() {
+        if index > 0 { discard words.Write(" ") }
+        discard words.Write(svgWordAt(&pieces, index))
+        index += 1
+    }
+    const joined = words.Finish() else { return "" }
+    joined
+}
+
+/// Where the next word of a text element starts.
+struct svgPen {
+    x f64
+    y f64
+}
+
+/// Draws a text element with its tspans, or only adds it to the path.
+fn drawSvgText(&render svgRender, canvas Canvas, element u32, style svgStyle, parentFont svgFont, onlyPath bool) void {
+    const font = svgFontOf(&render.document, element, parentFont)
+    var pen = svgPen { x = 0.0 y = 0.0 }
+    drawSvgSpan(&render, canvas, element, style, font, &pen, onlyPath, 0)
+}
+
+fn drawSvgSpan(&render svgRender, canvas Canvas, element u32, style svgStyle, font svgFont, &pen svgPen, onlyPath bool, depth i32) void {
+    if depth > 16 return
+    pen.x = firstNumber(&render.document, element, "x", pen.x) + firstNumber(&render.document, element, "dx", 0.0)
+    pen.y = firstNumber(&render.document, element, "y", pen.y) + firstNumber(&render.document, element, "dy", 0.0)
+    const words = svgWords(render.document.Text(element))
+    if words != "" {
+        canvas.SelectFontFace(font.family, .Italic if font.italic else .Normal, .Bold if font.bold else .Normal)
+        canvas.SetFontSize(font.size)
+        const extents = canvas.TextExtents(words)
+        var left = pen.x
+        if font.anchor == 1 { left -= extents.XAdvance / 2.0 }
+        if font.anchor == 2 { left -= extents.XAdvance }
+        canvas.MoveTo(left, pen.y)
+        const bounds = [left, pen.y - font.size, extents.XAdvance, font.size * 1.25]
+        if onlyPath {
+            canvas.TextPath(words)
+        } else {
+            if style.fill.kind != paintNone() && setSvgSource(&render, canvas, style.fill, style.fillOpacity, bounds, 0) { canvas.ShowText(words) }
+            if style.stroke.kind != paintNone() && style.strokeWidth > 0.0 {
+                canvas.NewPath()
+                canvas.MoveTo(left, pen.y)
+                canvas.TextPath(words)
+                prepareSvgStroke(&render.document, canvas, element, style)
+                if setSvgSource(&render, canvas, style.stroke, style.strokeOpacity, bounds, 0) { canvas.Stroke() }
+            }
+            canvas.NewPath()
+        }
+        pen.x = left + extents.XAdvance
+    }
+    var children = render.document.Children(element)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        index += 1
+        const name = svgLocalName(render.document.Name(child))
+        if (name != "tspan" && name != "textPath" && name != "a") || !displayed(&render.document, child) continue
+        const inner = computeSvgStyle(&render.document, child, style, false, blackPalette())
+        const innerFont = svgFontOf(&render.document, child, font)
+        drawSvgSpan(&render, canvas, child, inner, innerFont, &pen, onlyPath, depth + 1)
+    }
+}
+
+fn firstNumber(&document xmlDocument, element u32, name String, fallback f64) f64 {
+    const value = document.Attribute(element, name) else { return fallback }
+    var numbers = svgNumbers(value)
+    if numbers.len() == 0 return fallback
+    numberAt(&numbers, 0)
+}
+
+/// Draws the markers of a line, polyline, polygon or path at its corners.
+fn drawSvgMarkers(&render svgRender, canvas Canvas, element u32, &path svgPath, style svgStyle, font svgFont, depth i32) void {
+    if depth > 32 return
+    const start = referenceOf(&render.document, element, "marker-start")
+    const middle = referenceOf(&render.document, element, "marker-mid")
+    const end = referenceOf(&render.document, element, "marker-end")
+    if start == "" && middle == "" && end == "" return
+    var corners = newArena<[4]f64>()
+    var last = [0.0, 0.0]
+    var index u64 = 0
+    while index < path.segments.len() {
+        match segmentAt(&path, index) {
+            Move(p): {
+                discard corners.add([p[0], p[1], 0.0, 0.0])
+                last = [p[0], p[1]]
+            }
+            Line(p): {
+                discard corners.add([p[0], p[1], p[0] - last[0], p[1] - last[1]])
+                last = [p[0], p[1]]
+            }
+            Cubic(p): {
+                discard corners.add([p[4], p[5], p[4] - p[2], p[5] - p[3]])
+                last = [p[4], p[5]]
+            }
+            Close: {}
+        }
+        index += 1
+    }
+    const count = corners.len()
+    index = 0
+    while index < count {
+        var name = text.Copy(middle)
+        if index == 0 { name = text.Copy(start) }
+        if index + 1 == count { name = text.Copy(end) }
+        var corner = cornerAt(&corners, index)
+        if index == 0 && count > 1 {
+            const next = cornerAt(&corners, 1)
+            corner = [corner[0], corner[1], next[0] - corner[0], next[1] - corner[1]]
+        }
+        if name != "" {
+            match findSvgId(&render.ids, name) {
+                None: {}
+                Some(marker): { drawSvgMarker(&render, canvas, marker, corner, style, font, index == 0, depth) }
+            }
+        }
+        index += 1
+    }
+}
+
+fn cornerAt(&corners arena<[4]f64>, index u64) [4]f64 { visitArena<[4]f64, [4]f64>(&corners, index, fn(value [4]f64) [4]f64 { value }) }
+
+fn drawSvgMarker(&render svgRender, canvas Canvas, marker u32, corner [4]f64, style svgStyle, font svgFont, first bool, depth i32) void {
+    canvas.Save()
+    canvas.Translate(corner[0], corner[1])
+    const orient = render.document.Attribute(marker, "orient") else { "0" }
+    if text.StartsWith(orient, "auto") {
+        const turn = arcTangent2(corner[3], corner[2])
+        canvas.Rotate(turn + piValue() if first && orient == "auto-start-reverse" else turn)
+    } else {
+        canvas.Rotate(attributeNumber(&render.document, marker, "orient", 0.0) * piValue() / 180.0)
+    }
+    const units = render.document.Attribute(marker, "markerUnits") else { "strokeWidth" }
+    if units != "userSpaceOnUse" { canvas.Scale(style.strokeWidth, style.strokeWidth) }
+    const area = [0.0, 0.0, attributeNumber(&render.document, marker, "markerWidth", 3.0), attributeNumber(&render.document, marker, "markerHeight", 3.0)]
+    const at = [attributeNumber(&render.document, marker, "refX", 0.0), attributeNumber(&render.document, marker, "refY", 0.0)]
+    match svgViewBox(&render.document, marker) {
+        None: { canvas.Translate(0.0 - at[0], 0.0 - at[1]) }
+        Some(box): {
+            const fit = svgFit(&render.document, marker, box, area)
+            const moved = applyMatrix(fit, at[0], at[1])
+            canvas.Translate(0.0 - moved[0], 0.0 - moved[1])
+            const overflow = svgProperty(&render.document, marker, "overflow") else { "hidden" }
+            if overflow != "visible" {
+                canvas.Rectangle(0.0, 0.0, area[2], area[3])
+                canvas.Clip()
+            }
+            canvas.Transform(matrixOf(fit))
+        }
+    }
+    drawSvgChildren(&render, canvas, marker, rootSvgStyle(), font, depth + 1)
+    canvas.Restore()
+}
+
+/// The parts of a text between separators; a space stands for any white space. Empty parts are left out.
+fn splitSvgWords(value String, separator String) own arena<String> {
+    const wanted = text.ByteAt(separator, 0) else { 32 }
+    var words = newArena<String>()
+    var start u64 = 0
+    var index u64 = 0
+    const end = text.ByteLen(value)
+    while index <= end {
+        const code = text.ByteAt(value, index) else { wanted }
+        if code == wanted || (wanted == 32 && code < 32) {
+            if index > start { discard words.add(byteSlice(value, start, index)) }
+            start = index + 1
+        }
+        index += 1
+    }
+    words
+}
+
+fn svgWordAt(&words arena<String>, index u64) String { visitArena<String, String>(&words, index, fn(value String) String { text.Copy(value) }) }
+
+/// One rule of a style element: a selector and its declarations.
+struct svgRule {
+    selector String
+    declarations String
+    weight u8
+}
+
+/// Writes the rules of the style elements into the style attributes of the elements they select.
+fn applySvgSheets(&document xmlDocument) void {
+    var rules = newArena<svgRule>()
+    var element u32 = 0
+    while u64.From(element) < document.Count() {
+        if svgLocalName(document.Name(element)) == "style" { readSvgSheet(document.Text(element), &rules) }
+        element += 1
+    }
+    if rules.len() == 0 return
+    element = 0
+    while u64.From(element) < document.Count() {
+        var written = ""
+        var weight u8 = 0
+        while weight < 3 {
+            var index u64 = 0
+            while index < rules.len() {
+                const rule = visitArena<svgRule, svgRule>(&rules, index, fn(item svgRule) svgRule { svgRule { selector = text.Copy(item.selector) declarations = text.Copy(item.declarations) weight = item.weight } })
+                if rule.weight == weight && svgSelected(&document, element, rule.selector) { written = written + rule.declarations + ";" }
+                index += 1
+            }
+            weight += 1
+        }
+        if written != "" {
+            const inline = document.Attribute(element, "style") else { "" }
+            const taken = document.elements.take(u64.From(element))
+            match taken {
+                None: {}
+                Some(found): {
+                    var changed = found
+                    discard changed.attributes.add(xmlAttribute { name = "style" value = written + inline })
+                    document.elements.restore(u64.From(element), $changed)
+                }
+            }
+        }
+        element += 1
+    }
+}
+
+fn readSvgSheet(sheet String, &rules arena<svgRule>) void {
+    var rest = text.Copy(sheet)
+    while true {
+        const open = text.Find(rest, "{") else { return }
+        const close = text.Find(rest, "}") else { return }
+        if close < open return
+        const declarations = byteSlice(rest, open + 1, close)
+        var parts = splitSvgWords(byteSlice(rest, 0, open), ",")
+        var index u64 = 0
+        while index < parts.len() {
+            const selector = trimSvg(svgWordAt(&parts, index))
+            index += 1
+            if selector == "" || text.StartsWith(selector, "@") continue
+            var weight u8 = 0
+            if text.Contains(selector, ".") { weight = 1 }
+            if text.Contains(selector, "#") { weight = 2 }
+            discard rules.add(svgRule { selector = selector declarations = text.Copy(declarations) weight = weight })
+        }
+        rest = byteSlice(rest, close + 1, text.ByteLen(rest))
+    }
+}
+
+/// Tells whether a selector made of a tag, classes and an id names element; of a chain only the last part counts.
+fn svgSelected(&document xmlDocument, element u32, selector String) bool {
+    var parts = splitSvgWords(selector, " ")
+    const count = parts.len()
+    if count == 0 return false
+    const last = svgWordAt(&parts, count - 1)
+    var kind u8 = 0
+    var word = ""
+    const end = text.ByteLen(last)
+    var index u64 = 0
+    while index <= end {
+        const byte = text.ByteAt(last, index) else { 0 }
+        const code = u64.From(byte)
+        if index < end && code != 46 && code != 35 {
+            word = word + byteSlice(last, index, index + 1)
+            index += 1
+            continue
+        }
+        if word != "" && word != "*" {
+            if kind == 0 && svgLocalName(document.Name(element)) != word return false
+            const name = "class" if kind == 1 else "id"
+            const held = document.Attribute(element, name) else { "" }
+            if kind == 1 && !hasSvgClass(held, word) return false
+            if kind == 2 && held != word return false
+        }
+        word = ""
+        kind = 1 if code == 46 else 2
+        index += 1
+    }
+    end > 0
+}

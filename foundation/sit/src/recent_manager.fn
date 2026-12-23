@@ -23,6 +23,8 @@ struct RecentInfo {
     Modified i64
     Applications collections.Vec<RecentApplicationInfo>
 
+    fn Copy(self) RecentInfo { copyRecentInfo(self) }
+
     /// gtk_recent_info_get_uri.
     fn GetUri(self) String {
         text.Copy(self.Uri)

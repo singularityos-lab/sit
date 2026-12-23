@@ -1,0 +1,92 @@
+package sit
+
+import reals
+
+/// Moves the lines apart: spacing pango units between them, or baselines factor font heights apart when factor is not 0.
+fn spaceLines(&state UiState, &layout textLayout, spacing i64, factor f64) void {
+    if spacing == 0 && factor == 0.0 return
+    var heights = newArena<i64>()
+    if factor != 0.0 { heights = lineFontHeights(&state, &layout) }
+    var top i64 = 0
+    var before i64 = 0
+    var index u64 = 0
+    while index < layout.lines.len() {
+        const stored = layout.lines.take(index) else { return }
+        var line = stored
+        const ascent = line.baseline - line.y
+        line.baseline = top + ascent
+        if factor != 0.0 && index > 0 {
+            const height = visitArena<i64, i64>(&heights, index, fn(item i64) i64 { item })
+            line.baseline = before + reals.Whole(factor * reals.Of(height))
+        }
+        line.y = line.baseline - ascent
+        before = line.baseline
+        top = line.y + line.height + spacing
+        layout.height = line.y + line.height
+        layout.lines.restore(index, line)
+        index += 1
+    }
+}
+
+/// The largest font height of every line, with the gap the font asks for between lines.
+fn lineFontHeights(&state UiState, &layout textLayout) own arena<i64> {
+    var gaps = newArena<i64>()
+    var index u64 = 0
+    while index < layout.lines.len() {
+        discard gaps.add(0)
+        index += 1
+    }
+    index = 0
+    while index < layout.fragments.len() {
+        const part = layoutRunAt(&layout.fragments, index)
+        index += 1
+        if part.missing == shapeMarker() || (part.missing != 0 && part.missing != 9251) continue
+        var face = takeFace(&state, part.style.face)
+        const metrics = face.Metrics()
+        state.faces.restore(part.style.face, $face)
+        const height = pangoUnits(metrics.ascent) + pangoUnits(metrics.descent) + pangoUnits(metrics.lineGap)
+        const known = gaps.take(part.line) else { continue }
+        gaps.restore(part.line, if height > known { height } else { known })
+    }
+    index = 0
+    while index < layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+        const known = gaps.take(index) else { return gaps }
+        gaps.restore(index, if known > 0 { known } else { line.height })
+        index += 1
+    }
+    gaps
+}
+
+/// pango_layout_xy_to_index: the line nearest to y, then the character nearest to x on it.
+fn typesetXyToIndex(&built builtLayout, x i32, y i32, spacing i64) TypesetHit {
+    const count = built.layout.lines.len()
+    if count == 0 return TypesetHit { Index = 0 Trailing = 0 Inside = false }
+    const wanted = i64.From(y)
+    const half = spacing / 2
+    var chosen u64 = count - 1
+    var within = false
+    var previous i64 = 0
+    var index u64 = 0
+    while index < count {
+        const line = labelLineAt(&built.layout, index)
+        const first = if index == 0 { line.y } else { line.y - (spacing - half) }
+        const last = if index + 1 == count { line.y + line.height } else { line.y + line.height + half }
+        if wanted < first {
+            within = index > 0
+            chosen = if index > 0 && wanted < previous + (first - previous) / 2 { index - 1 } else { index }
+            break
+        }
+        if wanted < last {
+            within = true
+            chosen = index
+            break
+        }
+        previous = last
+        index += 1
+    }
+    const line = labelLineAt(&built.layout, chosen)
+    const position = i32.From(chosen) else { 0 }
+    const hit = typesetXToIndex(&built, position, i64.From(x) - line.x)
+    TypesetHit { Index = hit.Index Trailing = hit.Trailing Inside = hit.Inside && within }
+}

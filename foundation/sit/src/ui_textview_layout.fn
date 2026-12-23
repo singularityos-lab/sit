@@ -141,6 +141,8 @@ struct tvDisplay {
     /// Lines follow pango to the unit: spaces grow by their width and lines without a width still end at a separator.
     typeset bool = false
     justifyLast bool = false
+    /// Pango units added to the indent of the paragraph.
+    extraIndent i64 = 0
     tabs own arena<labelTab>
     charBytes own arena<u32>
     visible own arena<bool>
@@ -1018,7 +1020,7 @@ fn breakTextLines(&display tvDisplay, para tvAttrs, wrapWidth i64) void {
 
 fn breakTextLinesUntil(&display tvDisplay, para tvAttrs, wrapWidth i64, lastLine u64) void {
     const count = display.clusters.len()
-    const indent = tvUnits(para.indent)
+    const indent = tvUnits(para.indent) + display.extraIndent
     const spacing = tvUnits(para.pixelsInside)
     var start u64 = 0
     var y i64 = 0

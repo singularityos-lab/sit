@@ -1,0 +1,78 @@
+package sit
+
+import std.text
+
+/// What a text tag changes; what it leaves alone is nothing. Sizes are in points, distances in pixels.
+struct TextTagStyle {
+    Foreground Option<Rgba>
+    Background Option<Rgba>
+    Family Option<String>
+    Size Option<f64>
+    Scale Option<f64>
+    Weight Option<i32>
+    Style Option<FontStyle>
+    /// "none", "single", "double", "low" or "error".
+    Underline Option<String>
+    Strikethrough Option<bool>
+    Justification Option<Justification>
+    LeftMargin Option<i32>
+    Indent Option<i32>
+    PixelsAboveLines Option<i32>
+    PixelsBelowLines Option<i32>
+}
+
+fn emptyTagStyle() TextTagStyle {
+    TextTagStyle {
+        Foreground = .None Background = .None Family = .None Size = .None Scale = .None Weight = .None Style = .None
+        Underline = .None Strikethrough = .None Justification = .None LeftMargin = .None Indent = .None
+        PixelsAboveLines = .None PixelsBelowLines = .None
+    }
+}
+
+fn underlineWord(kind u8) String {
+    if kind == 1 return "single"
+    if kind == 2 return "double"
+    if kind == 3 return "low"
+    if kind == 4 return "error"
+    "none"
+}
+
+fn slantOf(kind u8) FontStyle {
+    if kind == 1 return .Oblique
+    if kind == 2 return .Italic
+    .Normal
+}
+
+fn tagStyleOf(props tagProps) TextTagStyle {
+    var style = emptyTagStyle()
+    const given = props.setMask
+    if (given & tagPropForeground()) != 0 { style.Foreground = .Some(props.foreground) }
+    if (given & tagPropBackground()) != 0 { style.Background = .Some(props.background) }
+    if (given & tagPropFamily()) != 0 { style.Family = .Some(text.Copy(props.family)) }
+    if (given & tagPropSize()) != 0 { style.Size = .Some(props.size) }
+    if (given & tagPropScale()) != 0 { style.Scale = .Some(props.scale) }
+    if (given & tagPropWeight()) != 0 { style.Weight = .Some(props.weight) }
+    if (given & tagPropStyle()) != 0 { style.Style = .Some(slantOf(props.style)) }
+    if (given & tagPropUnderline()) != 0 { style.Underline = .Some(underlineWord(props.underline)) }
+    if (given & tagPropStrikethrough()) != 0 { style.Strikethrough = .Some(props.strikethrough) }
+    if (given & tagPropJustification()) != 0 { style.Justification = .Some(props.justification) }
+    if (given & tagPropLeftMargin()) != 0 { style.LeftMargin = .Some(props.leftMargin) }
+    if (given & tagPropIndent()) != 0 { style.Indent = .Some(props.indent) }
+    if (given & tagPropPixelsAbove()) != 0 { style.PixelsAboveLines = .Some(props.pixelsAboveLines) }
+    if (given & tagPropPixelsBelow()) != 0 { style.PixelsBelowLines = .Some(props.pixelsBelowLines) }
+    style
+}
+
+methods TextTag {
+    /// The properties the tag sets, as g_object_get reads them with their "-set" companions.
+    fn Style(self) TextTagStyle {
+        const tag = self.handle()
+        ui.Edit(fn(&state UiState) TextTagStyle capture(tag) {
+            if !textTagLive(&state, tag.index, tag.generation) return emptyTagStyle()
+            const record = takeTextTag(&state, tag.index)
+            const style = tagStyleOf(record.props)
+            restoreTextTag(&state, tag.index, $record)
+            style
+        })
+    }
+}

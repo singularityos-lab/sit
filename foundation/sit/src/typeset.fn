@@ -95,6 +95,10 @@ struct TypesetLayout {
     alignment LayoutAlignment
     justify bool
     justifyLast bool
+    indent i32
+    spacing i32
+    lineSpacing f64
+    follows bool
     rtl bool
     tabs own arena<labelTab>
     built Option<builtLayout>
@@ -145,6 +149,30 @@ struct TypesetLayout {
 
     fn SetJustifyLastLine(&self, justify bool) void {
         self.justifyLast = justify
+        self.built = .None
+    }
+
+    /// In pango units: a positive indent moves the first line of a paragraph, a negative one the other lines.
+    fn SetIndent(&self, indent i32) void {
+        self.indent = indent
+        self.built = .None
+    }
+
+    /// In pango units: room between lines, unused while a line spacing factor is set.
+    fn SetSpacing(&self, spacing i32) void {
+        self.spacing = spacing
+        self.built = .None
+    }
+
+    /// pango_layout_set_line_spacing: the distance of baselines as a factor of the font height, 0 for the natural one.
+    fn SetLineSpacing(&self, factor f64) void {
+        self.lineSpacing = factor
+        self.built = .None
+    }
+
+    /// pango_layout_set_auto_dir: every paragraph takes the direction of its first strong letter.
+    fn FollowText(&self) void {
+        self.follows = true
         self.built = .None
     }
 
@@ -227,6 +255,12 @@ struct TypesetLayout {
         typesetWith<TypesetHit>(&self, fn(&state UiState, &built builtLayout) TypesetHit capture(line, x) { typesetXToIndex(&built, line, i64.From(x)) })
     }
 
+    /// pango_layout_xy_to_index.
+    fn XyToIndex(&self, x i32, y i32) TypesetHit {
+        const spacing = if self.lineSpacing == 0.0 { i64.From(self.spacing) } else { 0 }
+        typesetWith<TypesetHit>(&self, fn(&state UiState, &built builtLayout) TypesetHit capture(x, y, spacing) { typesetXyToIndex(&built, x, y, spacing) })
+    }
+
     /// The runs of a line from left to right.
     fn Runs(&self, line i32) TypesetRuns {
         typesetWith<TypesetRuns>(&self, fn(&state UiState, &built builtLayout) TypesetRuns capture(line) { typesetRunsOf(&state, &built, line) })
@@ -279,7 +313,7 @@ fn NewTypesetLayout(rtl bool) TypesetLayout {
     font.family = "serif"
     font.size = 12 * 1024
     TypesetLayout {
-        value = "" font = font attributes = NewAttrList() width = -1 wrap = .Word alignment = .Left justify = false justifyLast = false
+        value = "" font = font attributes = NewAttrList() width = -1 wrap = .Word alignment = .Left justify = false justifyLast = false indent = 0 spacing = 0 lineSpacing = 0.0 follows = false
         rtl = rtl tabs = newArena<labelTab>() built = .None
     }
 }
@@ -340,6 +374,10 @@ struct typesetSpec {
     justify u8
     fill bool
     justifyLast bool
+    indent i64
+    spacing i64
+    lineSpacing f64
+    follows bool
     rtl bool
     tabs own arena<labelTab>
 }
@@ -356,10 +394,10 @@ fn typesetSpecOf(&layout TypesetLayout) typesetSpec {
         Right: 1
         Center: 2
     }
-    if layout.rtl && justify != 2 { justify = 1 - justify }
+    if layout.rtl && !layout.follows && justify != 2 { justify = 1 - justify }
     typesetSpec {
         value = text.Copy(layout.value) font = layout.font.Copy() attributes = layout.attributes.Copy() width = i64.From(layout.width) wrap = layout.wrap
-        justify = justify fill = layout.justify justifyLast = layout.justifyLast rtl = layout.rtl tabs = tabs
+        justify = justify fill = layout.justify justifyLast = layout.justifyLast indent = i64.From(layout.indent) spacing = i64.From(layout.spacing) lineSpacing = layout.lineSpacing follows = layout.follows rtl = layout.rtl tabs = tabs
     }
 }
 
@@ -376,11 +414,17 @@ fn buildTypeset(&state UiState, &spec typesetSpec) builtLayout {
     if spec.fill { attrs.justification = .Fill }
     var base = layoutBase {
         attrs = attrs family = primaryFamily(spec.font.family) features = axisSettings(spec.font.variations) interactive = true tabs = replace spec.tabs with newArena<labelTab>()
-        typeset = true direction = if spec.rtl { 2 } else { 1 } justifyLast = spec.justifyLast
+        typeset = true direction = typesetDirection(&spec) justifyLast = spec.justifyLast indent = spec.indent
     }
-    const layout = layoutWithBase(&state, &base, &content, spec.width, spec.width >= 0, 0, spec.justify, -1, false)
+    var layout = layoutWithBase(&state, &base, &content, spec.width, spec.width >= 0, 0, spec.justify, -1, false)
+    spaceLines(&state, &layout, spec.spacing, spec.lineSpacing)
     state.typesetting = was
     builtLayout { layout = layout value = text.Copy(content.Text) }
+}
+
+fn typesetDirection(&spec typesetSpec) u8 {
+    if spec.follows { return 0 }
+    if spec.rtl { 2 } else { 1 }
 }
 
 fn typesetLine(&built builtLayout, line i32) Option<textLine> {

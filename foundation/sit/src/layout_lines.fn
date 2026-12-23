@@ -1,0 +1,78 @@
+package sit
+
+/// Where one line of a layout lies, in pango units from the top left of the layout.
+struct LayoutLinePlace {
+    Start i32
+    Length i32
+    X i64
+    Y i64
+    Width i64
+    Height i64
+    Baseline i64
+}
+
+/// Where a character lies, in pango units; the width is negative in right to left text.
+struct LayoutCharacterPlace {
+    X i64
+    Y i64
+    Width i64
+    Height i64
+}
+
+fn placeOfLine(line textLine) LayoutLinePlace {
+    LayoutLinePlace {
+        Start = narrowInt(i64.From(line.start)) Length = narrowInt(i64.From(line.end) - i64.From(line.start))
+        X = line.x Y = line.y Width = line.width Height = line.height Baseline = line.baseline
+    }
+}
+
+fn placeOfByte(&layout textLayout, byte u32) LayoutCharacterPlace {
+    var row u64 = 0
+    var x i64 = 0
+    var width i64 = 0
+    var index u64 = 0
+    while index < layout.cells.len() {
+        const cell = labelCellAt(&layout, index)
+        index += 1
+        if byte < cell.start || byte > cell.end continue
+        row = cell.line
+        if byte < cell.end {
+            x = if cell.rtl { cell.right } else { cell.left }
+            width = if cell.rtl { cell.left - cell.right } else { cell.right - cell.left }
+            break
+        }
+        x = if cell.rtl { cell.left } else { cell.right }
+        width = 0
+    }
+    if layout.lines.len() == 0 return LayoutCharacterPlace { X = 0 Y = 0 Width = 0 Height = 0 }
+    const line = labelLineAt(&layout, row)
+    LayoutCharacterPlace { X = line.x + x Y = line.y Width = width Height = line.height }
+}
+
+methods Layout {
+    /// pango_layout_get_line with pango_layout_iter_get_line_extents: the logical place of a line.
+    fn LinePlace(&self, index i32) Option<LayoutLinePlace> {
+        const position = u64.From(index) else { return .None }
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) Option<LayoutLinePlace> capture(position, &pending) {
+            const taken = replace pending with .None else { return .None }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            if position >= built.layout.lines.len() return .None
+            .Some(visitArena<textLine, LayoutLinePlace>(&built.layout.lines, position, fn(line textLine) LayoutLinePlace { placeOfLine(line) }))
+        })
+    }
+
+    /// pango_layout_index_to_pos.
+    fn IndexToPos(&self, index i32) LayoutCharacterPlace {
+        const byte = u32.From(index) else { 0 }
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) LayoutCharacterPlace capture(byte, &pending) {
+            const empty = LayoutCharacterPlace { X = 0 Y = 0 Width = 0 Height = 0 }
+            const taken = replace pending with .None else { return empty }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            placeOfByte(&built.layout, byte)
+        })
+    }
+}

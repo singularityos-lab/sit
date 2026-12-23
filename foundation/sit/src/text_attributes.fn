@@ -151,6 +151,11 @@ struct TextAttribute {
         copyTextAttr(self.Value)
     }
 
+    /// pango_attribute_copy.
+    fn Copy(self) TextAttribute {
+        self.range(self.Start, self.End)
+    }
+
     fn range(self, first u32, last u32) TextAttribute {
         TextAttribute { Start = first End = last Value = copyTextAttr(self.Value) }
     }

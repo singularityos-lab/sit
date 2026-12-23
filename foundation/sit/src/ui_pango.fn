@@ -249,6 +249,9 @@ struct layoutSpec {
     alignment LayoutAlignment
     attributes AttrList
     height i32 = -1
+    spacing i32 = 0
+    indent i32 = 0
+    justify bool = false
 }
 
 /// PangoLayout on a canvas: text or markup laid out with a font description, as pango_cairo_create_layout makes it.
@@ -263,6 +266,9 @@ struct Layout {
     alignment LayoutAlignment
     attributes AttrList
     height i32 = -1
+    spacing i32 = 0
+    indent i32 = 0
+    justify bool = false
 
     fn SetText(&self, value String) void {
         self.value = text.Copy(value)
@@ -319,6 +325,21 @@ struct Layout {
         self.alignment = alignment
     }
 
+    /// pango_layout_set_indent, in pango units: of the first line of a paragraph, or of the others when negative.
+    fn SetIndent(&self, indent i32) void {
+        self.indent = indent
+    }
+
+    /// pango_layout_set_justify.
+    fn SetJustify(&self, justify bool) void {
+        self.justify = justify
+    }
+
+    /// pango_layout_set_spacing: room between lines, in pango units.
+    fn SetSpacing(&self, spacing i32) void {
+        self.spacing = spacing
+    }
+
     fn SetAttributes(&self, &attributes AttrList) void {
         self.attributes = attributes.Copy()
     }
@@ -326,7 +347,7 @@ struct Layout {
     fn spec(&self) layoutSpec {
         layoutSpec {
             value = text.Copy(self.value) markup = self.markup font = self.font.Copy() width = self.width wrap = self.wrap
-            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy() fontPath = text.Copy(self.fontPath) height = self.height
+            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy() fontPath = text.Copy(self.fontPath) height = self.height spacing = self.spacing indent = self.indent justify = self.justify
         }
     }
 
@@ -516,11 +537,13 @@ fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout {
         Right: 1
         Center: 2
     }
-    var base = layoutBase { attrs = canvasBaseAttrs(spec) fontPath = text.Copy(spec.fontPath) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() }
+    var base = layoutBase { attrs = canvasBaseAttrs(spec) fontPath = text.Copy(spec.fontPath) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() indent = i64.From(spec.indent) }
+    if spec.justify { base.attrs.justification = .Fill }
     const ellipsize = ellipsizeCode(spec.ellipsize)
     const width = i64.From(spec.width)
     const lines = if ellipsize == 0 { -1 } else { if spec.height < 0 { -spec.height } else { 1 } }
-    const layout = layoutWithBase(&state, &base, &content, width, width >= 0, ellipsize, justify, lines, false)
+    var layout = layoutWithBase(&state, &base, &content, width, width >= 0, ellipsize, justify, lines, false)
+    spaceLines(&state, &layout, i64.From(spec.spacing), 0.0)
     builtLayout { layout = layout value = text.Copy(content.Text) }
 }
 

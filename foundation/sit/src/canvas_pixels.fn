@@ -1,0 +1,56 @@
+package sit
+
+methods ImageSurface {
+    /// Hands the premultiplied BGRA pixels to a function that works on them in place: four bytes a pixel in
+    /// every format, rows without padding. The function must not reach a canvas or a surface.
+    fn EditMemory(self, change fn(*u8, i32, i32) void) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation, change) {
+            thawSurface(&store, id, generation)
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return }
+            var surface = taken
+            if surface.live && surface.generation == generation {
+                surface.inked = [0, 0, surface.pixels.width, surface.pixels.height]
+                change(texturePixelsBase(&surface.pixels), surface.pixels.width, surface.pixels.height)
+            }
+            store.surfaces.restore(index, $surface)
+        })
+    }
+
+    /// The premultiplied pixel at x, y as 0xAARRGGBB, 0 outside the surface.
+    fn PixelAt(self, x i32, y i32) u32 {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) u32 capture(id, generation, x, y) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return 0 }
+            var surface = taken
+            var value u32 = 0
+            if surface.live && surface.generation == generation && x >= 0 && y >= 0 && x < surface.pixels.width && y < surface.pixels.height {
+                const pixel = surfacePixelAt(&surface.pixels, x, y)
+                value = (pixel[3] << 24) | (pixel[2] << 16) | (pixel[1] << 8) | pixel[0]
+            }
+            store.surfaces.restore(index, $surface)
+            value
+        })
+    }
+
+    /// Replaces the premultiplied pixel at x, y with 0xAARRGGBB; nothing happens outside the surface.
+    fn SetPixelAt(self, x i32, y i32, value u32) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation, x, y, value) {
+            thawSurface(&store, id, generation)
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return }
+            var surface = taken
+            if surface.live && surface.generation == generation && x >= 0 && y >= 0 && x < surface.pixels.width && y < surface.pixels.height {
+                surface.inked = [0, 0, surface.pixels.width, surface.pixels.height]
+                setSurfacePixel(&surface.pixels, x, y, [value & 255, (value >> 8) & 255, (value >> 16) & 255, value >> 24])
+            }
+            store.surfaces.restore(index, $surface)
+        })
+    }
+}

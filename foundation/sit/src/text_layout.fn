@@ -328,6 +328,8 @@ struct layoutBase {
     /// 0 follows the text, 1 is left to right, 2 right to left.
     direction u8 = 0
     justifyLast bool = false
+    /// pango_layout_set_indent, in pango units.
+    indent i64 = 0
 }
 
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8, lines i32, single bool, cells bool) textLayout {
@@ -370,8 +372,10 @@ fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, wid
     const features = text.Copy(source.features)
     var iter = content.Attributes.Iterator()
     var breaks = content.Attributes.Iterator()
+    var openings = newArena<u64>()
     var start u64 = 0
     while true {
+        discard openings.add(result.lines.len())
         const end = if single { text.ByteLen(content.Text) } else { paragraphEnd(content.Text, start) }
         const value = byteSlice(content.Text, start, end)
         const count = utf8Length(value)
@@ -385,6 +389,7 @@ fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, wid
         display.rtl = if source.direction == 0 { textBaseDirectionRtl(value) } else { source.direction == 2 }
         display.typeset = source.typeset
         display.justifyLast = source.justifyLast
+        display.extraIndent = source.indent
         var levels = paragraphLevels(value, display.rtl)
         display.wrapped = wrap && width >= 0
         const firstFont = result.fonts.len()
@@ -438,11 +443,30 @@ fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, wid
     while index < result.lines.len() {
         const stored = result.lines.take(index) else { break }
         var line = stored
-        line.x = lineOffset(paragraphAlignment(justify, line.rtl), extent, line.width)
+        const side = paragraphAlignment(justify, line.rtl)
+        line.x = lineOffset(side, extent, line.width)
+        if source.indent != 0 { line.x += indentOffset(side, source.indent, opensParagraph(&openings, index)) }
         result.lines.restore(index, line)
         index += 1
     }
     result
+}
+
+fn opensParagraph(&openings arena<u64>, line u64) bool {
+    var index u64 = 0
+    while index < openings.len() {
+        if visitArena<u64, u64>(&openings, index, fn(item u64) u64 { item }) == line { return true }
+        index += 1
+    }
+    false
+}
+
+/// How far an indent moves a line: a positive one moves the first line of a paragraph, a negative one the others.
+fn indentOffset(side u8, indent i64, first bool) i64 {
+    if side == 2 return 0
+    const moved = if first { indent } else { -indent }
+    if moved <= 0 { return 0 }
+    if side == 0 { moved } else { -moved }
 }
 
 fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, firstFont u64, shift u32, gap u64) void {

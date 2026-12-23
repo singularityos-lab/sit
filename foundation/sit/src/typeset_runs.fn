@@ -1,0 +1,29 @@
+package sit
+
+/// pango_cairo_glyph_string_path of one run of a line, the left end of the line at the current point.
+fn TypesetRunPath(canvas Canvas, &layout TypesetLayout, line i32, run i32) void { typesetPartPath(canvas, &layout, line, run, -1) }
+
+/// The outline of one glyph of a run, where TypesetRunPath places it.
+fn TypesetGlyphPath(canvas Canvas, &layout TypesetLayout, line i32, run i32, glyph i32) void {
+    if glyph >= 0 { typesetPartPath(canvas, &layout, line, run, glyph) }
+}
+
+fn typesetPartPath(canvas Canvas, &layout TypesetLayout, line i32, run i32, glyph i32) void {
+    const index = u64.From(line) else { return }
+    const wanted = u64.From(run) else { return }
+    const spot = typesetSpot(canvas, &layout, index) else { return }
+    const drawing = typesetDrawing(&layout, .Some(index))
+    var held = drawing
+    if wanted >= held.pieces.len() return
+    const piece = textPieceAt(&held.pieces, wanted)
+    var first = piece.first
+    var last = piece.last
+    const only = u64.From(glyph) else { 0 }
+    if glyph >= 0 {
+        first += only
+        if first >= last return
+        last = first + 1
+    }
+    var points = ui.Edit(fn(&state UiState) own arena<outlinePoint> capture(&held, spot, first, last) { outlineLayoutGlyphs(&state, &held.glyphs, spot, first, last) })
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&points) { appendOutlinePoints(&context.path, &state, &points) })
+}
