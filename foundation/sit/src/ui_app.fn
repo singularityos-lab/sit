@@ -1521,6 +1521,14 @@ fn InitCheck() bool {
     loopSessionPresent()
 }
 
+/// Closes the display and the session bus that Init opened and an application left open; a program calls it
+/// as its last use of the UI, while the values of the UI thread are still there.
+fn CloseLoop() void {
+    const ending = releaseLoopSession() else { return }
+    const closing = spawn closeLoopSession($ending)
+    discard $closing.wait()
+}
+
 /// g_main_context_iteration on the UI thread's context: dispatches what is ready (input, the frame, the
 /// bus, timeouts and idles by priority), waiting for something when block is set. Called from a handler
 /// that the loop is dispatching, it runs the timeouts and idles only, since the display is in use.
