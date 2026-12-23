@@ -330,6 +330,26 @@ struct Layout {
         })
     }
 
+    /// pango_layout_get_extents: the ink and logical rectangles in pango units.
+    fn Extents(&self) LayoutExtents {
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) LayoutExtents capture(&pending) {
+            const moved = replace pending with .None
+            const empty = RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            const taken = moved else { return LayoutExtents { Ink = empty Logical = empty } }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            const value = text.Copy(built.value)
+            const measured = measureTextExtents(&state, &built.layout, value)
+            const logical = measured.bounds.logical
+            const ink = measured.bounds.ink
+            LayoutExtents {
+                Ink = RectangleInt { X = narrowInt(ink.x) Y = narrowInt(ink.y) Width = narrowInt(ink.width) Height = narrowInt(ink.height) }
+                Logical = RectangleInt { X = narrowInt(logical.x) Y = narrowInt(logical.y) Width = narrowInt(logical.width) Height = narrowInt(logical.height) }
+            }
+        })
+    }
+
     /// pango_layout_get_baseline: of the first line, in pango units.
     fn GetBaseline(&self) i32 {
         var pending Option<layoutSpec> = .Some(self.spec())

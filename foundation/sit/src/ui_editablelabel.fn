@@ -1,0 +1,242 @@
+package sit
+
+import gvariant
+
+/// GtkEditableLabel: a label that turns into an entry to change its text.
+/// Its CSS nodes are editablelabel[.editing] with a stack of the label and the text.
+struct EditableLabel implements Widget {
+    root WidgetRef
+    stack Stack
+    label Label
+    entry Text
+    menu PopoverMenu
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.root.id
+    }
+
+    /// Whether the text is being edited.
+    fn GetEditing(self) bool {
+        self.root.HasCssClass("editing")
+    }
+
+    /// gtk_editable_label_start_editing.
+    fn StartEditing(self) void {
+        if self.GetEditing() return
+        self.stack.SetVisibleChildName("entry")
+        discard self.entry.GrabFocus()
+        self.root.AddCssClass("editing")
+        notifyProperty(self.root.id, "editing")
+    }
+
+    /// gtk_editable_label_stop_editing: commit keeps the typed text, otherwise the old one returns.
+    fn StopEditing(self, commit bool) void {
+        if !self.GetEditing() return
+        self.root.RemoveCssClass("editing")
+        if commit { self.label.SetLabel(self.entry.GetText()) }
+        self.stack.SetVisibleChildName("label")
+        if !commit { self.entry.SetText(self.label.GetLabel()) }
+        discard self.root.GrabFocus()
+        notifyProperty(self.root.id, "editing")
+    }
+
+    /// The text, as it stands in the entry.
+    fn GetText(self) String {
+        self.entry.GetText()
+    }
+
+    fn SetText(self, value String) void {
+        self.entry.SetText(value)
+        self.label.SetLabel(value)
+        notifyProperty(self.root.id, "text")
+    }
+
+    fn GetEditable(self) bool {
+        self.entry.GetEditable()
+    }
+
+    /// Lets the text be changed; turning it off drops an edit that is under way.
+    fn SetEditable(self, editable bool) void {
+        if !editable { self.StopEditing(false) }
+        self.entry.SetEditable(editable)
+    }
+
+    fn SetWidthChars(self, count i32) void {
+        self.entry.SetWidthChars(count)
+        self.label.SetWidthChars(count)
+    }
+
+    fn SetMaxWidthChars(self, count i32) void {
+        self.entry.SetMaxWidthChars(count)
+        self.label.SetMaxWidthChars(count)
+    }
+
+    fn SetXalign(self, xalign f32) void {
+        self.entry.EditableSetAlignment(xalign)
+        self.label.SetXalign(xalign)
+    }
+
+    /// ::changed of the entry.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        self.entry.OnChanged($handler)
+    }
+}
+
+/// gtk_editable_label_new.
+fn NewEditableLabel(value String) EditableLabel {
+    const root = NewCustomWidget("editablelabel")
+    root.FollowChildRequestMode()
+    root.SetFocusable(true)
+    const stack = NewStack()
+    const label = NewLabel("")
+    label.SetXalign(0.0)
+    const entry = NewText()
+    discard stack.AddNamed(label, "label")
+    discard stack.AddNamed(entry, "entry")
+    stack.SetParent(root)
+    const model = NewMenu()
+    model.Append(.Some("_Edit"), .Some("editing.start"))
+    model.Append(.Some("_Copy"), .Some("clipboard.copy"))
+    const menu = NewPopoverMenuFromModel(model)
+    menu.SetParent(root)
+    menu.SetPosition(.Bottom)
+    menu.SetHasArrow(false)
+    menu.SetHalign(.Start)
+    const made = EditableLabel {
+        root = root.AsWidget()
+        stack = stack
+        label = label
+        entry = entry
+        menu = menu
+        thread = currentUiThread()
+    }
+    installEditableLabelActions(made)
+    installEditableLabelKeys(made)
+    installEditableLabelPointer(made)
+    installEditableLabelFocus(made)
+    discard root.OnDestroy(fn() void capture(menu) { menu.Unparent() })
+    made.SetText(value)
+    made
+}
+
+fn installEditableLabelActions(made EditableLabel) void {
+    const editing = NewActionGroup()
+    const start = NewSimpleAction("start", .None)
+    discard start.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(made) {
+        discard parameter
+        if made.GetEditable() { made.StartEditing() }
+    })
+    editing.AddAction(start)
+    const stop = NewSimpleAction("stop", .Some("b"))
+    discard stop.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(made) {
+        if !made.GetEditable() return
+        made.StopEditing(match parameter {
+            Some(found): variantBoolean(found)
+            None: false
+        })
+    })
+    editing.AddAction(stop)
+    made.root.InsertActionGroup("editing", editing)
+    const clipboard = NewActionGroup()
+    const copy = NewSimpleAction("copy", .None)
+    discard copy.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(made) {
+        discard parameter
+        made.root.GetClipboard().SetText(made.label.GetLabel())
+    })
+    clipboard.AddAction(copy)
+    made.root.InsertActionGroup("clipboard", clipboard)
+    discard made.entry.OnActivate(fn() void capture(made) { made.StopEditing(true) })
+    discard made.entry.OnChanged(fn() void capture(made) {
+        if !made.GetEditing() { made.label.SetLabel(made.entry.GetText()) }
+    })
+}
+
+fn installEditableLabelKeys(made EditableLabel) void {
+    const keys = NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(key u32, code u32, state u32) bool capture(made) {
+        discard code
+        const held = state & 0x0400000d
+        if held == 1 && key == keyvalF10() {
+            showEditableLabelMenu(made, .None)
+            return true
+        }
+        if held != 0 return false
+        if key == keyvalMenu() {
+            showEditableLabelMenu(made, .None)
+            return true
+        }
+        if key == keyvalEscape() && made.GetEditing() {
+            made.StopEditing(false)
+            return true
+        }
+        const enter = key == keyvalReturn() || key == keyvalIsoEnter() || key == keyvalKpEnter()
+        if enter && !made.GetEditing() && made.GetEditable() {
+            made.StartEditing()
+            return true
+        }
+        false
+    })
+    made.root.AddController(keys)
+}
+
+fn showEditableLabelMenu(made EditableLabel, place Option<Rectangle>) void {
+    made.menu.SetPointingTo(place)
+    made.menu.Popup()
+}
+
+fn installEditableLabelPointer(made EditableLabel) void {
+    const click = NewGestureClick()
+    click.SetButton(0)
+    discard click.OnPressed(fn(count i32, x f64, y f64) void capture(made, click) {
+        discard count
+        const button = click.GetCurrentButton()
+        if button == 1 {
+            discard click.SetState(.Claimed)
+            if made.GetEditable() { made.StartEditing() }
+            return
+        }
+        if button != 3 return
+        discard click.SetState(.Claimed)
+        const left = clampedInt(x)
+        const top = clampedInt(y)
+        showEditableLabelMenu(made, .Some(Rectangle { X = left Y = top Width = 1 Height = 1 }))
+    })
+    made.label.AddController(click)
+    const drop = NewDropTarget(ContentTypeString(), DragActionCopy() | DragActionMove())
+    discard drop.OnDrop(fn(value ContentValue, x f64, y f64) bool capture(made) {
+        discard x
+        discard y
+        if !made.GetEditable() return false
+        made.SetText(value.GetString())
+        true
+    })
+    made.label.AddController(drop)
+    const drag = NewDragSource()
+    discard drag.OnPrepare(fn(x f64, y f64) Option<ContentProvider> capture(made) {
+        discard x
+        discard y
+        if !made.GetEditable() return .None
+        .Some(NewContentProviderForValue(ContentValue {
+            Type = ContentTypeString()
+            Text = made.label.GetLabel()
+            Uris = ""
+            Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+            Image = .None
+            Handle = 0
+        }))
+    })
+    made.label.AddController(drag)
+}
+
+fn installEditableLabelFocus(made EditableLabel) void {
+    const focus = NewEventControllerFocus()
+    discard focus.OnLeave(fn() void capture(made, focus) {
+        if !made.GetEditing() return
+        discard AddTimeout(PriorityDefault(), 100, fn() bool capture(made, focus) {
+            if !focus.ContainsFocus() { made.StopEditing(true) }
+            false
+        })
+    })
+    made.root.AddController(focus)
+}

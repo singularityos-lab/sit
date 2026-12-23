@@ -273,11 +273,15 @@ fn panedMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) 
 fn panedCalcPosition(&state UiState, slot u32, allocation i32, startReq i32, endReq i32) void {
     var paned = panedOf(&state, slot)
     const computed = panedComputePosition(paned, allocation, startReq, endReq)
+    const oldMinimum = paned.minPosition
+    const oldMaximum = paned.maxPosition
     paned.minPosition = computed[0]
     paned.maxPosition = computed[1]
     paned.startChildSize = computed[2]
     paned.lastAllocation = allocation
     storePaned(&state, slot, paned)
+    if oldMinimum != computed[0] { queueNotifyIn(&state, slot, "min-position") }
+    if oldMaximum != computed[1] { queueNotifyIn(&state, slot, "max-position") }
     setChildVisibleIn(&state, paned.startChild, paned.startChildSize != 0)
     setChildVisibleIn(&state, paned.endChild, paned.startChildSize != allocation)
 }
@@ -1074,6 +1078,18 @@ struct Paned implements Widget, Orientable {
     fn GetPosition(self) i32 {
         const paned = panedValue(self.id) else { return 0 }
         paned.startChildSize
+    }
+
+    /// The min-position property.
+    fn GetMinPosition(self) i32 {
+        const paned = panedValue(self.id) else { return 0 }
+        paned.minPosition
+    }
+
+    /// The max-position property; watch it with OnNotify.
+    fn GetMaxPosition(self) i32 {
+        const paned = panedValue(self.id) else { return 0 }
+        paned.maxPosition
     }
 
     /// gtk_paned_set_wide_handle.
