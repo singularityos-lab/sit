@@ -358,8 +358,9 @@ fn textViewMeasure(&state UiState, slot u32, orientation Orientation, forSize i3
     match orientation {
         Horizontal: { extra = borders[0] + tv.leftMargin + tv.rightMargin + borders[1] }
         Vertical: {
-            minimum = largerInt(minimum, tv.height)
-            natural = largerInt(natural, tv.height)
+            const height = if tv.followsWidth { tvFittedHeight(&state, slot, if forSize < 0 { -1 } else { largerInt(0, forSize - borders[0] - borders[1]) }) } else { tv.height }
+            minimum = largerInt(minimum, height)
+            natural = largerInt(natural, height)
             extra = borders[2] + borders[3]
         }
     }

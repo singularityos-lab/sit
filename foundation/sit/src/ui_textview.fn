@@ -156,6 +156,9 @@ struct textViewState {
     dragGranularity u8
     dragOrigStart u32
     dragOrigEnd u32
+    followsWidth bool
+    fittedWidth i32
+    fittedHeight i32
 }
 
 fn tvSpaceForCursor() i32 { 1 }
@@ -253,6 +256,9 @@ fn newTextViewState() textViewState {
         dragGranularity = 0
         dragOrigStart = 0
         dragOrigEnd = 0
+        followsWidth = false
+        fittedWidth = -2
+        fittedHeight = 0
     }
 }
 
@@ -329,6 +335,21 @@ fn tvScreenHeight(tv textViewState) i32 {
     tv.textRect[3]
 }
 
+/// The height of the whole text wrapped at one width of the text window, kept until the text or its style changes; a negative width does not wrap.
+fn tvFittedHeight(&state UiState, slot u32, width i32) i32 {
+    var tv = tvOf(&state, slot)
+    if tv.fittedWidth == width return tv.fittedHeight
+    if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return 0
+    var params = tvParamsOf(&state, slot, tv, 0)
+    params.screenWidth = if width < 0 { 1048576 } else { largerInt(1, width - tvSpaceForCursor()) }
+    params.cursorVisible = false
+    const layout = tvLayoutBuild(&state, slot, tv.buffer, params, noTvPreedit())
+    tv.fittedWidth = width
+    tv.fittedHeight = layout.height + tv.topMargin + tv.bottomMargin
+    storeTextView(&state, slot, tv)
+    tv.fittedHeight
+}
+
 /// The layout fields gtk_text_view_ensure_layout and the setters copy into the default style.
 fn tvParamsOf(&state UiState, slot u32, tv textViewState, previousWidth i32) tvLayoutParams {
     tvLayoutParams {
@@ -356,6 +377,7 @@ fn textViewInvalidate(&state UiState, slot u32) void {
     var tv = tvOf(&state, slot)
     tv.onscreenValidated = false
     tv.layoutStale = true
+    tv.fittedWidth = -2
     tv.firstValidatePending = true
     storeTextView(&state, slot, tv)
     queueResize(&state, slot)

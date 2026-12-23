@@ -120,6 +120,17 @@ fn TextViewSetTabWidth(textView IsTextView, chars i32) void {
     notifyProperty(id, "tabs")
 }
 
+/// Asks for the height the whole text takes at the given width, as a wrapped label does, instead of the height of the last layout.
+fn TextViewFollowWidth(textView IsTextView, follow bool) void {
+    tvApi(textView.Id(), fn(&state UiState, slot u32) void capture(follow) {
+        var tv = tvOf(&state, slot)
+        if tv.followsWidth == follow return
+        tv.followsWidth = follow
+        storeTextView(&state, slot, tv)
+        textViewInvalidate(&state, slot)
+    })
+}
+
 /// GTK_TEXT_VIEW (text_view)->priv->xoffset and yoffset in whole pixels.
 fn tvOffsetsIn(tv textViewState) [2]i32 {
     [clampedInt(tv.xoffset), clampedInt(tv.yoffset)]
