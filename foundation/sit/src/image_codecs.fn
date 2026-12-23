@@ -1,6 +1,7 @@
 package sit
 
 import sit.gio
+import foundation.worker
 import reals
 import std.bytes
 import std.text
@@ -501,16 +502,12 @@ fn savePixelsToPngBytes(&pixels texturePixels) Result<own bytes.Bytes, TextureEr
     image.Width = width
     image.Height = height
     image.Format = pngFormatRgba()
-    var size usize = 0
-    var needed = false
-    // SAFETY: straight contains the described RGBA rows; a null output asks libpng for their encoded size.
-    unsafe {
-        needed = pngWriteToMemoryNative(addressOf(image), null<*void>(), addressOf(size), 0, pointerCast<*const void>(texturePixelsBase(&straight)), pixels.width * 4, null<*const void>()) != 0
-    }
-    if !needed || size == 0 return .Err(textureError("Could not encode texture as PNG."))
+    const length = texturePixelsLength(&straight)
+    if length == 0 return .Err(textureError("Could not encode texture as PNG."))
+    var size = usize.From(length + length / 4 + u64.From(height) + 65536)
     const memory = nativeZeroed(size)
     var written = false
-    // SAFETY: memory has the queried capacity, and libpng updates size with the number of bytes written.
+    // SAFETY: memory has room for rows that do not compress, and libpng updates size with the number of bytes written.
     unsafe {
         written = pngWriteToMemoryNative(addressOf(image), memory, addressOf(size), 0, pointerCast<*const void>(texturePixelsBase(&straight)), pixels.width * 4, null<*const void>()) != 0
     }
@@ -527,6 +524,38 @@ fn savePixelsToPngBytes(&pixels texturePixels) Result<own bytes.Bytes, TextureEr
             Err(_): .Err(textureError("Could not copy encoded PNG."))
         }
     }
+}
+
+/// gdk_texture_save_to_png_bytes off the calling thread, as gdk's serializer runs it in a worker: the task
+/// alone waits for the encoded bytes.
+task encodePixelsToPng($pixels own bytes.Bytes, width i32, height i32) Option<own bytes.Bytes> {
+    const Channel { sender receiver } = channel<own bytes.Bytes>(1)
+    const pool = worker.NewPool(1)
+    pool.Start(spawn encodePixelsWorker($pixels, width, height, $sender))
+    const encoded = receiver.receive() else error {
+        discard error
+        return .None
+    }
+    .Some($encoded)
+}
+
+task encodePixelsWorker($pixels own bytes.Bytes, width i32, height i32, $done Sender<own bytes.Bytes>) void {
+    var owned = newTexturePixels(width, height)
+    const length = texturePixelsLength(&owned)
+    var filled = false
+    // SAFETY: owned holds length writable bytes, the size of the run the pixels were copied into.
+    unsafe {
+        match pixels.CopyToRaw(texturePixelsBase(&owned), length) {
+            Ok: { filled = true }
+            Err(error): { discard error }
+        }
+    }
+    if !filled return
+    const encoded = savePixelsToPngBytes(&owned) else error {
+        discard error
+        return
+    }
+    discard done.send($encoded)
 }
 
 /// The inverse of premultiplication, rounding to nearest as gdk's unpremultiply does in float.

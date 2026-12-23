@@ -423,8 +423,33 @@ fn selectionBytes(primary bool, mime String) Option<own bytes.Bytes> {
     }
 }
 
+fn selectionPixels(primary bool, mime String) Option<own texturePixels> {
+    ui.Edit(fn(&state UiState) Option<own texturePixels> capture(primary, mime) {
+        if primary && state.texts.primaryOwned return .None
+        const id = clipboardProviderIn(&state, primary)
+        providerImagePixels(&state, id, mime)
+    })
+}
+
+fn sendSelectionImage(&selections waylandSelections, &transfers arena<selectionTransfer>, $pixels own texturePixels, fd i32, stopFd i32, done Sender<u64>) void {
+    selections.nextTransfer += 1
+    const id = selections.nextTransfer
+    var owned = pixels
+    const data = texturePixelsBytes(&owned)
+    const writing = spawn writeSelectionImage(fd, stopFd, $data, owned.width, owned.height, id, done.clone())
+    discard transfers.add(selectionTransfer { id = id work = writing })
+}
+
 /// data_source_send: serialize the local content and write to fd off the UI task.
 fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransfer>, primary bool, mime String, fd i32, stopFd i32, done Sender<u64>) void {
+    const image = selectionPixels(primary, mime)
+    match image {
+        Some(pixels): {
+            sendSelectionImage(&selections, &transfers, $pixels, fd, stopFd, done)
+            return
+        }
+        None: {}
+    }
     const encoded = selectionBytes(primary, mime) else {
         discard selectionCloseNative(fd)
         return
@@ -844,6 +869,19 @@ task writeSelection(fd i32, stopFd i32, $data own bytes.Bytes, id u64, $done Sen
     }
     discard selectionCloseNative(fd)
     discard done.send(id)
+}
+
+/// writeSelection of a texture, encoded as PNG first.
+task writeSelectionImage(fd i32, stopFd i32, $pixels own bytes.Bytes, width i32, height i32, id u64, $done Sender<u64>) void {
+    const encoding = spawn encodePixelsToPng($pixels, width, height)
+    const encoded = $encoding.wait()
+    const data = encoded else {
+        discard selectionCloseNative(fd)
+        discard done.send(id)
+        return
+    }
+    const writing = spawn writeSelection(fd, stopFd, $data, id, $done)
+    $writing.wait()
 }
 
 /// The reading half of gdk_clipboard_read_value_async: the pipe to its end, deserialized as text

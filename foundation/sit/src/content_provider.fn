@@ -286,6 +286,21 @@ fn providerSerialize(&state UiState, id u64, mime String) Option<own bytes.Bytes
     contentSerialize(&state, value, mime)
 }
 
+/// The pixels of a provider whose texture serializer makes mime: the caller encodes them off the UI task.
+fn providerImagePixels(&state UiState, id u64, mime String) Option<own texturePixels> {
+    const formats = providerFormats(&state, id)
+    if formats.ContainMimeType(mime) return .None
+    const mimeFormats = formatsUnionSerializeGtypes(ContentFormatsForMimeTypes([text.Copy(mime)]))
+    const gtype = formatsMatchGtype(formats, mimeFormats) else { return .None }
+    if gtype != ContentTypeTexture() || !hasSerializer(gtype, mime) return .None
+    const value = providerValue(&state, id, gtype) else { return .None }
+    const texture = value.GetTexture() else { return .None }
+    const record = paintableRecordOf(&state, texture.id) else { return .None }
+    withTexturePixels<Option<own texturePixels>>(&state, record.pixels, .None, fn(&pixels texturePixels) Option<own texturePixels> {
+        .Some(copyTexturePixels(&pixels))
+    })
+}
+
 /// The drag and drop objects of the display: content providers, drops and drags.
 struct dndStore {
     providers own arena<contentRecord>

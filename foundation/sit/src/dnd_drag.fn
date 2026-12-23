@@ -326,6 +326,19 @@ fn dragListener(&state UiState, id u64) u32 {
 
 /// data_source_send: gdk_drag_write_async to the pipe off the UI task.
 fn dragSourceSend(&selections waylandSelections, &transfers arena<selectionTransfer>, source u64, mime String, fd i32, stopFd i32, done Sender<u64>) void {
+    const image = ui.Edit(fn(&state UiState) Option<own texturePixels> capture(source, mime) {
+        const drag = dragOfSource(&state, source)
+        if drag == 0 return .None
+        const content = dragContentOf(&state, drag) else { return .None }
+        providerImagePixels(&state, content, mime)
+    })
+    match image {
+        Some(pixels): {
+            sendSelectionImage(&selections, &transfers, $pixels, fd, stopFd, done)
+            return
+        }
+        None: {}
+    }
     const written = ui.Edit(fn(&state UiState) Option<own bytes.Bytes> capture(source, mime) {
         const drag = dragOfSource(&state, source)
         if drag == 0 return .None
