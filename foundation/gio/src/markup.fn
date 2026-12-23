@@ -31,7 +31,7 @@ fn markupReplacement(value String, index u64, total u64, &consumed u64) String {
     if byte == 38 return "&amp;"
     if byte == 60 return "&lt;"
     if byte == 62 return "&gt;"
-    if byte == 39 return "&#39;"
+    if byte == 39 return "&apos;"
     if byte == 34 return "&quot;"
     if byte < 128 && markupControl(byte) return "&#x" + markupHex(byte) + ";"
     if byte != 194 || index + 1 >= total return ""
