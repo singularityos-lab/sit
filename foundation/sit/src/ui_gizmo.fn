@@ -154,7 +154,7 @@ fn builtinIconMeasure(&state UiState, slot u32) sizeRequest {
 }
 
 /// gtk_builtin_icon_snapshot through gtk_css_style_snapshot_icon: the -gtk-icontheme() image of the
-/// style, recolored with the CSS color, centered at the icon size.
+/// style, recolored with the CSS color, as large as the allocation allows and centered.
 fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     if geometry[2] <= 0 || geometry[3] <= 0 return
     const kind = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 {
@@ -173,10 +173,9 @@ fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene s
         if style.iconBuiltin || style.iconSource.kind != 4 return ""
         text.Copy(style.iconSource.path)
     })
-    const size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
     var node = takeWidget(&state, slot)
     node.iconName = text.Copy(name)
-    node.pixelSize = smallerInt(size, smallerInt(geometry[2], geometry[3]))
+    node.pixelSize = smallerInt(geometry[2], geometry[3])
     restoreWidget(&state, slot, $node)
     if name == "" return
     snapshotImage(&state, slot, &nodes, &scene, clip, color, geometry)
