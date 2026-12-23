@@ -301,6 +301,14 @@ fn layoutCoverage(&state UiState, id u64, code u32) bool {
     covered
 }
 
+/// Whether the font of a style has every printable ASCII character, which then needs no other font.
+fn layoutLatin(&state UiState, id u64) bool {
+    var face = takeFace(&state, id)
+    const latin = face.latin
+    state.faces.restore(id, $face)
+    latin
+}
+
 fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, emoji bool, &iter AttrIterator) u32 {
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
     var family = text.Copy(font.family)
@@ -382,6 +390,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
     var rtl = false
     var emoji = false
     var emojiStyle = primary
+    const latin = layoutLatin(&state, original.face)
     while pos < end {
         const code = utf8DecodeAt(display.layoutText, pos)
         const step = utf8SequenceLength(utf8Byte(display.layoutText, pos))
@@ -405,7 +414,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
             selected = emojiStyle
         }
         const colored = drawnColored && selected != primary
-        if fallback && !colored && probe >= 128 && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
+        if fallback && !colored && (probe >= 128 || (!latin && probe > 32 && probe < 127)) && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
             selected = current
             if current == primary || !layoutCoverage(&state, style.face, probe) {
                 selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, false, &iter)
@@ -413,7 +422,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         }
         const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
         var missing u32 = 0
-        if (code >= 128 || code < 32 || code == 127) && code != 8205 && code != 65039 && !unicharIsSpace(code) && !layoutCoverage(&state, selectedStyle.face, code) {
+        if (code >= 128 || code < 32 || code == 127 || !latin) && code != 8205 && code != 65039 && !unicharIsSpace(code) && !layoutCoverage(&state, selectedStyle.face, code) {
             missing = code
         }
         if code == 32 && (font.show & 1) != 0 && !layoutCoverage(&state, selectedStyle.face, 9251) {

@@ -259,6 +259,8 @@ struct textFace {
     /// The file the face comes from and its index in it.
     path String = ""
     index i32 = 0
+    /// Whether the face has every printable ASCII character.
+    latin bool = true
 
     fn Metrics(self) faceMetrics {
         var extents = HarfBuzzFontExtents {
@@ -538,6 +540,16 @@ fn fontFormatSupported(font *void) bool {
     }
 }
 
+/// Whether a font pattern has a character; zero asks for none.
+fn patternCovers(font *void, code u32) bool {
+    if code == 0 return true
+    // SAFETY: the callers pass a live pattern, which owns the set of characters.
+    unsafe {
+        var coverage = null<*void>()
+        return fcPatternGetCharSetNative(font, cString("charset"), 0, addressOf(coverage)) == 0 && fcCharSetHasCharNative(coverage, code) != 0
+    }
+}
+
 /// The best font for a substituted pattern that can be shaped and, when code is not zero, has that character.
 fn matchShapedFont(config *void, pattern *void, code u32) *void {
     // SAFETY: the config and the pattern are live; the caller destroys the returned pattern and the sorted set goes here;
@@ -545,7 +557,7 @@ fn matchShapedFont(config *void, pattern *void, code u32) *void {
     unsafe {
         var result i32 = 0
         const first = fcFontMatchNative(config, pattern, addressOf(result))
-        if isNull(first) || fontFormatSupported(first) return first
+        if isNull(first) || (fontFormatSupported(first) && patternCovers(first, code)) return first
         const sorted = fcFontSortNative(config, pattern, 0, null<**void>(), addressOf(result))
         if isNull(sorted) return first
         const count = usize.From(*pointerCast<*i32>(sorted)) else { 0 }
@@ -555,10 +567,7 @@ fn matchShapedFont(config *void, pattern *void, code u32) *void {
             const font = *(fonts + index)
             index += 1
             if !fontFormatSupported(font) continue
-            if code != 0 {
-                var coverage = null<*void>()
-                if fcPatternGetCharSetNative(font, cString("charset"), 0, addressOf(coverage)) != 0 || fcCharSetHasCharNative(coverage, code) == 0 continue
-            }
+            if !patternCovers(font, code) continue
             const prepared = fcFontRenderPrepareNative(config, pattern, font)
             if isNull(prepared) continue
             fcSortedSetDestroyNative(sorted)
@@ -796,6 +805,7 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
     var font usize = 0
     var buffer usize = 0
     var languageId usize = 0
+    var latin = true
     const name = wlCString(language)
     // SAFETY: the FreeType face and the HarfBuzz font and buffer are created here and handed to the
     // returned textFace, which releases them in drop; the source outlives them on this thread.
@@ -814,6 +824,7 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
         hbFontSetPtemNative(hbFont, nearestF32(pixelSize))
         face = pointerAddress(facePointer)
         font = pointerAddress(hbFont)
+        latin = fontHasLatin(hbFont)
         buffer = pointerAddress(hbBufferCreateNative())
         if language != "" {
             languageId = pointerAddress(hbLanguageNative(pointerFromAddress<*const u8>(usize.From(name.address)), -1))
@@ -832,6 +843,7 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
         pixelSize = pixelSize
         features = parsed.address
         featureCount = parsed.count
+        latin = latin
         path = text.Copy(file.path) index = file.index
     })
 }
@@ -848,6 +860,20 @@ fn faceCovers(&face textFace, code u32) bool {
     unsafe {
         return hbNominalGlyphNative(pointerFromAddress<*void>(usize.From(face.font)), code, addressOf(glyph)) != 0
     }
+}
+
+/// Whether a font has every printable ASCII character.
+fn fontHasLatin(font *void) bool {
+    var glyph u32 = 0
+    var code u32 = 33
+    while code < 127 {
+        // SAFETY: the caller passes a live font and glyph is a local out parameter.
+        unsafe {
+            if hbNominalGlyphNative(font, code, addressOf(glyph)) == 0 return false
+        }
+        code += 1
+    }
+    true
 }
 
 fn fallbackFamily(family String, weight u32, italic bool, code u32, stretch i32, language String) String {

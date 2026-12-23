@@ -11,7 +11,6 @@ struct fontChooserRecord {
     desc FontDescription
     faces own arena<FontFace>
     shown own arena<u64>
-    typed bool
     quiet bool
     languages own arena<fontLanguage>
     shownLanguages own arena<u64>
@@ -79,7 +78,7 @@ fn addFontChooser(window WidgetId, level FontLevel) void {
     }
     var languages = faceLanguages(&faces)
     var pending Option<fontChooserRecord> = .Some(fontChooserRecord {
-        window = window level = level desc = NewFontDescription() faces = $faces shown = newArena<u64>() typed = false quiet = false
+        window = window level = level desc = NewFontDescription() faces = $faces shown = newArena<u64>() quiet = false
         languages = $languages shownLanguages = newArena<u64>() language = "" previewLanguage = ""
     })
     fontChoosers.Edit(fn(&table fontChooserTable) void capture(&pending) {
@@ -246,13 +245,12 @@ fn fontChooserSelected(parts fontChooserParts) void {
     })
     fontChooserMarks(parts)
     fontChooserPreview(parts)
-    const typed = editFontChooser<bool>(parts.window, true, fn(&record fontChooserRecord) bool { record.typed })
-    if typed return
-    parts.preview.SetText(fontChooserSample(parts.window))
-    discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool {
-        record.typed = false
-        true
-    })
+    const language = editFontChooser<String>(parts.window, "", fn(&record fontChooserRecord) String { text.Copy(record.language) })
+    const sample = if language != "" { Option<String>.Some(languageSample(language)) } else { faceSample(face.languages) }
+    match sample {
+        Some(shown): { parts.preview.SetText(shown) }
+        None: {}
+    }
 }
 
 /// sit_font_chooser_set_font_desc.
@@ -273,12 +271,6 @@ fn fontChooserSetFont(parts fontChooserParts, font FontDescription) void {
     fontChooserMarks(parts)
     fontChooserPreview(parts)
     fontChooserMatch(parts)
-}
-
-/// maybe_update_preview_text: the sample of the language in the filter, or the one of the desktop.
-fn fontChooserSample(window WidgetId) String {
-    const language = editFontChooser<String>(window, "", fn(&record fontChooserRecord) String { text.Copy(record.language) })
-    languageSample(language if language != "" else desktopLanguage())
 }
 
 /// update_language_filters_idle: the languages whose name or code holds the words of the search entry.
@@ -332,12 +324,13 @@ fn fontChooserLanguage(parts fontChooserParts) String {
     })
 }
 
-/// Selects a language when a font can write it.
+/// Selects the language of the desktop when a font can write it.
 fn fontChooserSelectLanguage(parts fontChooserParts, code String) void {
-    const row = editFontChooser<u32>(parts.window, InvalidListPosition(), fn(&record fontChooserRecord) u32 capture(code) {
+    const lead = code + "-"
+    const row = editFontChooser<u32>(parts.window, InvalidListPosition(), fn(&record fontChooserRecord) u32 capture(lead) {
         var index u64 = 0
         while index < record.languages.len() {
-            if visitArena<fontLanguage, bool>(&record.languages, index, fn(value fontLanguage) bool capture(code) { text.Equal(value.code, code) }) {
+            if visitArena<fontLanguage, bool>(&record.languages, index, fn(value fontLanguage) bool capture(lead) { text.StartsWith(lead, value.code + "-") }) {
                 const place = u32.From(index) else { InvalidListPosition() }
                 return place
             }
@@ -589,20 +582,12 @@ fn newFontChooser(title String, level FontLevel) fontChooserParts {
         discard row
         dialogResponse(id, ResponseOk())
     })
-    discard preview.OnChanged(fn() void capture(parts) {
-        const written = parts.preview.GetText()
-        const sample = fontChooserSample(parts.window)
-        discard editFontChooser<bool>(parts.window, false, fn(&record fontChooserRecord) bool capture(written, sample) {
-            record.typed = written != sample
-            true
-        })
-    })
     discard sliderSize.OnValueChanged(fn() void capture(parts) { fontChooserResize(parts, reals.Rounded(parts.sliderSize.GetValue())) })
     discard spin.OnValueChanged(fn() void capture(parts) { fontChooserResize(parts, parts.spin.GetValue()) })
     discard subscribe(id, eventDestroy(), fn() void capture(id) { dropFontChooser(id) })
-    preview.SetText(languageSample(desktopLanguage()))
+    preview.SetText(languageSample(""))
     fontChooserLanguages(parts)
-    fontChooserSelectLanguage(parts, desktopLanguage())
+    fontChooserSelectLanguage(parts, pangoDefaultLanguage())
     fontChooserFilter(parts)
     fontChooserSetFont(parts, ParseFontDescription("Sans 10"))
     parts

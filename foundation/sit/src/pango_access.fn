@@ -715,8 +715,7 @@ fn pangoAlignName(justify u8) String {
     "left"
 }
 
-/// pango_language_get_default: the LC_CTYPE locale the process runs in, canonicalized as
-/// pango_language_from_string does (lowercase, '_' to '-', cut at the first other character).
+/// pango_language_get_default: the LC_CTYPE locale the process runs in.
 fn pangoDefaultLanguage() String {
     var locale = environmentValue("LC_ALL")
     if locale == "" {
@@ -728,6 +727,11 @@ fn pangoDefaultLanguage() String {
     if locale == "" {
         locale = "C"
     }
+    pangoLanguageCode(locale)
+}
+
+/// pango_language_from_string: lowercase, '_' to '-', cut at the first other character.
+fn pangoLanguageCode(locale String) String {
     var builder = text.NewBuilder()
     const length = text.ByteLen(locale)
     var index u64 = 0

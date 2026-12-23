@@ -231,18 +231,3 @@ fn faceLanguages(&faces arena<FontFace>) own arena<fontLanguage> {
     }
     sorted
 }
-
-/// The language part of the locale of the desktop.
-fn desktopLanguage() String {
-    var locale = environmentValue("LC_ALL")
-    if locale == "" { locale = environmentValue("LC_CTYPE") }
-    if locale == "" { locale = environmentValue("LANG") }
-    var end u64 = 0
-    while end < text.ByteLen(locale) {
-        const byte = text.ByteAt(locale, end) else { break }
-        if byte < 97 || byte > 122 break
-        end += 1
-    }
-    if end < 2 || end > 3 return "en"
-    byteSlice(locale, 0, end)
-}

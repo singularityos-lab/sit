@@ -1,0 +1,266 @@
+package sit
+
+import std.text
+
+/// pango_language_get_sample_string for the exact code of a language, or an empty text.
+fn languageSampleOf(language String) String {
+    if language == "af" return "Ek kan glas eet, maar dit doen my nie skade nie."
+    if language == "ar" return "نص حكيم له سر قاطع وذو شأن عظيم مكتوب على ثوب أخضر ومغلف بجلد أزرق."
+    if language == "arn" return "Gvxam mincetu apocikvyeh: ñizol ce mamvj ka raq kuse bafkeh mew."
+    if language == "as" return "সুপ্ৰভাত আপোনাক লগ পাই ভাল লাগিল।"
+    if language == "bar" return "I koh Glos esa, und es duard ma ned wei."
+    if language == "bg" return "Под южно дърво, цъфтящо в синьо, бягаше малко пухкаво зайче."
+    if language == "bi" return "Mi save kakae glas, hemi no save katem mi."
+    if language == "bn" return "আমি কাঁচ খেতে পারি, তাতে আমার কোনো ক্ষতি হয় না।"
+    if language == "bo" return "ཤེལ་སྒོ་ཟ་ནས་ང་ན་གི་མ་རེད།"
+    if language == "bs" return "Fin džip, gluh jež i čvrst konjić dođoše bez moljca."
+    if language == "ca" return "Jove xef, porti whisky amb quinze glaçons d'hidrogen, coi!"
+    if language == "ch" return "Siña yo' chumocho krestat, ti ha na'lalamen yo'."
+    if language == "cs" return "Příliš žluťoučký kůň úpěl ďábelské ódy."
+    if language == "cy" return "Dw i'n gallu bwyta gwydr, 'dyw e ddim yn gwneud dolur i mi."
+    if language == "da" return "Quizdeltagerne spiste jordbær med fløde, mens cirkusklovnen Walther spillede på xylofon."
+    if language == "de" return "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich."
+    if language == "doi" return "अ'ऊं बमार आँ, मिगी डॉक्टर दी लोड़ ऐ।"
+    if language == "dv" return "މާއްދާ 1 – ހުރިހާ އިންސާނުން ވެސް އުފަންވަނީ، ދަރަޖަ އާއި ޙައްޤު ތަކުގައި މިނިވަންކަމާއި ހަމަހަމަކަން ލިބިގެންވާ ބައެއްގެ ގޮތުގައެވެ."
+    if language == "el" return "Θέλει αρετή και τόλμη η ελευθερία. (Ανδρέας Κάλβος)"
+    if language == "en" return "The wizard quickly jinxed the gnomes before they vaporized."
+    if language == "enm" return "Ich canne glas eten and hit hirtiþ me nouȝt."
+    if language == "eo" return "Eĥoŝanĝo ĉiuĵaŭde."
+    if language == "es" return "Jovencillo emponzoñado de whisky: ¡qué figurota exhibe!"
+    if language == "et" return "See väike mölder jõuab rongile hüpata."
+    if language == "eu" return "Kristala jan dezaket, ez dit minik ematen."
+    if language == "fa" return "«الا یا اَیُّها السّاقی! اَدِرْ کَأساً وَ ناوِلْها!» که عشق آسان نمود اوّل، ولی افتاد مشکل‌ها!"
+    if language == "fi" return "Viekas kettu punaturkki laiskan koiran takaa kurkki."
+    if language == "fr" return "Voix ambiguë d'un cœur qui, au zéphyr, préfère les jattes de kiwis."
+    if language == "fro" return "Je puis mangier del voirre. Ne me nuit."
+    if language == "ga" return "Chuaigh bé mhórshách le dlúthspád fíorfhinn trí hata mo dhea-phorcáin bhig."
+    if language == "gd" return "S urrainn dhomh gloinne ithe; cha ghoirtich i mi."
+    if language == "gl" return "Eu podo xantar cristais e non cortarme."
+    if language == "got" return "𐌼𐌰𐌲 𐌲𐌻𐌴𐍃 𐌹̈𐍄𐌰𐌽, 𐌽𐌹 𐌼𐌹𐍃 𐍅𐌿 𐌽𐌳𐌰𐌽 𐌱𐍂𐌹𐌲𐌲𐌹𐌸."
+    if language == "gu" return "હું કાચ ખાઇ શકુ છુ અને તેનાથી મને દર્દ નથી થતુ."
+    if language == "gv" return "Foddym gee glonney agh cha jean eh gortaghey mee."
+    if language == "haw" return "Hiki iaʻu ke ʻai i ke aniani; ʻaʻole nō lā au e ʻeha."
+    if language == "he" return "דג סקרן שט לו בים זך אך לפתע פגש חבורה נחמדה שצצה כך."
+    if language == "hi" return "नहीं नजर किसी की बुरी नहीं किसी का मुँह काला जो करे सो उपर वाला"
+    if language == "hr" return "Deblji krojač: zgužvah smeđ filc u tanjušni džepić."
+    if language == "hu" return "Egy hűtlen vejét fülöncsípő, dühös mexikói úr Wesselényinél mázol Quitóban."
+    if language == "hy" return "Կրնամ ապակի ուտել և ինծի անհանգիստ չըներ։"
+    if language == "is" return "Kæmi ný öxi hér ykist þjófum nú bæði víl og ádrepa"
+    if language == "it" return "Ma la volpe, col suo balzo, ha raggiunto il quieto Fido."
+    if language == "ja" return "いろはにほへと ちりぬるを 色は匂へど 散りぬるを"
+    if language == "jam" return "Chruu, a kwik di kwik brong fox a jomp huova di liezi daag de, yu no siit?"
+    if language == "jbo" return ".o'i mu xagji sofybakni cu zvati le purdi"
+    if language == "jv" return "Aku isa mangan beling tanpa lara."
+    if language == "ka" return "მინას ვჭამ და არა მტკივა."
+    if language == "km" return "ខ្ញុំអាចញុំកញ្ចក់បាន ដោយគ្មានបញ្ហារ"
+    if language == "kn" return "ನಾನು ಗಾಜನ್ನು ತಿನ್ನಬಲ್ಲೆ ಮತ್ತು ಅದರಿಂದ ನನಗೆ ನೋವಾಗುವುದಿಲ್ಲ."
+    if language == "ko" return "다람쥐 헌 쳇바퀴에 타고파"
+    if language == "ks" return "ब’ छस न’ ज़ानान, तोहय हेकिवा दुबार’ वॅनिथ ।"
+    if language == "kw" return "Mý a yl dybry gwéder hag éf ny wra ow ankenya."
+    if language == "la" return "Sic surgens, dux, zelotypos quam karus haberis"
+    if language == "lo" return "ຂອ້ຍກິນແກ້ວໄດ້ໂດຍທີ່ມັນບໍ່ໄດ້ເຮັດໃຫ້ຂອ້ຍເຈັບ"
+    if language == "lt" return "Įlinkdama fechtuotojo špaga sublykčiojusi pragręžė apvalų arbūzą."
+    if language == "lv" return "Sarkanās jūrascūciņas peld pa jūru."
+    if language == "mai" return "हम अहाँ के बिना कुछ नै छिय"
+    if language == "map" return "E koʻana e kai i te karahi, mea ʻā, ʻaʻe hauhau."
+    if language == "mk" return "Можам да јадам стакло, а не ме штета."
+    if language == "ml" return "വേദനയില്ലാതെ കുപ്പിചില്ലു് എനിയ്ക്കു് കഴിയ്ക്കാം."
+    if language == "mn" return "ᠪᠢ ᠰᠢᠯᠢ ᠢᠳᠡᠶᠦ ᠴᠢᠳᠠᠨᠠ ᠂ ᠨᠠᠳᠤᠷ ᠬᠣᠤᠷᠠᠳᠠᠢ ᠪᠢᠰᠢ"
+    if language == "mr" return "मी काच खाऊ शकतो, मला ते दुखत नाही."
+    if language == "ms" return "Saya boleh makan kaca dan ia tidak mencederakan saya."
+    if language == "my" return "ဘာသာပြန်နှင့် စာပေပြုစုရေး ကော်မရှင်"
+    if language == "nap" return "M' pozz magna' o'vetr, e nun m' fa mal."
+    if language == "nb" return "Vår sære Zulu fra badeøya spilte jo whist og quickstep i min taxi."
+    if language == "ne" return "के तपाईँ मसँग नाच्न चाहनुहुन्छ ?"
+    if language == "nl" return "Pa's wijze lynx bezag vroom het fikse aquaduct."
+    if language == "nn" return "Eg kan eta glas utan å skada meg."
+    if language == "no" return "Vår sære Zulu fra badeøya spilte jo whist og quickstep i min taxi."
+    if language == "nv" return "Tsésǫʼ yishą́ągo bííníshghah dóó doo shił neezgai da."
+    if language == "oc" return "Pòdi manjar de veire, me nafrariá pas."
+    if language == "or" return "ମୁଁ କାଚ ଖାଇପାରେ ଏବଂ ତାହା ମୋର କ୍ଷତି କରିନଥାଏ।."
+    if language == "pa" return "ਮੈਂ ਗਲਾਸ ਖਾ ਸਕਦਾ ਹਾਂ ਅਤੇ ਇਸ ਨਾਲ ਮੈਨੂੰ ਕੋਈ ਤਕਲੀਫ ਨਹੀਂ."
+    if language == "pcd" return "Ch'peux mingi du verre, cha m'foé mie n'ma."
+    if language == "pl" return "Pchnąć w tę łódź jeża lub ośm skrzyń fig."
+    if language == "pt" return "Vejam a bruxa da raposa Salta-Pocinhas e o cão feliz que dorme regalado."
+    if language == "pt-br" return "Vejo galã sexy pôr quinze kiwis à força em baú achatado."
+    if language == "ro" return "Fumegând hipnotic sașiul azvârle mreje în bălți."
+    if language == "ru" return "В чащах юга жил бы цитрус? Да, но фальшивый экземпляр!"
+    if language == "sa" return "काचं शक्नोम्यत्तुम् । नोपहिनस्ति माम् ॥"
+    if language == "scn" return "Puotsu mangiari u vitru, nun mi fa mali."
+    if language == "sd" return "توهان ملي ڏاڍو سٺو لڳو"
+    if language == "si" return "මනොපුබ්‌බඞ්‌ගමා ධම්‌මා, මනොසෙට්‌ඨා මනොමයා; මනසා චෙ පදුට්‌ඨෙන, භාසති වා කරොති වා; තතො නං දුක්‌ඛමන්‌වෙති, චක්‌කංව වහතො පදං."
+    if language == "sk" return "Starý kôň na hŕbe kníh žuje tíško povädnuté ruže, na stĺpe sa ďateľ učí kvákať novú ódu o živote."
+    if language == "sl" return "Šerif bo za vajo spet kuhal domače žgance."
+    if language == "sq" return "Unë mund të ha qelq dhe nuk më gjen gjë."
+    if language == "sr" return "Чешће цeђење мрeжастим џаком побољшава фертилизацију генских хибрида."
+    if language == "sr-sr" return "Češće ceđenje mrežastim džakom poboljšava fertilizaciju genskih hibrida."
+    if language == "sv" return "Flygande bäckasiner söka strax hwila på mjuka tuvor."
+    if language == "swg" return "I kå Glas frässa, ond des macht mr nix!"
+    if language == "ta" return "நான் கண்ணாடி சாப்பிடுவேன், அதனால் எனக்கு ஒரு கேடும் வராது."
+    if language == "te" return "నేను గాజు తినగలను అయినా నాకు యేమీ కాదు."
+    if language == "th" return "เป็นมนุษย์สุดประเสริฐเลิศคุณค่า - กว่าบรรดาฝูงสัตว์เดรัจฉาน - จงฝ่าฟันพัฒนาวิชาการ อย่าล้างผลาญฤๅเข่นฆ่าบีฑาใคร - ไม่ถือโทษโกรธแช่งซัดฮึดฮัดด่า - หัดอภัยเหมือนกีฬาอัชฌาสัย - ปฏิบัติประพฤติกฎกำหนดใจ - พูดจาให้จ๊ะ ๆ จ๋า ๆ น่าฟังเอยฯ"
+    if language == "tl" return "Kaya kong kumain nang bubog at hindi ako masaktan."
+    if language == "tr" return "Pijamalı hasta yağız şoföre çabucak güvendi."
+    if language == "tw" return "Metumi awe tumpan, ɜnyɜ me hwee."
+    if language == "uk" return "Чуєш їх, доцю, га? Кумедна ж ти, прощайся без ґольфів!"
+    if language == "ur" return "میں کانچ کھا سکتا ہوں اور مجھے تکلیف نہیں ہوتی ۔"
+    if language == "vec" return "Mi posso magnare el vetro, no'l me fa mae."
+    if language == "vi" return "Con sói nâu nhảy qua con chó lười."
+    if language == "wa" return "Dji pou magnî do vêre, çoula m' freut nén må."
+    if language == "yi" return "איך קען עסן גלאָז און עס טוט מיר נישט װײ."
+    if language == "yo" return "Mo lè je̩ dígí, kò ní pa mí lára."
+    if language == "zh-cn" return "我能吞下玻璃而不伤身体。"
+    if language == "zh-mo" return "我能吞下玻璃而不傷身體。"
+    if language == "zh-sg" return "我能吞下玻璃而不伤身体。"
+    if language == "zh-tw" return "我能吞下玻璃而不傷身體。"
+    if language == "zlm" return "Saya boleh makan kaca dan ia tidak mencederakan saya."
+    ""
+}
+
+/// pango_language_get_sample_string: a text that shows the letters of a language.
+fn languageSample(language String) String {
+    var code = text.Copy(language) if language != "" else pangoDefaultLanguage()
+    while code != "" {
+        const sample = languageSampleOf(code)
+        if sample != "" return sample
+        code = shorterLanguage(code)
+    }
+    "The quick brown fox jumps over the lazy dog."
+}
+
+/// A language code without its last part, or an empty text.
+fn shorterLanguage(code String) String {
+    var at = text.ByteLen(code)
+    while at > 0 {
+        at -= 1
+        if utf8Byte(code, at) == 45 return byteSlice(code, 0, at)
+    }
+    ""
+}
+
+/// A script, the languages that are written in it and the one pango_script_get_sample_language names.
+struct languageScript {
+    languages String
+    sample String
+}
+
+/// The scripts of pango_script_for_lang with their languages between bars.
+fn languageScripts() [35]languageScript {
+    [
+        languageScript { languages = "|ab|av|ba|be|bg|bua|ce|chm|cu|cv|ik|kaa|kk|ku-am|kum|kv|ky|lez|mk|mn-mn|mo|os|ru|sah|sel|sh|sr|tg|tt|tyv|uk|" sample = "ru" },
+        languageScript { languages = "|aa|af|ak|an|ast|ay|az-az|ber-dz|bi|bin|bm|br|bs|ca|ch|co|crh|cs|csb|cv|cy|da|de|ee|en|eo|es|et|eu|fat|ff|fi|fil|fj|fo|fr|fur|fy|ga|gd|gl|gn|gv|ha|haw|ho|hr|hsb|ht|hu|hz|ia|id|ie|ig|io|is|it|jv|kab|ki|kj|kl|kr|ku-tr|kw|kwm|la|lb|lg|li|ln|lt|lv|mg|mh|mi|mo|ms|mt|na|nb|nds|ng|nl|nn|no|nr|nso|nv|ny|oc|om|pap-an|pap-aw|pl|pt|qu|quz|rm|rn|ro|rw|sc|sco|se|sg|sh|shs|sk|sl|sm|sma|smj|smn|sms|sn|so|sq|ss|st|su|sv|sw|tk|tl|tn|to|tr|ts|tw|ty|und-zmth|uz|ve|vi|vo|vot|wa|wen|wo|xh|yap|yo|za|zu|" sample = "en" },
+        languageScript { languages = "|am|byn|gez|sid|ti-er|ti-et|tig|wal|" sample = "am" },
+        languageScript { languages = "|ar|az-ir|fa|ks|ku-iq|ku-ir|lah|ota|pa-pk|ps-af|ps-pk|sd|ug|ur|" sample = "ar" },
+        languageScript { languages = "|as|bn|mni|" sample = "bn" },
+        languageScript { languages = "|ber-ma|" sample = "" },
+        languageScript { languages = "|bh|bho|brx|doi|hi|hne|kok|mai|mr|ne|sa|sat|" sample = "hi" },
+        languageScript { languages = "|bo|dz|" sample = "bo" },
+        languageScript { languages = "|chr|" sample = "chr" },
+        languageScript { languages = "|dv|" sample = "dv" },
+        languageScript { languages = "|el|und-zmth|" sample = "el" },
+        languageScript { languages = "|gu|" sample = "gu" },
+        languageScript { languages = "|he|yi|" sample = "he" },
+        languageScript { languages = "|hy|" sample = "hy" },
+        languageScript { languages = "|ii|" sample = "" },
+        languageScript { languages = "|iu|" sample = "iu" },
+        languageScript { languages = "|ja|zh-cn|zh-hk|zh-mo|zh-sg|zh-tw|" sample = "" },
+        languageScript { languages = "|ja|" sample = "ja" },
+        languageScript { languages = "|ja|" sample = "ja" },
+        languageScript { languages = "|ka|" sample = "ka" },
+        languageScript { languages = "|km|" sample = "km" },
+        languageScript { languages = "|kn|" sample = "kn" },
+        languageScript { languages = "|ko|" sample = "ko" },
+        languageScript { languages = "|lo|" sample = "lo" },
+        languageScript { languages = "|ml|" sample = "ml" },
+        languageScript { languages = "|mn-cn|" sample = "mn" },
+        languageScript { languages = "|my|" sample = "my" },
+        languageScript { languages = "|nqo|" sample = "nqo" },
+        languageScript { languages = "|or|" sample = "or" },
+        languageScript { languages = "|pa|" sample = "pa" },
+        languageScript { languages = "|si|" sample = "si" },
+        languageScript { languages = "|syr|" sample = "syr" },
+        languageScript { languages = "|ta|" sample = "ta" },
+        languageScript { languages = "|te|" sample = "te" },
+        languageScript { languages = "|th|" sample = "th" }
+    ]
+}
+
+/// pango_language_get_scripts: whether a language is written in a script; .None when its scripts are not known.
+fn languageInScript(scripts [languageScript], language String, script languageScript) Option<bool> {
+    var code = text.Copy(language)
+    while code != "" {
+        for entry in scripts {
+            if text.Contains(entry.languages, "|" + code + "|") return .Some(text.Contains(script.languages, "|" + code + "|"))
+        }
+        code = shorterLanguage(code)
+    }
+    .None
+}
+
+/// pango_language_get_preferred: the languages of PANGO_LANGUAGE or LANGUAGE, in their order.
+fn preferredLanguages() own arena<String> {
+    var listed = environmentValue("PANGO_LANGUAGE")
+    if listed == "" { listed = environmentValue("LANGUAGE") }
+    listed += ":"
+    var found = newArena<String>()
+    var start u64 = 0
+    var at u64 = 0
+    while at < text.ByteLen(listed) {
+        const byte = utf8Byte(listed, at)
+        if byte == 58 || byte == 59 || byte == 44 || byte == 32 || byte == 9 {
+            const name = byteSlice(listed, start, at)
+            if name != "" && name != "C" { discard found.add(pangoLanguageCode(name)) }
+            start = at + 1
+        }
+        at += 1
+    }
+    found
+}
+
+/// pango_script_get_sample_language: a preferred language written in the script, or the usual one.
+fn scriptSampleLanguage(scripts [languageScript], script languageScript, &preferred arena<String>) String {
+    var index u64 = 0
+    while index < preferred.len() {
+        const language = visitArena<String, String>(&preferred, index, fn(value String) String { text.Copy(value) })
+        index += 1
+        const written = languageInScript(scripts, language, script) else { return language }
+        if written return language
+    }
+    text.Copy(script.sample)
+}
+
+/// maybe_update_preview_text without a language filter: the sample in the language of the desktop when the font can
+/// write it, else in one the font can write; .None keeps the text that is shown.
+fn faceSample(languages String) Option<String> {
+    const chosen = pangoDefaultLanguage()
+    var short = text.Copy(chosen)
+    while shorterLanguage(short) != "" { short = shorterLanguage(short) }
+    if text.Contains(languages, "|" + chosen + "|") || text.Contains(languages, "|" + short + "|") return .Some(languageSample(chosen))
+    const scripts = languageScripts()
+    var preferred = preferredLanguages()
+    var known = "|"
+    var last = ""
+    var start u64 = 1
+    var at u64 = 1
+    while at < text.ByteLen(languages) {
+        const byte = utf8Byte(languages, at)
+        at += 1
+        if byte != 124 continue
+        const code = byteSlice(languages, start, at - 1)
+        start = at
+        for script in scripts {
+            const written = languageInScript(scripts, code, script) else { break }
+            if !written continue
+            last = scriptSampleLanguage(scripts, script, &preferred)
+            if last != "" { known += last + "|" }
+        }
+    }
+    if text.Contains(known, "|" + chosen + "|") || text.Contains(known, "|" + short + "|") return .None
+    var index u64 = 0
+    while index < preferred.len() {
+        const language = visitArena<String, String>(&preferred, index, fn(value String) String { text.Copy(value) })
+        index += 1
+        if text.Contains(known, "|" + language + "|") return .Some(languageSample(language))
+    }
+    .Some(languageSample(last))
+}
