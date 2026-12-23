@@ -557,16 +557,9 @@ fn widgetPickContainsIn(&state UiState, slot u32, x f64, y f64) bool {
 fn widgetPickDoIn(&state UiState, slot u32, x f64, y f64, flags u32) u32 {
     if !widgetPickCanBePicked(&state, slot, flags) return noWidget()
     const node = takeWidget(&state, slot)
-    const hidden = node.overflow == .Hidden
     const lastChild = node.lastChild
     restoreWidget(&state, slot, $node)
-    if hidden {
-        const geometry = widgetGeometry(&state, slot)
-        var style = takeStyle(&state, slot)
-        const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
-        restoreStyle(&state, slot, $style)
-        if !roundedContains(boxes.padding, x, y) return noWidget()
-    }
+    if !overflowKeeps(&state, slot, x, y) return noWidget()
     var child = lastChild
     while child != noWidget() {
         var current = child

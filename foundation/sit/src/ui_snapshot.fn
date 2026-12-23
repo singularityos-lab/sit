@@ -603,7 +603,7 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
     const visible = readWidget<bool>(&state, slot, fn(node widgetNode) bool capture(insensitive) {
         node.visible && node.childVisible && node.canTarget && (insensitive || node.sensitive)
     })
-    if !visible return noWidget()
+    if !visible || !overflowKeeps(&state, slot, x, y) return noWidget()
     var child = widgetLink(&state, slot, 4)
     while child != noWidget() {
         if !kindIsNative(widgetKindOf(&state, child)) {
@@ -614,6 +614,17 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
     }
     if widgetContains(&state, slot, x, y) && !pickRefuses(&state, slot) return slot
     noWidget()
+}
+
+/// Whether slot lets its contents show at x, y: with hidden overflow only its padding box does.
+fn overflowKeeps(&state UiState, slot u32, x f64, y f64) bool {
+    const hidden = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.overflow == .Hidden })
+    if !hidden return true
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    roundedContains(boxes.padding, x, y)
 }
 
 fn widgetContains(&state UiState, slot u32, x f64, y f64) bool {
