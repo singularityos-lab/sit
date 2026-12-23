@@ -1,0 +1,187 @@
+package sit
+
+/// The keyboard shortcuts inhibit manager and the seat of one display.
+struct shortcutsPeer {
+    display u64
+    manager u64
+    seat u64
+}
+
+/// The zwp_keyboard_shortcuts_inhibitor_v1 a toplevel surface holds for the seat.
+struct shortcutsInhibitor {
+    window WidgetId
+    proxy u64
+    active bool
+}
+
+struct shortcutsTable {
+    peers own arena<shortcutsPeer>
+    inhibitors own arena<shortcutsInhibitor>
+}
+
+@threadlocal
+var surfaceShortcuts shortcutsTable = shortcutsTable {
+    peers = newArena<shortcutsPeer>() inhibitors = newArena<shortcutsInhibitor>()
+}
+
+fn shortcutsInhibitedNotify() String {
+    "gdk-shortcuts-inhibited"
+}
+
+fn surfaceShortcutsSetGlobals(display u64, manager u64, seat u64) void {
+    if manager == 0 || seat == 0 return
+    surfaceShortcuts.Edit(fn(&table shortcutsTable) void capture(display, manager, seat) {
+        discard table.peers.add(shortcutsPeer { display = display manager = manager seat = seat })
+    })
+}
+
+fn surfaceShortcutsForgetDisplay(display u64) void {
+    surfaceShortcuts.Edit(fn(&table shortcutsTable) void capture(display) {
+        var kept = newArena<shortcutsPeer>()
+        var index u64 = 0
+        while index < table.peers.len() {
+            const peer = visitArena<shortcutsPeer, shortcutsPeer>(&table.peers, index, fn(item shortcutsPeer) shortcutsPeer { item })
+            index += 1
+            if peer.display == display {
+                zwpKeyboardShortcutsInhibitManagerV1 { raw = peer.manager }.Destroy()
+                continue
+            }
+            discard kept.add($peer)
+        }
+        table.peers = kept
+    })
+}
+
+fn shortcutsInhibitorOf(&table shortcutsTable, window WidgetId) Option<shortcutsInhibitor> {
+    var index u64 = 0
+    while index < table.inhibitors.len() {
+        const item = visitArena<shortcutsInhibitor, shortcutsInhibitor>(&table.inhibitors, index, fn(entry shortcutsInhibitor) shortcutsInhibitor { entry })
+        if sameSurfaceNative(item.window, window) return .Some(item)
+        index += 1
+    }
+    .None
+}
+
+fn shortcutsPeerOf(&table shortcutsTable, display u64) Option<shortcutsPeer> {
+    var index u64 = 0
+    while index < table.peers.len() {
+        const item = visitArena<shortcutsPeer, shortcutsPeer>(&table.peers, index, fn(entry shortcutsPeer) shortcutsPeer { entry })
+        if item.display == display return .Some(item)
+        index += 1
+    }
+    .None
+}
+
+/// The wl_surface of a native and the display it was made on.
+fn attachedSurfaceProxies(native WidgetId) [2]u64 {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) [2]u64 capture(native) {
+        const index = surfaceEffectIndex(&table, native) else { return [0, 0] }
+        visitArena<surfaceEffect, [2]u64>(&table.surfaces, index, fn(item surfaceEffect) [2]u64 { [item.surface, item.display] })
+    })
+}
+
+/// gdk_wayland_toplevel_inhibit_system_shortcuts: one inhibitor for each toplevel and seat.
+fn inhibitSurfaceShortcuts(window WidgetId) void {
+    const proxies = attachedSurfaceProxies(window)
+    if proxies[0] == 0 return
+    const surface = proxies[0]
+    const display = proxies[1]
+    surfaceShortcuts.Edit(fn(&table shortcutsTable) void capture(window, surface, display) {
+        if shortcutsInhibitorOf(&table, window).IsSome() return
+        const peer = shortcutsPeerOf(&table, display) else { return }
+        const inhibitor = zwpKeyboardShortcutsInhibitManagerV1 { raw = peer.manager }.InhibitShortcuts(wlSurface { raw = surface }, wlSeat { raw = peer.seat })
+        discard table.inhibitors.add(shortcutsInhibitor { window = window proxy = inhibitor.raw active = false })
+    })
+    requestSurfaceUpdate()
+}
+
+/// Destroys the inhibitor of a toplevel, also before its surface goes; true when the compositor honoured it.
+fn dropSurfaceShortcuts(window WidgetId) bool {
+    const held = surfaceShortcuts.Edit(fn(&table shortcutsTable) Option<shortcutsInhibitor> capture(window) {
+        var found Option<shortcutsInhibitor> = .None
+        var kept = newArena<shortcutsInhibitor>()
+        var index u64 = 0
+        while index < table.inhibitors.len() {
+            const item = visitArena<shortcutsInhibitor, shortcutsInhibitor>(&table.inhibitors, index, fn(entry shortcutsInhibitor) shortcutsInhibitor { entry })
+            index += 1
+            if sameSurfaceNative(item.window, window) {
+                found = .Some(item)
+                continue
+            }
+            discard kept.add($item)
+        }
+        table.inhibitors = kept
+        found
+    })
+    const inhibitor = held else { return false }
+    zwpKeyboardShortcutsInhibitorV1 { raw = inhibitor.proxy }.Destroy()
+    inhibitor.active
+}
+
+/// gdk_wayland_toplevel_restore_system_shortcuts.
+fn restoreSurfaceShortcuts(window WidgetId) void {
+    if dropSurfaceShortcuts(window) { notifyShortcutsInhibited(window) }
+    requestSurfaceUpdate()
+}
+
+fn surfaceShortcutsInhibited(window WidgetId) bool {
+    surfaceShortcuts.Edit(fn(&table shortcutsTable) bool capture(window) {
+        const held = shortcutsInhibitorOf(&table, window) else { return false }
+        held.active
+    })
+}
+
+/// shortcuts_inhibitor_active and shortcuts_inhibitor_inactive.
+fn surfaceShortcutsChanged(proxy u64, active bool) void {
+    const changed = surfaceShortcuts.Edit(fn(&table shortcutsTable) Option<WidgetId> capture(proxy, active) {
+        var index u64 = 0
+        while index < table.inhibitors.len() {
+            const window = editArena<shortcutsInhibitor, Option<WidgetId>>(&table.inhibitors, index, fn(&item shortcutsInhibitor) Option<WidgetId> capture(proxy, active) {
+                if item.proxy != proxy || item.active == active return .None
+                item.active = active
+                .Some(item.window)
+            })
+            if window.IsSome() return window
+            index += 1
+        }
+        .None
+    })
+    const window = changed else { return }
+    notifyShortcutsInhibited(window)
+}
+
+fn notifyShortcutsInhibited(window WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(window) {
+        const slot = liveSlot(&state, window) else { return }
+        queueNotifyIn(&state, slot, shortcutsInhibitedNotify())
+    })
+    flushWidgetNotifies()
+}
+
+methods Toplevel {
+    /// gdk_toplevel_inhibit_system_shortcuts: the compositor's own shortcuts reach the window.
+    fn InhibitSystemShortcuts(self) void {
+        if !self.surface.isCurrent() return
+        inhibitSurfaceShortcuts(self.surface.native)
+    }
+
+    /// gdk_toplevel_restore_system_shortcuts.
+    fn RestoreSystemShortcuts(self) void {
+        if !self.surface.isCurrent() return
+        restoreSurfaceShortcuts(self.surface.native)
+    }
+
+    /// GdkToplevel:shortcuts-inhibited: the compositor honours the request right now.
+    fn ShortcutsInhibited(self) bool {
+        if !self.surface.isCurrent() return false
+        surfaceShortcutsInhibited(self.surface.native)
+    }
+
+    /// notify::shortcuts-inhibited of the toplevel.
+    fn OnNotifyShortcutsInhibited(self, $handler fn() void) Subscription {
+        const surface = self.surface.copied()
+        self.window().OnNotify(shortcutsInhibitedNotify(), fn() void capture(surface, $handler) {
+            if surface.isCurrent() { invokeHandler(handler) }
+        })
+    }
+}

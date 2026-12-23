@@ -347,6 +347,7 @@ fn surfaceExtrasDetach(window WidgetId) void {
 }
 
 fn surfaceExtrasReleaseRole(window WidgetId, retainSurface bool) void {
+    discard dropSurfaceShortcuts(window)
     surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, retainSurface) {
         const index = surfaceEffectIndex(&table, window) else { return }
         dropSnapEntries(&table, 0, window)

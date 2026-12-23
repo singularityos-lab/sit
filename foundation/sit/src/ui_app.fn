@@ -158,6 +158,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     var viewporterName u32 = 0
     var presentationName u32 = 0
     var shmName u32 = 0
+    var shortcutsName u32 = 0
     while true {
         const event = connection.NextEvent() else { break }
         match event {
@@ -229,6 +230,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
                 if global.interface == "wp_fractional_scale_manager_v1" {
                     fractionalName = global.name
                 }
+                if global.interface == "zwp_keyboard_shortcuts_inhibit_manager_v1" { shortcutsName = global.name }
                 if global.interface == "wl_shm" { shmName = global.name }
                 if global.interface == "wp_presentation" { presentationName = global.name }
                 if global.interface == "wp_viewporter" {
@@ -359,6 +361,12 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
         snapManager = connection.Bind(snapName, zsingularitySnapManagerV1Id(), 2).raw
     }
     surfaceExtrasSetGlobals(connection.display, display, compositor.raw, blurManager, snapManager)
+    if shortcutsName > 0 {
+        match seat {
+            Some(bound): surfaceShortcutsSetGlobals(connection.display, connection.Bind(shortcutsName, zwpKeyboardShortcutsInhibitManagerV1Id(), 1).raw, bound.raw)
+            None: {}
+        }
+    }
     monitorBindPending(connection.registry.raw)
     discard connection.Roundtrip()
     monitorDrainQueued(connection.display)
@@ -2860,6 +2868,8 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
             const gesture = touchpadGesture(&globals, .TouchpadHold, phase, ended.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
             deliverTouchpad(&records, &globals, gesture)
         }
+        ZwpKeyboardShortcutsInhibitorV1Active(granted): surfaceShortcutsChanged(granted.proxy, true)
+        ZwpKeyboardShortcutsInhibitorV1Inactive(ended): surfaceShortcutsChanged(ended.proxy, false)
         WlPointerFrame(frame): loopOnWlPointerFrame(&globals, &records, &pointerX, &pointerY, &pointerSlot, &buttonMask, &axes, &keyboard, frame)
         WlKeyboardKeymap(keymap): {
             discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
@@ -3197,6 +3207,7 @@ fn closeDisplayWindows(&display loopDisplay) void {
     finishAllRetired()
     if display.globals.presentation != 0 { wpPresentation { raw = display.globals.presentation }.Destroy() }
     surfaceExtrasForgetDisplay(display.connection.display)
+    surfaceShortcutsForgetDisplay(display.connection.display)
     discard display.connection.Flush()
 }
 
