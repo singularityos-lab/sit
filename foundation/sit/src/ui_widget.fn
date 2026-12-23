@@ -349,7 +349,7 @@ contract Widget {
     }
 
     fn GetCssName(self) String {
-        widgetText(self.Id(), fn(node widgetNode) String { widgetCssName(node.kind) })
+        widgetElementName(self.Id())
     }
 
     fn AddController(self, controller EventController) void {

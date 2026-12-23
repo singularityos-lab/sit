@@ -382,6 +382,18 @@ fn widgetCss(&state UiState, slot u32) u32 {
     readWidget<u32>(&state, slot, fn(node widgetNode) u32 { node.css })
 }
 
+/// gtk_widget_get_css_name: the element name styles match, which a widget may set for itself.
+fn widgetElementName(id WidgetId) String {
+    ui.Edit(fn(&state UiState) String capture(id) {
+        const slot = liveSlot(&state, id) else { return "" }
+        const css = widgetCss(&state, slot)
+        const node = takeCssNode(&state.css, css)
+        const element = node.element
+        restoreCssNode(&state.css, css, $node)
+        nameOf(&state.names, element)
+    })
+}
+
 fn widgetKindOf(&state UiState, slot u32) widgetKind {
     readWidget<widgetKind>(&state, slot, fn(node widgetNode) widgetKind { node.kind })
 }
