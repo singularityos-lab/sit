@@ -183,6 +183,11 @@ fn headerBarScene(window Window) Box {
     column
 }
 
+/// A file of the folder that SIT_PROBE_ASSETS names.
+fn probeAsset(name String) String {
+    environmentValue("SIT_PROBE_ASSETS") + "/" + name
+}
+
 fn imagesScene() Box {
     const column = NewBox(.Vertical, 12)
     column.SetMarginTop(24)
@@ -192,15 +197,15 @@ fn imagesScene() Box {
     column.Append(NewLabel("Images"))
     const row = NewBox(.Horizontal, 12)
     const png = NewImage()
-    png.SetFromFile("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/wide.png")
+    png.SetFromFile(probeAsset("wide.png"))
     png.SetPixelSize(64)
     row.Append(png)
     const svg = NewImage()
-    svg.SetFromFile("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/shape.svg")
+    svg.SetFromFile(probeAsset("shape.svg"))
     svg.SetPixelSize(48)
     row.Append(svg)
     const missing = NewImage()
-    missing.SetFromFile("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/nothing.png")
+    missing.SetFromFile(probeAsset("nothing.png"))
     missing.SetPixelSize(32)
     row.Append(missing)
     const painted = NewImage()
@@ -208,7 +213,7 @@ fn imagesScene() Box {
     named.SetPixelSize(32)
     const cleared = NewImage()
     var entryPaintable Option<Paintable> = .None
-    match NewTextureFromFilename("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/wide.png") {
+    match NewTextureFromFilename(probeAsset("wide.png")) {
         Ok(texture): {
             painted.SetFromPaintable(texture)
             cleared.SetFromPaintable(texture)
