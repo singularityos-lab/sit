@@ -1,0 +1,94 @@
+package sit
+
+import gvariant
+import std.text
+
+/// The accessible tree of another process that stands below a widget.
+struct accessiblePlug {
+    widget WidgetId
+    name String
+    path String
+    embedded bool
+}
+
+struct accessiblePlugTable {
+    plugs own arena<accessiblePlug>
+}
+
+@threadlocal
+var accessiblePlugs accessiblePlugTable = accessiblePlugTable { plugs = newArena<accessiblePlug>() }
+
+/// The place of the tree below a widget, also when it was taken away.
+fn accessiblePlugPlace(&table accessiblePlugTable, widget WidgetId) Option<u64> {
+    var position u64 = 0
+    while position < table.plugs.len() {
+        const held = visitArena<accessiblePlug, bool>(&table.plugs, position, fn(plug accessiblePlug) bool capture(widget) {
+            sameWidget(plug.widget, widget)
+        })
+        if held return .Some(position)
+        position += 1
+    }
+    .None
+}
+
+fn storeAccessiblePlug(widget WidgetId, name String, path String) void {
+    accessiblePlugs.Edit(fn(&table accessiblePlugTable) void capture(widget, name, path) {
+        const place = accessiblePlugPlace(&table, widget) else {
+            if text.IsEmpty(name) return
+            discard table.plugs.add(accessiblePlug { widget = widget name = text.Copy(name) path = text.Copy(path) embedded = false })
+            return
+        }
+        editArena<accessiblePlug, void>(&table.plugs, place, fn(&plug accessiblePlug) void capture(name, path) {
+            plug.name = text.Copy(name)
+            plug.path = text.Copy(path)
+            plug.embedded = false
+        })
+    })
+}
+
+/// Returns the tree below a widget and marks it as told about the widget.
+fn takeAccessiblePlug(widget WidgetId) Option<accessiblePlug> {
+    accessiblePlugs.Edit(fn(&table accessiblePlugTable) Option<accessiblePlug> capture(widget) {
+        const place = accessiblePlugPlace(&table, widget) else { return .None }
+        const held = editArena<accessiblePlug, accessiblePlug>(&table.plugs, place, fn(&plug accessiblePlug) accessiblePlug {
+            const before = accessiblePlug { widget = plug.widget name = text.Copy(plug.name) path = text.Copy(plug.path) embedded = plug.embedded }
+            plug.embedded = true
+            before
+        })
+        if held.name == "" return .None
+        .Some(held)
+    })
+}
+
+fn hasAccessiblePlug(widget WidgetId) bool {
+    accessiblePlugs.Edit(fn(&table accessiblePlugTable) bool capture(widget) {
+        const place = accessiblePlugPlace(&table, widget) else { return false }
+        visitArena<accessiblePlug, bool>(&table.plugs, place, fn(plug accessiblePlug) bool { plug.name != "" })
+    })
+}
+
+/// The reference of the tree below a widget. The first time the tree learns which widget holds it.
+fn atspiPlugRef(&state UiState, widget WidgetId) Option<gvariant.Variant> {
+    const plug = takeAccessiblePlug(widget) else { return .None }
+    if !plug.embedded {
+        const holder = atspiPathOf(&state, widget)
+        const message = outgoingCall(plug.name, plug.path, "org.a11y.atspi.Socket", "Embedded", atspiSingle(gvariant.String(holder)))
+        atspiSend(&state, $message)
+    }
+    .Some(atspiRef(plug.name, plug.path))
+}
+
+/// Puts the accessible tree of another process below a widget, as the only child assistive tools see.
+/// An empty bus name takes it away.
+fn SetAccessiblePlug(widget Widget, busName String, objectPath String) void {
+    const target = widget.Id()
+    storeAccessiblePlug(target, busName, objectPath)
+    if busName == "" return
+    ui.Edit(fn(&state UiState) void capture(target) {
+        if !state.a11y.atspi.connected || !atspiHasEventListeners(&state) return
+        a11yRealize(&state, target)
+        const child = atspiPlugRef(&state, target) else { return }
+        const holder = atspiPathOf(&state, target)
+        atspiEmitChildrenChanged(&state, holder, true, 0, child)
+    })
+}

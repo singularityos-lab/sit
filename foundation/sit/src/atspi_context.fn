@@ -647,6 +647,7 @@ fn atspiIndexInToplevels(&state UiState, widget WidgetId) i32 {
 
 /// gtk_at_spi_context_get_child_count.
 fn atspiChildCount(&state UiState, widget WidgetId) i32 {
+    if hasAccessiblePlug(widget) return 1
     const links = atspiLinkCount(&state, widget)
     if links > 0 return links
     var count i32 = 0
@@ -789,6 +790,10 @@ fn atspiAccessibleMethod(&state UiState, widget WidgetId, member String, argumen
     if member == "GetApplication" return atspiReplyValue(atspiSingle(atspiRootRef(&state)))
     if member == "GetChildAtIndex" {
         const wanted = i32.From(arguments.Child(0).Signed()) else { -1 }
+        if wanted == 0 && hasAccessiblePlug(widget) {
+            const plug = atspiPlugRef(&state, widget) else { return atspiReplyError(busErrorFailed(), "Not found") }
+            return atspiReplyValue(atspiSingle(plug))
+        }
         const count = atspiLinkCount(&state, widget)
         if wanted >= 0 && wanted < count return atspiReplySingle(atspiLinkRef(&state, widget, wanted))
         const child = atspiPresentableChild(&state, widget, wanted)
@@ -799,6 +804,11 @@ fn atspiAccessibleMethod(&state UiState, widget WidgetId, member String, argumen
     }
     if member == "GetChildren" {
         var children = gvariant.NewArray()
+        if hasAccessiblePlug(widget) {
+            const plug = atspiPlugRef(&state, widget) else { return atspiReplyError(busErrorFailed(), "Not found") }
+            children.Add(plug)
+            return atspiReplySingle(children.Array("(so)"))
+        }
         const count = atspiLinkCount(&state, widget)
         if count > 0 {
             var index i32 = 0

@@ -275,11 +275,13 @@ fn panedCalcPosition(&state UiState, slot u32, allocation i32, startReq i32, end
     const computed = panedComputePosition(paned, allocation, startReq, endReq)
     const oldMinimum = paned.minPosition
     const oldMaximum = paned.maxPosition
+    const oldPosition = paned.startChildSize
     paned.minPosition = computed[0]
     paned.maxPosition = computed[1]
     paned.startChildSize = computed[2]
     paned.lastAllocation = allocation
     storePaned(&state, slot, paned)
+    if oldPosition != computed[2] { queueNotifyIn(&state, slot, "position") }
     if oldMinimum != computed[0] { queueNotifyIn(&state, slot, "min-position") }
     if oldMaximum != computed[1] { queueNotifyIn(&state, slot, "max-position") }
     setChildVisibleIn(&state, paned.startChild, paned.startChildSize != 0)
@@ -386,6 +388,7 @@ fn panedSetPositionIn(&state UiState, slot u32, position i32) void {
     if position >= 0 {
         if paned.startChildSize != position {
             queueAllocate(&state, slot)
+            queueNotifyIn(&state, slot, "position")
         }
         paned.startChildSize = position
         paned.positionSet = true
