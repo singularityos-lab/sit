@@ -20,6 +20,10 @@ struct unicodeBreakTables {
     eastAsianWide own arena<u32>
     emoji own arena<u32>
     extendedPictographic own arena<u32>
+    // The values of the first 256 code points, which most text is made of.
+    latinLineBreak own arena<u32>
+    latinCategory own arena<u32>
+    latinScript own arena<u32>
 }
 
 fn unicodeBreakDecode(encoded String) own arena<u32> {
@@ -60,15 +64,35 @@ fn newUnicodeBreakTables() own unicodeBreakTables {
         eastAsianWide = newArena<u32>()
         emoji = newArena<u32>()
         extendedPictographic = newArena<u32>()
+        latinLineBreak = newArena<u32>()
+        latinCategory = newArena<u32>()
+        latinScript = newArena<u32>()
     }
 }
 
+/// The values of the first 256 code points of a table of ranges.
+fn unicodeLatinValues(&words arena<u32>, fallback u32) own arena<u32> {
+    var values = newArena<u32>()
+    var codepoint u32 = 0
+    while codepoint < 256 {
+        discard values.add(unicodeBreakValue(&words, codepoint, fallback))
+        codepoint += 1
+    }
+    values
+}
+
 fn loadUnicodeBreakTables() own unicodeBreakTables {
+    var lineBreak = unicodeBreakDecode(unicodeBreakLineBreakBase64())
+    var category = unicodeBreakDecode(unicodeBreakCategoryBase64())
+    var script = unicodeBreakDecode(unicodeBreakScriptBase64())
+    const latinLineBreak = unicodeLatinValues(&lineBreak, 28)
+    const latinCategory = unicodeLatinValues(&category, 2)
+    const latinScript = unicodeLatinValues(&script, unicodeScriptUnknown())
     own unicodeBreakTables {
         pairedChars = unicodeBreakDecode(unicodeBreakPairedCharsBase64())
-        lineBreak = unicodeBreakDecode(unicodeBreakLineBreakBase64())
-        category = unicodeBreakDecode(unicodeBreakCategoryBase64())
-        script = unicodeBreakDecode(unicodeBreakScriptBase64())
+        lineBreak = lineBreak
+        category = category
+        script = script
         bidi = unicodeBreakDecode(unicodeBreakBidiBase64())
         sterm = unicodeBreakDecode(unicodeBreakSTermBase64())
         virama = unicodeBreakDecode(unicodeBreakViramaBase64())
@@ -81,6 +105,9 @@ fn loadUnicodeBreakTables() own unicodeBreakTables {
         eastAsianWide = unicodeBreakDecode(unicodeBreakEastAsianWideBase64())
         emoji = unicodeBreakDecode(unicodeBreakEmojiBase64())
         extendedPictographic = unicodeBreakDecode(unicodeBreakExtendedPictographicBase64())
+        latinLineBreak = latinLineBreak
+        latinCategory = latinCategory
+        latinScript = latinScript
     }
 }
 
@@ -112,6 +139,7 @@ fn unicodeBreakValue(&words arena<u32>, codepoint u32, fallback u32) u32 {
 /// Whether codepoint lies in a table of start, end pairs.
 fn unicodeBreakPair(&words arena<u32>, codepoint u32) bool {
     const count = words.len() / 2
+    if count == 0 || codepoint < unicodeBreakWord(&words, 0) return false
     var low u64 = 0
     var high = count
     while low < high {
@@ -129,14 +157,17 @@ fn unicodeBreakPair(&words arena<u32>, codepoint u32) bool {
 }
 
 fn unicharTypeOf(&tables unicodeBreakTables, codepoint u32) u32 {
+    if codepoint < 256 return unicodeBreakWord(&tables.latinCategory, u64.From(codepoint))
     unicodeBreakValue(&tables.category, codepoint, 2)
 }
 
 fn unicharBreakTypeOf(&tables unicodeBreakTables, codepoint u32) u32 {
+    if codepoint < 256 return unicodeBreakWord(&tables.latinLineBreak, u64.From(codepoint))
     unicodeBreakValue(&tables.lineBreak, codepoint, 28)
 }
 
 fn unicharScriptTypeOf(&tables unicodeBreakTables, codepoint u32) u32 {
+    if codepoint < 256 return unicodeBreakWord(&tables.latinScript, u64.From(codepoint))
     unicodeBreakValue(&tables.script, codepoint, unicodeScriptUnknown())
 }
 

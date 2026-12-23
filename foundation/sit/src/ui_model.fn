@@ -245,9 +245,11 @@ struct widgetNode {
     styleChildInvalid bool = true
     // Bumped whenever this widget's computed style is replaced; keys the cached label layout.
     styleGeneration u64 = 0
-    // sit_label_ensure_layout: the layout at labelLayoutKey, until text, attributes, style or width change.
-    labelLayoutKey String = ""
-    labelLayoutCache Option<own textLayout> = .None
+    // sit_label_ensure_layout: the last layouts and the signatures they were made for, a few widths each label
+    // is measured at, until text, attributes or style change.
+    labelLayoutKeys own arena<String> = newArena<String>()
+    labelLayoutCache own arena<textLayout> = newArena<textLayout>()
+    labelLayoutNext u64 = 0
     flags u32
     visible bool
     sensitive bool

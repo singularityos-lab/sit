@@ -1289,8 +1289,7 @@ fn labelLayoutForNode(&state UiState, slot u32, width i64, node nodeInfo, cells 
     const code = u8.From(reals.Whole(justify[2])) else { 0 }
     const layout = layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code, node.lines, node.singleLineMode, cells)
     var stored = takeWidget(&state, slot)
-    stored.labelLayoutKey = key
-    stored.labelLayoutCache = .Some(own copyTextLayout(layout))
+    keepLabelLayout(&stored, key, layout)
     restoreWidget(&state, slot, $stored)
     layout
 }
@@ -1393,20 +1392,34 @@ fn rgbSignature(value [3]u32) String {
 
 /// A copy of the layout cached under key, when there is one.
 fn labelCachedLayout(&state UiState, slot u32, key String) Option<textLayout> {
-    const same = readWidget<bool>(&state, slot, fn(item widgetNode) bool capture(key) { text.Equal(item.labelLayoutKey, key) })
-    if !same return .None
-    var node = takeWidget(&state, slot)
-    const cached = replace node.labelLayoutCache with .None
-    var result Option<textLayout> = .None
-    match cached {
-        Some(found): {
-            result = .Some(copyTextLayout(found))
-            node.labelLayoutCache = .Some(found)
+    readWidget<Option<textLayout>>(&state, slot, fn(item widgetNode) Option<textLayout> capture(key) {
+        var index u64 = 0
+        while index < item.labelLayoutKeys.len() {
+            if readArena<String, bool>(item.labelLayoutKeys, index, fn(kept String) bool capture(key) { text.Equal(kept, key) }) {
+                return .Some(readArena<textLayout, textLayout>(item.labelLayoutCache, index, fn(kept textLayout) textLayout { copyTextLayout(kept) }))
+            }
+            index += 1
         }
-        None: {}
+        .None
+    })
+}
+
+/// How many layouts a label keeps: measuring asks for its narrowest, natural and allocated widths in turn.
+fn labelLayoutLimit() u64 { 4 }
+
+/// Keeps a layout under its signature, in place of the oldest once the label has enough.
+fn keepLabelLayout(&node widgetNode, key String, layout textLayout) void {
+    if node.labelLayoutKeys.len() < labelLayoutLimit() {
+        discard node.labelLayoutKeys.add(text.Copy(key))
+        discard node.labelLayoutCache.add(copyTextLayout(layout))
+        return
     }
-    restoreWidget(&state, slot, $node)
-    result
+    const place = node.labelLayoutNext
+    discard node.labelLayoutKeys.take(place)
+    node.labelLayoutKeys.restore(place, text.Copy(key))
+    discard node.labelLayoutCache.take(place)
+    node.labelLayoutCache.restore(place, copyTextLayout(layout))
+    node.labelLayoutNext = (place + 1) % labelLayoutLimit()
 }
 
 /// get_char_pixels: the larger of the approximate widths pango_font_get_metrics gives, a character of its sample
