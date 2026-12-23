@@ -1,0 +1,203 @@
+package sit
+
+import reals
+import sinty.collections
+import std.format
+import std.text
+import texts
+
+/// One face of a grid run with the glyphs it draws, placed from the start of the run on its baseline.
+struct gridPiece {
+    face u64
+    font layoutFont
+    glyphs own arena<shapedGlyph>
+}
+
+/// A shaped run of text on a fixed grid, kept while a recorded snapshot uses it and for a while after.
+struct gridRun {
+    key String
+    uses u32
+    stamp u64
+    pieces own arena<gridPiece>
+}
+
+/// The shaped grid runs by their text, font and advance.
+struct gridStore {
+    runs own arena<gridRun>
+    names collections.Map<u64>
+    vacant own arena<u64>
+    stamp u64
+    live u64
+}
+
+/// A use of a grid run in a snapshot.
+struct gridOp {
+    run u64
+    color Rgba
+    x f64
+    baseline f64
+}
+
+fn newGridStore() own gridStore {
+    own gridStore { runs = newArena<gridRun>() names = collections.NewMap<u64>() vacant = newArena<u64>() stamp = 0 live = 0 }
+}
+
+fn gridLimit() u64 { 4096 }
+
+fn gridColumn(value String, limit u64) u64 {
+    var count u64 = 0
+    var index u64 = 0
+    while index < limit && index < text.ByteLen(value) {
+        const unit = texts.ByteAt(value, index)
+        index += 1
+        if unit < 128 || unit >= 192 { count += 1 }
+    }
+    count
+}
+
+fn buildGridPieces(&state UiState, value String, font FontDescription, advance f64) own arena<gridPiece> {
+    var pieces = newArena<gridPiece>()
+    var spec = layoutSpec {
+        value = text.Copy(value) markup = false font = font.Copy() fontPath = "" width = -1 wrap = .Word
+        ellipsize = .None alignment = .Left attributes = NewAttrList()
+    }
+    var built = buildCanvasLayout(&state, &spec)
+    var index u64 = 0
+    while index < built.layout.fragments.len() {
+        const part = visitArena<layoutRun, layoutRun>(&built.layout.fragments, index, fn(item layoutRun) layoutRun { item })
+        index += 1
+        if part.tab || part.missing != 0 continue
+        const used = layoutFontAt(&built.layout.fonts, part.font)
+        const piece = layoutFragmentText(built.value, part, used)
+        if piece == "" continue
+        const start = gridColumn(built.value, u64.From(part.start))
+        const faceIndex = part.style.face
+        var face = takeFace(&state, faceIndex)
+        var shaped = face.ShapeDirected(piece, part.rtl)
+        state.faces.restore(faceIndex, $face)
+        var glyphs = newArena<shapedGlyph>()
+        var pen = reals.Of(part.x + part.offset) / 1024.0
+        var glyph u64 = 0
+        while glyph < shaped.len() {
+            const item = visitArena<shapedGlyph, shapedGlyph>(&shaped, glyph, fn(entry shapedGlyph) shapedGlyph { entry })
+            glyph += 1
+            var x = pen + item.offsetX
+            pen += item.advance
+            if advance > 0.0 {
+                const column = start + gridColumn(piece, u64.From(item.cluster))
+                const steps = i64.From(column) else { 0 }
+                x = reals.Of(steps) * advance + item.offsetX
+            }
+            discard glyphs.add(shapedGlyph { glyph = item.glyph cluster = item.cluster advance = 0.0 offsetX = x offsetY = item.offsetY })
+        }
+        discard pieces.add($gridPiece { face = faceIndex font = used glyphs = $glyphs })
+    }
+    pieces
+}
+
+/// Drops the runs no snapshot uses that were not asked for lately.
+fn trimGridRuns(&state UiState) void {
+    if state.gridRuns.live < gridLimit() return
+    const oldest = state.gridRuns.stamp - gridLimit() / 2
+    var index u64 = 0
+    while index < state.gridRuns.runs.len() {
+        const found = state.gridRuns.runs.take(index) else {
+            index += 1
+            continue
+        }
+        if found.uses == 0 && found.stamp < oldest {
+            discard state.gridRuns.names.Remove(found.key)
+            discard state.gridRuns.vacant.add(index)
+            state.gridRuns.live -= 1
+        } else {
+            state.gridRuns.runs.restore(index, $found)
+        }
+        index += 1
+    }
+}
+
+/// The run for value, shaped now or before, with one more use.
+fn holdGridRun(&state UiState, value String, font FontDescription, advance f64) u64 {
+    state.gridRuns.stamp += 1
+    const key = format.U64(state.textGeneration) + "|" + font.ToString() + "|" + format.U64(reals.Bits(advance)) + "|" + value
+    var known Option<u64> = .None
+    discard state.gridRuns.names.Visit(key, fn(index u64) void capture(&known) { known = .Some(index) })
+    match known {
+        Some(index): {
+            const taken = state.gridRuns.runs.take(index)
+            match taken {
+                Some(run): {
+                    var kept = run
+                    kept.uses += 1
+                    kept.stamp = state.gridRuns.stamp
+                    state.gridRuns.runs.restore(index, $kept)
+                    return index
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    trimGridRuns(&state)
+    var pieces = buildGridPieces(&state, value, font, advance)
+    var made = gridRun { key = text.Copy(key) uses = 1 stamp = state.gridRuns.stamp pieces = $pieces }
+    state.gridRuns.live += 1
+    const free = state.gridRuns.vacant.len()
+    if free > 0 {
+        const reused = visitArena<u64, u64>(&state.gridRuns.vacant, free - 1, fn(value u64) u64 { value })
+        state.gridRuns.vacant.truncate(free - 1)
+        state.gridRuns.runs.restore(reused, $made)
+        state.gridRuns.names.Set(key, reused)
+        return reused
+    }
+    const added = state.gridRuns.runs.add($made)
+    state.gridRuns.names.Set(key, added)
+    added
+}
+
+fn releaseGridRun(&state UiState, index u64) void {
+    const taken = state.gridRuns.runs.take(index) else { return }
+    var run = taken
+    if run.uses > 0 { run.uses -= 1 }
+    state.gridRuns.runs.restore(index, $run)
+}
+
+/// The glyph nodes of a grid run, under the raster map of the scene.
+fn gridRunNodes(&state UiState, &nodes arena<GpuNode>, op gridOp, x f64, baseline f64, raster [4]f64) void {
+    const taken = state.gridRuns.runs.take(op.run) else { return }
+    var run = taken
+    var index u64 = 0
+    while index < run.pieces.len() {
+        const found = run.pieces.take(index) else { break }
+        var piece = found
+        var glyphs = newArena<shapedGlyph>()
+        var glyph u64 = 0
+        while glyph < piece.glyphs.len() {
+            discard glyphs.add(visitArena<shapedGlyph, shapedGlyph>(&piece.glyphs, glyph, fn(entry shapedGlyph) shapedGlyph { entry }))
+            glyph += 1
+        }
+        var faceIndex = piece.face
+        if !isIdentityRaster(raster) {
+            const scaled = cachedTextFaceIn(&state, piece.font.family, piece.font.weight, piece.font.fontStyle, piece.font.size, piece.font.features, raster[0], raster[1], true, piece.font.stretch, piece.font.language, piece.font.gravity, piece.font.fontPath, piece.font.fontGlyph)
+            const chosen = scaled else { piece.face }
+            faceIndex = chosen
+        }
+        var face = takeFace(&state, faceIndex)
+        const faceId = u32.From(faceIndex) else { 0 }
+        discard TextRunNodesMapped(&nodes, &state.atlas, $glyphs, &face, faceId, x, baseline, op.color, .Unclipped, raster)
+        state.faces.restore(faceIndex, $face)
+        run.pieces.restore(index, $piece)
+        index += 1
+    }
+    state.gridRuns.runs.restore(op.run, $run)
+}
+
+methods Snapshot {
+    /// Draws one line of text with every character advance pixels after the one before, as terminals and tables of
+    /// codes do; an advance of zero keeps the advances of the font. The text starts at x and stands on baseline.
+    fn AppendTextGrid(self, value String, font FontDescription, advance f64, color Rgba, x f64, baseline f64) void {
+        if text.IsEmpty(value) return
+        const run = ui.Edit(fn(&state UiState) u64 capture(value, font, advance) { holdGridRun(&state, value, font, advance) })
+        recordSnapOp(self.recording, .TextGrid(gridOp { run = run color = color x = x baseline = baseline }))
+    }
+}

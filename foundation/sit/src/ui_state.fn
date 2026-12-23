@@ -43,6 +43,7 @@ struct UiState {
     measures own arena<own arena<measureEntry>>
     faces own arena<own textFace>
     faceKeys nameIndex
+    gridRuns own gridStore
     atlas own GlyphAtlas
     quitRequested bool
     icons own iconThemeState
@@ -164,6 +165,7 @@ fn newUiState() UiState {
         measures = measures
         faces = newArena<own textFace>()
         faceKeys = newNameIndex()
+        gridRuns = newGridStore()
         atlas = NewGlyphAtlas(AtlasSize())
         quitRequested = false
         icons = newIconThemeState("Adwaita")

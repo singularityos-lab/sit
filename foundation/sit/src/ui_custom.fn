@@ -101,6 +101,7 @@ enum snapOp {
     OutsetShadow(shadowOp)
     Paintable(paintableOp)
     Cairo(paintableOp)
+    TextGrid(gridOp)
     ScaledTexture(scaledTextureOp)
     Glass(glassOp)
     MaskPush(u8)
@@ -703,6 +704,16 @@ fn releaseCairoOps(&state UiState, &ops arena<snapOp>) void {
         index += 1
         match owned {
             Some(id): releasePaintable(&state, id)
+            None: {}
+        }
+        const line = visitArena<snapOp, Option<u64>>(&ops, index - 1, fn(value snapOp) Option<u64> {
+            match value {
+                TextGrid(used): .Some(used.run)
+                _: .None
+            }
+        })
+        match line {
+            Some(run): releaseGridRun(&state, run)
             None: {}
         }
     }
@@ -1359,6 +1370,11 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
                 if paintableLive(&state, paint.paintable) {
                     snapshotPaintable(&state, paint.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]), realOf(origin[1])), paint.width, paint.height, color)
                 }
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            TextGrid(line): {
+                var piece = newArena<GpuNode>()
+                gridRunNodes(&state, &piece, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, scene.raster)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Paintable(paint): {
