@@ -151,6 +151,7 @@ struct FontDescription {
     fn ToString(self) String {
         var builder = text.NewBuilder()
         discard builder.Write(self.family)
+        if self.familyNeedsComma() { discard builder.Write(",") }
         const style = if self.style == 1 { " Italic" } else { if self.style == 2 { " Oblique" } else { "" } }
         discard builder.Write(fontWeightWord(self.weight))
         discard builder.Write(style)
@@ -166,6 +167,26 @@ struct FontDescription {
         if self.variations != "" { discard builder.Write(" @" + self.variations) }
         const written = builder.Finish() else { return text.Copy(self.family) }
         written
+    }
+
+    /// Whether the last word of the family would be read back as a style, or as the size when nothing follows it.
+    fn familyNeedsComma(self) bool {
+        var end = text.ByteLen(self.family)
+        while end > 0 && fontByte(self.family, end - 1) == 32 {
+            end -= 1
+        }
+        var start = end
+        while start > 0 && fontByte(self.family, start - 1) != 32 && fontByte(self.family, start - 1) != 44 {
+            start -= 1
+        }
+        if start == end return false
+        const word = byteSlice(self.family, start, end)
+        if isFontStyleWord(word) return true
+        if self.weight != 400 || self.style != 0 || self.stretch != 100 || self.smallCaps || self.size > 0 return false
+        match parseFontSize(word) {
+            Some(size): { return size >= 0.0 }
+            None: { return false }
+        }
     }
 
     /// The pixel size at pango-cairo's resolution of 96 dpi.
