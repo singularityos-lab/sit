@@ -137,7 +137,12 @@ struct scaleAxis {
 
 /// The box filter cairo's GOOD filter shrinks with; it interpolates between two pixels when it grows.
 fn newScaleAxis(source i32, target i32) own scaleAxis {
-    const step = realOf(source) / realOf(target)
+    scaleAxisFrom(source, target, realOf(source) / realOf(target), 0.0, false)
+}
+
+/// A scaled side whose pixels are step source pixels apart, the first one starting at origin. An open side is
+/// transparent beyond the source; a closed one repeats its last pixel.
+fn scaleAxisFrom(source i32, target i32, step f64, origin f64, open bool) own scaleAxis {
     const span = reals.Larger(step, 1.0)
     const taps = u64.From(reals.Whole(reals.Ceil(span)) + 1) else { 2 }
     const count = wideOfInt(target)
@@ -149,19 +154,19 @@ fn newScaleAxis(source i32, target i32) own scaleAxis {
         var x i32 = 0
         while x < target {
             const row = words + usize.From(wideOfInt(x) * (taps + 1))
-            const low = (realOf(x) + 0.5) * step - span * 0.5
+            const low = origin + (realOf(x) + 0.5) * step - span * 0.5
             const high = low + span
             const start = wholeInt(reals.Floor(low))
             const first = clampedPixel(start, last)
-            const origin = u32.From(first) else { 0 }
-            *row = origin
+            const base = u32.From(first) else { 0 }
+            *row = base
             var left u32 = 65536
             var strongest usize = 1
             var tap i32 = 0
             while wideOfInt(tap) < taps {
                 const at = realOf(start + tap)
                 const cover = reals.Smaller(high, at + 1.0) - reals.Larger(low, at)
-                if cover > 0.0 {
+                if cover > 0.0 && (!open || (start + tap >= 0 && start + tap <= last)) {
                     const slot = usize.From(wideOfInt(clampedPixel(start + tap, last) - first)) + 1
                     const share = u32.From(reals.Whole(cover / span * 65536.0)) else { 0 }
                     const weight = if share > left { left } else { share }
@@ -171,7 +176,7 @@ fn newScaleAxis(source i32, target i32) own scaleAxis {
                 }
                 tap += 1
             }
-            *(row + strongest) = *(row + strongest) + left
+            if !open || (low >= 0.0 && high <= realOf(source)) { *(row + strongest) = *(row + strongest) + left }
             x += 1
         }
     }
@@ -184,12 +189,17 @@ fn clampedPixel(value i32, last i32) i32 {
     value
 }
 
-/// Premultiplied pixels scaled to a size, columns first and then rows.
+/// Premultiplied pixels scaled to a size.
 fn scaledPixels(&pixels texturePixels, width i32, height i32) own texturePixels {
-    var out = newTexturePixels(width, height)
-    if width <= 0 || height <= 0 || pixels.width <= 0 || pixels.height <= 0 return out
+    if width <= 0 || height <= 0 || pixels.width <= 0 || pixels.height <= 0 return newTexturePixels(width, height)
     var across = newScaleAxis(pixels.width, width)
     var down = newScaleAxis(pixels.height, height)
+    pixelsAlong(&pixels, width, height, &across, &down)
+}
+
+/// Premultiplied pixels drawn through a filter for each side, columns first and then rows.
+fn pixelsAlong(&pixels texturePixels, width i32, height i32, &across scaleAxis, &down scaleAxis) own texturePixels {
+    var out = newTexturePixels(width, height)
     const sourceWidth = usize.From(wideOfInt(pixels.width))
     const sourceHeight = usize.From(wideOfInt(pixels.height))
     const targetWidth = usize.From(wideOfInt(width))

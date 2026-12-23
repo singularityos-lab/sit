@@ -78,6 +78,12 @@ fn linkGlyphOverlap(&trail glyphTrail, &node GpuNode, left i64, top i64, slot Gl
     trail.count += 1
 }
 
+/// The whole pixel a colour glyph moves by: its bitmap has no raster phases, so cairo rounds its position.
+fn colorStep(slot GlyphSlot, phase u32) i64 {
+    if slot.Color && phase >= 2 return 1
+    0
+}
+
 /// Appends one glyph node per shaped glyph of value, pen starting at x on baseline, and returns the advance.
 /// Positions snap to quarter pixels horizontally as cairo 1.18 does; the remainder picks the raster phase.
 fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId u32, value String, x f64, baseline f64, color Rgba, clip NodeClip) f64 {
@@ -98,7 +104,7 @@ fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId
         pen = pen + glyph.advance
         const slot = atlas.Glyph(&face, faceId, glyph.glyph, phase, 0) else { continue }
         if slot.Width == 0 || slot.Height == 0 continue
-        const left = gpuReal(reals.Of(whole + i64.From(slot.Left)))
+        const left = gpuReal(reals.Of(whole + colorStep(slot, phase) + i64.From(slot.Left)))
         const upper = gpuReal(reals.Of(top - i64.From(slot.Top)))
         const width = gpuReal(reals.Of(i64.From(slot.Width)))
         const height = gpuReal(reals.Of(i64.From(slot.Height)))
@@ -185,8 +191,8 @@ fn TextRunNodesMapped(&nodes arena<GpuNode>, &atlas GlyphAtlas, $shaped own aren
         pen = pen + glyph.advance
         const slot = atlas.Glyph(&scaled, scaledId, glyph.glyph, phase, phaseY) else { continue }
         if slot.Width == 0 || slot.Height == 0 continue
-        const left = (reals.Of(whole + i64.From(slot.Left)) - map[2]) / map[0]
-        const upper = (reals.Of(top - i64.From(slot.Top)) - map[3]) / map[1]
+        const left = (reals.Of(whole + colorStep(slot, phase) + i64.From(slot.Left)) - map[2]) / map[0]
+        const upper = (reals.Of(top + colorStep(slot, phaseY) - i64.From(slot.Top)) - map[3]) / map[1]
         const width = reals.Of(i64.From(slot.Width)) / map[0]
         const height = reals.Of(i64.From(slot.Height)) / map[1]
         const uv = [

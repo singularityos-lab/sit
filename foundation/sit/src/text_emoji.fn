@@ -91,11 +91,12 @@ fn hasEmojiPresentation(code u32) bool {
     false
 }
 
-/// The color bitmap of glyph from the selected strike, scaled by factor; None when the glyph has none.
+/// The color bitmap of glyph from the selected strike, scaled by factor around the glyph origin as
+/// _transform_glyph_bitmap of cairo does; None when the glyph has none.
 fn colorGlyph(address u64, glyph u32, factor f64) Option<own glyphBitmap> {
     var pixels = emptyTexturePixels()
-    var left i32 = 0
-    var top i32 = 0
+    var originX = 0.0
+    var originY = 0.0
     // SAFETY: address is a live FT_Face; its slot is read right after loading and each row holds width BGRA pixels.
     unsafe {
         const face = pointerFromAddress<*FreeTypeFace>(usize.From(address))
@@ -126,13 +127,17 @@ fn colorGlyph(address u64, glyph u32, factor f64) Option<own glyphBitmap> {
             }
             y += 1
         }
-        left = wholeInt(reals.Rounded(realOf((*slot).BitmapLeft) * factor))
-        top = wholeInt(reals.Rounded(realOf((*slot).BitmapTop) * factor))
+        originX = realOf((*slot).BitmapLeft) * factor
+        originY = 0.0 - realOf((*slot).BitmapTop) * factor
     }
-    const width = largerInt(wholeInt(reals.Rounded(realOf(pixels.width) * factor)), 1)
-    const height = largerInt(wholeInt(reals.Rounded(realOf(pixels.height) * factor)), 1)
-    var scaled = scaledPixels(&pixels, width, height)
+    const left = wholeInt(reals.Floor(originX))
+    const upper = wholeInt(reals.Floor(originY))
+    const width = largerInt(wholeInt(reals.Ceil(originX + realOf(pixels.width) * factor)) - left, 1)
+    const height = largerInt(wholeInt(reals.Ceil(originY + realOf(pixels.height) * factor)) - upper, 1)
+    var columns = scaleAxisFrom(pixels.width, width, 1.0 / factor, (realOf(left) - originX) / factor, true)
+    var lines = scaleAxisFrom(pixels.height, height, 1.0 / factor, (realOf(upper) - originY) / factor, true)
+    var scaled = pixelsAlong(&pixels, width, height, &columns, &lines)
     const across = u32.From(width) else { return .None }
     const rows = u32.From(height) else { return .None }
-    .Some(own glyphBitmap { color = true width = across rows = rows left = left top = top pixels = texturePixelsBytes(&scaled) })
+    .Some(own glyphBitmap { color = true width = across rows = rows left = left top = 0 - upper pixels = texturePixelsBytes(&scaled) })
 }
