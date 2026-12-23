@@ -1,5 +1,6 @@
 package sit.gio
 
+import std.concurrent
 import std.text
 import texts
 
@@ -82,6 +83,49 @@ fn copyModeIs(mode u32, kind u32) bool {
 /// g_file_copy for local paths: regular files are copied through a stream, symbolic links are
 /// recreated with NOFOLLOW_SYMLINKS, directories and special files are refused as GIO refuses them.
 fn FileCopy(source String, destination String, flags u32) Result<void, GioError> {
+    FileCopyWatched(source, destination, flags, concurrent.NewCancellationSource().Token(), fn(done i64, total i64) void { discard done + total })
+}
+
+fn copyMayGoOn(stop concurrent.Cancellation) Result<void, GioError> {
+    if stop.IsRequested() return .Err(copyIoError(IoErrorCancelled(), "Operation was cancelled"))
+    .Ok
+}
+
+/// g_file_move for local paths: renames, or copies and deletes across file systems; a folder that would
+/// have to be copied gives the error 25 as GIO does.
+fn FileMove(source String, destination String, flags u32, stop concurrent.Cancellation, report fn(i64, i64) void) Result<void, GioError> {
+    copyMayGoOn(stop) else error { return .Err(error) }
+    const info = Lstat(source) else errno {
+        return .Err(copyErrnoError(errno, "Error when getting information for file “" + source + "”: "))
+    }
+    match Lstat(destination) {
+        Ok(existing): {
+            if (flags & FileCopyFlagsOverwrite()) == 0 {
+                return .Err(copyIoError(IoErrorExists(), "Error moving file " + source + ": Target file exists"))
+            }
+            if copyModeIs(existing.Mode, 16384) {
+                const code = if copyModeIs(info.Mode, 16384) { 29 } else { IoErrorIsDirectory() }
+                return .Err(copyIoError(code, "Can’t move over directory"))
+            }
+        }
+        Err(errno): { discard errno }
+    }
+    if Rename(source, destination) == 0 {
+        const size = i64.From(info.Size) else { 0 }
+        report(size, size)
+        return .Ok
+    }
+    const errno = CurrentErrno()
+    if errno != 18 return .Err(copyErrnoError(errno, "Error moving file " + source + ": "))
+    const kept = flags | FileCopyFlagsAllMetadata() | FileCopyFlagsNofollowSymlinks()
+    FileCopyWatched(source, destination, kept, stop, report) else error { return .Err(error) }
+    if Unlink(source) != 0 return .Err(copyErrnoError(CurrentErrno(), "Error removing file “" + source + "”: "))
+    .Ok
+}
+
+/// FileCopy that can be stopped and tells how far it is.
+fn FileCopyWatched(source String, destination String, flags u32, stop concurrent.Cancellation, report fn(i64, i64) void) Result<void, GioError> {
+    copyMayGoOn(stop) else error { return .Err(error) }
     const nofollow = (flags & FileCopyFlagsNofollowSymlinks()) != 0
     const overwrite = (flags & FileCopyFlagsOverwrite()) != 0
     const queried = if nofollow { Lstat(source) } else { Stat(source) }
@@ -105,7 +149,8 @@ fn FileCopy(source String, destination String, flags u32) Result<void, GioError>
         const errno = CurrentErrno()
         return .Err(copyErrnoError(errno, "Error opening file “" + source + "”: "))
     }
-    const written = copyIntoDestination(input, destination, overwrite)
+    const size = i64.From(info.Size) else { 0 }
+    const written = copyIntoDestination(input, destination, overwrite, size, stop, report)
     // SAFETY: input is a descriptor this function opened and closes once.
     unsafe { discard gioCloseNative(input) }
     written else error { return .Err(error) }
@@ -159,7 +204,7 @@ fn copySymlink(source String, destination String, overwrite bool) Result<void, G
     .Ok
 }
 
-fn copyIntoDestination(input i32, destination String, overwrite bool) Result<void, GioError> {
+fn copyIntoDestination(input i32, destination String, overwrite bool, size i64, stop concurrent.Cancellation, report fn(i64, i64) void) Result<void, GioError> {
     if !overwrite {
         const pathText = texts.NewCText(destination)
         var output i32 = -1
@@ -169,7 +214,7 @@ fn copyIntoDestination(input i32, destination String, overwrite bool) Result<voi
             const errno = CurrentErrno()
             return .Err(copyErrnoError(errno, "Error opening file “" + destination + "”: "))
         }
-        const streamed = copyStream(input, output)
+        const streamed = copyStream(input, output, size, stop, report)
         // SAFETY: output is a descriptor this function opened and closes once.
         unsafe { discard gioCloseNative(output) }
         return streamed
@@ -207,7 +252,7 @@ fn copyIntoDestination(input i32, destination String, overwrite bool) Result<voi
     if output < 0 {
         return .Err(copyErrnoError(17, "Error opening file “" + destination + "”: "))
     }
-    const streamed = copyStream(input, output)
+    const streamed = copyStream(input, output, size, stop, report)
     // SAFETY: output is a descriptor this function opened and closes once.
     unsafe { discard gioCloseNative(output) }
     streamed else error {
@@ -222,9 +267,14 @@ fn copyIntoDestination(input i32, destination String, overwrite bool) Result<voi
     .Ok
 }
 
-fn copyStream(input i32, output i32) Result<void, GioError> {
+fn copyStream(input i32, output i32, size i64, stop concurrent.Cancellation, report fn(i64, i64) void) Result<void, GioError> {
     const buffer = nativeBytes(262144)
+    var copied i64 = 0
     while true {
+        copyMayGoOn(stop) else error {
+            nativeFreeBytes(buffer)
+            return .Err(error)
+        }
         var count isize = 0
         // SAFETY: buffer holds 262144 writable bytes.
         unsafe { count = gioReadNative(input, buffer, 262144) }
@@ -252,6 +302,8 @@ fn copyStream(input i32, output i32) Result<void, GioError> {
             }
             done += wrote
         }
+        copied += i64.From(count)
+        report(copied, size)
     }
     nativeFreeBytes(buffer)
     .Ok

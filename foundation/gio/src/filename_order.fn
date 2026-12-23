@@ -1,0 +1,60 @@
+package sit.gio
+
+import std.text
+
+/// A run of a file name: 0 end, 1 a dot, 2 digits, 3 other characters.
+struct filenameRun {
+    kind i32
+    start u64
+    end u64
+    zeros u64
+}
+
+fn filenameRunAt(value String, start u64) filenameRun {
+    const length = text.ByteLen(value)
+    if start >= length return filenameRun { kind = 0 start = start end = start zeros = 0 }
+    const first = uniByte(value, start)
+    if first == 46 return filenameRun { kind = 1 start = start end = start + 1 zeros = 0 }
+    var end = start
+    if first >= 48 && first <= 57 {
+        while end < length && uniByte(value, end) == 48 { end += 1 }
+        var zeros = end - start
+        while end < length && uniByte(value, end) >= 48 && uniByte(value, end) <= 57 { end += 1 }
+        if zeros == end - start { zeros -= 1 }
+        return filenameRun { kind = 2 start = start + zeros end = end zeros = zeros }
+    }
+    while end < length {
+        const code = uniByte(value, end)
+        if code == 46 || (code >= 48 && code <= 57) { return filenameRun { kind = 3 start = start end = end zeros = 0 } }
+        end += 1
+    }
+    filenameRun { kind = 3 start = start end = end zeros = 0 }
+}
+
+fn filenamePart(value String, run filenameRun) String { uriSubstring(value, run.start, run.end) }
+
+/// Orders file names as people expect: a dot goes before everything and numbers compare by value.
+fn Utf8CollateFilename(left String, right String) i32 {
+    var a u64 = 0
+    var b u64 = 0
+    var tie = 0
+    while true {
+        const first = filenameRunAt(left, a)
+        const second = filenameRunAt(right, b)
+        if first.kind != second.kind return if first.kind < second.kind { -1 } else { 1 }
+        if first.kind == 0 return tie
+        if first.kind == 2 {
+            const size = first.end - first.start
+            const other = second.end - second.start
+            if size != other return if size < other { -1 } else { 1 }
+            if tie == 0 && first.zeros != second.zeros { tie = if first.zeros < second.zeros { -1 } else { 1 } }
+        }
+        if first.kind > 1 {
+            const order = Utf8Collate(filenamePart(left, first), filenamePart(right, second))
+            if order != 0 return order
+        }
+        a = first.end
+        b = second.end
+    }
+    tie
+}

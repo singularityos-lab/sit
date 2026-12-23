@@ -20,6 +20,7 @@ struct StatBuf {
     AtimeNsec u32
     MtimeNsec u32
     CtimeNsec u32
+    Blocks u64
 }
 
 fn statU32(base u64, offset u64) u32 {
@@ -94,6 +95,7 @@ fn statWith(filename String, flags i32) Result<StatBuf, i32> {
         AtimeNsec = statU32(base, 72)
         MtimeNsec = statU32(base, 120)
         CtimeNsec = statU32(base, 104)
+        Blocks = statU64(base, 48)
     }
     nativeFreeBytes(buffer)
     .Ok(result)

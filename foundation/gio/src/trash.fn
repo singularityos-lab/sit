@@ -50,6 +50,11 @@ fn trashUnescapeMount(value String) String {
     decoded
 }
 
+/// g_unix_mounts_get: every line of the mount table of this process.
+fn UnixMounts() col.Vec<UnixMountEntry> {
+    trashMountEntries()
+}
+
 fn trashMountEntries() col.Vec<UnixMountEntry> {
     var entries = col.NewVec<UnixMountEntry>()
     const raw = FileGetContents("/proc/self/mountinfo") else { return entries }

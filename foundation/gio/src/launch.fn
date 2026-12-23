@@ -1280,7 +1280,15 @@ fn QueryDefaultHandler(uri String) Result<AppInfo, GioError> {
 
 /// g_spawn_command_line_async: runs the parsed command line, found through PATH, with the inherited environment;
 /// the child is not reaped by the caller.
-fn SpawnCommandLineAsync(commandLine String) Result<void, GioError> {
+fn SpawnCommandLineAsync(commandLine String) Result<void, GioError> { SpawnCommandLineIn("", commandLine) }
+
+fn launchDirectory(directory String) Option<String> {
+    if directory == "" { return .None }
+    .Some(text.Copy(directory))
+}
+
+/// SpawnCommandLineAsync with the child started in directory, or in the current one when it is "".
+fn SpawnCommandLineIn(directory String, commandLine String) Result<void, GioError> {
     const argv = ShellParseArgv(commandLine) else problem { return .Err(problem) }
     const program = vecTextAt(argv, 0)
     var path = text.Copy(program)
@@ -1290,7 +1298,7 @@ fn SpawnCommandLineAsync(commandLine String) Result<void, GioError> {
             return .Err(spawnError(SpawnErrorNoent(), "Failed to execute child process “" + program + "” (" + ErrorStringForErrno(2) + ")"))
         }
     }
-    const spawned = spawnChildProcess(path, argv, ProcessEnvironment(), .None, false) else problem { return .Err(problem) }
+    const spawned = spawnChildProcess(path, argv, ProcessEnvironment(), launchDirectory(directory), false) else problem { return .Err(problem) }
     discard spawned
     .Ok
 }

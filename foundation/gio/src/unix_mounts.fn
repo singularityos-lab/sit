@@ -67,6 +67,39 @@ struct FilesystemInfo {
     Free u64
     Used u64
     HasSize bool
+    /// The filesystem::type attribute, or "" when GIO has no name for it.
+    Type String
+}
+
+fn filesystemTypeNames() String {
+    "44533 adfs 1397113167 afs 391 autofs 44543 affs 1650746742 bdevfs 1111905073 befs " +
+        "464386766 bfs 1112100429 binfmt_misc 2435016766 btrfs 1936880249 btrfs_test_fs " +
+        "2613483 cgroup 1667723888 cgroup2 4283649346 cifs 1937076805 coda 19920823 coh " +
+        "1650812272 configfs 684539205 cramfs 1684170528 debugfs 4979 devfs 7377 devpts " +
+        "61791 ecryptfs 3730735588 efivarfs 4278867 efs 24053 exofs 4989 ext 61265 ext2 " +
+        "61267 ext3/ext4 4076150800 f2fs 1702057286 fuse 1702057283 fusectl 16964 hfs " +
+        "12648430 hostfs 4187351113 hpfs 2508478710 hugetlbfs 732765674 inotifyfs 38496 isofs " +
+        "16388 isofs 16384 isofs 1984 jffs 29366 jffs2 827541066 jfs 1799439955 k-afs " +
+        "198183888 lustre 4991 minix 5007 minix 9320 minix2 9336 minix2 19802 minix3 " +
+        "427819522 mqueue 19780 msdos 22092 novell 26985 nfs 1852207972 nfsd 13364 nilfs " +
+        "1397118030 ntfs 1952539503 ocfs2 40865 openprom 2035054128 overlay 1346981957 pipefs " +
+        "40864 proc 1634035564 pstorefs 47 qnx4 1746473250 qnx6 2240043254 ramfs 1382369651 reiserfs " +
+        "29301 romfs 1733912937 rpc_pipefs 1935894131 securityfs 4185718668 selinuxfs " +
+        "1128357203 smackfs 20859 smb 1397703499 sockfs 1936814952 squashfs 1650812274 sysfs " +
+        "19920822 sysv2 19920821 sysv4 16914836 tmpfs 1953653091 tracefs 352400198 udf 72020 ufs " +
+        "40866 usbdevice 16914839 v9fs 2768370933 vxfs 2881100148 xenfs 19920820 xenix " +
+        "1481003842 xfs 19911021 xiafs 801189825 zfs"
+}
+
+fn filesystemTypeName(code u64) String {
+    const names = texts.Split(filesystemTypeNames(), 32)
+    const wanted = texts.FormatUnsigned(code, 10)
+    var index = 0
+    while index + 1 < names.Len() {
+        if names.At(index) == wanted return names.At(index + 1)
+        index += 2
+    }
+    ""
 }
 
 /// g_file_query_filesystem_info on a local path, from statfs as GIO reads it on Linux: no size for NCP
@@ -93,11 +126,12 @@ fn QueryFilesystemInfo(path String) Option<FilesystemInfo> {
     uniRelease(buffer)
     if result == -1 return .None
     const noSize = blocksAvailable == 0 && blocksFree == 0 && (fsType == 22092 || fsType == 1702057286)
-    if noSize return .Some(FilesystemInfo { Size = 0 Free = 0 Used = 0 HasSize = false })
+    if noSize return .Some(FilesystemInfo { Size = 0 Free = 0 Used = 0 HasSize = false Type = filesystemTypeName(fsType) })
     .Some(FilesystemInfo {
         Size = blockSize * blocks
         Free = blockSize * blocksAvailable
         Used = blockSize * (blocks - blocksFree)
         HasSize = true
+        Type = filesystemTypeName(fsType)
     })
 }

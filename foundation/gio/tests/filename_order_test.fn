@@ -1,0 +1,15 @@
+package sit.gio
+
+test "File names with numbers follow their value" {
+    expect(Utf8CollateFilename("event2", "event10") < 0)
+    expect(Utf8CollateFilename("file20.txt", "file3.txt") > 0)
+}
+
+test "A dot goes before other characters" {
+    expect(Utf8CollateFilename("event.c", "eventgenerator.c") < 0)
+}
+
+test "Equal names are equal and leading zeros only break ties" {
+    expect(Utf8CollateFilename("same", "same") == 0)
+    expect(Utf8CollateFilename("a1", "a01") < 0)
+}
