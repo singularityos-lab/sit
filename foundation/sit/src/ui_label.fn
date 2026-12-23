@@ -188,12 +188,20 @@ fn labelSelectRegion(&state UiState, slot u32, start i32, end i32) bool {
     const old = [node.labelAnchor, node.labelCaret]
     var css = node.labelSelection
     const limited = node.ellipsize != 0 && node.width > 0
+    const hidden = node.ellipsize != 0 && node.width <= 0
     restoreWidget(&state, slot, $node)
     if !selectable return false
     const value = labelTextOf(&state, slot)
     const length = utf8Length(value)
     var anchor = if start < 0 { length } else { smallerInt(start, length) }
     var caret = if end < 0 { length } else { smallerInt(end, length) }
+    if hidden && anchor != caret {
+        const reverse = anchor > caret
+        const first = if old[0] == (if reverse { length } else { 0 }) { !reverse } else { reverse }
+        const last = if old[1] == (if reverse { 0 } else { length }) { reverse } else { !reverse }
+        anchor = if first { length } else { 0 }
+        caret = if last { length } else { 0 }
+    }
     if limited {
         const geometry = widgetGeometry(&state, slot)
         var placed = labelPlacement(&state, slot, geometry)
