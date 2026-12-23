@@ -247,6 +247,7 @@ fn syncDragSurfaces(&connection wlConnection, &records arena<own windowRecord>, 
             records.restore(index, $moved)
         }
         records.truncate(last)
+        dragSurfaceRetired(record.surface.raw)
         closeWindowRecord($record)
     }
     var dead = takeDeadDragSurfaces()
@@ -254,11 +255,7 @@ fn syncDragSurfaces(&connection wlConnection, &records arena<own windowRecord>, 
     while deadIndex < dead.len() {
         const surface = visitArena<u64, u64>(&dead, deadIndex, fn(item u64) u64 { item })
         deadIndex += 1
-        const recorded = recordIndexOfSurface(&records, surface)
-        match recorded {
-            Some(found): { discard found }
-            None: { wlSurface { raw = surface }.Destroy() }
-        }
+        wlSurface { raw = surface }.Destroy()
     }
     var position u64 = 0
     while position < wishes.len() {
@@ -377,7 +374,32 @@ fn isDragSource(proxy u64) bool {
     ui.Edit(fn(&state UiState) bool capture(proxy) { dragOfSource(&state, proxy) != 0 })
 }
 
-/// The drag surfaces of finished drags; the ones still drawn close with their renderer.
+/// The renderer of a drag surface destroys it once its last frame is done: no drag keeps it.
+fn dragSurfaceRetired(surface u64) void {
+    ui.Edit(fn(&state UiState) void capture(surface) {
+        var index u64 = 0
+        while index < state.dnd.drags.len() {
+            editArena<dragRecord, void>(&state.dnd.drags, index, fn(&drag dragRecord) void capture(surface) {
+                if drag.surface == surface {
+                    drag.surface = 0
+                }
+            })
+            index += 1
+        }
+        var kept = newArena<u64>()
+        index = 0
+        while index < state.dnd.deadSurfaces.len() {
+            const dead = visitArena<u64, u64>(&state.dnd.deadSurfaces, index, fn(item u64) u64 { item })
+            index += 1
+            if dead != surface {
+                discard kept.add(dead)
+            }
+        }
+        state.dnd.deadSurfaces = kept
+    })
+}
+
+/// The drag surfaces of finished drags that no renderer took.
 fn takeDeadDragSurfaces() own arena<u64> {
     ui.Edit(fn(&state UiState) own arena<u64> {
         const dead = replace state.dnd.deadSurfaces with newArena<u64>()
