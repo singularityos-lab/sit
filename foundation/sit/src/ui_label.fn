@@ -182,6 +182,27 @@ fn labelSelectionBounds(&state UiState, slot u32) [2]i32 {
     [start, end]
 }
 
+/// gtk_label_select_region_index: the hidden part counts as one character, and a side that is already at one
+/// end of it moves to the other end. leading tells that no visible text comes before it on the line.
+fn labelSkipEllipsis(wanted [2]i32, old [2]i32, left i32, right i32, leading bool) [2]i32 {
+    var anchor = wanted[0]
+    var caret = wanted[1]
+    if anchor == caret {
+        if anchor < left || anchor > right || (anchor == left && !leading) return wanted
+        const before = old[0] == right || (old[0] != left && anchor - left < right - anchor)
+        const place = if before { left } else { right }
+        return [place, place]
+    }
+    if anchor > caret {
+        if caret >= left && caret < right { caret = if old[1] == left { right } else { left } }
+        if anchor > left && anchor <= right { anchor = if old[0] == right { left } else { right } }
+        return [anchor, caret]
+    }
+    if anchor >= left && anchor < right { anchor = if old[0] == left { right } else { left } }
+    if caret > left && caret <= right { caret = if old[1] == right { left } else { right } }
+    [anchor, caret]
+}
+
 fn labelSelectRegion(&state UiState, slot u32, start i32, end i32) bool {
     const node = takeWidget(&state, slot)
     const selectable = node.selectable
@@ -195,12 +216,10 @@ fn labelSelectRegion(&state UiState, slot u32, start i32, end i32) bool {
     const length = utf8Length(value)
     var anchor = if start < 0 { length } else { smallerInt(start, length) }
     var caret = if end < 0 { length } else { smallerInt(end, length) }
-    if hidden && anchor != caret {
-        const reverse = anchor > caret
-        const first = if old[0] == (if reverse { length } else { 0 }) { !reverse } else { reverse }
-        const last = if old[1] == (if reverse { 0 } else { length }) { reverse } else { !reverse }
-        anchor = if first { length } else { 0 }
-        caret = if last { length } else { 0 }
+    if hidden && length > 0 {
+        const moved = labelSkipEllipsis([anchor, caret], old, 0, length, true)
+        anchor = moved[0]
+        caret = moved[1]
     }
     if limited {
         const geometry = widgetGeometry(&state, slot)
@@ -212,22 +231,9 @@ fn labelSelectRegion(&state UiState, slot u32, start i32, end i32) bool {
             if !line.ellipsized continue
             const left = utf8OffsetOfByte(value, u64.From(line.gapStart))
             const right = utf8OffsetOfByte(value, u64.From(line.gapEnd))
-            if anchor == caret {
-                if anchor <= left || anchor >= right continue
-                const before = old[0] == right || (old[0] != left && anchor - left < right - anchor)
-                anchor = if before { left } else { right }
-                caret = anchor
-                continue
-            }
-            const reverse = anchor > caret
-            if anchor > left && anchor < right {
-                const before = if reverse { old[0] == right } else { old[0] != left }
-                anchor = if before { left } else { right }
-            }
-            if caret > left && caret < right {
-                const before = if reverse { old[1] != left } else { old[1] == right }
-                caret = if before { left } else { right }
-            }
+            const moved = labelSkipEllipsis([anchor, caret], old, left, right, line.gapStart == line.start)
+            anchor = moved[0]
+            caret = moved[1]
         }
     }
     if old[0] == anchor && old[1] == caret return true
