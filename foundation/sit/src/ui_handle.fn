@@ -310,6 +310,10 @@ fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRe
         toplevel.SetMinimized()
         return
     }
+    if kind == windowRequestAppId() {
+        toplevel.SetAppId(foreignText(request.serial))
+        return
+    }
     if kind == windowRequestFullscreen() {
         toplevel.SetFullscreen(fullscreenOutput(request.monitor, display))
         return

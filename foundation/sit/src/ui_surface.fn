@@ -279,6 +279,19 @@ struct Toplevel {
         if !self.surface.isCurrent() return
         self.window().SetTitle(title)
     }
+
+    /// gdk_wayland_toplevel_set_application_id.
+    fn SetApplicationId(self, identifier String) void {
+        if !self.surface.isCurrent() return
+        queueForeignRequest(self.surface.native, windowRequestAppId(), identifier)
+    }
+
+    /// gdk_wayland_toplevel_set_transient_for_exported: a window of another client becomes the parent.
+    fn SetTransientForExported(self, handle String) bool {
+        if !self.surface.isCurrent() || !foreignHasImporter() return false
+        queueForeignRequest(self.surface.native, windowRequestImportParent(), handle)
+        true
+    }
 }
 
 fn toplevelStateNotify() String {

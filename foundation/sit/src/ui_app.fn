@@ -150,6 +150,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
     var layerVersion u32 = 0
     var activationName u32 = 0
     var exporterName u32 = 0
+    var importerName u32 = 0
     var blurName u32 = 0
     var blurVersion u32 = 0
     var snapName u32 = 0
@@ -214,6 +215,9 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
                 }
                 if global.interface == "zxdg_exporter_v2" {
                     exporterName = global.name
+                }
+                if global.interface == "zxdg_importer_v2" {
+                    importerName = global.name
                 }
                 if global.interface == "zsingularity_blur_manager_v1" {
                     blurName = global.name
@@ -345,6 +349,7 @@ fn bindGlobals(&connection wlConnection, display u32) Option<platformGlobals> {
         const bound = connection.Bind(exporterName, zxdgExporterV2Id(), 1)
         exporter = .Some(zxdgExporterV2 { raw = bound.raw })
     }
+    if importerName > 0 { foreignSetImporter(connection.Bind(importerName, zxdgImporterV2Id(), 1).raw) }
     var blurManager u64 = 0
     if blurName > 0 {
         blurManager = connection.Bind(blurName, zsingularityBlurManagerV1Id(), smallerVersion(blurVersion, 5)).raw
@@ -1055,6 +1060,10 @@ fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobal
             sendParentRequest(&records, position, request.parent)
             continue
         }
+        if request.kind == windowRequestImportParent() {
+            sendImportedParent(&records, position, request)
+            continue
+        }
         if request.kind == layerRequestPush() {
             layerApplyPushRequest(&records, position, request.window)
             continue
@@ -1078,7 +1087,7 @@ fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32, disp
         if request.window == slot && request.kind == layerRequestPush() {
             continue
         }
-        if request.window == slot && request.kind != windowRequestSetParent() && request.kind != windowRequestBell() {
+        if request.window == slot && request.kind != windowRequestSetParent() && request.kind != windowRequestImportParent() && request.kind != windowRequestBell() {
             sendWindowRequest(toplevel, seat, request, display)
             continue
         }
@@ -3350,6 +3359,7 @@ task closeLoopSession($session loopSession) i32 {
     discard busTask
     settingsStop.Close()
     launchStateUnbind()
+    foreignSetImporter(0)
     finishDisplayLifetime(exitStatus)
     exitStatus
 }

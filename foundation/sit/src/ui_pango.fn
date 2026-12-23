@@ -229,6 +229,7 @@ struct layoutSpec {
     ellipsize EllipsizeMode
     alignment LayoutAlignment
     attributes AttrList
+    height i32 = -1
 }
 
 /// PangoLayout on a canvas: text or markup laid out with a font description, as pango_cairo_create_layout makes it.
@@ -242,6 +243,7 @@ struct Layout {
     ellipsize EllipsizeMode
     alignment LayoutAlignment
     attributes AttrList
+    height i32 = -1
 
     fn SetText(&self, value String) void {
         self.value = text.Copy(value)
@@ -285,6 +287,15 @@ struct Layout {
         self.ellipsize = mode
     }
 
+    /// pango_layout_set_height: a negative number gives the lines each paragraph may take before it is ellipsized.
+    fn SetHeight(&self, height i32) void {
+        self.height = height
+    }
+
+    fn GetHeight(&self) i32 {
+        self.height
+    }
+
     fn SetAlignment(&self, alignment LayoutAlignment) void {
         self.alignment = alignment
     }
@@ -296,7 +307,7 @@ struct Layout {
     fn spec(&self) layoutSpec {
         layoutSpec {
             value = text.Copy(self.value) markup = self.markup font = self.font.Copy() width = self.width wrap = self.wrap
-            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy() fontPath = text.Copy(self.fontPath)
+            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy() fontPath = text.Copy(self.fontPath) height = self.height
         }
     }
 
@@ -489,7 +500,7 @@ fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout {
     var base = layoutBase { attrs = canvasBaseAttrs(spec) fontPath = text.Copy(spec.fontPath) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() }
     const ellipsize = ellipsizeCode(spec.ellipsize)
     const width = i64.From(spec.width)
-    const lines = if ellipsize != 0 { 1 } else { -1 }
+    const lines = if ellipsize == 0 { -1 } else { if spec.height < 0 { -spec.height } else { 1 } }
     const layout = layoutWithBase(&state, &base, &content, width, width >= 0, ellipsize, justify, lines, false)
     builtLayout { layout = layout value = text.Copy(content.Text) }
 }

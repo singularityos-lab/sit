@@ -1,0 +1,89 @@
+package sit
+
+import std.text
+
+fn windowRequestAppId() u8 { 13 }
+
+fn windowRequestImportParent() u8 { 14 }
+
+/// The texts of the requests on their way, and the parents imported from other clients.
+struct foreignWindows {
+    importer u64
+    texts own arena<String>
+    imported own arena<importedParent>
+}
+
+struct importedParent {
+    window u32
+    proxy u64
+}
+
+@threadlocal
+var foreign foreignWindows = foreignWindows { importer = 0 texts = newArena<String>() imported = newArena<importedParent>() }
+
+/// Records the xdg_foreign importer the UI loop bound, or 0 before the connection closes.
+fn foreignSetImporter(raw u64) void {
+    foreign.Edit(fn(&state foreignWindows) void capture(raw) {
+        state.importer = raw
+        state.imported.truncate(0)
+    })
+}
+
+fn foreignHasImporter() bool { foreign.With(fn(state foreignWindows) bool { state.importer != 0 }) }
+
+fn keepForeignText(value String) u32 {
+    foreign.Edit(fn(&state foreignWindows) u32 capture(value) {
+        const index = u32.From(state.texts.add(text.Copy(value))) else { return 0 }
+        index
+    })
+}
+
+fn foreignText(serial u32) String {
+    foreign.Edit(fn(&state foreignWindows) String capture(serial) {
+        const index = u64.From(serial)
+        if index >= state.texts.len() return ""
+        visitArena<String, String>(&state.texts, index, fn(item String) String { text.Copy(item) })
+    })
+}
+
+fn queueForeignRequest(window WidgetId, kind u8, value String) void {
+    const serial = keepForeignText(value)
+    ui.Edit(fn(&state UiState) void capture(window, kind, serial) {
+        const slot = liveSlot(&state, window) else { return }
+        queueWindowRequest(&state, slot, kind, serial, 0.0, 0.0)
+    })
+}
+
+/// Makes the toplevel of a record a child of a window that another client exported.
+fn sendImportedParent(&records arena<own windowRecord>, position u64, request windowRequest) void {
+    const importer = foreign.With(fn(state foreignWindows) u64 { state.importer })
+    if importer == 0 return
+    const record = records.take(position) else { return }
+    if record.toplevel.raw != 0 {
+        dropImportedParent(request.window)
+        const imported = zxdgImporterV2 { raw = importer }.ImportToplevel(foreignText(request.serial))
+        imported.SetParentOf(record.surface)
+        const window = request.window
+        foreign.Edit(fn(&state foreignWindows) void capture(window, imported) {
+            discard state.imported.add(importedParent { window = window proxy = imported.raw })
+        })
+    }
+    records.restore(position, $record)
+}
+
+fn dropImportedParent(window u32) void {
+    const old = foreign.Edit(fn(&state foreignWindows) u64 capture(window) {
+        var found u64 = 0
+        var index u64 = 0
+        while index < state.imported.len() {
+            const held = visitArena<importedParent, importedParent>(&state.imported, index, fn(item importedParent) importedParent { item })
+            if held.window == window && held.proxy != 0 {
+                found = held.proxy
+                editArena<importedParent, void>(&state.imported, index, fn(&item importedParent) void { item.proxy = 0 })
+            }
+            index += 1
+        }
+        found
+    })
+    if old != 0 { zxdgImportedV2 { raw = old }.Destroy() }
+}
