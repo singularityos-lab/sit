@@ -185,6 +185,11 @@ fn menuButtonUpdateSensitivity(&state UiState, slot u32) void {
 
 /// gtk_menu_button_toggled.
 fn menuButtonToggled(id WidgetId) void {
+    menuButtonShowPopover(id)
+    notifyProperty(id, "active")
+}
+
+fn menuButtonShowPopover(id WidgetId) void {
     const value = menuButtonValue(id) else { return }
     const active = toggleButtonActive(widgetIdOfSlot(value.button))
     if active && value.hasCreatePopup {
@@ -552,6 +557,7 @@ contract IsMenuButton {
         const button = widgetIdOfSlot(value.button)
         if active == toggleButtonActive(button) return
         toggleButtonSetActive(button, active)
+        notifyProperty(self.Id(), "active")
     }
 
     /// gtk_menu_button_set_always_show_arrow.
