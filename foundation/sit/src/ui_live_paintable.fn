@@ -1,0 +1,163 @@
+package sit
+
+import reals
+import std.bytes
+
+/// A paintable whose pixels are replaced frame by frame, such as playing video or a render preview. Each frame
+/// takes the place of the one before it, so nothing is kept per frame, and the renderer scales it while drawing.
+struct LivePaintable implements IsPaintable {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+
+    /// Shows a frame of rows stride bytes apart; false when data holds fewer rows than the size asks for.
+    fn SetFrame(self, width i32, height i32, format MemoryFormat, data bytes.Bytes, stride u64) bool {
+        if width <= 0 || height <= 0 return false
+        const layout = memoryFormatLayout(format)
+        if !memoryFormatIsNarrow(format) return false
+        var pixels = newTexturePixels(width, height)
+        const opaque = loadPackedPixels(&pixels, data, stride, layout) else { return false }
+        discard opaque
+        self.show($pixels)
+        true
+    }
+
+    /// Shows a frame of premultiplied RGBA rows, stride bytes apart, copied from native memory at address.
+    ///
+    /// The memory must hold stride times height bytes and stay readable until the call returns.
+    fn SetFrameFromMemory(self, width i32, height i32, address u64, stride u64) bool {
+        const row = wideOfInt(width) * 4
+        if width <= 0 || height <= 0 || address == 0 || stride < row return false
+        var pixels = newTexturePixels(width, height)
+        // SAFETY: the caller lends stride * height bytes at address; pixels holds width * height * 4.
+        unsafe {
+            const source = pointerFromAddress<*const u8>(usize.From(address))
+            const target = texturePixelsBase(&pixels)
+            if stride == row {
+                copyMemory(target, source, usize.From(row * wideOfInt(height)))
+            } else {
+                var y u64 = 0
+                while y < wideOfInt(height) {
+                    copyMemory(target + usize.From(y * row), source + usize.From(y * stride), usize.From(row))
+                    y += 1
+                }
+            }
+        }
+        self.show($pixels)
+        true
+    }
+
+    /// Whether a frame is shown.
+    fn HasFrame(self) bool {
+        const id = self.id
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const record = paintableRecordOf(&state, id) else { return false }
+            record.pixels != noIndex()
+        })
+    }
+
+    /// Removes the shown frame; the paintable then has no size.
+    fn Clear(self) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const found = paintableRecordOf(&state, id) else { return }
+            if found.pixels == noIndex() return
+            releaseTexturePixels(&state, found.pixels)
+            var record = found
+            record.pixels = noIndex()
+            record.width = 0
+            record.height = 0
+            storePaintable(&state, id.Slot, record)
+            invalidatePaintableSize(&state, id)
+            invalidatePaintableContents(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    fn show(self, $frame own texturePixels) void {
+        const id = self.id
+        var pixels = frame
+        ui.Edit(fn(&state UiState) void capture(id, &pixels) {
+            const found = paintableRecordOf(&state, id) else { return }
+            var record = found
+            const resized = record.width != pixels.width || record.height != pixels.height
+            record.width = pixels.width
+            record.height = pixels.height
+            record.snapshotCount = (record.snapshotCount + 1) & 1073741823
+            const moved = replace pixels with emptyTexturePixels()
+            if record.pixels != noIndex() {
+                discard state.paint.pixels.take(record.pixels)
+                state.paint.pixels.restore(record.pixels, $moved)
+            } else {
+                record.pixels = storeTexturePixels(&state, $moved)
+            }
+            storePaintable(&state, id.Slot, record)
+            if resized {
+                invalidatePaintableSize(&state, id)
+            }
+            invalidatePaintableContents(&state, id)
+        })
+        flushMediaSignals()
+    }
+}
+
+/// Creates a paintable without a frame.
+fn NewLivePaintable() LivePaintable {
+    const id = ui.Edit(fn(&state UiState) PaintableId { createPaintable(&state, paintableKindLive(), true) })
+    LivePaintable { id = id thread = currentUiThread() }
+}
+
+/// Gives a paintable the application created back to the toolkit: it goes away with the last widget or paintable
+/// that shows it, at once when none does. The handle must not be used to show it again.
+fn ReleasePaintable(paintable IsPaintable) void {
+    const id = paintable.PaintableId()
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const found = paintableRecordOf(&state, id) else { return }
+        if !found.external return
+        var record = found
+        record.external = false
+        const finished = record.holders == 0
+        storePaintable(&state, id.Slot, record)
+        if finished {
+            finalizePaintable(&state, id)
+        }
+    })
+}
+
+/// The current frame as a texture of its own, which the application holds.
+fn liveCurrentImage(&state UiState, record paintableRecord) PaintableId {
+    if record.pixels == noIndex() return createEmptyPaintable(&state, 0, 0, true)
+    const copied = withTexturePixels<own texturePixels>(&state, record.pixels, $emptyTexturePixels(), fn(&source texturePixels) own texturePixels {
+        copyTexturePixels(&source)
+    })
+    createTexture(&state, $copied, true)
+}
+
+/// Draws the frame over rect through the renderer's linear sampler, at the frame's own resolution.
+fn snapshotLive(&state UiState, record paintableRecord, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64) void {
+    if record.pixels == noIndex() || rect[2] <= 0.0 || rect[3] <= 0.0 return
+    var drawn = drawKeyOf(7)
+    drawn.word(u64.From(id.Slot))
+    drawn.word(u64.From(id.Generation))
+    drawn.word(u64.From(record.snapshotCount))
+    const key = drawn.atlas()
+    match canvasIndexOf(&state, key) {
+        Some(found): {
+            discard found
+        }
+        None: {
+            const canvas = withTexturePixels<own texturePixels>(&state, record.pixels, $emptyTexturePixels(), fn(&source texturePixels) own texturePixels {
+                copyTexturePixels(&source)
+            })
+            discard state.paint.canvases.add(own textureCanvas { key = key pixels = canvas })
+        }
+    }
+    const index = sceneTextureIndex(&scene, key)
+    var node = GroupNode(gpuReal(rect[0]), gpuReal(rect[1]), gpuReal(rect[2]), gpuReal(rect[3]), gpuReal(realOf(record.width)), gpuReal(realOf(record.height)), 1.0, 0, false)
+    node.Params[1] = gpuReal(0.0 - 2.0 - reals.OfUnsigned(index))
+    applyNodeClip(&node, clip)
+    discard nodes.add(node)
+}

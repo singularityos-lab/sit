@@ -71,6 +71,11 @@ fn paintableKindMutable() u8 {
     8
 }
 
+/// A paintable whose pixels are replaced frame by frame.
+fn paintableKindLive() u8 {
+    9
+}
+
 /// The handle of a paintable in the paint store.
 struct PaintableId {
     Slot u32
@@ -453,7 +458,7 @@ fn paintableIntrinsicWidth(&state UiState, id PaintableId) i32 {
     if kind == paintableKindWidget() return paintableIntrinsicWidth(&state, record.inner)
     if kind == paintableKindIcon() return record.iconSize
     if kind == paintableKindNodes() return ceilInt(record.bounds[2])
-    if kind == paintableKindMutable() return record.width
+    if kind == paintableKindMutable() || kind == paintableKindLive() return record.width
     0
 }
 
@@ -467,7 +472,7 @@ fn paintableIntrinsicHeight(&state UiState, id PaintableId) i32 {
     if kind == paintableKindWidget() return paintableIntrinsicHeight(&state, record.inner)
     if kind == paintableKindIcon() return record.iconSize
     if kind == paintableKindNodes() return ceilInt(record.bounds[3])
-    if kind == paintableKindMutable() return record.height
+    if kind == paintableKindMutable() || kind == paintableKindLive() return record.height
     0
 }
 
@@ -545,6 +550,7 @@ fn paintableCurrentImage(&state UiState, id PaintableId) PaintableId {
         return record.inner
     }
     if kind == paintableKindMedia() return mediaCurrentImage(&state, record)
+    if kind == paintableKindLive() return liveCurrentImage(&state, record)
     if kind == paintableKindMutable() && !paintableIsNone(record.inner) {
         const inner = paintableCurrentImage(&state, record.inner)
         if samePaintable(inner, record.inner) {
@@ -700,6 +706,10 @@ fn snapshotPaintable(&state UiState, id PaintableId, &nodes arena<GpuNode>, &sce
     }
     if kind == paintableKindNodes() {
         capturedSnapshot(&state, record, &nodes, &scene, clip, placement, width, height)
+        return
+    }
+    if kind == paintableKindLive() {
+        snapshotLive(&state, record, id, &nodes, &scene, clip, [placement.x, placement.y, width * placement.scaleX, height * placement.scaleY])
         return
     }
     if kind == paintableKindMutable() {
