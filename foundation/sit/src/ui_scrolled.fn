@@ -2649,6 +2649,7 @@ fn scrolledSetPropagate(id WidgetId, vertical bool, propagate bool) void {
 /// gtk_scrolled_window_new.
 fn NewScrolledWindow() ScrolledWindow {
     const created = ScrolledWindow { id = createHandleId(.ScrolledWindow) thread = currentUiThread() }
+    attachClassShortcuts(created.id)
     scrolledInit(created.id)
     scrolledSetAdjustment(created.id, false, .None)
     scrolledSetAdjustment(created.id, true, .None)

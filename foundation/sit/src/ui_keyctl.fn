@@ -162,6 +162,11 @@ fn attachClassShortcuts(widget WidgetId) void {
     })
 }
 
+/// attachClassShortcuts inside a UI borrow.
+fn attachClassShortcutsIn(&state UiState, slot u32) void {
+    discard createControllerIn(&state, slot, .Shortcut, .Bubble)
+}
+
 /// gtk_window_init: the capture-phase key controller that shows the focus ring on keyboard use.
 fn attachWindowKeyController(window WidgetId) void {
     const key = createController(.Key)

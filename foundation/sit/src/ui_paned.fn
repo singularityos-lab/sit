@@ -1183,6 +1183,7 @@ fn panedInit(id WidgetId) void {
 /// gtk_paned_new.
 fn NewPaned(orientation Orientation) Paned {
     const created = Paned { id = createHandleId(.Paned) thread = currentUiThread() }
+    attachClassShortcuts(created.id)
     panedInit(created.id)
     created.SetOrientation(orientation)
     created

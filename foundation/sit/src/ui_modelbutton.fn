@@ -306,6 +306,7 @@ fn labelUsesMarkup(&state UiState, slot u32) bool {
 /// gtk_model_button_init.
 fn createModelButtonIn(&state UiState) u32 {
     const slot = createWidget(&state, .ModelButton).Slot
+    attachClassShortcutsIn(&state, slot)
     const id = widgetIdOf(&state, slot)
     setFocusableIn(&state, slot, true)
     const label = createLabelIn(&state, "")

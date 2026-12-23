@@ -285,6 +285,7 @@ fn isListItemSlot(&state UiState, slot u32) bool {
 fn createListItemWidgetIn(&state UiState, owner u32, name String, role u8, factory WidgetId, singleClickActivate bool) u32 {
     const created = createWidget(&state, .ListItemWidget)
     const slot = created.Slot
+    if name != "header" { attachClassShortcutsIn(&state, slot) }
     const css = widgetCss(&state, slot)
     const element = internName(&state.names, name)
     setCssName(&state.css, css, element)

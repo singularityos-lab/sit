@@ -2112,6 +2112,7 @@ fn flowBoxOrientationClassIn(&state UiState, slot u32, orientation Orientation) 
 fn NewFlowBox() FlowBox {
     const box = FlowBox { id = createHandleId(.FlowBox) thread = currentUiThread() }
     const id = box.id
+    attachClassShortcuts(id)
     const click = createController(.Click)
     const drag = createController(.Drag)
     const key = createController(.Key)

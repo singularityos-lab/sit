@@ -1215,6 +1215,7 @@ fn popoverInitIn(&state UiState, slot u32) void {
     restoreWidget(&state, slot, $node)
     setCssVisible(&state.css, css, false)
     const id = widgetIdOf(&state, slot)
+    attachClassShortcutsIn(&state, slot)
     const key = createControllerIn(&state, slot, .Key, .Bubble)
     discard connectKey(key.Slot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
         discard keycode

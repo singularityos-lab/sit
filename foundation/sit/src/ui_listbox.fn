@@ -2654,6 +2654,7 @@ fn listBoxSetPlaceholderIn(&state UiState, box u32, placeholder u32) void {
 fn NewListBox() ListBox {
     const box = ListBox { id = createHandleId(.ListBox) thread = currentUiThread() }
     const id = box.id
+    attachClassShortcuts(id)
     const click = createController(.Click)
     const clickSlot = click.Slot
     ui.Edit(fn(&state UiState) void capture(id, clickSlot) {
