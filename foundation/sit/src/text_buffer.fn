@@ -3853,6 +3853,9 @@ struct TextChildAnchor implements IsTextChildAnchor {
     fn Anchor(self) TextChildAnchor {
         TextChildAnchor { buffer = self.buffer generation = self.generation index = self.index thread = currentUiThread() }
     }
+
+    /// Returns the number that tells this anchor from every other one.
+    fn Identity(self) u64 { (u64.From(self.index) << 32) | u64.From(self.generation) }
 }
 
 /// GtkTextChildAnchor as a contract.
