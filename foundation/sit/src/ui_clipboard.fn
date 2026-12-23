@@ -114,6 +114,7 @@ struct clipboardRead {
     image Option<Texture>
     problem Option<ClipboardReadError> = .None
     cancellation Option<concurrent.Cancellation> = .None
+    files bool = false
     handler clipboardReadHandler
 }
 
@@ -465,7 +466,7 @@ fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransf
 fn startClipboardReads(&selections waylandSelections, &transfers arena<selectionTransfer>, stopFd i32, done Sender<u64>) void {
     while true {
         const queued = nextQueuedRead() else { break }
-        const queuedRead { id as pendingId primary as clipboardPrimary texture as wantsTexture cancellation } = queued
+        const queuedRead { id as pendingId primary as clipboardPrimary texture as wantsTexture files as wantsFiles cancellation } = queued
         if clipboardCancellationRequested(cancellation) {
             finishClipboardRead(pendingId, "", .Some(.Cancelled))
             continue
@@ -481,6 +482,9 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
         var requested ContentFormats = ContentFormatsForGtype(ContentTypeString())
         if wantsTexture {
             requested = ContentFormatsForGtype(ContentTypeTexture())
+        }
+        if wantsFiles {
+            requested = ContentFormatsForGtype(ContentTypeFileList())
         }
         const wanted = formatsUnionDeserializeMimeTypes(requested)
         const offered = remoteContentFormatsOf(clipboardPrimary)
@@ -513,7 +517,7 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
         discard selectionCloseNative(writeFd)
         selections.nextTransfer += 1
         const id = selections.nextTransfer
-        const reading = spawn readSelection(readFd, stopFd, pendingId, wantsTexture, mime == selectionUtf8Mime(), id, $cancellation, done.clone())
+        const reading = spawn readSelection(readFd, stopFd, pendingId, wantsTexture, wantsFiles || mime == selectionUtf8Mime(), id, $cancellation, done.clone())
         discard transfers.add(selectionTransfer { id = id work = reading })
     }
 }
@@ -522,6 +526,7 @@ struct queuedRead {
     id u64
     primary bool
     texture bool
+    files bool
     cancellation Option<concurrent.Cancellation>
 }
 
@@ -537,7 +542,7 @@ fn nextQueuedRead() Option<queuedRead> {
             if !record.started {
                 record.started = true
                 const found = queuedRead {
-                    id = record.id primary = record.primary texture = record.texture
+                    id = record.id primary = record.primary texture = record.texture files = record.files
                     cancellation = copyClipboardCancellation(record.cancellation)
                 }
                 state.texts.clipboardReads.restore(index, $record)
@@ -616,7 +621,8 @@ fn deliverClipboardReads() void {
         var issue Option<ClipboardReadError> = .None
         var isPrimary = false
         var wantsTexture = false
-        ui.Edit(fn(&state UiState) void capture(&handler, &result, &picture, &issue, &isPrimary, &wantsTexture) {
+        var wantsFiles = false
+        ui.Edit(fn(&state UiState) void capture(&handler, &result, &picture, &issue, &isPrimary, &wantsTexture, &wantsFiles) {
             var index u64 = 0
             while index < state.texts.clipboardReads.len() {
                 const taken = state.texts.clipboardReads.take(index) else {
@@ -624,10 +630,11 @@ fn deliverClipboardReads() void {
                     continue
                 }
                 if taken.finished {
-                    const clipboardRead { id primary texture started finished result as value image as pictureValue problem cancellation handler as callback } = taken
+                    const clipboardRead { id primary texture started finished result as value image as pictureValue problem cancellation files handler as callback } = taken
                     discard id
                     isPrimary = primary
                     wantsTexture = texture
+                    wantsFiles = files
                     issue = problem
                     if clipboardCancellationRequested(cancellation) { issue = .Some(.Cancelled) }
                     discard started
@@ -652,7 +659,7 @@ fn deliverClipboardReads() void {
         match callback {
             Text(call): { callReadText(call, result) }
             Texture(call): { callReadTexture(call, picture) }
-            Ready(call): { notifyClipboardReady(isPrimary, wantsTexture, result, picture, issue, call) }
+            Ready(call): { notifyClipboardReady(isPrimary, wantsTexture, wantsFiles, result, picture, issue, call) }
         }
     }
 }
