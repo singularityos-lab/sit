@@ -288,7 +288,13 @@ struct Layout {
     }
 
     fn SetFontDescription(&self, font FontDescription) void {
-        self.font = font.Copy()
+        var merged = font.Copy()
+        if merged.family == "" { merged.family = text.Copy(self.font.family) }
+        if merged.size == 0 {
+            merged.size = self.font.size
+            merged.absolute = self.font.absolute
+        }
+        self.font = $merged
     }
 
     fn GetFontDescription(&self) FontDescription {
