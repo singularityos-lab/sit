@@ -1,5 +1,6 @@
 package sit
 
+import std.bytes
 import std.collections
 import std.concurrent
 import std.text
@@ -13,9 +14,16 @@ enum ClipboardReadError {
     WrongResult
 }
 
+/// What a read of several mime types gave: the type that was found and the content in that type.
+struct ClipboardBytes {
+    MimeType String
+    Data own bytes.Bytes
+}
+
 enum clipboardReadValue {
     Text(String)
     Texture(Texture)
+    Bytes(ClipboardBytes)
     Failure(ClipboardReadError)
 }
 
@@ -79,6 +87,72 @@ methods Clipboard {
             _: .Err(.WrongResult)
         }
     }
+
+    /// gdk_clipboard_read_async with g_output_stream_splice: the content in the first of the mime types that is offered.
+    fn ReadMimeTypesAsync(self, mimeTypes [String], $cancellation Option<concurrent.Cancellation>, $ready fn(Clipboard, $ClipboardReadResult) void) void {
+        var wanted = emptyContentFormats()
+        for mime in mimeTypes { wanted = formatsAddMimeType(wanted, mime) }
+        startClipboardMimeRead(self.primary, wanted.mimeTypes, $cancellation, $ready)
+    }
+
+    /// gdk_clipboard_read_finish.
+    fn ReadMimeTypesFinish(self, $result ClipboardReadResult) Result<ClipboardBytes, ClipboardReadError> {
+        const ClipboardReadResult { primary texture files value } = result
+        if primary != self.primary || texture || files return .Err(.WrongResult)
+        match value {
+            Bytes(found): .Ok(found)
+            Failure(problem): .Err(problem)
+            _: .Err(.WrongResult)
+        }
+    }
+}
+
+/// Fills a read of any mime type with content this application offers itself.
+fn readLocalMime(&entry clipboardRead) void {
+    var mimes = contentEntries(entry.mimeTypes)
+    var index u64 = 0
+    while index < mimes.len() {
+        const mime = visitArena<String, String>(&mimes, index, fn(value String) String { text.Copy(value) })
+        index += 1
+        const found = selectionBytes(entry.primary, mime) else { continue }
+        entry.result = mime
+        entry.raw = .Some($found)
+        return
+    }
+    entry.problem = .Some(.Unsupported)
+}
+
+fn startClipboardMimeRead(primary bool, mimeTypes String, $cancellation Option<concurrent.Cancellation>, $ready fn(Clipboard, $ClipboardReadResult) void) void {
+    var entry = clipboardRead {
+        id = 0 primary = primary texture = false started = false finished = false
+        result = "" image = .None handler = .Ready(ready) cancellation = cancellation mimeTypes = text.Copy(mimeTypes)
+    }
+    if mimeTypes == "" {
+        entry.started = true
+        entry.finished = true
+        entry.problem = .Some(.Unsupported)
+    } else {
+        if clipboardReadsLocally(primary) {
+            entry.started = true
+            entry.finished = true
+            readLocalMime(&entry)
+        }
+    }
+    addClipboardRead($entry)
+}
+
+fn notifyClipboardBytes(primary bool, mime String, $content Option<own bytes.Bytes>, problem Option<ClipboardReadError>, ready fn(Clipboard, $ClipboardReadResult) void) void {
+    var value clipboardReadValue = .Failure(.Unsupported)
+    match problem {
+        Some(error): { value = .Failure(error) }
+        None: {
+            match content {
+                Some(data): { value = .Bytes(ClipboardBytes { MimeType = text.Copy(mime) Data = data }) }
+                None: {}
+            }
+        }
+    }
+    ready(Clipboard { primary = primary thread = currentUiThread() }, $ClipboardReadResult { primary = primary texture = false files = false value = value })
 }
 
 /// Fills a read of content this application offers itself.
