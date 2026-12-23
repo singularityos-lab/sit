@@ -1,0 +1,100 @@
+package sit
+
+fn signalAngleChanged() u8 { 53 }
+
+/// gtk_gesture_rotate_handle_event: a touchpad pinch adds its turns up before the gesture sees them.
+fn rotateHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
+    if eventIs(event, .TouchpadPinch) {
+        ui.Edit(fn(&state UiState) void capture(id, event) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            if touchpadPhaseCode(event.touchpadPhase) == touchpadPhaseCode(.Begin) { updated.pinchAngle = 0.0 }
+            if touchpadPhaseCode(event.touchpadPhase) == touchpadPhaseCode(.Update) {
+                updated.pinchAngle = updated.pinchAngle + event.angleDelta
+            }
+            restoreController(&state, id, $updated)
+        })
+    }
+    gestureHandleEvent(id, event, x, y)
+}
+
+fn pinchAngleOf(&state UiState, id u32) f64 {
+    const record = takeController(&state, id) else { return 0.0 }
+    const angle = record.pinchAngle
+    restoreController(&state, id, $record)
+    angle
+}
+
+/// _gtk_gesture_rotate_get_angle: the turns of a touchpad pinch, else the angle of the line between the first two
+/// sequences; none before recognition or after a cancelled pinch.
+fn rotateAngle(&state UiState, id u32) Option<f64> {
+    if !gestureRecognized(&state, id) return .None
+    var sequences = liveSequences(&state, id)
+    const count = sequences.len()
+    if count == 0 return .None
+    const first = visitArena<u64, u64>(&sequences, count - 1, fn(value u64) u64 { value })
+    const point = pointOf(&state, id, first) else { return .None }
+    if eventIs(point.event, .TouchpadPinch) {
+        if touchpadPhaseCode(point.event.touchpadPhase) == touchpadPhaseCode(.Cancel) return .None
+        return .Some(pinchAngleOf(&state, id))
+    }
+    if count < 2 return .None
+    const second = visitArena<u64, u64>(&sequences, count - 2, fn(value u64) u64 { value })
+    const other = pointOf(&state, id, second) else { return .None }
+    const turn = 2.0 * piValue()
+    const angle = turn - arcTangent2(point.widgetX - other.widgetX, point.widgetY - other.widgetY)
+    .Some(angle - turn if angle >= turn else angle)
+}
+
+/// gtk_gesture_rotate_begin.
+fn rotateBegin(id u32) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const angle = rotateAngle(&state, id) else { return }
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.zoomInitial = angle
+        restoreController(&state, id, $updated)
+    })
+}
+
+/// _gtk_gesture_rotate_get_delta: the turn since the gesture began, between 0 and a full turn.
+fn rotateDelta(&state UiState, id u32) Option<[2]f64> {
+    const angle = rotateAngle(&state, id) else { return .None }
+    const delta = angle - zoomInitialOf(&state, id)
+    .Some([angle, delta + 2.0 * piValue() if delta < 0.0 else delta])
+}
+
+/// _gtk_gesture_rotate_check_emit.
+fn rotateCheckEmit(id u32) void {
+    const turned = ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) { rotateDelta(&state, id) })
+    const angles = turned else { return }
+    emitPoint(id, signalAngleChanged(), angles[0], angles[1])
+}
+
+/// GtkGestureRotate: two touch points or a two-finger touchpad pinch that turn.
+struct GestureRotate implements EventController, Gesture {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId { self.id }
+
+    /// GtkGestureRotate::angle-changed: the angle of the points and the turn since begin, in radians.
+    fn OnAngleChanged(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalAngleChanged(), $handler)
+    }
+
+    /// gtk_gesture_rotate_get_angle_delta.
+    fn GetAngleDelta(self) f64 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) f64 capture(id) {
+            if !controllerLive(&state, id) return 0.0
+            const turned = rotateDelta(&state, id.Slot) else { return 0.0 }
+            turned[1]
+        })
+    }
+}
+
+/// gtk_gesture_rotate_new.
+fn NewGestureRotate() GestureRotate {
+    GestureRotate { id = createController(.Rotate) thread = currentUiThread() }
+}

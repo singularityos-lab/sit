@@ -673,6 +673,7 @@ fn gestureEmitBegin(id u32, sequence u64) void {
     const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
     match kind {
         Zoom: { zoomBegin(id) }
+        Rotate: { rotateBegin(id) }
         Click: { clickBegin(id, sequence) }
         Drag: { dragBegin(id, sequence) }
         Pan: { dragBegin(id, sequence) }
@@ -693,6 +694,7 @@ fn gestureEmitUpdate(id u32, sequence u64) void {
         LongPress: { longPressUpdate(id, sequence) }
         Swipe: { swipeAppend(id, sequence) }
         Zoom: { zoomCheckEmit(id) }
+        Rotate: { rotateCheckEmit(id) }
         _: {}
     }
 }

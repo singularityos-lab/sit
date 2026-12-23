@@ -19,6 +19,7 @@ enum controllerKind {
     Legacy
     Zoom
     Stylus
+    Rotate
 }
 
 fn controllerKindCode(kind controllerKind) u32 {
@@ -40,6 +41,7 @@ fn controllerKindCode(kind controllerKind) u32 {
         Legacy: 15
         Zoom: 16
         Stylus: 17
+        Rotate: 18
     }
 }
 
@@ -53,6 +55,15 @@ fn kindIsGesture(kind controllerKind) bool {
         DragSource: true
         Zoom: true
         Stylus: true
+        Rotate: true
+        _: false
+    }
+}
+
+fn kindIsPinch(kind controllerKind) bool {
+    match kind {
+        Zoom: true
+        Rotate: true
         _: false
     }
 }
@@ -144,6 +155,7 @@ struct controllerRecord {
     orientation Orientation
     panning bool
     zoomInitial f64
+    pinchAngle f64
     pointerInside bool
     pointerContains bool
     delayFactor f64
@@ -228,6 +240,7 @@ fn newControllerRecord(kind controllerKind, generation u32, group u32) controlle
         orientation = .Horizontal
         panning = false
         zoomInitial = 0.0
+        pinchAngle = 0.0
         pointerInside = false
         pointerContains = false
         delayFactor = 1.0
@@ -279,7 +292,7 @@ fn createController(kind controllerKind) ControllerId {
         if controllerKindCode(kind) == controllerKindCode(.Pan) {
             record.orientation = .Horizontal
         }
-        if controllerKindCode(kind) == controllerKindCode(.Zoom) {
+        if kindIsPinch(kind) {
             record.nPoints = 2
         }
         discard state.controllers.add($record)
@@ -501,7 +514,7 @@ fn controllerFilterEvent(&state UiState, id u32, event InputEvent, target u32) b
     if controllerKindCode(kind) == controllerKindCode(.DropTarget) || controllerKindCode(kind) == controllerKindCode(.DropTargetAsync) {
         return !isDndEvent(event)
     }
-    if controllerKindCode(kind) == controllerKindCode(.Zoom) {
+    if kindIsPinch(kind) {
         if eventIs(event, .TouchpadPinch) return event.fingers != 2
         if eventIs(event, .TouchpadHold) return true
     }
@@ -592,6 +605,7 @@ fn controllerHandleEvent(id u32, event InputEvent, target u32, x f64, y f64) boo
         Legacy: { handled = emitLegacyEvent(id, event) }
         Zoom: { handled = gestureHandleEvent(id, event, x, y) }
         Stylus: { handled = stylusHandleEvent(id, event, x, y) }
+        Rotate: { handled = rotateHandleEvent(id, event, x, y) }
     }
     clearCurrentEvent(id)
     handled
