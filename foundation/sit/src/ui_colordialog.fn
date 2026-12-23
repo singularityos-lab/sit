@@ -87,6 +87,11 @@ struct ColorDialog {
     fn ChooseRgba(self, parent Option<Window>, initialColor Option<Rgba>, $cancellation Option<concurrent.Cancellation>) Task<Result<Rgba, DialogError>> {
         colorDialogChooseRgba(self.index, parent, initialColor, $cancellation)
     }
+
+    /// gtk_color_dialog_choose_rgba answering through a handler on the thread of the interface.
+    fn ChooseRgbaAsync(self, parent Option<Window>, initialColor Option<Rgba>, $ready fn($Result<Rgba, DialogError>) void) void {
+        colorDialogChooseAsync(self.index, parent, initialColor, $ready)
+    }
 }
 
 /// gtk_color_dialog_new: modal, with alpha.

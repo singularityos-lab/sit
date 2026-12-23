@@ -457,6 +457,28 @@ fn colorDialogChooseRgba(index u32, parent Option<Window>, initialColor Option<R
     spawn colorDialogAwait(window, $receiver, $cancellation)
 }
 
+/// The chooser of a color dialog over its parent, answering on the thread of the interface.
+fn colorDialogChooseAsync(index u32, parent Option<Window>, initialColor Option<Rgba>, $ready fn($Result<Rgba, DialogError>) void) void {
+    const dialog = colorDialogCreateChooser(index, initialColor)
+    const window = dialog.id
+    match parent {
+        Some(above): { Window { id = window thread = currentUiThread() }.SetTransientFor(above) }
+        None: {}
+    }
+    discard subscribeValues(window, eventDialogResponse(), fn(response i64, second i64, third i64) void capture(window, $ready) {
+        discard second
+        discard third
+        const color = ColorChooserDialog { id = window thread = currentUiThread() }.GetRgba()
+        Window { id = window thread = currentUiThread() }.Destroy()
+        if response == i64.From(ResponseOk()) {
+            ready(.Ok(color))
+        } else {
+            ready(.Err(.Dismissed))
+        }
+    })
+    Window { id = window thread = currentUiThread() }.Present()
+}
+
 /// button_clicked of gtkcolordialogbutton.c with color_chosen: the button waits on a dialog of
 /// its own, takes an OK color and becomes sensitive again.
 fn colorButtonClicked(button WidgetId) void {
