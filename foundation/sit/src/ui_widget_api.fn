@@ -670,6 +670,12 @@ fn borderCornerInset(width f64, height f64, distance f64) f64 {
     width * (1.0 - root)
 }
 
+fn appendRun(&region Region, run RectangleInt) void {
+    if run.Width <= 0 || run.Height <= 0 return
+    discard region.rects.add(run)
+}
+
+/// The rows of a border box as rectangles, equal rows that follow each other in one.
 fn borderRegionRows(box WidgetBorderBox, surfaceWidth i32, surfaceHeight i32) own Region {
     var region = NewRegion()
     const left = box.X
@@ -680,6 +686,7 @@ fn borderRegionRows(box WidgetBorderBox, surfaceWidth i32, surfaceHeight i32) ow
     const widthF = f64.From(surfaceWidth)
     const first = wholeInt(gclamp(reals.Ceil(top - 0.5), 0.0, heightF))
     const last = wholeInt(gclamp(reals.Ceil(bottom - 0.5), 0.0, heightF))
+    var run = RectangleInt { X = 0 Y = first Width = 0 Height = 0 }
     var y = first
     while y < last {
         const yf = f64.From(y)
@@ -701,11 +708,16 @@ fn borderRegionRows(box WidgetBorderBox, surfaceWidth i32, surfaceHeight i32) ow
         var endBound = reals.Smaller(reals.Floor(right - b - 0.5) + 1.0, reals.Ceil(right - 0.5))
         endBound = gclamp(endBound, 0.0, widthF)
         const end = wholeInt(endBound)
-        if end > x {
-            discard RegionUnionRectangle(&region, RectangleInt { X = x Y = y Width = end - x Height = 1 })
+        const width = largerInt(end - x, 0)
+        if run.Height > 0 && run.X == x && run.Width == width {
+            run.Height += 1
+        } else {
+            appendRun(&region, run)
+            run = RectangleInt { X = x Y = y Width = width Height = 1 }
         }
         y += 1
     }
+    appendRun(&region, run)
     region
 }
 

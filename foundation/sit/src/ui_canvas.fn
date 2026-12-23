@@ -2448,7 +2448,23 @@ fn rectMinus(rect RectangleInt, cut RectangleInt, &out arena<RectangleInt>) void
     }
 }
 
+fn rectanglesMeet(first RectangleInt, second RectangleInt) bool {
+    if first.X >= second.X + second.Width || second.X >= first.X + first.Width return false
+    first.Y < second.Y + second.Height && second.Y < first.Y + first.Height
+}
+
+fn regionMeets(&region Region, area RectangleInt) bool {
+    var index u64 = 0
+    while index < region.rects.len() {
+        const rect = visitArena<RectangleInt, RectangleInt>(&region.rects, index, fn(value RectangleInt) RectangleInt { value })
+        if rectanglesMeet(rect, area) return true
+        index += 1
+    }
+    false
+}
+
 fn RegionSubtractRectangle(&region Region, cut RectangleInt) i32 {
+    if !regionMeets(&region, cut) return 0
     var kept = newArena<RectangleInt>()
     var index u64 = 0
     while index < region.rects.len() {

@@ -90,14 +90,29 @@ fn widgetPaintableSnapshotWidget(&state UiState, widget WidgetId) PaintableId {
 }
 
 /// gtk_widget_paintable_unset_widget, for a paintable being finalized.
-fn widgetPaintableUnsetWidget(&state UiState, record paintableRecord) void {
+fn widgetPaintableUnsetWidget(&state UiState, id PaintableId, record paintableRecord) void {
     if record.updateSource != 0 {
         removeTimeout(record.updateSource)
     }
     if sameWidget(record.widget, noWidgetId()) return
-    if state.paint.widgetPaintables > 0 {
-        state.paint.widgetPaintables -= 1
+    forgetWidgetSource(&state, id)
+}
+
+/// The paintable leaves the list of the widget it showed.
+fn forgetWidgetSource(&state UiState, id PaintableId) void {
+    var kept = newArena<widgetSource>()
+    var index u64 = 0
+    while index < state.paint.widgetSources.len() {
+        const source = widgetSourceAt(&state, index)
+        index += 1
+        if source.paintable.Slot == id.Slot && source.paintable.Generation == id.Generation continue
+        discard kept.add(source)
     }
+    state.paint.widgetSources = kept
+}
+
+fn widgetSourceAt(&state UiState, index u64) widgetSource {
+    visitArena<widgetSource, widgetSource>(&state.paint.widgetSources, index, fn(item widgetSource) widgetSource { item })
 }
 
 /// gtk_widget_paintable_unset_widget: the widget forgets the paintable, the pending image and
@@ -115,9 +130,7 @@ fn widgetPaintableClearWidget(&state UiState, id PaintableId) void {
     record.pendingUpdate = false
     record.updateSource = 0
     storePaintable(&state, id.Slot, record)
-    if state.paint.widgetPaintables > 0 {
-        state.paint.widgetPaintables -= 1
-    }
+    forgetWidgetSource(&state, id)
     releasePaintable(&state, pending)
 }
 
@@ -133,7 +146,7 @@ fn widgetPaintableSetWidget(&state UiState, id PaintableId, widget WidgetId) boo
     const previous = record.inner
     storePaintable(&state, id.Slot, record)
     if !sameWidget(widget, noWidgetId()) {
-        state.paint.widgetPaintables += 1
+        discard state.paint.widgetSources.add(widgetSource { widget = widget paintable = id })
     }
     releasePaintable(&state, previous)
     const image = widgetPaintableSnapshotWidget(&state, widget)
@@ -148,25 +161,19 @@ fn widgetPaintableSetWidget(&state UiState, id PaintableId, widget WidgetId) boo
 /// The paintables of widget, as priv->paintables lists them.
 fn widgetPaintablesOf(&state UiState, widget WidgetId) own arena<PaintableId> {
     var found = newArena<PaintableId>()
-    if state.paint.widgetPaintables == 0 return found
     var index u64 = 0
-    while index < state.paint.paintables.len() {
-        const taken = state.paint.paintables.take(index) else {
-            index += 1
-            continue
-        }
-        const record = copyPaintableRecord(taken)
-        state.paint.paintables.restore(index, $taken)
-        if record.live && record.kind == paintableKindWidget() && sameWidget(record.widget, widget) {
-            discard found.add(PaintableId { Slot = slotOfIndex(index) Generation = record.generation })
-        }
+    while index < state.paint.widgetSources.len() {
+        const source = widgetSourceAt(&state, index)
         index += 1
+        if sameWidget(source.widget, widget) {
+            discard found.add(source.paintable)
+        }
     }
     found
 }
 
 fn adjustSnapshotCount(&state UiState, slot u32, step i32) void {
-    if state.paint.widgetPaintables == 0 return
+    if state.paint.widgetSources.len() == 0 return
     const lookup495503 = widgetIdOf(&state, slot)
     var list = widgetPaintablesOf(&state, lookup495503)
     var index u64 = 0
@@ -311,19 +318,10 @@ fn widgetPaintableUpdateImage(&state UiState, id PaintableId) void {
 /// gtk_widget_update_paintables for every widget with paintables in the window just drawn,
 /// and for widgets out of any window.
 fn captureWidgetPaintables(&state UiState, window u32) void {
-    if state.paint.widgetPaintables == 0 return
     var list = newArena<PaintableId>()
     var index u64 = 0
-    while index < state.paint.paintables.len() {
-        const taken = state.paint.paintables.take(index) else {
-            index += 1
-            continue
-        }
-        const record = copyPaintableRecord(taken)
-        state.paint.paintables.restore(index, $taken)
-        if record.live && record.kind == paintableKindWidget() && !sameWidget(record.widget, noWidgetId()) {
-            discard list.add(PaintableId { Slot = slotOfIndex(index) Generation = record.generation })
-        }
+    while index < state.paint.widgetSources.len() {
+        discard list.add(widgetSourceAt(&state, index).paintable)
         index += 1
     }
     index = 0
@@ -388,7 +386,7 @@ fn widgetPaintableSnapshot(&state UiState, id PaintableId, record paintableRecor
 
 /// The widget of each paintable drawing a destroyed widget is unset, as gtk_widget_finalize does.
 fn widgetPaintablesWidgetDestroyed(&state UiState, slot u32) void {
-    if state.paint.widgetPaintables == 0 return
+    if state.paint.widgetSources.len() == 0 return
     const lookup495502 = widgetIdOf(&state, slot)
     var list = widgetPaintablesOf(&state, lookup495502)
     var index u64 = 0

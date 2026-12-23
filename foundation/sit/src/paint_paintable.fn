@@ -203,6 +203,12 @@ struct frozenNotify {
     event u8
 }
 
+/// A widget paintable and the widget it shows.
+struct widgetSource {
+    widget WidgetId
+    paintable PaintableId
+}
+
 /// The paint store: paintables, their pixels and captures, media streams and their backends,
 /// the canvases drawn this frame and the queued signals.
 struct paintState {
@@ -224,7 +230,7 @@ struct paintState {
     rawCanvases own arena<own rawTextureCanvas>
     canvasUses own arena<canvasUse>
     urlImages own arena<urlImage>
-    widgetPaintables u32
+    widgetSources own arena<widgetSource>
 }
 
 fn newPaintState() own paintState {
@@ -247,7 +253,7 @@ fn newPaintState() own paintState {
         rawCanvases = newArena<own rawTextureCanvas>()
         urlImages = newArena<urlImage>()
         canvasUses = newArena<canvasUse>()
-        widgetPaintables = 0
+        widgetSources = newArena<widgetSource>()
     }
 }
 
@@ -350,7 +356,7 @@ fn finalizePaintable(&state UiState, id PaintableId) void {
         releaseCapture(&state, record.captured)
     }
     if record.kind == paintableKindWidget() {
-        widgetPaintableUnsetWidget(&state, record)
+        widgetPaintableUnsetWidget(&state, id, record)
         releasePaintable(&state, record.pending)
     }
     if record.kind == paintableKindMedia() {
