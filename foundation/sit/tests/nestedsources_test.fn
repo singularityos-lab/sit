@@ -1,0 +1,86 @@
+package sit
+
+struct nestedRecord {
+    order u64
+    nested bool
+    outer u32
+}
+
+@threadlocal
+var nestedRuns nestedRecord = nestedRecord { order = 0 nested = false outer = 0 }
+
+/// Notes that a source ran, one digit each.
+fn noteRun(digit u64) void {
+    nestedRuns.Edit(fn(&held nestedRecord) void capture(digit) { held.order = held.order * 10 + digit })
+}
+
+/// The runs noted so far.
+fn runOrder() u64 {
+    nestedRuns.Edit(fn(&held nestedRecord) u64 { held.order })
+}
+
+/// Whether this is the first call since the record was cleared.
+fn firstNesting() bool {
+    nestedRuns.Edit(fn(&held nestedRecord) bool {
+        const first = !held.nested
+        held.nested = true
+        first
+    })
+}
+
+fn clearRuns() void {
+    nestedRuns.Edit(fn(&held nestedRecord) void {
+        held.order = 0
+        held.nested = false
+        held.outer = 0
+    })
+}
+
+test "A source keeps its place when its callback runs the loop" {
+    clearRuns()
+    discard AddIdle(PriorityDefaultIdle(), fn() bool {
+        noteRun(3)
+        false
+    })
+    const outer = AddIdle(PriorityDefaultIdle(), fn() bool {
+        noteRun(1)
+        if firstNesting() {
+            discard dispatchTimeouts()
+        }
+        true
+    })
+    const other = AddIdle(PriorityDefaultIdle(), fn() bool {
+        noteRun(2)
+        true
+    })
+    discard dispatchTimeouts()
+    expect(runOrder() == 3122)
+    discard dispatchTimeouts()
+    expect(runOrder() == 312212)
+    expect(RemoveSource(outer))
+    expect(RemoveSource(other))
+    discard dispatchTimeouts()
+}
+
+test "A source removed from the loop its callback runs does not come back" {
+    clearRuns()
+    const outer = AddIdle(PriorityDefaultIdle(), fn() bool {
+        noteRun(1)
+        if firstNesting() {
+            discard dispatchTimeouts()
+        }
+        true
+    })
+    nestedRuns.Edit(fn(&held nestedRecord) void capture(outer) { held.outer = outer })
+    discard AddIdle(PriorityDefaultIdle(), fn() bool {
+        const target = nestedRuns.Edit(fn(&held nestedRecord) u32 { held.outer })
+        expect(RemoveSource(target))
+        noteRun(2)
+        false
+    })
+    discard dispatchTimeouts()
+    expect(runOrder() == 12)
+    discard dispatchTimeouts()
+    expect(runOrder() == 12)
+    expect(!RemoveSource(outer))
+}

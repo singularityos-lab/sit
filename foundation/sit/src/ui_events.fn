@@ -265,6 +265,10 @@ struct eventTable {
     timeoutSequence u32
     timeoutsCancelled own arena<u32>
     runningSource u32
+    // The sources whose callback runs the loop that called the running one, outermost first.
+    outerSources own arena<u32>
+    // How many times the finished sources were dropped, which moves the others.
+    timeoutRounds u64
     signals signalTable
 }
 
@@ -282,6 +286,8 @@ fn newEventTable() eventTable {
         timeoutSequence = 0
         timeoutsCancelled = newArena<u32>()
         runningSource = 0
+        outerSources = newArena<u32>()
+        timeoutRounds = 0
         signals = newSignalTable()
     }
 }

@@ -106,11 +106,21 @@ fn cancelSource(&table eventTable, id u32) bool {
         table.timeouts.restore(index, $source)
         index += 1
     }
-    if !seen && id == table.runningSource {
+    if !seen && (id == table.runningSource || isOuterSource(&table, id)) {
         discard table.timeoutsCancelled.add(id)
         seen = true
     }
     seen
+}
+
+/// Whether the callback of that source runs the loop that is dispatching now.
+fn isOuterSource(&table eventTable, id u32) bool {
+    var index u64 = 0
+    while index < table.outerSources.len() {
+        if visitArena<u32, u32>(&table.outerSources, index, fn(item u32) u32 { item }) == id return true
+        index += 1
+    }
+    false
 }
 
 /// The earliest due time among the live timeouts, or zero when there is none.
@@ -211,7 +221,7 @@ fn dispatchDueSources(limit i32) bool {
             index += 1
         }
         table.timeouts = kept
-        table.timeoutsCancelled = newArena<u32>()
+        table.timeoutRounds += 1
         ended
     })
     finished.clear()
@@ -227,7 +237,7 @@ fn runTimeout(id u32) void {
                 continue
             }
             if found.id == id && found.live {
-                return .Some(timeoutSlot { index = index source = found })
+                return .Some(timeoutSlot { index = index round = table.timeoutRounds source = found })
             }
             table.timeouts.restore(index, $found)
             index += 1
@@ -235,16 +245,26 @@ fn runTimeout(id u32) void {
         .None
     })
     const slot = replace taken with .None else { return }
-    const timeoutSlot { index source } = slot
+    const timeoutSlot { index round source } = slot
     const running = source.id
-    events.Edit(fn(&table eventTable) void capture(running) { table.runningSource = running })
+    const outer = events.Edit(fn(&table eventTable) u32 capture(running) {
+        const outer = table.runningSource
+        table.runningSource = running
+        if outer != 0 {
+            discard table.outerSources.add(outer)
+        }
+        outer
+    })
     const again = callTimer(source.callback)
     var back Option<timeoutSource> = .Some(source)
-    const outcome = events.Edit(fn(&table eventTable) u8 capture(index, again, &back) {
+    const outcome = events.Edit(fn(&table eventTable) u8 capture(index, round, outer, again, &back) {
         const restored = replace back with .None
         const parked = restored else { return 0 }
         var source = parked
-        table.runningSource = 0
+        table.runningSource = outer
+        if outer != 0 {
+            table.outerSources.truncate(table.outerSources.len() - 1)
+        }
         const cancelled = takeCancelledTimeout(&table, source.id)
         const watched = source.watch == true
         var outcome u8 = 0
@@ -259,7 +279,7 @@ fn runTimeout(id u32) void {
                 outcome = 2
             }
         }
-        table.timeouts.restore(index, $source)
+        returnSource(&table, index, round, $source)
         outcome
     })
     if outcome == 1 {
@@ -268,6 +288,38 @@ fn runTimeout(id u32) void {
     if outcome == 2 {
         stopFdWatch(id)
     }
+}
+
+/// Puts a source that ran back where it was, or by its age when a loop run by its callback moved the others.
+fn returnSource(&table eventTable, index u64, round u64, $source timeoutSource) void {
+    if round == table.timeoutRounds {
+        table.timeouts.restore(index, $source)
+        return
+    }
+    const id = source.id
+    var parked Option<timeoutSource> = .Some(source)
+    var kept = newArena<timeoutSource>()
+    var position u64 = 0
+    while position < table.timeouts.len() {
+        const found = table.timeouts.take(position) else {
+            position += 1
+            continue
+        }
+        if found.id > id {
+            match replace parked with .None {
+                Some(older): { discard kept.add($older) }
+                None: {}
+            }
+        }
+        discard kept.add($found)
+        position += 1
+    }
+    match replace parked with .None {
+        Some(newest): { discard kept.add($newest) }
+        None: {}
+    }
+    table.timeouts = kept
+    table.timeoutRounds += 1
 }
 
 /// When a source that asked to continue is due next: never for a watch until its descriptor is ready again,
@@ -282,6 +334,7 @@ fn nextSourceDue(idle bool, seconds bool, watched bool, interval u64) u64 {
 
 struct timeoutSlot {
     index u64
+    round u64
     source timeoutSource
 }
 
