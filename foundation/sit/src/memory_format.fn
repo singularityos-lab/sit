@@ -344,6 +344,16 @@ fn memoryConvert(data bytes.Bytes, format MemoryFormat, stride u64, width i32, h
     if wideWidth == 0 || wideHeight == 0 {
         return .Ok(DownloadedPixels { Data = bytes.FromText("") Stride = 0 })
     }
+    match memoryConvertRuns(data, format, stride, wideWidth, wideHeight, target) {
+        Some(made): { return .Ok(DownloadedPixels { Data = made Stride = destStride }) }
+        None: {}
+    }
+    memoryConvertPixels(data, stride, wideWidth, wideHeight, source, dest)
+}
+
+/// Converts one pixel at a time through float, also for the gray formats and for short data.
+fn memoryConvertPixels(data bytes.Bytes, stride u64, wideWidth u64, wideHeight u64, source memoryFormatDesc, dest memoryFormatDesc) Result<DownloadedPixels, TextureError> {
+    const destStride = wideWidth * dest.bytesPerPixel
     const created = bytes.NewBuilder(destStride * wideHeight) else error {
         discard error
         return .Err(textureError("Cannot allocate texture pixels."))

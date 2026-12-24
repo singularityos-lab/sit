@@ -1,0 +1,146 @@
+package sit
+
+import reals
+import std.bytes
+
+/// Two formats and the memory their pixels are read from and written to.
+struct memoryRun {
+    from *u8
+    into *u8
+    source memoryFormatDesc
+    dest memoryFormatDesc
+    stride usize
+    destStride usize
+    width usize
+    height usize
+}
+
+/// The values of the 256 bytes as memoryReadChannel gives them; the caller releases the memory.
+fn memoryByteUnits() *f64 {
+    // SAFETY: the memory holds 256 numbers.
+    unsafe {
+        const units = pointerCast<*f64>(nativeZeroed(256 * 8))
+        var index u64 = 0
+        while index < 256 {
+            *(units + usize.From(index)) = f64.From(nearestF32(reals.OfUnsigned(index) / 255.0))
+            index += 1
+        }
+        return units
+    }
+}
+
+fn memoryRunRead(at *const u8, channel u8, units *f64) f64 {
+    // SAFETY: the caller gives a place inside a pixel with room for one channel.
+    unsafe {
+        if channel == memoryChannelU8() return *(units + usize.From(*at))
+        const low = u32.From(*at) | (u32.From(*(at + 1)) << 8)
+        if channel == memoryChannelU16() return f64.From(nearestF32(f64.From(low) / 65535.0))
+        if channel == memoryChannelF16() return memoryHalfToFloat(low)
+        return memoryF32FromBits(low | (u32.From(*(at + 2)) << 16) | (u32.From(*(at + 3)) << 24))
+    }
+}
+
+fn memoryRunWrite(at *u8, value f64, channel u8) void {
+    const encoded = memoryEncodeChannel(value, channel)
+    const size = usize.From(memoryChannelSize(channel))
+    var part usize = 0
+    // SAFETY: the caller gives a place inside a pixel with room for one channel.
+    unsafe {
+        while part < size {
+            *(at + part) = memoryLowByte(encoded[part])
+            part += 1
+        }
+    }
+}
+
+fn memoryRunPlace(index i32, size usize) usize {
+    const slot = usize.From(index) else { return 0 }
+    slot * size
+}
+
+/// Converts the pixels of colour formats exactly as memoryPixelToFloat, memoryConvertPixel and
+/// memoryPixelFromFloat do one by one, in memory. The bytes of the target start as zero.
+fn memoryRunColors(run memoryRun) void {
+    const units = memoryByteUnits()
+    const reading = run.source.channel
+    const writing = run.dest.channel
+    const readSize = usize.From(memoryChannelSize(reading))
+    const writeSize = usize.From(memoryChannelSize(writing))
+    const from = [memoryRunPlace(run.source.red, readSize), memoryRunPlace(run.source.green, readSize), memoryRunPlace(run.source.blue, readSize), memoryRunPlace(run.source.alpha, readSize)]
+    const into = [memoryRunPlace(run.dest.red, writeSize), memoryRunPlace(run.dest.green, writeSize), memoryRunPlace(run.dest.blue, writeSize), memoryRunPlace(run.dest.alpha, writeSize)]
+    const step = usize.From(run.source.bytesPerPixel)
+    const destStep = usize.From(run.dest.bytesPerPixel)
+    var y usize = 0
+    while y < run.height {
+        var x usize = 0
+        while x < run.width {
+            // SAFETY: both places are inside the rows the caller checked against the lengths of the memory.
+            unsafe {
+                const pixel = pointerCast<*const u8>(run.from + y * run.stride + x * step)
+                const made = run.into + y * run.destStride + x * destStep
+                var alpha = 1.0
+                if run.source.alpha >= 0 { alpha = memoryRunRead(pixel + from[3], reading, units) }
+                const rgba = memoryConvertPixel([
+                    memoryRunRead(pixel + from[0], reading, units), memoryRunRead(pixel + from[1], reading, units),
+                    memoryRunRead(pixel + from[2], reading, units), alpha
+                ], run.source.alphaMode, run.dest.alphaMode)
+                memoryRunWrite(made + into[0], rgba[0], writing)
+                memoryRunWrite(made + into[1], rgba[1], writing)
+                memoryRunWrite(made + into[2], rgba[2], writing)
+                if run.dest.alpha >= 0 { memoryRunWrite(made + into[3], rgba[3], writing) }
+            }
+            x += 1
+        }
+        y += 1
+    }
+    // SAFETY: units came from nativeZeroed and is released once.
+    unsafe { nativeRelease(pointerCast<*void>(units)) }
+}
+
+fn memoryRunRows(run memoryRun) void {
+    const length = run.width * usize.From(run.dest.bytesPerPixel)
+    var y usize = 0
+    while y < run.height {
+        // SAFETY: a row of both runs holds length bytes and they do not overlap.
+        unsafe { copyMemory(run.into + y * run.destStride, pointerCast<*const u8>(run.from + y * run.stride), length) }
+        y += 1
+    }
+}
+
+/// Converts pixels between two colour formats in memory, or copies the rows of one format; nothing
+/// for the gray formats and for data shorter than its rows, which go through one pixel at a time.
+fn memoryConvertRuns(data bytes.Bytes, format MemoryFormat, stride u64, width u64, height u64, target MemoryFormat) Option<own bytes.Bytes> {
+    const source = memoryFormatDescOf(format)
+    const dest = memoryFormatDescOf(target)
+    const same = format == target
+    if !same && (source.gray || dest.gray) return .None
+    const length = bytesLength(data)
+    const row = width * source.bytesPerPixel
+    if width == 0 || height == 0 || stride < row || length < stride * (height - 1) + row return .None
+    const room = width * dest.bytesPerPixel * height
+    var made Option<own bytes.Bytes> = .None
+    const from = nativeZeroed(usize.From(length))
+    const into = nativeZeroed(usize.From(room))
+    // SAFETY: from holds length bytes and into room bytes; every row was checked above and both are released here.
+    unsafe {
+        const copied = match data.CopyToRaw(pointerCast<*u8>(from), length) {
+            Ok: true
+            Err(_): false
+        }
+        if copied {
+            const run = memoryRun {
+                from = pointerCast<*u8>(from) into = pointerCast<*u8>(into) source = source dest = dest
+                stride = usize.From(stride) destStride = usize.From(width * dest.bytesPerPixel)
+                width = usize.From(width) height = usize.From(height)
+            }
+            if same { memoryRunRows(run) } else { memoryRunColors(run) }
+            match bytes.CopyFromRaw(pointerCast<*const u8>(into), room) {
+                Ok(built): { made = .Some(built) }
+                Err(_): {}
+            }
+        }
+        nativeRelease(into)
+        nativeRelease(from)
+    }
+    made
+}

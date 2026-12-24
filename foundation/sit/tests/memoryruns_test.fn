@@ -1,0 +1,62 @@
+package sit
+
+import std.bytes
+
+fn packedFormats() [23]MemoryFormat {
+    [
+        .B8G8R8A8_PREMULTIPLIED, .A8R8G8B8_PREMULTIPLIED, .R8G8B8A8_PREMULTIPLIED, .B8G8R8A8, .A8R8G8B8, .R8G8B8A8,
+        .A8B8G8R8, .R8G8B8, .B8G8R8, .R16G16B16, .R16G16B16A16_PREMULTIPLIED, .R16G16B16A16, .R16G16B16_FLOAT,
+        .R16G16B16A16_FLOAT_PREMULTIPLIED, .R16G16B16A16_FLOAT, .R32G32B32_FLOAT, .R32G32B32A32_FLOAT_PREMULTIPLIED,
+        .R32G32B32A32_FLOAT, .A8B8G8R8_PREMULTIPLIED, .B8G8R8X8, .X8R8G8B8, .R8G8B8X8, .X8B8G8R8
+    ]
+}
+
+/// Bytes that make finite numbers in the float formats.
+fn patternBytes(length u64, below u64) own bytes.Bytes {
+    const created = bytes.NewBuilder(length) else { panic("no memory") }
+    var made = created
+    var index u64 = 0
+    while index < length {
+        made.WriteByte((index * 37 + index / 5 + 11) % below) else { panic("no memory") }
+        index += 1
+    }
+    const built = made.Finish() else { panic("no memory") }
+    built
+}
+
+fn sameDownload(first bytes.Bytes, second bytes.Bytes) bool {
+    const length = bytesLength(first)
+    if length != bytesLength(second) return false
+    var index u64 = 0
+    while index < length {
+        if memoryStoreByte(first, index) != memoryStoreByte(second, index) return false
+        index += 1
+    }
+    true
+}
+
+test "pixels converted in runs equal pixels converted one by one" {
+    const formats = packedFormats()
+    var first usize = 0
+    while first < 23 {
+        const source = memoryFormatDescOf(formats[first])
+        const below u64 = if source.channel == memoryChannelU8() || source.channel == memoryChannelU16() { 256 } else { 64 }
+        const stride u64 = source.bytesPerPixel * 13 + 5
+        const data = patternBytes(stride * 7, below)
+        var second usize = 0
+        while second < 23 {
+            const dest = memoryFormatDescOf(formats[second])
+            const slow = memoryConvertPixels(data, stride, 13, 7, source, dest) else { panic("not converted") }
+            const quick = memoryConvertRuns(data, formats[first], stride, 13, 7, formats[second]) else { panic("no runs") }
+            if first != second || dest.alpha >= 0 || dest.bytesPerPixel != 4 { expect(sameDownload(slow.Data, quick)) }
+            second += 1
+        }
+        first += 1
+    }
+}
+
+test "short data and gray formats keep the way of one pixel at a time" {
+    const data = patternBytes(20, 256)
+    expect(memoryConvertRuns(data, .R8G8B8A8, 16, 4, 2, .R8G8B8A8_PREMULTIPLIED).IsNone())
+    expect(memoryConvertRuns(data, .G8, 10, 10, 2, .R8G8B8A8_PREMULTIPLIED).IsNone())
+}

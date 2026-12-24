@@ -61,15 +61,10 @@ fn newSourcedMemoryTexture(width i32, height i32, format MemoryFormat, data byte
     var pixels = newTexturePixels(width, height)
     match memoryConvert(data, format, stride, width, height, .R8G8B8A8_PREMULTIPLIED) {
         Ok(converted): {
-            var y i32 = 0
-            while y < height {
-                var x i32 = 0
-                while x < width {
-                    const at = u64.From((y * width + x) * 4) else { 0 }
-                    setTexturePixel(&pixels, x, y, [memoryStoreByte(converted.Data, at), memoryStoreByte(converted.Data, at + 1), memoryStoreByte(converted.Data, at + 2), memoryStoreByte(converted.Data, at + 3)])
-                    x += 1
-                }
-                y += 1
+            const length = texturePixelsLength(&pixels)
+            if length > 0 && bytesLength(converted.Data) == length {
+                // SAFETY: the store of pixels holds length bytes in the same order.
+                unsafe { discard converted.Data.CopyToRaw(texturePixelsBase(&pixels), length) }
             }
         }
         Err(_): {}
