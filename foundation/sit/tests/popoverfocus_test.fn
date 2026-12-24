@@ -1,0 +1,45 @@
+package sit
+
+/// Marks a widget as visible without asking the display for a surface.
+fn showFlag(id WidgetId, visible bool) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(visible) {
+        var node = takeWidget(&state, slot)
+        node.visible = visible
+        restoreWidget(&state, slot, $node)
+    })
+}
+
+/// Whether the focus is on the widget or inside it.
+fn focusWithin(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        (widgetFlagsIn(&state, slot) & StateFlagsFocusWithin()) != 0
+    })
+}
+
+test "an open popover takes the focus even when its parent is hidden" {
+    const window = NewWindow()
+    const box = NewBox(.Vertical, 0)
+    const bar = NewBox(.Horizontal, 0)
+    const editor = NewEntry()
+    box.Append(bar)
+    box.Append(editor)
+    window.SetChild(box)
+    showFlag(window.Id(), true)
+    const popover = NewPopover()
+    const field = NewEntry()
+    popover.SetChild(field)
+    popover.SetParent(bar)
+    bar.SetVisible(false)
+    expect(editor.GrabFocus())
+
+    popoverSurfaceMapped(popover.Id())
+    expect(!focusWithin(field.Id()))
+    expect(focusWithin(editor.Id()))
+
+    popover.Popup()
+    popoverSurfaceMapped(popover.Id())
+    expect(focusWithin(field.Id()))
+    expect(!focusWithin(editor.Id()))
+    popover.Popdown()
+}

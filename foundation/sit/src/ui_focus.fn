@@ -74,11 +74,16 @@ fn focusVisibleFlag(&state UiState, slot u32) bool {
     visible
 }
 
-/// _sit_widget_get_mapped: visible up to a window that is itself shown.
+/// _sit_widget_get_mapped: visible up to a window that is itself shown, or up to an open popover, which
+/// maps on its own whatever its parent does.
 fn focusMapped(&state UiState, slot u32) bool {
     var current = slot
     while current != noWidget() {
         if !focusVisibleFlag(&state, current) || !childIsVisible(&state, current) return false
+        if isPopoverSlot(&state, current) {
+            const root = focusRoot(&state, current)
+            return popoverOf(&state, current).shown && root != noWidget() && focusVisibleFlag(&state, root)
+        }
         const parent = focusParent(&state, current)
         if parent == noWidget() {
             return focusRoot(&state, current) == current
