@@ -413,19 +413,43 @@ fn maskedByte(channel u8, mask u32) u8 {
     byteOf(((product >> 8) + product) >> 8)
 }
 
+/// Where the canvas of key stands. The place it had last is asked first; the whole list is read only when it moved.
 fn canvasIndexOf(&state UiState, key u64) Option<u64> {
+    const known = canvasPlaceOf(&state, key)
+    if key != 0 && known < state.paint.canvases.len() && canvasHasKey(&state, known, key) return .Some(known)
     var index u64 = 0
     while index < state.paint.canvases.len() {
-        const found = state.paint.canvases.take(index) else {
-            index += 1
-            continue
+        if canvasHasKey(&state, index, key) {
+            rememberCanvasPlace(&state, key, index)
+            return .Some(index)
         }
-        const matches = found.key == key
-        state.paint.canvases.restore(index, $found)
-        if matches return .Some(index)
         index += 1
     }
     .None
+}
+
+fn canvasHasKey(&state UiState, index u64, key u64) bool {
+    const found = state.paint.canvases.take(index) else { return false }
+    const matches = found.key == key
+    state.paint.canvases.restore(index, $found)
+    matches
+}
+
+fn canvasPlaceSlots() u64 { 1024 }
+
+fn canvasPlaceOf(&state UiState, key u64) u64 {
+    const slot = key % canvasPlaceSlots()
+    if slot >= state.paint.canvasPlaces.len() return noIndex()
+    visitArena<u64, u64>(&state.paint.canvasPlaces, slot, fn(place u64) u64 { place })
+}
+
+fn rememberCanvasPlace(&state UiState, key u64, index u64) void {
+    while state.paint.canvasPlaces.len() < canvasPlaceSlots() {
+        discard state.paint.canvasPlaces.add(noIndex())
+    }
+    const slot = key % canvasPlaceSlots()
+    discard state.paint.canvasPlaces.take(slot)
+    state.paint.canvasPlaces.restore(slot, index)
 }
 
 /// The index of key in the frame's texture list, adding it on first use.

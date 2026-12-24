@@ -1,0 +1,31 @@
+package sit
+
+fn testCanvas(&state UiState, key u64) void {
+    discard state.paint.canvases.add(own textureCanvas { key = key pixels = emptyTexturePixels() })
+}
+
+fn testPlace(&state UiState, key u64) u64 {
+    canvasIndexOf(&state, key) ?? noIndex()
+}
+
+test "a canvas is found where it stands after others came, moved and went" {
+    ui.Edit(fn(&state UiState) void {
+        const first = state.paint.canvases.len()
+        const near u64 = 77
+        const far = near + canvasPlaceSlots()
+        testCanvas(&state, near)
+        testCanvas(&state, far)
+        assert testPlace(&state, near) == first
+        assert testPlace(&state, far) == first + 1
+        assert testPlace(&state, near) == first
+        assert testPlace(&state, 5) == noIndex()
+        discard state.paint.canvases.take(first)
+        state.paint.canvases.restore(first, own textureCanvas { key = far + 1 pixels = emptyTexturePixels() })
+        assert testPlace(&state, near) == noIndex()
+        assert testPlace(&state, far + 1) == first
+        assert testPlace(&state, far) == first + 1
+        state.paint.canvases.truncate(first + 1)
+        assert testPlace(&state, far) == noIndex()
+        state.paint.canvases.truncate(first)
+    })
+}
