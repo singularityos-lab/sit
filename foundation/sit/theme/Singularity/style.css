@@ -713,6 +713,14 @@ window.singularity-glass:not(.flat-panel) .panel,
     background-color: transparent;
 }
 
+window.singularity-glass:not(.flat-panel) .panel.overview-mode,
+window.singularity-glass:not(.flat-panel) .panel.workspace-overview-mode,
+window.singularity-blur:not(.flat-panel) .panel.overview-mode,
+window.singularity-blur:not(.flat-panel) .panel.workspace-overview-mode {
+    background-color: transparent;
+    border-bottom-color: transparent;
+}
+
 .panel.workspace-overview-mode .activities-button,
 .panel.workspace-overview-mode .clock-button,
 .panel.workspace-overview-mode .notification-button,
@@ -1383,7 +1391,7 @@ popover.dock-window-previews > contents {
 
 .workspace-strip-container {
     background-color: @overview_bg;
-    padding: 24px 0 12px 0;
+    padding: 0;
     border-bottom: 1px solid alpha(@text_color, 0.1);
 }
 
@@ -1454,6 +1462,10 @@ popover.dock-window-previews > contents {
     padding-left: 6px;
 }
 
+.singularity entry.search-entry > text > placeholder,
+.singularity entry.search > text > placeholder {
+    color: alpha(@text_color, 0.5);
+}
 .singularity entry.search-entry image.left,
 .singularity entry.search-entry > text > image.left {
     margin-right: 8px;
@@ -2417,17 +2429,32 @@ window.singularity .panel-window,
 
 .singularity button.navigation-button {
     background-color: transparent;
-    border-radius: 8px;
-    padding: 8px;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 7px;
     min-width: 32px;
     min-height: 32px;
     outline: none;
     box-shadow: none;
-    border: none;
+    transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.singularity button.navigation-button.framed {
+    background-color: @card_bg;
+    border-color: @hover_btn_border;
+    box-shadow: 0 1px 3px alpha(black, 0.12);
 }
 
 .singularity button.navigation-button:hover {
-    background-color: @card_hover_bg;
+    background-color: @button_hover_bg;
+    border-color: @button_hover_border;
+}
+
+.singularity button.navigation-button:active,
+.singularity button.navigation-button:checked {
+    background-color: @button_active_bg;
+    border-color: @button_hover_border;
 }
 
 .singularity .app-grid-item {
@@ -3567,6 +3594,15 @@ flowbox popover.context-menu button.menu-row {
     min-height: 24px;
     padding: 4px 8px;
     margin: 0;
+}
+
+.singularity checkbutton {
+    border-spacing: 8px;
+}
+
+.singularity columnview > listview > row > cell {
+    padding-left: 8px;
+    padding-right: 8px;
 }
 
 .singularity columnview header button:hover {
@@ -5331,6 +5367,26 @@ window.ff-tv label > selection {
                 inset 0 -1px 0 alpha(black, 0.12);
 }
 
+.singularity-glass button.navigation-button.framed {
+    background-color: alpha(@accent_color, 0.10);
+    background-image: linear-gradient(to bottom, alpha(white, 0.16), alpha(white, 0.03));
+    border-color: alpha(white, 0.22);
+    box-shadow: inset 0 1px 0 alpha(white, 0.35),
+                inset 0 -1px 0 alpha(black, 0.12),
+                0 2px 8px alpha(black, 0.18);
+}
+
+.singularity-glass button.navigation-button:hover {
+    background-color: alpha(@accent_color, 0.16);
+    background-image: linear-gradient(to bottom, alpha(white, 0.12), alpha(white, 0.02));
+    border-color: alpha(white, 0.20);
+}
+
+.singularity-glass button.navigation-button.framed:hover {
+    background-color: alpha(@accent_color, 0.22);
+    border-color: alpha(white, 0.30);
+}
+
 .singularity-glass button.singularity-bubble-button.flat {
     background-color: transparent;
     background-image: none;
@@ -5477,25 +5533,38 @@ window.monitor-osd {
     color: @text_color;
 }
 
+/* Level bars */
+levelbar trough {
+    padding: 0;
+    border: none;
+    border-radius: 99px;
+    background: alpha(@text_color, 0.12);
+    box-shadow: none;
+}
+levelbar block,
+levelbar block.low,
+levelbar block.high,
+levelbar block.full {
+    border: none;
+    border-radius: 99px;
+    box-shadow: none;
+}
+levelbar.horizontal block { min-height: 6px; }
+levelbar.vertical block { min-width: 6px; }
+levelbar.discrete trough { background: none; }
+levelbar.discrete block.empty { background: alpha(@text_color, 0.12); }
+levelbar.continuous block.empty,
+levelbar:not(.discrete) block.empty { background: none; }
+
 /* Disk usage level bar */
 .disk-usage-bar {
-    min-height: 4px;
-    border-radius: 2px;
     margin: 2px 0;
-}
-.disk-usage-bar trough {
-    border-radius: 2px;
-    min-height: 4px;
 }
 .disk-usage-bar block.filled {
     background: @accent_color;
-    border-radius: 2px;
 }
 .disk-usage-bar.disk-usage-high block.filled {
     background: @error_color;
-}
-.disk-usage-bar.disk-usage-moderate block.filled {
-    background: @warning_color;
 }
 
 /* Disk cards in Disks page */
@@ -6056,6 +6125,13 @@ popover.context-menu > contents {
     padding: 6px 8px;
     box-shadow: 0 8px 28px alpha(@shadow_color, 0.4);
 }
+.singularity-step-island.single {
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+}
+
 .singularity-step-island button {
     border-radius: 99px;
     min-height: 30px;
@@ -6168,6 +6244,11 @@ button.disk-card.selected {
 .singularity flowbox > flowboxchild:focus:focus-visible {
     outline: 2px solid @accent_color;
     outline-offset: 2px;
+}
+
+/* The cells of the grid clip their contents. */
+.singularity .app-grid flowboxchild:focus:focus-visible {
+    outline-offset: -2px;
 }
 
 .osk-window {
@@ -7181,6 +7262,35 @@ dropdown > popover listview > row:selected {
 }
 .singularity entry.search image {
     -sit-icon-size: 14px;
+}
+
+/* The search field of a shell surface is the pill of the overview. */
+.singularity-shell entry.search:not(.flat) {
+    padding: 5px 12px;
+    min-height: 24px;
+    border: 1px solid @hover_btn_border;
+    border-radius: 999px;
+    background-color: @hover_btn_bg;
+    color: @hover_btn_fg;
+    box-shadow: 0 1px 3px alpha(black, 0.12);
+}
+.singularity-shell entry.search:not(.flat):focus-within {
+    border-color: @focus_ring_color;
+    background-color: @hover_btn_bg;
+    box-shadow: 0 1px 3px alpha(black, 0.12);
+}
+.singularity-shell.singularity-glass entry.search:not(.flat),
+.singularity-shell .singularity-glass entry.search:not(.flat) {
+    background-color: alpha(@accent_color, 0.10);
+    background-image: linear-gradient(to bottom, alpha(white, 0.16), alpha(white, 0.03));
+    border-color: alpha(white, 0.22);
+    box-shadow: inset 0 1px 0 alpha(white, 0.35),
+                inset 0 -1px 0 alpha(black, 0.12),
+                0 2px 8px alpha(black, 0.18);
+}
+.singularity-shell.singularity-glass entry.search:not(.flat):focus-within,
+.singularity-shell .singularity-glass entry.search:not(.flat):focus-within {
+    border-color: @focus_ring_color;
 }
 
 .singularity-toast {

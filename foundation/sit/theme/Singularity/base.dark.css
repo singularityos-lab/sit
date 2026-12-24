@@ -75,7 +75,7 @@ treeview.expander:disabled {
 }
 
 iconview, .view {
-  background-color: #242424;
+  background-color: @view_bg_color;
   color: white;
 }
 
@@ -84,7 +84,7 @@ iconview:disabled, .view:disabled {
 }
 
 textview text {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 textview border {
@@ -128,7 +128,7 @@ gridview > child:selected {
 
 coverflow cover {
   color: white;
-  background-color: #242424;
+  background-color: @view_bg_color;
   border: 1px solid black;
 }
 
@@ -192,7 +192,7 @@ toast, .osd popover.background > arrow,
 popover.background.touch-selection > contents, popover.background.magnifier > arrow,
 popover.background.magnifier > contents, .osd {
   color: white;
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-clip: padding-box;
   border-radius: 12px;
   border: none;
@@ -542,7 +542,7 @@ entry progress > trough > progress {
 }
 
 treeview entry.flat, treeview entry {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 treeview entry.flat, treeview entry.flat:focus-within, treeview entry, treeview entry:focus-within {
@@ -1373,7 +1373,7 @@ toolbar.osd {
   padding: 6px;
   border-radius: 12px;
   box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.2), 0 4px 4px 0 rgba(0, 0, 0, 0.14), 0 1px 6px 0 rgba(0, 0, 0, 0.12), inset 0 1px rgba(255, 255, 255, 0.1);
-  background-color: #303030;
+  background-color: @surface_alt;
   color: white;
 }
 
@@ -2018,7 +2018,7 @@ treeview.view {
 
 columnview.view:selected,
 treeview.view:selected {
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-image: image(alpha(currentColor, 0.1));
   box-shadow: none;
 }
@@ -2150,7 +2150,7 @@ treeview.view > header > button:not(:focus):not(:hover):not(:active) {
 columnview.view > header > button, columnview.view > header > button:disabled,
 treeview.view > header > button,
 treeview.view > header > button:disabled {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 columnview.view > header > button:last-child,
@@ -2184,7 +2184,7 @@ treeview.view header.button.dnd {
   border-color: rgba(255, 255, 255, 0.12);
   border-radius: 0;
   box-shadow: none;
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-clip: border-box;
   color: @accent_color;
 }
@@ -2310,7 +2310,7 @@ popover.background > contents {
   transition: box-shadow 75ms cubic-bezier(0, 0, 0.2, 1);
   padding: 6px;
   box-shadow: 0 3px 3px -1px rgba(0, 0, 0, 0.2), 0 6px 6px 0 rgba(0, 0, 0, 0.14), 0 1px 11px 0 rgba(0, 0, 0, 0.12);
-  background-color: #303030;
+  background-color: @surface_alt;
   border: none;
   border-radius: 11px;
   color: white;
@@ -2358,7 +2358,7 @@ popover.background > contents button, popover.background > contents entry, popov
 
 popover.background .view:not(:selected),
 popover.background toolbar {
-  background-color: #303030;
+  background-color: @surface_alt;
 }
 
 popover.background .linked > button:not(.radio):first-child {
@@ -2429,7 +2429,7 @@ popover.background listview > row {
 }
 
 magnifier {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 /*************
@@ -2461,7 +2461,7 @@ notebook > header tab:disabled {
 
 notebook > header tab:checked {
   transition: all 75ms cubic-bezier(0, 0, 0.2, 1);
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-clip: padding-box;
   border-color: #404040;
   color: white;
@@ -2473,11 +2473,11 @@ notebook > header tab:checked:disabled {
 }
 
 notebook > header tab:checked.reorderable-page {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 notebook {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 frame > paned > notebook > header, notebook.frame > header {
@@ -2692,7 +2692,7 @@ notebook > stack:not(:only-child) {
  **************/
 scrollbar {
   transition: all 75ms cubic-bezier(0, 0, 0.2, 1);
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 scrollbar.top {
@@ -2890,7 +2890,7 @@ switch > slider {
   border-radius: 9999px;
   outline: none;
   box-shadow: 0 0 0 10px transparent, 0 2px 2px -2px rgba(0, 0, 0, 0.3), 0 1px 2px -1px rgba(0, 0, 0, 0.24), 0 1px 2px -1px rgba(0, 0, 0, 0.17);
-  background-color: #303030;
+  background-color: @surface_alt;
 }
 
 switch:focus > slider {
@@ -3509,7 +3509,7 @@ window.dialog.print drawing {
 window.dialog.print drawing paper {
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background-color: #242424;
+  background-color: @view_bg_color;
   color: white;
 }
 
@@ -3560,7 +3560,7 @@ actionbar > revealer > box {
   padding: 6px;
   border-spacing: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-clip: border-box;
   box-shadow: none;
 }
@@ -3660,7 +3660,7 @@ scrolledwindow.undershoot-end:dir(rtl) > undershoot.left {
 
 scrolledwindow > junction {
   border: none;
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 scrolledwindow > undershoot.top, scrolledwindow > undershoot.bottom, scrolledwindow > undershoot.left, scrolledwindow > undershoot.right {
@@ -3698,7 +3698,7 @@ stacksidebar separator.horizontal, button.font separator, button.file separator 
 listview,
 list {
   border-color: rgba(255, 255, 255, 0.12);
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-clip: padding-box;
   color: rgba(255, 255, 255, 0.7);
 }
@@ -4154,7 +4154,7 @@ row.expander > box > list {
 }
 
 row.expander list.nested {
-  background-color: #242424;
+  background-color: @view_bg_color;
   color: inherit;
 }
 
@@ -4266,22 +4266,22 @@ list.boxed-list-separate > row:last-child {
 }
 
 list.boxed-list-separate > row:not(.expander):not(:selected).activatable:hover {
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-image: image(alpha(currentColor, 0.08));
 }
 
 list.boxed-list-separate > row:not(.expander):not(:selected).activatable:active {
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-image: image(alpha(currentColor, 0.12));
 }
 
 list.boxed-list-separate > row:not(.expander):not(:selected).activatable.has-open-popup {
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-image: image(alpha(currentColor, 0.05));
 }
 
 list.boxed-list-separate > row.entry:not(:selected).activatable.focused:hover, list.boxed-list-separate > row.entry:not(:selected).activatable.focused:active, list.boxed-list-separate > row.spin:not(:selected).activatable.focused:hover, list.boxed-list-separate > row.spin:not(:selected).activatable.focused:active {
-  background-color: #242424;
+  background-color: @view_bg_color;
   background-image: none;
 }
 
@@ -4417,7 +4417,7 @@ calendar > grid > label.day-number.other-month {
  * Dialogs *
  ***********/
 window.dialog.message.background {
-  background-color: #303030;
+  background-color: @surface_alt;
   background-image: none;
 }
 
@@ -4429,12 +4429,12 @@ window.dialog.message .titlebar {
   min-height: 24px;
   border-style: none;
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.1);
-  background-color: #303030;
+  background-color: @surface_alt;
   color: white;
 }
 
 window.dialog.message .titlebar:backdrop {
-  background-color: #303030;
+  background-color: @surface_alt;
   color: rgba(255, 255, 255, 0.7);
 }
 
@@ -4853,7 +4853,7 @@ infobar > revealer > box {
 
 infobar.info > revealer > box, infobar.info:hover > revealer > box, infobar.info:backdrop > revealer > box {
   color: white;
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 infobar.info > revealer > box button.text-button:not(.suggested-action):not(.destructive-action):not(:disabled), infobar.info:hover > revealer > box button.text-button:not(.suggested-action):not(.destructive-action):not(:disabled), infobar.info:backdrop > revealer > box button.text-button:not(.suggested-action):not(.destructive-action):not(:disabled) {
@@ -4994,7 +4994,7 @@ colorswatch#add-color-button:only-child {
 }
 
 colorswatch#add-color-button overlay {
-  background-color: #303030;
+  background-color: @surface_alt;
 }
 
 colorswatch:disabled {
@@ -5017,7 +5017,7 @@ colorchooser .popover.osd {
   transition: box-shadow 75ms cubic-bezier(0, 0, 0.2, 1);
   border-radius: 12px;
   box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.2), 0 4px 4px 0 rgba(0, 0, 0, 0.14), 0 1px 6px 0 rgba(0, 0, 0, 0.12), inset 0 1px rgba(255, 255, 255, 0.1);
-  background-color: #303030;
+  background-color: @surface_alt;
 }
 
 colorchooser .popover.osd:backdrop {
@@ -5142,7 +5142,7 @@ shortcut > .keycap {
   border: solid 1px rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   box-shadow: inset 0 -2px rgba(255, 255, 255, 0.12);
-  background-color: #303030;
+  background-color: @surface_alt;
   background-clip: border-box;
   color: white;
   font-size: smaller;
@@ -5281,7 +5281,7 @@ popover.entry-completion > contents {
 
 .nautilus-window.background.csd, .nautilus-window.background.csd:backdrop {
   background-image: none;
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 .nautilus-window:not(.view) headerbar {
@@ -5318,7 +5318,7 @@ popover.entry-completion > contents {
 
 .nautilus-window flap.unfolded > placessidebar,
 .nautilus-window .sidebar-pane > toolbarview > placessidebar {
-  background-color: #242424;
+  background-color: @view_bg_color;
   border-radius: 18px;
   color: rgba(255, 255, 255, 0.7);
 }
@@ -5453,7 +5453,7 @@ popover.entry-completion > contents {
 .nautilus-window flap.unfolded > placessidebar > scrolledwindow > viewport > list.navigation-sidebar > row.activatable:selected > revealer > box,
 .nautilus-window .sidebar-pane > toolbarview > placessidebar > scrolledwindow > viewport > list.navigation-sidebar > row.activatable:selected > revealer > box {
   color: @accent_color;
-  background-color: #242424;
+  background-color: @view_bg_color;
   border: none;
   border-image-width: 16px 9px 16px 46px;
   border-image-slice: 16 9 16 46;
@@ -5647,7 +5647,7 @@ popover.entry-completion > contents {
 }
 
 #NautilusFileChooser .content-pane {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 window.dialog > box > stack > box > box > notebook.frame {
@@ -5673,7 +5673,7 @@ window > contents leaflet.unfolded > separator + box > headerbar {
 }
 
 window > contents leaflet > box > scrolledwindow > viewport > widget > stack {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 window > widget leaflet {
@@ -5695,7 +5695,7 @@ window > widget leaflet.unfolded > separator + box > headerbar {
 }
 
 window > widget leaflet > box > scrolledwindow > viewport > widget > stack {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 .tweak-titlebar-left + separator {
@@ -5826,7 +5826,7 @@ window > contents leaflet.unfolded > box.vertical > headerbar {
 }
 
 .history-view {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 #displayitem {
@@ -5898,7 +5898,7 @@ weekgrid.current {
 }
 
 popover.events {
-  background-color: #303030;
+  background-color: @surface_alt;
   padding: 0;
 }
 
@@ -5908,7 +5908,7 @@ popover.events box {
 }
 
 popover.events list {
-  background-color: #242424;
+  background-color: @view_bg_color;
   border-radius: 12px;
 }
 
@@ -5976,7 +5976,7 @@ popover.event-popover > contents {
 }
 
 .search-viewport {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 .calendar-list {
@@ -7552,7 +7552,7 @@ list.boxed-list, list.boxed-list-separate > row {
   box-shadow: none;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background-clip: padding-box;
-  background-color: #242424;
+  background-color: @view_bg_color;
   color: rgba(255, 255, 255, 0.7);
 }
 
@@ -7624,7 +7624,7 @@ preferencesgroup > box flowbox.background-flowbox > flowboxchild:selected {
 }
 
 preferencesgroup > box .cutout-button {
-  background-color: #303030;
+  background-color: @surface_alt;
 }
 
 banner > revealer > widget {
@@ -7834,7 +7834,7 @@ tabbar tab:hover:not(:selected):not(:active):not(:checked) {
 
 tabbar tab:selected, tabbar tab:checked, tabbar tab:active {
   transition: background-color 150ms ease-in-out;
-  background-color: #242424;
+  background-color: @view_bg_color;
   box-shadow: none;
   color: white;
   border-color: #404040;
@@ -7857,7 +7857,7 @@ tabbar .end-action:dir(ltr) {
 }
 
 tabview > stack {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 dnd tab {
@@ -8332,7 +8332,7 @@ toolbarview .top-bar:backdrop {
 }
 
 tabview toolbarview .top-bar, tabview toolbarview .top-bar:backdrop {
-  background-color: #242424;
+  background-color: @view_bg_color;
 }
 
 toolbarview .top-bar .collapse-spacing {
@@ -8490,7 +8490,7 @@ read if you used those and something break with a version upgrade you're on your
 @define-color wm_button_min_active_bg #c29102;
 /*
 FIXME this is really an API */
-@define-color content_view_bg #242424;
+@define-color content_view_bg @view_bg_color;
 @define-color placeholder_text_color silver;
 /* Very contrasty background for text views (@theme_text_color foreground) */
 @define-color text_view_bg #151515;
