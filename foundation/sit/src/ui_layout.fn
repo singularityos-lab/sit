@@ -1913,6 +1913,7 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     stored.baseline = ab
     stored.allocNeededOnChild = false
     restoreWidget(&state, slot, $stored)
+    if sizeChanged { customQueueDraw(&state, slot) }
     allocateContents(&state, slot, node.kind, contentX, contentY, aw, ah, ab)
     var finished = takeWidget(&state, slot)
     finished.resizeQueued = false

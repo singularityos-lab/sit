@@ -27,9 +27,11 @@ struct cssNode {
     parentChange u32
     ancestorChange u32
     siblingChange u32
-    /// The last cascade found no selector that reads the node's siblings or its place among them, so
-    /// a sibling with the same declaration under the same parent gets the same style.
+    /// The last cascade found no selector that reads more of the node's siblings than whether it is the first or the
+    /// last, so a node with the same declaration under the same parent gets the same style.
     cacheable bool
+    /// The last cascade found a selector that reads the node's place among its siblings.
+    placed bool
 }
 
 struct cssTree {
@@ -115,6 +117,7 @@ fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
         ancestorChange = 0
         siblingChange = 0
         cacheable = false
+        placed = false
     }
     const previous = node.previous
     var index u32 = 0
@@ -183,6 +186,17 @@ fn setCssNodeCacheable(&tree cssTree, node u32, cacheable bool) void {
     restoreCssNode(&tree, node, $value)
 }
 
+fn setCssNodePlaced(&tree cssTree, node u32, placed bool) void {
+    if cssNodePlaced(&tree, node) == placed return
+    var value = takeCssNode(&tree, node)
+    value.placed = placed
+    restoreCssNode(&tree, node, $value)
+}
+
+fn cssNodePlaced(&tree cssTree, node u32) bool {
+    readTable<cssNode, bool>(tree.nodes, u64.From(node), fn(value cssNode) bool { value.placed })
+}
+
 fn cssNodeCacheable(&tree cssTree, node u32) bool {
     readTable<cssNode, bool>(tree.nodes, u64.From(node), fn(value cssNode) bool { value.cacheable })
 }
@@ -198,6 +212,8 @@ fn cssDeclarationKey(&tree cssTree, node u32) String {
         index += 1
     }
     restoreCssNode(&tree, node, $value)
+    if visibleCssSibling(&tree, node, 1) == noCssNode() { key = key + "f" }
+    if visibleCssSibling(&tree, node, 2) == noCssNode() { key = key + "l" }
     key
 }
 

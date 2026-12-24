@@ -279,6 +279,7 @@ fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>, dif
         }
         None: {}
     }
+    if atlas.moving return .None
     var mask = shapeMaskGrid(shape, hole, difference, boxes, layout)
     const width = i32.From(layout[2]) else { return .None }
     const height = i32.From(layout[3]) else { return .None }

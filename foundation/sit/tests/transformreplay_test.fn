@@ -54,3 +54,38 @@ test "a texture larger than the window is cut to it" {
     expect(covered[0] > -4.0 && covered[0] <= 0.0 && covered[1] > -4.0 && covered[1] <= 0.0)
     expect(covered[2] >= 100.0 && covered[2] < 104.0 && covered[3] >= 100.0 && covered[3] < 104.0)
 }
+
+test "a texture inside a blur reaches past the window as far as the blur reads" {
+    const texture = NewMemoryTexture(1, 1, .R8G8B8, bytes.FromText("abc"), 3)
+    const large snapOp = .ScaledTexture(scaledTextureOp { paintable = texture.id filter = filterCode(.Best) rect = [-200.0, -200.0, 500.0, 500.0] })
+    var ops = newArena<snapOp>()
+    discard ops.add(.PushBlur(28.0))
+    discard ops.add(large)
+    discard ops.add(.Pop)
+    discard ops.add(large)
+    const reached = ui.Edit(fn(&state UiState) [4]f64 capture(&ops) {
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(100, 100, 1.0)
+        replayCustomOps(&state, noWidget(), &ops, &nodes, &scene, .Unclipped, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 })
+        expect(scene.bounds[0] == 0.0 && scene.bounds[2] == 100.0)
+        const last = nodes.len() - 1
+        const plain = visitArena<GpuNode, GpuNode>(&nodes, last, fn(node GpuNode) GpuNode { node })
+        var single = newArena<GpuNode>()
+        discard single.add(plain)
+        expect(wholeWindow(nodeExtent(&single)))
+        var found = [0.0, 0.0, 0.0, 0.0]
+        var index u64 = 0
+        while index < scene.groups.len() {
+            const taken = scene.groups.take(index) else { break }
+            var group = taken
+            if group.effect == groupEffectBlurNode() { found = nodeExtent(&group.nodes) }
+            scene.groups.restore(index, $group)
+            index += 1
+        }
+        found
+    })
+    const pad = blurComputePixels(14.0)
+    expect(pad > 20.0)
+    expect(reached[0] <= 0.5 - pad && reached[1] <= 0.5 - pad)
+    expect(reached[2] >= 99.5 + pad && reached[3] >= 99.5 + pad)
+}

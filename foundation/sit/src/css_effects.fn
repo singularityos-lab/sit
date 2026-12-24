@@ -182,26 +182,29 @@ fn appendNodes(&target arena<GpuNode>, $source own arena<GpuNode>) void {
         target.adopt($source)
         return
     }
-    var held = source
+    appendNodeCopies(&target, source)
+}
+
+/// Adds a copy of every node of source to the end of target.
+fn appendNodeCopies(&target arena<GpuNode>, source arena<GpuNode>) void {
     var index u64 = 0
-    while index < held.len() {
-        const node = held.take(index) else {
-            index += 1
-            continue
-        }
-        discard target.add(node)
+    while index < source.len() {
+        discard target.add(readArena<GpuNode, GpuNode>(source, index, fn(node GpuNode) GpuNode { node }))
         index += 1
     }
 }
 
 fn copyNodes(&source arena<GpuNode>) own arena<GpuNode> {
     var copy = newArena<GpuNode>()
-    var index u64 = 0
-    while index < source.len() {
-        discard copy.add(visitArena<GpuNode, GpuNode>(&source, index, fn(item GpuNode) GpuNode { item }))
-        index += 1
-    }
+    appendNodeCopies(&copy, source)
     copy
+}
+
+fn clipIsOpen(clip NodeClip) bool {
+    match clip {
+        Unclipped: true
+        _: false
+    }
 }
 
 fn nodeIsMatrixGroup(node GpuNode) bool {

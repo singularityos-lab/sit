@@ -332,12 +332,17 @@ fn NewCssProvider() CssProvider {
 fn reloadProvider(slot u32, source String, base String, origin String) void {
     ui.Edit(fn(&state UiState) void capture(slot, source, base, origin) {
         var attached = false
-        editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, origin, &attached) {
+        var same = false
+        editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, origin, &attached, &same) {
+            same = text.Equal(provider.source, source) && text.Equal(provider.base, base) &&
+                text.Equal(provider.origin, origin)
+            if same return
             provider.source = text.Copy(source)
             provider.base = text.Copy(base)
             provider.origin = text.Copy(origin)
             attached = provider.attached
         })
+        if same return
         if attached {
             rebuildCascade(&state)
             return

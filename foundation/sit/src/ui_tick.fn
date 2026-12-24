@@ -10,6 +10,10 @@ fn eventClockAfterPaint() u8 {
     8
 }
 
+fn eventClockPaint() u8 {
+    22
+}
+
 /// A tick callback of a widget, called once per frame of its window until it returns false.
 struct tickHandler {
     widget WidgetId
@@ -131,6 +135,12 @@ struct FrameClock {
     /// The layout phase of each frame, once the window is laid out and before it is drawn.
     fn OnLayout(self, $handler fn() void) Subscription {
         subscribe(self.window, eventClockLayout(), $handler)
+    }
+
+    /// The paint phase of each frame: the window is drawn and laid out for good, and what a handler sets on its
+    /// surface goes out together with that drawing.
+    fn OnPaint(self, $handler fn() void) Subscription {
+        subscribe(self.window, eventClockPaint(), $handler)
     }
 
     /// The end of each frame, once the window was handed to its render thread.
@@ -328,77 +338,54 @@ fn stopTicking(clock FrameClock) bool {
     false
 }
 
-/// The tick slots of live handlers whose widget is realized inside window.
+struct tickPlace {
+    widget WidgetId
+    id u32
+    slot u64
+}
+
+/// The tick slots of live handlers whose widget is realized inside window: only realized widgets are connected to a
+/// frame clock.
 fn ticksOfWindow(window WidgetId) own arena<u64> {
-    var candidates = events.Edit(fn(&table eventTable) own arena<tickHandler> {
-        var listed = newArena<tickHandler>()
+    var places = events.Edit(fn(&table eventTable) own arena<tickPlace> {
+        var listed = newArena<tickPlace>()
         var index u64 = 0
         while index < table.ticks.len() {
-            const handler = table.ticks.take(index) else {
-                index += 1
-                continue
+            const live = readArenaOr<tickHandler, Option<tickPlace>>(table.ticks, index, .None, fn(handler tickHandler) Option<tickPlace> capture(index) {
+                if !handler.live return .None
+                .Some(tickPlace { widget = handler.widget id = handler.id slot = index })
+            })
+            match live {
+                None: {}
+                Some(place): { discard listed.add(place) }
             }
-            if handler.live {
-                discard listed.add(tickHandler { widget = handler.widget id = handler.id live = true callback = stopTicking })
-            }
-            table.ticks.restore(index, $handler)
             index += 1
         }
         listed
     })
     var slots = newArena<u64>()
-    var index u64 = 0
-    while index < candidates.len() {
-        const candidate = candidates.take(index) else {
-            index += 1
-            continue
-        }
-        index += 1
-        if !widgetIsAlive(candidate.widget) {
-            removeTickCallback(candidate.id)
-            continue
-        }
-        if !widgetTicks(candidate.widget) continue
-        const owner = windowIdOf(candidate.widget)
-        match owner {
-            None: {}
-            Some(found): {
-                if found.Slot == window.Slot && found.Generation == window.Generation {
-                    const slot = tickSlotOf(candidate.id)
-                    match slot {
-                        None: {}
-                        Some(at): { discard slots.add(at) }
-                    }
-                }
-            }
-        }
-    }
-    slots
-}
-
-/// Whether the frame clock reaches widget: only realized widgets are connected to one.
-fn widgetTicks(widget WidgetId) bool {
-    ui.Edit(fn(&state UiState) bool capture(widget) {
-        const slot = liveSlot(&state, widget) else { return false }
-        widgetIsRealizedIn(&state, slot)
-    })
-}
-
-fn tickSlotOf(id u32) Option<u64> {
-    events.Edit(fn(&table eventTable) Option<u64> capture(id) {
+    if places.len() == 0 return slots
+    var dead = newArena<u32>()
+    ui.Edit(fn(&state UiState) void capture(window, &places, &slots, &dead) {
         var index u64 = 0
-        while index < table.ticks.len() {
-            const handler = table.ticks.take(index) else {
-                index += 1
+        while index < places.len() {
+            const place = visitArena<tickPlace, tickPlace>(&places, index, fn(value tickPlace) tickPlace { value })
+            index += 1
+            const slot = liveSlot(&state, place.widget) else {
+                discard dead.add(place.id)
                 continue
             }
-            const matches = handler.live && handler.id == id
-            table.ticks.restore(index, $handler)
-            if matches return .Some(index)
-            index += 1
+            if !widgetIsRealizedIn(&state, slot) || rootWindowOf(&state, slot) != window.Slot continue
+            if widgetGeneration(&state, window.Slot) != window.Generation continue
+            discard slots.add(place.slot)
         }
-        .None
     })
+    var index u64 = 0
+    while index < dead.len() {
+        removeTickCallback(visitArena<u32, u32>(&dead, index, fn(value u32) u32 { value }))
+        index += 1
+    }
+    slots
 }
 
 /// Whether window has a tick callback waiting for its next frame.
@@ -510,6 +497,22 @@ fn beginWindowFrame(window WidgetId) void {
 
 fn runTick(callback fn(FrameClock) bool, clock FrameClock) bool {
     callback(clock)
+}
+
+/// Runs the paint phase of window. The surface state a handler queues needs no other frame to go out.
+fn paintWindowFrame(window WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(window) { state.paintingWindow = .Some(window) })
+    emitEvent(window, eventClockPaint())
+    ui.Edit(fn(&state UiState) void { state.paintingWindow = .None })
+}
+
+fn windowPainting(window WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(window) {
+        match state.paintingWindow {
+            Some(current): { return current.Slot == window.Slot && current.Generation == window.Generation }
+            None: { return false }
+        }
+    })
 }
 
 /// Ends the frame of window once it was handed to the render thread.

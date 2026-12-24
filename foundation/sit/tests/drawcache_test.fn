@@ -90,3 +90,41 @@ test "a change below a kept widget draws it again and leaves its neighbours" {
     placeIn(box, 200, 300)
     discard drawsAsNew(box)
 }
+
+/// Draws a widget under a scale, as an animated transform around it does, and settles the frame.
+fn drawScaled(widget Widget, scale f64, copy fn(&arena<GpuNode>) void) u64 {
+    const id = widget.Id()
+    ui.Edit(fn(&state UiState) u64 capture(id, scale, copy) {
+        const slot = liveSlot(&state, id) else { panic("no widget") }
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(400, 400, 1.0)
+        scene.raster = [scale, scale, 0.0, 0.0]
+        snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+        const waiting = state.unsettled.len()
+        settleDrawings(&state)
+        expect(state.unsettled.len() == 0)
+        copy(&nodes)
+        waiting
+    })
+}
+
+fn noCopy(&nodes arena<GpuNode>) void {
+    expect(nodes.len() > 0)
+}
+
+test "text under a moving scale is drawn from its last nodes until the scale stops" {
+    const box = NewBox(.Vertical, 4)
+    box.Append(NewLabel("moving"))
+    placeIn(box, 300, 200)
+    expect(drawScaled(box, 1.0, noCopy) == 0)
+    expect(drawScaled(box, 0.95, noCopy) > 0)
+    expect(drawScaled(box, 0.92, noCopy) > 0)
+    expect(drawScaled(box, 0.9, noCopy) > 0)
+    var frames = 0
+    while frames < 4 && drawScaled(box, 0.9, noCopy) > 0 { frames += 1 }
+    expect(frames < 4)
+    expect(drawScaled(box, 0.9, noCopy) == 0)
+    expect(drawScaled(box, 0.3, noCopy) == 0)
+    expect(drawScaled(box, 1.0, noCopy) == 0)
+    discard drawsAsNew(box)
+}

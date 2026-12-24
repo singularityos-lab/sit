@@ -65,6 +65,7 @@ fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
 fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
     snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
     filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
+    state.atlas.moving = state.unsettled.len() > 0
     maskSceneShapes(&scene, &nodes, &state.atlas)
 }
 
@@ -465,12 +466,64 @@ fn outsideClip(clip NodeClip, x f64, y f64, width f64, height f64, margin f64) b
 
 /// The nodes of a label drawn without a clip, in window coordinates.
 struct labelDrawing {
+    facts Option<labelFacts>
     signature String
     geometry [5]i32
     alignment [3]f64
     raster [4]f64
+    seen [4]f64
     filling u32
     nodes own arena<GpuNode>
+}
+
+/// What decides the layout of a label without links, tabs or attributes, for a comparison that builds no text.
+struct labelFacts {
+    numbers [10]u64
+    content String
+    fontPath String
+}
+
+fn labelFactsOf(&state UiState, slot u32, width i32, info nodeInfo) Option<labelFacts> {
+    const mnemonics = readWidget<bool>(&state, slot, fn(item widgetNode) bool { item.useUnderline }) && labelMnemonicsVisible(&state, slot)
+    const rtl = widgetIsRtl(&state, slot)
+    const generation = state.textGeneration
+    readWidget<Option<labelFacts>>(&state, slot, fn(item widgetNode) Option<labelFacts> capture(width, info, mnemonics, rtl, generation) {
+        if item.labelTabs.len() != 0 || item.labelLinks.len() != 0 || item.labelAttrs.Count() != 0 return .None
+        var flags u64 = 0
+        if item.useMarkup { flags += 1 }
+        if item.useUnderline { flags += 2 }
+        if mnemonics { flags += 4 }
+        if item.selectable { flags += 8 }
+        if rtl { flags += 16 }
+        if info.wrap { flags += 32 }
+        if info.singleLineMode { flags += 64 }
+        const across = u64.From(width) else { return .None }
+        const lines = u64.From(info.lines + 1) else { return .None }
+        const hover = u64.From(item.labelHover + 1) else { return .None }
+        const pressed = u64.From(item.labelPressed + 1) else { return .None }
+        .Some(labelFacts {
+            numbers = [across, item.styleGeneration, generation, flags, u64.From(info.wrapMode), u64.From(info.ellipsize), lines, u64.From(item.justify), hover, pressed]
+            content = text.Copy(item.text)
+            fontPath = text.Copy(item.textFontPath)
+        })
+    })
+}
+
+fn sameLabelFacts(first Option<labelFacts>, second Option<labelFacts>) bool {
+    match first {
+        None: second.IsNone()
+        Some(one): match second {
+            None: false
+            Some(other): {
+                var index usize = 0
+                while index < 10 {
+                    if one.numbers[index] != other.numbers[index] return false
+                    index += 1
+                }
+                text.Equal(one.content, other.content) && text.Equal(one.fontPath, other.fontPath)
+            }
+        }
+    }
 }
 
 fn samePlace(first [5]i32, second [5]i32) bool {
@@ -491,7 +544,9 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         return
     }
     const info = nodeOf(&state, slot)
-    const signature = labelLayoutSignature(&state, slot, i64.From(geometry[2]), info, false)
+    const facts = labelFactsOf(&state, slot, geometry[2], info)
+    var signature = ""
+    if facts.IsNone() { signature = labelLayoutSignature(&state, slot, i64.From(geometry[2]), info, false) }
     const alignment = widgetAlignment(&state, slot)
     const raster = scene.raster
     const filling = state.atlas.Filling()
@@ -500,13 +555,19 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     restoreWidget(&state, slot, $node)
     var drawn = newArena<GpuNode>()
     var known = false
+    var drawnFor = raster
     match kept {
         None: {}
         Some(last): {
-            if last.filling == filling && samePlace(last.geometry, geometry) && last.alignment[0] == alignment[0] && last.alignment[1] == alignment[1] && last.alignment[2] == alignment[2] && sameRaster(last.raster, raster) && text.Equal(last.signature, signature) {
-                var old = last
-                drawn = replace old.nodes with newArena<GpuNode>()
-                known = true
+            if last.filling == filling && samePlace(last.geometry, geometry) && last.alignment[0] == alignment[0] && last.alignment[1] == alignment[1] && last.alignment[2] == alignment[2] && sameLabelFacts(last.facts, facts) && text.Equal(last.signature, signature) {
+                const moves = !sameRaster(last.raster, raster) && rasterMoves(last.raster, last.seen, raster)
+                if moves || sameRaster(last.raster, raster) {
+                    var old = last
+                    drawn = replace old.nodes with newArena<GpuNode>()
+                    drawnFor = old.raster
+                    known = true
+                }
+                if moves { discard state.unsettled.add(slot) }
             }
         }
     }
@@ -515,7 +576,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     clipNodes(&shown, clip)
     appendNodes(&nodes, $shown)
     var owner = takeWidget(&state, slot)
-    owner.labelDrawing = .Some(own labelDrawing { signature = signature geometry = geometry alignment = alignment raster = raster filling = filling nodes = drawn })
+    owner.labelDrawing = .Some(own labelDrawing { facts = facts signature = signature geometry = geometry alignment = alignment raster = drawnFor seen = raster filling = filling nodes = drawn })
     restoreWidget(&state, slot, $owner)
 }
 

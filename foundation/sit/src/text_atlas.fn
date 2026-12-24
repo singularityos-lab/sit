@@ -28,6 +28,8 @@ struct GlyphAtlas {
     slots own arena<GlyphSlot>
     mask u64
     overflowed bool
+    /// Whether the shapes of the frame change size from frame to frame, so that no new mask is made for them.
+    moving bool
 
     fn Version(self) u32 {
         self.version
@@ -376,6 +378,7 @@ fn NewGlyphAtlas(size i32) own GlyphAtlas {
         slots = newArena<GlyphSlot>()
         mask = 1023
         overflowed = false
+        moving = false
     }
 }
 

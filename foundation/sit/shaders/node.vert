@@ -49,6 +49,11 @@ void main() {
         pixel = mix(floor(low + 0.001), ceil(high - 0.001), corner);
         along = (pixel - low) / max(high - low, vec2(0.000001));
     }
+    bool shadowPart = params.x > 8.5 && params.x < 9.5;
+    if (shadowPart) {
+        pixel = mix(floor(low + 0.5), floor(high + 0.5), corner);
+        along = (pixel - low) / max(high - low, vec2(0.000001));
+    }
     float w = 1.0;
     bool projected = params.x > 5.5 && params.x < 6.5 && mod(params.z, 2.0) > 0.5;
     if (projected) {

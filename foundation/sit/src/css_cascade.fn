@@ -16,6 +16,7 @@ struct cssIndex {
 struct cssMemoEntry {
     winners own arena<cssWinner>
     change [4]u32
+    placed bool
 }
 
 /// A computed style with the style it inherited from, by their serials in the style pool.
@@ -25,8 +26,8 @@ struct styledChain {
     serial u64 = 0
 }
 
-/// Cascades by the declarations of a node and its ancestors. Only a cascade that no selector could
-/// make depend on siblings or on a place among them is kept.
+/// Cascades by the declarations of a node and its ancestors, being the first or the last child included. Only a
+/// cascade that no selector could make depend on more of the siblings is kept.
 struct cssMemo {
     chains interner
     entries own arena<Option<cssMemoEntry>>
@@ -67,7 +68,7 @@ fn copyCssWinners(winners arena<cssWinner>) own arena<cssWinner> {
 }
 
 fn copyCssMemoEntry(entry cssMemoEntry) cssMemoEntry {
-    cssMemoEntry { winners = copyCssWinners(entry.winners) change = entry.change }
+    cssMemoEntry { winners = copyCssWinners(entry.winners) change = entry.change placed = entry.placed }
 }
 
 fn cssMemoLookup(&memo cssMemo, chain u32) Option<cssMemoEntry> {
@@ -96,15 +97,17 @@ fn cascadeCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own
             index.memo = .Some(memo)
             setCssNodeChange(&tree, node, entry.change)
             setCssNodeCacheable(&tree, node, true)
-            const cssMemoEntry { winners as winners change as change } = entry
+            setCssNodePlaced(&tree, node, entry.placed)
+            const cssMemoEntry { winners as winners change as change placed as placed } = entry
             discard change
+            discard placed
             return winners
         }
         None: {}
     }
     const winners = matchCssNode(&sheet, &index, &tree, node)
     if cssNodeCacheable(&tree, node) {
-        const entry = cssMemoEntry { winners = copyCssWinners(winners) change = cssNodeChange(&tree, node) }
+        const entry = cssMemoEntry { winners = copyCssWinners(winners) change = cssNodeChange(&tree, node) placed = cssNodePlaced(&tree, node) }
         discard memo.entries.take(u64.From(chain))
         memo.entries.restore(u64.From(chain), .Some(entry))
     }
@@ -285,6 +288,8 @@ struct cssChangeFlags {
     sibling u32
     /// A selector that could match the node reads its place among its siblings.
     positional bool
+    /// Such a selector counts siblings or reads a previous one, so that first and last do not tell its outcome.
+    ordinal bool
 }
 
 fn cssCompoundPositional(compound cssCompound) bool {
@@ -306,6 +311,25 @@ fn cssSelectorPositional(&selector cssSelector) bool {
     false
 }
 
+fn cssCompoundOrdinal(compound cssCompound) bool {
+    if compound.nth.IsSome() || compound.combinator == 3 || compound.combinator == 4 return true
+    var index u64 = 0
+    while index < compound.negations.len() {
+        if readArena<cssCompound, bool>(compound.negations, index, fn(inner cssCompound) bool { cssCompoundOrdinal(inner) }) return true
+        index += 1
+    }
+    false
+}
+
+fn cssSelectorOrdinal(&selector cssSelector) bool {
+    var index u64 = 0
+    while index < selector.compounds.len() {
+        if readArena<cssCompound, bool>(selector.compounds, index, fn(compound cssCompound) bool { cssCompoundOrdinal(compound) }) return true
+        index += 1
+    }
+    false
+}
+
 /// The states a selector reads on the node it styles and on its parent, ancestors and siblings.
 fn cssSelectorChangeOf(&selector cssSelector) [4]u32 {
     const count = selector.compounds.len()
@@ -320,6 +344,7 @@ struct cssBucketHit {
     hit bool
     relevant bool
     positional bool
+    ordinal bool
     change [4]u32
     specificity u32
     order u32
@@ -346,7 +371,7 @@ fn collectCssBucket(
                     const selectorChange = value.change
                     const reads = selectorChange[0] | selectorChange[1] | selectorChange[2] | selectorChange[3]
                     const loose = hit || ((reads != 0 || value.positional) && matchCssSelectorIgnoringStates(&tree, value, node))
-                    cssBucketHit { hit = hit relevant = reads != 0 && loose positional = value.positional && loose change = selectorChange specificity = value.specificity order = current.order priority = current.priority }
+                    cssBucketHit { hit = hit relevant = reads != 0 && loose positional = value.positional && loose ordinal = value.ordinal && loose change = selectorChange specificity = value.specificity order = current.order priority = current.priority }
                 })
         })
         const hit = outcome.hit
@@ -355,6 +380,9 @@ fn collectCssBucket(
         const priority = outcome.priority
         if outcome.positional {
             change.positional = true
+        }
+        if outcome.ordinal {
+            change.ordinal = true
         }
         if outcome.relevant {
             change.target = change.target | outcome.change[0]
@@ -462,7 +490,7 @@ fn matchCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own a
         slot += 1
     }
     restoreCssNode(&tree, node, $value)
-    var change = cssChangeFlags { target = 0 parent = 0 ancestor = 0 sibling = 0 positional = false }
+    var change = cssChangeFlags { target = 0 parent = 0 ancestor = 0 sibling = 0 positional = false ordinal = false }
     collectCssIndex(&sheet, &index, &tree, [element, id], &classes, node, &matches, &change)
     const lent = replace index.extra with .None
     match lent {
@@ -474,7 +502,8 @@ fn matchCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own a
         None: {}
     }
     setCssNodeChange(&tree, node, [change.target, change.parent, change.ancestor, change.sibling])
-    setCssNodeCacheable(&tree, node, !change.positional && change.sibling == 0)
+    setCssNodeCacheable(&tree, node, !change.ordinal && change.sibling == 0)
+    setCssNodePlaced(&tree, node, change.positional)
     sortCssMatches(&matches)
     var winners = newArena<cssWinner>()
     var sequenceCounter u32 = 0
@@ -560,10 +589,17 @@ fn styledChainStyle(&state UiState, node u32, above u32) Option<u32> {
             None: .None
         }
     })
+    const placed = visitArena<Option<cssMemoEntry>, bool>(&memo.entries, chain, fn(held Option<cssMemoEntry>) bool {
+        match held {
+            Some(entry): entry.placed
+            None: false
+        }
+    })
     state.index.memo = .Some(memo)
     const reads = change else { return .None }
     setCssNodeChange(&state.css, node, reads)
     setCssNodeCacheable(&state.css, node, true)
+    setCssNodePlaced(&state.css, node, placed)
     .Some(known.style)
 }
 

@@ -54,6 +54,8 @@ struct cssSelector {
     /// Whether it reads a node's place among its siblings: :first-child, :last-child, :nth-*() or a
     /// sibling combinator, in any compound or :not() argument.
     positional bool
+    /// Whether it reads more of that place than being the first or the last child.
+    ordinal bool
 }
 
 struct cssSourcePoint {
@@ -641,9 +643,10 @@ fn parseCssSelector(&parser cssParser, &names interner) Option<cssSelector> {
         }
     }
     if !valid return .None
-    var parsed = cssSelector { compounds = compounds specificity = specificity change = [u32.From(0), 0, 0, 0]positional = false }
+    var parsed = cssSelector { compounds = compounds specificity = specificity change = [u32.From(0), 0, 0, 0]positional = false ordinal = false }
     parsed.change = cssSelectorChangeOf(&parsed)
     parsed.positional = cssSelectorPositional(&parsed)
+    parsed.ordinal = cssSelectorOrdinal(&parsed)
     .Some(parsed)
 }
 

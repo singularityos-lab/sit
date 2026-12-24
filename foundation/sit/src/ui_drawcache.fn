@@ -10,7 +10,9 @@ struct drawCache {
     clip NodeClip
     scale f64
     raster [4]f64
-    bounds [4]f64
+    /// The raster of the last frame that used the nodes, and whether their text was drawn for raster itself.
+    seen [4]f64
+    exact bool
     nodes own arena<GpuNode>
 }
 
@@ -109,20 +111,54 @@ fn appendKeptDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, scene snap
         return false
     }
     var cache = kept
-    const fits = cache.epoch == state.drawEpoch && cache.scale == scene.scale && samePlace(cache.geometry, geometry) &&
-        sameRaster(cache.raster, scene.raster) && sameRaster(cache.bounds, scene.bounds) && sameNodeClip(cache.clip, clip)
+    var fits = cache.epoch == state.drawEpoch && cache.scale == scene.scale && samePlace(cache.geometry, geometry) && sameNodeClip(cache.clip, clip)
+    if fits && !(cache.exact && sameRaster(cache.raster, scene.raster)) {
+        fits = rasterMoves(cache.raster, cache.seen, scene.raster)
+        if fits {
+            cache.seen = scene.raster
+            discard state.unsettled.add(slot)
+        }
+    }
     if !fits {
         state.drawCaches.restore(u64.From(slot), .None)
         setDrawStage(&state, slot, drawnOnce())
         return false
     }
-    var index u64 = 0
-    while index < cache.nodes.len() {
-        discard nodes.add(readArena<GpuNode, GpuNode>(cache.nodes, index, fn(node GpuNode) GpuNode { node }))
-        index += 1
-    }
+    appendNodeCopies(&nodes, cache.nodes)
     state.drawCaches.restore(u64.From(slot), .Some($cache))
     true
+}
+
+/// Whether nodes with text drawn for drawn may stand in for ones drawn for wanted: only while the transform around
+/// them changes from frame to frame and stays near enough that the scaled text is not seen to differ.
+fn rasterMoves(drawn [4]f64, seen [4]f64, wanted [4]f64) bool {
+    if isIdentityRaster(wanted) || sameRaster(seen, wanted) return false
+    nearScale(drawn[0], wanted[0]) && nearScale(drawn[1], wanted[1])
+}
+
+fn nearScale(drawn f64, wanted f64) bool {
+    wanted > drawn * 0.7 && wanted < drawn * 1.4
+}
+
+/// Queues one more frame for the widgets drawn from nodes of another scale, so that they are drawn for the scale the
+/// transform stops at.
+fn settleDrawings(&state UiState) void {
+    if state.unsettled.len() == 0 return
+    var slots = replace state.unsettled with newArena<u32>()
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = readArena<u32, u32>(slots, index, fn(item u32) u32 { item })
+        index += 1
+        var at = widgetLink(&state, slot, 0)
+        while at != noWidget() {
+            if drawStageOf(&state, at) == drawnKept() { forgetDrawing(&state, at) }
+            if kindIsNative(widgetKindOf(&state, at)) {
+                queueNativeDraw(&state, at)
+                break
+            }
+            at = widgetLink(&state, at, 0)
+        }
+    }
 }
 
 /// gtk_widget_snapshot: the render node of a widget nothing has changed since is used again.
@@ -154,6 +190,7 @@ fn keepDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotS
     const stops = scene.stops.len()
     const textures = scene.textures.len()
     const uses = scene.textureUses
+    const unsettled = state.unsettled.len()
     var drawn = newArena<GpuNode>()
     state.drawKeeping = true
     state.drawSpoiled = false
@@ -173,10 +210,11 @@ fn keepDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotS
         appendNodes(&nodes, $drawn)
         return
     }
-    var index u64 = 0
-    while index < drawn.len() {
-        discard nodes.add(readArena<GpuNode, GpuNode>(drawn, index, fn(node GpuNode) GpuNode { node }))
-        index += 1
+    appendNodeCopies(&nodes, drawn)
+    const exact = state.unsettled.len() == unsettled
+    if !exact {
+        state.unsettled.truncate(unsettled)
+        discard state.unsettled.add(slot)
     }
     forgetDrawingBelow(&state, slot)
     setDrawStage(&state, slot, drawnKept())
@@ -187,7 +225,8 @@ fn keepDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotS
         clip = clip
         scale = scene.scale
         raster = scene.raster
-        bounds = scene.bounds
+        seen = scene.raster
+        exact = exact
         nodes = drawn
     }))
 }

@@ -30,6 +30,7 @@ struct UiState {
     drawNatives own arena<u32>
     // Windows given a new allocation whose size_allocate handlers have not run yet.
     allocatedWindows own arena<u32>
+    paintingWindow Option<WidgetId>
     loopParked bool
     frameWakeQueued bool
     frameWake Option<Sender<i32>>
@@ -49,6 +50,8 @@ struct UiState {
     drawChecking bool = false
     drawKeeping bool = false
     drawSpoiled bool = false
+    /// The widgets of the frame being built that were drawn from nodes made for another scale.
+    unsettled own arena<u32>
     drawMistakes u64 = 0
     faces own arena<own textFace>
     faceKeys nameIndex
@@ -111,6 +114,7 @@ struct UiState {
     modalGrabs own arena<WidgetId>
     popoverGrabs own arena<WidgetId>
     customQueue own arena<WidgetId>
+    customStale own arena<WidgetId>
     customKeep u32
     activations own arena<WidgetId>
     notebookSignals own arena<notebookSignal>
@@ -173,6 +177,7 @@ fn newUiState() UiState {
         drawPending = true
         drawNatives = newArena<u32>()
         allocatedWindows = newArena<u32>()
+        paintingWindow = .None
         mapRoots = newArena<u32>()
         loopParked = false
         frameWakeQueued = false
@@ -237,6 +242,8 @@ fn newUiState() UiState {
         modalGrabs = newArena<WidgetId>()
         popoverGrabs = newArena<WidgetId>()
         customQueue = newArena<WidgetId>()
+        customStale = newArena<WidgetId>()
+        unsettled = newArena<u32>()
         customKeep = noWidget()
         activations = newArena<WidgetId>()
         notebookSignals = newArena<notebookSignal>()
@@ -482,7 +489,7 @@ fn invalidatePlaceReaders(&state UiState, parent u32) void {
     while child != noWidget() {
         if styleStillValid(&state, child) {
             const css = widgetCss(&state, child)
-            if css == noCssNode() || !cssNodeCacheable(&state.css, css) {
+            if css == noCssNode() || !cssNodeCacheable(&state.css, css) || cssNodePlaced(&state.css, css) {
                 markStyleStale(&state, child)
             }
         }
@@ -1148,20 +1155,25 @@ fn queueDrawOf(&state UiState, slot u32) void {
     while at != noWidget() {
         forgetDrawing(&state, at)
         if kindIsNative(widgetKindOf(&state, at)) {
-            var index u64 = 0
-            while index < state.drawNatives.len() {
-                if readArena<u32, u32>(state.drawNatives, index, fn(item u32) u32 { item }) == at {
-                    wakeParkedLoop(&state)
-                    return
-                }
-                index += 1
-            }
-            discard state.drawNatives.add(at)
-            wakeParkedLoop(&state)
+            queueNativeDraw(&state, at)
             return
         }
         at = widgetLink(&state, at, 0)
     }
+}
+
+/// Lists the surface of native for the next frame.
+fn queueNativeDraw(&state UiState, native u32) void {
+    var index u64 = 0
+    while index < state.drawNatives.len() {
+        if readArena<u32, u32>(state.drawNatives, index, fn(item u32) u32 { item }) == native {
+            wakeParkedLoop(&state)
+            return
+        }
+        index += 1
+    }
+    discard state.drawNatives.add(native)
+    wakeParkedLoop(&state)
 }
 
 /// gtk_widget_queue_draw for a widget known by its id.

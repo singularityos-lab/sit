@@ -421,7 +421,7 @@ fn queueBackgroundEffect(window WidgetId, mode BackgroundEffect, hasRegion bool,
             true
         })
     })
-    if queued {
+    if queued && !windowPainting(window) {
         requestWindowUpdate(window)
     }
     queued
@@ -465,7 +465,7 @@ fn queueBackgroundCornerRadius(window WidgetId, radius u32) bool {
             2
         })
     })
-    if queued == 2 {
+    if queued == 2 && !windowPainting(window) {
         requestWindowUpdate(window)
     }
     queued > 0

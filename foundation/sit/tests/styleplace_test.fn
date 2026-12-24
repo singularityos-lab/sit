@@ -1,0 +1,70 @@
+package sit
+
+/// The red value a label got from the rule for its place.
+fn redOf(label Label) i32 {
+    narrowByte(label.GetColor().Red)
+}
+
+test "a style by first and last child follows the siblings, also when it was remembered" {
+    const display = Display { handle = 0 }
+    StyleContextAddProviderForDisplay(display, colored(".places > label { color: rgb(1,0,0); } .places > label:first-child { color: rgb(2,0,0); } .places > label:last-child { color: rgb(3,0,0); }"), 950)
+    const box = NewBox(.Vertical, 0)
+    box.AddCssClass("places")
+    const first = NewLabel("same")
+    const second = NewLabel("same")
+    const third = NewLabel("same")
+    box.Append(first)
+    box.Append(second)
+    box.Append(third)
+    expect(redOf(first) == 2 && redOf(second) == 1 && redOf(third) == 3)
+    const other = NewBox(.Vertical, 0)
+    other.AddCssClass("places")
+    const top = NewLabel("same")
+    const middle = NewLabel("same")
+    const bottom = NewLabel("same")
+    other.Append(top)
+    other.Append(middle)
+    other.Append(bottom)
+    expect(redOf(top) == 2 && redOf(middle) == 1 && redOf(bottom) == 3)
+    const fourth = NewLabel("same")
+    box.Append(fourth)
+    expect(redOf(third) == 1 && redOf(fourth) == 3)
+    first.SetVisible(false)
+    expect(redOf(second) == 2)
+    first.SetVisible(true)
+    expect(redOf(first) == 2 && redOf(second) == 1)
+    box.Remove(fourth)
+    expect(redOf(third) == 3)
+    box.Remove(first)
+    expect(redOf(second) == 2)
+}
+
+test "a style by the place of an ancestor or by counting siblings is computed for each place" {
+    const display = Display { handle = 0 }
+    StyleContextAddProviderForDisplay(display, colored(".outer > box:first-child label { color: rgb(5,0,0); } .outer > box:last-child label { color: rgb(6,0,0); } .counted > label:nth-child(2n) { color: rgb(7,0,0); } .counted > label:nth-child(2n+1) { color: rgb(8,0,0); }"), 950)
+    const outer = NewBox(.Vertical, 0)
+    outer.AddCssClass("outer")
+    const above = NewBox(.Vertical, 0)
+    const below = NewBox(.Vertical, 0)
+    const high = NewLabel("same")
+    const low = NewLabel("same")
+    above.Append(high)
+    below.Append(low)
+    outer.Append(above)
+    outer.Append(below)
+    expect(redOf(high) == 5 && redOf(low) == 6)
+    outer.Remove(above)
+    outer.Append(above)
+    expect(redOf(high) == 6 && redOf(low) == 5)
+    const counted = NewBox(.Vertical, 0)
+    counted.AddCssClass("counted")
+    const one = NewLabel("same")
+    const two = NewLabel("same")
+    const three = NewLabel("same")
+    counted.Append(one)
+    counted.Append(two)
+    counted.Append(three)
+    expect(redOf(one) == 8 && redOf(two) == 7 && redOf(three) == 8)
+    counted.Remove(one)
+    expect(redOf(two) == 8 && redOf(three) == 7)
+}

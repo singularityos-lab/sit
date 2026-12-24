@@ -709,10 +709,12 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
         if state.atlas.Overflowed() {
             state.atlas.Reset()
             state.drawEpoch += 1
+            state.unsettled.truncate(0)
             nodes = newArena<GpuNode>()
             scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
             snapshotWindow(&state, slot, &nodes, &scene)
         }
+        settleDrawings(&state)
         snapshotInspectorHighlight(&state, slot, &nodes)
         inspectorRecordFrame(display, slot, surfaceWidth, surfaceHeight, renderScale, &nodes)
         captureWidgetPaintables(&state, slot)
@@ -2186,6 +2188,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         const renderScale = windowRenderScale(clockWindow)
         var frame = buildWindowFrame(handle, record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
         emitWindowAllocated(clockWindow)
+        paintWindowFrame(clockWindow)
         surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
         if !record.popup.active && record.toplevel.raw != 0 {
             const wantedHints = windowHintsOf(record.slot, record.bounds)

@@ -624,9 +624,16 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
     var index u64 = 1
     while index < state.nodes.len() {
         const widgetSlot = slotOfIndex(index)
-        const holds = readWidget<bool>(&state, widgetSlot, fn(node widgetNode) bool capture(id) { node.live && widgetDrawsPaintable(node, id) })
-        const imageHolds = readWidget<bool>(&state, widgetSlot, fn(node widgetNode) bool capture(id) { node.live && imageDrawsPaintable(node, id) })
-        if imageHolds {
+        const drawing = readWidget<u8>(&state, widgetSlot, fn(node widgetNode) u8 capture(id) {
+            if !node.live return 0
+            const picture u8 = if widgetDrawsPaintable(node, id) { 1 } else { 0 }
+            const image u8 = if imageDrawsPaintable(node, id) { 2 } else { 0 }
+            picture + image
+        })
+        index += 1
+        if drawing == 0 continue
+        const holds = drawing % 2 == 1
+        if drawing >= 2 {
             imageHelperInvalidate(&state, widgetSlot)
         }
         if holds {
@@ -635,7 +642,6 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
             }
             queueDrawOf(&state, widgetSlot)
         }
-        index += 1
     }
 }
 

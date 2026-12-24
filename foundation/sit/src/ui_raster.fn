@@ -27,6 +27,11 @@ fn axisAlignedRaster(projection projectionInfo) Option<[4]f64> {
     .Some([matrix[0], matrix[5], originX + matrix[12] - matrix[0] * originX, originY + matrix[13] - matrix[5] * originY])
 }
 
+/// The part of the space before map that window shows.
+fn boundsUnder(window [4]f64, map [4]f64) [4]f64 {
+    [(window[0] - map[2]) / map[0], (window[1] - map[3]) / map[1], (window[2] - map[2]) / map[0], (window[3] - map[3]) / map[1]]
+}
+
 fn mapX(map [4]f64, value f32) f32 {
     gpuReal(map[0] * wideOf(value) + map[2])
 }
@@ -192,7 +197,9 @@ fn mapNodes(&scene snapshotScene, &nodes arena<GpuNode>, map [4]f64) void {
 /// transform, with its text rasterized at the transformed size, instead of through an offscreen.
 fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, local [4]f64, hasBackdrop bool, &backdrop arena<GpuNode>) void {
     const outer = scene.raster
+    const window = scene.bounds
     scene.raster = composeRaster(outer, local)
+    scene.bounds = boundsUnder(window, local)
     var inner = newArena<GpuNode>()
     var localBackdrop = newArena<GpuNode>()
     if hasBackdrop {
@@ -215,6 +222,7 @@ fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snap
     const localHasBackdrop = localBackdrop.len() > 0
     snapshotOpaque(&state, slot, &inner, &scene, .Unclipped, opacity, localHasBackdrop, &localBackdrop, false)
     scene.raster = outer
+    scene.bounds = window
     mapNodes(&scene, &inner, local)
     clipNodes(&inner, clip)
     appendNodes(&nodes, $inner)

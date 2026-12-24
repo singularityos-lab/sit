@@ -146,7 +146,7 @@ fn newCustomState() customState {
         allocatePending = false
         allocation = [0, 0, -1]
         ops = newArena<snapOp>()
-        drawStale = true
+        drawStale = false
         drawnSize = [-1, -1]
         hasText = false
         scrolls = false
@@ -384,7 +384,7 @@ fn customResizeQueued(&state UiState, slot u32) void {
         emptied.truncate(0)
         record.former = replace record.measures with emptied
     }
-    record.drawStale = true
+    markCustomStale(&state, slot, &record)
     storeCustom(&state, slot, $record)
 }
 
@@ -392,8 +392,15 @@ fn customResizeQueued(&state UiState, slot u32) void {
 fn customQueueDraw(&state UiState, slot u32) void {
     const found = takeCustom(&state, slot) else { return }
     var record = found
-    record.drawStale = true
+    markCustomStale(&state, slot, &record)
     storeCustom(&state, slot, $record)
+}
+
+/// Lists slot for the next frame of its window that runs snapshot vfuncs.
+fn markCustomStale(&state UiState, slot u32, &record customState) void {
+    if record.drawStale return
+    record.drawStale = true
+    discard state.customStale.add(widgetIdOf(&state, slot))
 }
 
 /// Whether the snapshot vfunc must run again at width by height; marks it as run.
@@ -639,41 +646,21 @@ struct drawTarget {
 }
 
 fn customDrawTargets(root u32) own arena<drawTarget> {
-    var ids = customs.Edit(fn(&table customTable) own arena<WidgetId> {
-        var found = newArena<WidgetId>()
-        var index u64 = 0
-        while index < table.entries.len() {
-            const taken = table.entries.take(index) else {
-                index += 1
-                continue
-            }
-            var entry = taken
-            const drawn = match replace entry.draw with .None {
-                None: false
-                Some(callback): {
-                    entry.draw = .Some(callback)
-                    true
-                }
-            }
-            if drawn {
-                discard found.add(entry.id)
-            }
-            table.entries.restore(index, $entry)
-            index += 1
-        }
-        found
-    })
-    ui.Edit(fn(&state UiState) own arena<drawTarget> capture(root, &ids) {
+    ui.Edit(fn(&state UiState) own arena<drawTarget> capture(root) {
         var targets = newArena<drawTarget>()
+        if state.customStale.len() == 0 return targets
+        var stale = replace state.customStale with newArena<WidgetId>()
         var index u64 = 0
-        while index < ids.len() {
-            const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(entry WidgetId) WidgetId { entry })
+        while index < stale.len() {
+            const id = visitArena<WidgetId, WidgetId>(&stale, index, fn(entry WidgetId) WidgetId { entry })
             index += 1
             const slot = liveSlot(&state, id) else { continue }
             const box = customBoxOf(&state, slot)
-            if !box.mapped continue
-            if topAncestorOf(&state, slot) != root continue
-            if !customNeedsDraw(&state, slot, box.width, box.height) continue
+            if !box.mapped || topAncestorOf(&state, slot) != root {
+                discard state.customStale.add(id)
+                continue
+            }
+            if !customNeedsDraw(&state, slot, box.width, box.height) || !customHasDraw(&state, slot) continue
             discard targets.add(drawTarget { id = id width = box.width height = box.height })
         }
         targets
@@ -1143,6 +1130,13 @@ fn affineInverse(matrix [16]f64) Option<[16]f64> {
     .Some(inverse)
 }
 
+/// How far outside the window a blur of radius drawn under transform still reads what it covers.
+fn blurOverreach(radius f64, transform [16]f64) f64 {
+    const across = reals.Sqrt(transform[0] * transform[0] + transform[1] * transform[1])
+    const down = reals.Sqrt(transform[4] * transform[4] + transform[5] * transform[5])
+    blurComputePixels(0.5 * radius) * largerWide(across, down)
+}
+
 /// The part of the window that the space before transform can show, both relative to origin.
 fn windowBefore(window [4]f64, transform [16]f64, origin [2]i32) [4]f64 {
     if isIdentityTransform(transform) return window
@@ -1283,6 +1277,41 @@ fn replayChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
     }
 }
 
+/// The child id of slot, when it still is one and draws on the same surface.
+fn replayChild(&state UiState, slot u32, id WidgetId, &nodes arena<GpuNode>, &scene snapshotScene) void {
+    if slot == noWidget() return
+    const child = liveSlot(&state, id) else { return }
+    if widgetLink(&state, child, 0) != slot || kindIsNative(widgetKindOf(&state, child)) return
+    snapshotWidget(&state, child, &nodes, &scene, .Unclipped)
+}
+
+/// Whether a recorded call reads what was drawn before the widget.
+fn opsReadBackdrop(&ops arena<snapOp>) bool {
+    var index u64 = 0
+    while index < ops.len() {
+        const reads = visitArena<snapOp, bool>(&ops, index, fn(value snapOp) bool {
+            match value {
+                Glass(_): true
+                _: false
+            }
+        })
+        if reads return true
+        index += 1
+    }
+    false
+}
+
+/// Moves what the root frame holds so far to nodes, so that children can be drawn after it without a copy.
+fn flushReplayRoot(&frames arena<replayFrame>, &nodes arena<GpuNode>) void {
+    const taken = frames.take(0) else { return }
+    var root = taken
+    if root.nodes.len() > 0 {
+        var content = replace root.nodes with newArena<GpuNode>()
+        appendNodes(&nodes, $content)
+    }
+    frames.restore(0, $root)
+}
+
 /// Wraps a mask and a source node list into two offscreen groups with the same device rectangle and emits the
 /// source group with the mask group effect.
 fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes own arena<GpuNode>, $sourceNodes own arena<GpuNode>, mode u8) void {
@@ -1342,11 +1371,13 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
     var saved = newArena<[16]f64>()
     var current = start
     const window = scene.bounds
+    const direct = clipIsOpen(clip) && !opsReadBackdrop(&ops)
+    var reach = 0.0
     var index u64 = 0
     while index < ops.len() {
         const op = visitArena<snapOp, snapOp>(&ops, index, fn(value snapOp) snapOp { value })
         index += 1
-        scene.bounds = windowBefore(window, current, origin)
+        scene.bounds = windowBefore(grownExtents(window, reach), current, origin)
         match op {
             Save: { discard saved.add(current) }
             Restore: {
@@ -1364,7 +1395,10 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
             PushRoundedClip(rounded): {
                 pushReplayFrame(&frames, replayClip(), current, 1.0, .Rounded(localRounded(origin, rounded)), identityColorMatrix())
             }
-            PushBlur(radius): { pushReplayFrame(&frames, replayBlur(), current, radius, .Unclipped, identityColorMatrix()) }
+            PushBlur(radius): {
+                reach += blurOverreach(radius, current)
+                pushReplayFrame(&frames, replayBlur(), current, radius, .Unclipped, identityColorMatrix())
+            }
             PushColorMatrix(matrix): { pushReplayFrame(&frames, replayMatrix(), current, 1.0, .Unclipped, matrix) }
             Pop: {
                 if frames.len() > 1 {
@@ -1378,11 +1412,14 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                         maskPhase = true
                     }
                     const topMatrix = top.matrix
+                    if top.kind == replayBlur() {
+                        reach -= blurOverreach(top.amount, topMatrix)
+                    }
                     frames.restore(last, $top)
                     if maskPhase {
                         current = topMatrix
                     } else {
-                        current = popReplayFrame(&frames, &scene, window, origin)
+                        current = popReplayFrame(&frames, &scene, grownExtents(window, reach), origin)
                     }
                 }
             }
@@ -1480,18 +1517,21 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Child(id): {
-                var piece = newArena<GpuNode>()
-                match liveSlot(&state, id) {
-                    None: {}
-                    Some(child): {
-                        if slot != noWidget() && widgetLink(&state, child, 0) == slot && !kindIsNative(widgetKindOf(&state, child)) {
-                            snapshotWidget(&state, child, &piece, &scene, .Unclipped)
-                        }
-                    }
+                if direct && frames.len() == 1 && isIdentityTransform(current) {
+                    flushReplayRoot(&frames, &nodes)
+                    replayChild(&state, slot, id, &nodes, &scene)
+                    continue
                 }
+                var piece = newArena<GpuNode>()
+                replayChild(&state, slot, id, &piece, &scene)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Children: {
+                if direct && frames.len() == 1 && isIdentityTransform(current) {
+                    flushReplayRoot(&frames, &nodes)
+                    if slot != noWidget() { replayChildren(&state, slot, &nodes, &scene) }
+                    continue
+                }
                 var piece = newArena<GpuNode>()
                 if slot != noWidget() { replayChildren(&state, slot, &piece, &scene) }
                 emitReplayed(&frames, &scene, $piece, current, origin)

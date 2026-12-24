@@ -1,0 +1,20 @@
+package sit
+
+test "a rule with a negated class on the styled widget wins over the shorter one before it" {
+    const display = Display { handle = 0 }
+    StyleContextAddProviderForDisplay(display, colored("box.pane:not(.flat) .bar,\n.pane:not(.flat) .bar { color: rgb(1,0,0); }\nbox.pane:not(.flat) .bar.open:not(.alarm),\nbox.pane:not(.flat) .bar.work:not(.alarm) { color: rgb(2,0,0); }\n"), 950)
+    const pane = NewBox(.Vertical, 0)
+    pane.AddCssClass("pane")
+    const bar = NewLabel("bar")
+    bar.AddCssClass("bar")
+    pane.Append(bar)
+    expect(redOf(bar) == 1)
+    bar.AddCssClass("work")
+    expect(redOf(bar) == 2)
+    bar.AddCssClass("alarm")
+    expect(redOf(bar) == 1)
+    bar.RemoveCssClass("alarm")
+    expect(redOf(bar) == 2)
+    bar.RemoveCssClass("work")
+    expect(redOf(bar) == 1)
+}
