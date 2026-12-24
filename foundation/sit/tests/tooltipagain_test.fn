@@ -1,0 +1,47 @@
+package sit
+
+/// Whether the tooltip window asks the display for its popup, and for how wide a one.
+fn askedTooltip() [2]i32 {
+    ui.Edit(fn(&state UiState) [2]i32 {
+        const slot = tooltipWindowSlot(&state) else { return [0, 0] }
+        const window = tooltipWindowOf(&state, slot)
+        const asked = if window.surface.wanted { 1 } else { 0 }
+        [asked, window.surface.requestWidth]
+    })
+}
+
+fn showTooltip(visible bool) void {
+    ui.Edit(fn(&state UiState) void capture(visible) {
+        const slot = tooltipWindowSlot(&state) else { return }
+        tooltipWindowSetVisibleIn(&state, slot, visible)
+    })
+}
+
+test "a tooltip shown again without a new size still asks for its popup" {
+    const window = NewWindow()
+    const button = NewButtonWithLabel("Forward")
+    window.SetChild(button)
+    const parent = window.Id()
+    ui.Edit(fn(&state UiState) void capture(parent) {
+        const native = liveSlot(&state, parent) else { return }
+        tooltipCreateIn(&state)
+        const slot = tooltipWindowSlot(&state) else { return }
+        tooltipWindowSetRelativeToIn(&state, slot, native)
+        tooltipWindowSetLabelTextIn(&state, slot, .Some("Forward 10 Seconds"))
+    })
+    showTooltip(true)
+    const first = askedTooltip()
+    expect(first[0] == 1 && first[1] > 24)
+    ui.Edit(fn(&state UiState) void capture(first) {
+        const slot = tooltipWindowSlot(&state) else { return }
+        const size = widgetPreferredSize(&state, slot)
+        expect(first[1] == size[2])
+        tooltipWindowNativeLayout(&state, slot, size[2], size[3])
+    })
+    showTooltip(false)
+    expect(askedTooltip()[0] == 0)
+    showTooltip(true)
+    const again = askedTooltip()
+    expect(again[0] == 1 && again[1] == first[1])
+    showTooltip(false)
+}

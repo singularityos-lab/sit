@@ -447,8 +447,9 @@ fn tooltipEnsureStyleIn(&state UiState) void {
     rebuildCascade(&state)
 }
 
-/// gtk_tooltip_window_show: the visible flag, the surface, the popup presented and the map vfunc's
-/// stylesheet, appearing class and surface transform callback on the relative widget.
+/// gtk_tooltip_window_show: the visible flag, the surface, the map vfunc's stylesheet and appearing
+/// class, the popup presented with them, even when nothing needs a new allocation, and the surface
+/// transform callback on the relative widget.
 fn tooltipWindowShowIn(&state UiState, slot u32) void {
     var window = tooltipWindowOf(&state, slot)
     if window.shown return
@@ -457,9 +458,9 @@ fn tooltipWindowShowIn(&state UiState, slot u32) void {
     window.surface.failed = false
     window.surface.autohide = false
     storeTooltipWindow(&state, slot, window)
-    tooltipWindowPresentIn(&state, slot)
     tooltipEnsureStyleIn(&state)
     addWidgetClass(&state, slot, "appearing")
+    tooltipWindowRelayoutIn(&state, slot)
     window = tooltipWindowOf(&state, slot)
     if window.relativeTo != noWidget() && window.surfaceTransformChanged == 0 {
         const self = widgetIdOf(&state, slot)
