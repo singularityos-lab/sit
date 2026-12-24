@@ -1,5 +1,7 @@
 package sit.gio
 
+import std.bytes
+
 test "Md5 of the empty string matches GLib" {
     expect(ComputeChecksumForString(.Md5, "") == "d41d8cd98f00b204e9800998ecf8427e")
 }
@@ -154,3 +156,38 @@ test "a copy continues independently and updates after closing are ignored" {
     expect(first.GetString() == ComputeChecksumForString(.Sha256, "abc"))
 }
 
+test "raw bytes in pieces give the same digest as one text" {
+    const kinds = [ChecksumType.Md5, ChecksumType.Sha1, ChecksumType.Sha256, ChecksumType.Sha512, ChecksumType.Sha384]
+    const letters [100]u8 = [
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98,
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98,
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98,
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98,
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98
+    ]
+    for kind in kinds {
+        var sum = NewChecksum(kind)
+        // SAFETY: the array holds 100 bytes.
+        unsafe {
+            const data = pointerCast<*const u8>(addressOf(letters[0]))
+            sum.UpdateRaw(data, 100)
+            sum.UpdateRaw(data, 0)
+            sum.UpdateRaw(data, 11)
+        }
+        expect(sum.GetString() == ComputeChecksumForString(kind, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
+    }
+}
+
+test "a closed checksum ignores raw bytes and GetDigest has the length of its kind" {
+    var sum = NewChecksum(.Sha384)
+    const first = sum.GetDigest()
+    const letters [4]u8 = [97, 98, 99, 100]
+    // SAFETY: the array holds four bytes.
+    unsafe {
+        sum.UpdateRaw(pointerCast<*const u8>(addressOf(letters[0])), 4)
+    }
+    const second = sum.GetDigest()
+    expect(bytes.ConstantTimeEqual(first, second))
+    const size = first.Len() else { 0 }
+    expect(size == 48)
+}
