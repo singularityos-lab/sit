@@ -1,5 +1,7 @@
 package sit
 
+import std.format
+
 fn noCssNode() u32 {
     4294967295
 }
@@ -200,28 +202,7 @@ fn cssDeclarationKey(&tree cssTree, node u32) String {
 }
 
 fn cssKeyNumber(value u32) String {
-    if value == 0 return "0"
-    var digits = ""
-    var rest = value
-    while rest > 0 {
-        const digit = rest % 10
-        digits = cssDigit(digit) + digits
-        rest = rest / 10
-    }
-    digits
-}
-
-fn cssDigit(digit u32) String {
-    if digit == 0 return "0"
-    if digit == 1 return "1"
-    if digit == 2 return "2"
-    if digit == 3 return "3"
-    if digit == 4 return "4"
-    if digit == 5 return "5"
-    if digit == 6 return "6"
-    if digit == 7 return "7"
-    if digit == 8 return "8"
-    "9"
+    format.U32(value)
 }
 
 fn setCssNodeChange(&tree cssTree, node u32, change [4]u32) void {

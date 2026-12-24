@@ -178,6 +178,10 @@ fn noCssShadow() cssShadow {
 
 /// Moves every node of source to the end of target.
 fn appendNodes(&target arena<GpuNode>, $source own arena<GpuNode>) void {
+    if target.len() == 0 {
+        target.adopt($source)
+        return
+    }
     var held = source
     var index u64 = 0
     while index < held.len() {

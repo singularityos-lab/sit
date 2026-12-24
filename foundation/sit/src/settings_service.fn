@@ -75,6 +75,7 @@ fn refreshIconTheme(&state UiState) void {
 fn refreshDefaultFont(&state UiState) void {
     const font = defaultFont(propertyText(&state, "sit-font-name"), propertyNumber(&state, "sit-xft-dpi"))
     state.initial = .Some(own initialCssStyle(font.family, font.size))
+    forgetStyledChains(&state.index)
     state.textGeneration += 1
     const root = holdStyle(&state.stylePool, own initialCssStyle(font.family, font.size))
     setStyleOfWidget(&state, 0, root)

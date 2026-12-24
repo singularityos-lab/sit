@@ -185,15 +185,18 @@ fn newSettingsProperties() own arena<settingsProperty> {
 }
 
 fn propertyIndex(&state UiState, name String) Option<u64> {
+    if state.propertyKeys.values.len() < state.properties.len() { indexProperties(&state) }
+    nameIndexFind(&state.propertyKeys, name)
+}
+
+/// Records where each property is; the set never changes after the start.
+fn indexProperties(&state UiState) void {
     var index u64 = 0
     while index < state.properties.len() {
-        const taken = state.properties.take(index) else { return .None }
-        const matches = taken.name == name
-        state.properties.restore(index, $taken)
-        if matches return .Some(index)
+        const name = visitArena<settingsProperty, String>(&state.properties, index, fn(item settingsProperty) String { text.Copy(item.name) })
+        nameIndexSet(&state.propertyKeys, name, index)
         index += 1
     }
-    .None
 }
 
 /// The value the display gives for a property, as sit_wayland_display_get_setting answers.

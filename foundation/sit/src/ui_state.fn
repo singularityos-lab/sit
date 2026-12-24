@@ -56,6 +56,8 @@ struct UiState {
     iconDark bool
     iconAccent u32
     properties own arena<settingsProperty>
+    // Where properties keeps each name.
+    propertyKeys nameIndex
     providers own arena<styleProvider>
     providerSequence u64
     // Whether a provider changed since sheet and index were built.
@@ -179,6 +181,7 @@ fn newUiState() UiState {
         iconDark = false
         iconAccent = noIconAccent()
         properties = newSettingsProperties()
+        propertyKeys = newNameIndex()
         providers = newStyleProviders()
         cascades = newArena<styleCascade>()
         providerSequence = u64.From(lookLayerCount()) + 1
@@ -687,7 +690,6 @@ fn destroyWidget(&state UiState, slot u32) void {
     node.title = ""
     restoreWidget(&state, slot, $node)
     dropRowBaselines(&state, slot)
-    clearStyleCache(&state, slot)
     const freshStyle = state.freshStyle
     shareStyle(&state.stylePool, freshStyle)
     setStyleOfWidget(&state, slot, freshStyle)
@@ -704,9 +706,6 @@ fn ensureStyle(&state UiState, slot u32) void {
     const first = !node.styleComputed
     node.styleValid = true
     node.styleComputed = true
-    if !valid {
-        clearNodeStyleCache(&state.stylePool, &node)
-    }
     restoreWidget(&state, slot, $node)
     if valid return
     const computed = computeFreshStyle(&state, parent, css)
@@ -741,21 +740,24 @@ fn heldStyleChange(&pool stylePool, old u32, now u32) cssChangeAffects {
 fn computeFreshStyle(&state UiState, parent u32, css u32) u32 {
     if parent != noWidget() {
         ensureStyle(&state, parent)
-        const key = siblingStyleKey(&state, parent, css)
-        if key != "" {
-            match cachedSiblingStyle(&state, parent, css, key) {
-                Some(found): { return found }
+        ensureCascade(&state)
+        const above = styleOfWidget(&state, parent)
+        const shared = css != noCssNode() && styleCascadeOf(&state, css).IsNone()
+        if shared {
+            match styledChainStyle(&state, css, above) {
+                Some(found): {
+                    shareStyle(&state.stylePool, found)
+                    return found
+                }
                 None: {}
             }
         }
-        const above = styleOfWidget(&state, parent)
         var parentStyle = lendStyle(&state.stylePool, above)
         const fresh = computeUiStyle(&state, css, &parentStyle)
         returnStyle(&state.stylePool, above, $parentStyle)
         const computed = holdStyle(&state.stylePool, own fresh)
-        if key != "" && cssNodeCacheable(&state.css, css) {
-            const change = cssNodeChange(&state.css, css)
-            storeSiblingStyle(&state, parent, key, computed, change)
+        if shared && cssNodeCacheable(&state.css, css) {
+            keepStyledChain(&state, css, above, computed)
         }
         return computed
     }
@@ -900,90 +902,13 @@ fn cssStateDependencies(&state UiState) [3]u32 {
     [child, descendant, sibling]
 }
 
-/// Marks the style of slot alone stale. The styles its parent keeps for its children may depend on
-/// what made slot stale, so they go too, as GTK drops the cache of a node whose style is invalid.
+/// Marks the style of slot alone stale.
 fn markStyleStale(&state UiState, slot u32) void {
     var node = takeWidget(&state, slot)
     node.styleValid = false
-    const parent = node.parent
     restoreWidget(&state, slot, $node)
-    clearStyleCache(&state, parent)
     markStyleAncestors(&state, slot)
     queueDrawOf(&state, slot)
-}
-
-/// The cache key of css under the widget parent, or nothing when the style cannot be shared: the
-/// child has its own style providers or its CSS parent is not the parent's node.
-fn siblingStyleKey(&state UiState, parent u32, css u32) String {
-    if css == noCssNode() return ""
-    if cssNodeLink(&state.css, css, 0) != widgetCss(&state, parent) return ""
-    match styleCascadeOf(&state, css) {
-        Some(found): {
-            discard found
-            return ""
-        }
-        None: {}
-    }
-    cssDeclarationKey(&state.css, css)
-}
-
-fn cachedSiblingStyle(&state UiState, parent u32, css u32, key String) Option<u32> {
-    var node = takeWidget(&state, parent)
-    var found Option<u32> = .None
-    var change [4]u32 = [0, 0, 0, 0]
-    var index u64 = 0
-    while index < node.styleCacheKeys.len() {
-        const same = visitArena<String, bool>(&node.styleCacheKeys, index, fn(item String) bool capture(key) { text.Equal(item, key) })
-        if same {
-            const style = visitArena<u32, u32>(&node.styleCacheStyles, index, fn(item u32) u32 { item })
-            shareStyle(&state.stylePool, style)
-            found = .Some(style)
-            const low = visitArena<u64, u64>(&node.styleCacheChanges, index * 2, fn(item u64) u64 { item })
-            const high = visitArena<u64, u64>(&node.styleCacheChanges, index * 2 + 1, fn(item u64) u64 { item })
-            const c0 = u32.From(low & 4294967295) else { 0 }
-            const c1 = u32.From(low >> 32) else { 0 }
-            const c2 = u32.From(high & 4294967295) else { 0 }
-            const c3 = u32.From(high >> 32) else { 0 }
-            change = [c0, c1, c2, c3]
-            break
-        }
-        index += 1
-    }
-    restoreWidget(&state, parent, $node)
-    if found.IsSome() {
-        setCssNodeChange(&state.css, css, change)
-        setCssNodeCacheable(&state.css, css, true)
-    }
-    found
-}
-
-fn storeSiblingStyle(&state UiState, parent u32, key String, style u32, change [4]u32) void {
-    shareStyle(&state.stylePool, style)
-    var node = takeWidget(&state, parent)
-    discard node.styleCacheKeys.add(text.Copy(key))
-    discard node.styleCacheStyles.add(style)
-    discard node.styleCacheChanges.add(u64.From(change[0]) | (u64.From(change[1]) << 32))
-    discard node.styleCacheChanges.add(u64.From(change[2]) | (u64.From(change[3]) << 32))
-    restoreWidget(&state, parent, $node)
-}
-
-fn clearStyleCache(&state UiState, slot u32) void {
-    if slot == noWidget() return
-    var node = takeWidget(&state, slot)
-    clearNodeStyleCache(&state.stylePool, &node)
-    restoreWidget(&state, slot, $node)
-}
-
-fn clearNodeStyleCache(&pool stylePool, &node widgetNode) void {
-    if node.styleCacheKeys.len() == 0 return
-    var index u64 = 0
-    while index < node.styleCacheStyles.len() {
-        dropStyle(&pool, visitArena<u32, u32>(&node.styleCacheStyles, index, fn(item u32) u32 { item }))
-        index += 1
-    }
-    node.styleCacheKeys.clear()
-    node.styleCacheStyles.clear()
-    node.styleCacheChanges.clear()
 }
 
 /// gtk_widget_add_css_class: notify::css-classes when the class was not there.
@@ -1033,7 +958,6 @@ fn restyleAll(&state UiState) void {
         }
         node.styleValid = false
         node.styleChildInvalid = true
-        clearNodeStyleCache(&state.stylePool, &node)
         state.nodes.restore(slot, $node)
         slot += 1
     }

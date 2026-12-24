@@ -58,6 +58,18 @@ struct arena<T> {
         id
     }
 
+    /// Takes the storage of other whole; the values held before are dropped.
+    fn adopt(&self, $other own arena<T>) void {
+        var given = other
+        self.clear()
+        self.head = replace given.head with .None
+        self.block = replace given.block with .None
+        self.top = replace given.top with .None
+        self.vast = replace given.vast with .None
+        self.length = given.length
+        given.length = 0
+    }
+
     fn take(&self, id u64) Option<T> {
         if id >= self.length return .None
         self.swap(id, .None)

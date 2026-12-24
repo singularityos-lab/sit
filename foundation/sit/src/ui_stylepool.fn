@@ -9,6 +9,9 @@ import std.text
 struct stylePool {
     styles own table<cssStyle>
     references own arena<u32>
+    /// A number of its own for every style held, 0 for a free slot, so a remembered id can be told from its next use.
+    serials own arena<u64>
+    lastSerial u64
     hashes own arena<u64>
     following own arena<u32>
     buckets own arena<u32>
@@ -33,6 +36,8 @@ fn newStylePool() stylePool {
     stylePool {
         styles = newTable<cssStyle>()
         references = newArena<u32>()
+        serials = newArena<u64>()
+        lastSerial = 0
         hashes = newArena<u64>()
         following = newArena<u32>()
         buckets = buckets
@@ -241,12 +246,15 @@ fn holdStyle(&pool stylePool, $style own cssStyle) u32 {
         at = styleWordAt(&pool.following, at)
     }
     const head = styleWordAt(&pool.buckets, bucket)
+    pool.lastSerial += 1
+    const serial = pool.lastSerial
     const count = pool.free.len()
     if count > 0 {
         const reused = pool.free.take(count - 1) else { panic("free style slot is empty") }
         pool.free.truncate(count - 1)
         pool.styles.restore(u64.From(reused), $style)
         setArenaValue(&pool.references, u64.From(reused), 1)
+        setArenaValue(&pool.serials, u64.From(reused), serial)
         setArenaValue(&pool.hashes, u64.From(reused), hash)
         setArenaValue(&pool.following, u64.From(reused), head)
         setArenaValue(&pool.buckets, u64.From(bucket), reused)
@@ -254,6 +262,7 @@ fn holdStyle(&pool stylePool, $style own cssStyle) u32 {
     }
     const added = u32.From(pool.styles.add($style)) else { panic("style pool is full") }
     discard pool.references.add(1)
+    discard pool.serials.add(serial)
     discard pool.hashes.add(hash)
     discard pool.following.add(head)
     setArenaValue(&pool.buckets, u64.From(bucket), added)
@@ -287,6 +296,7 @@ fn dropStyle(&pool stylePool, style u32) void {
         at = after
     }
     discard pool.styles.take(u64.From(style))
+    setArenaValue(&pool.serials, u64.From(style), 0)
     discard pool.free.add(style)
 }
 
@@ -311,4 +321,9 @@ fn setStyleOfWidget(&state UiState, slot u32, style u32) void {
     const old = styleOfWidget(&state, slot)
     setArenaValue(&state.styles, u64.From(slot), style)
     dropStyle(&state.stylePool, old)
+}
+
+/// The number of the style now held at style.
+fn styleSerial(&pool stylePool, style u32) u64 {
+    readArena<u64, u64>(pool.serials, u64.From(style), fn(item u64) u64 { item })
 }

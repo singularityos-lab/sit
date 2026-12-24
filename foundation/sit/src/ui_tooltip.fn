@@ -1041,6 +1041,7 @@ fn tooltipTriggerQuery(widget WidgetId) void {
         const slot = liveSlot(&state, widget) else { return none }
         const pointer = state.pointer
         if pointer.focus == noWidget() return none
+        if !widgetMapped(&state, slot) return none
         const toplevel = rootWindowOf(&state, slot)
         if toplevel == noWidget() || toplevel != pointer.focus return none
         var located = tooltipFindAtCoords(&state, toplevel, tooltipRound(pointer.x), tooltipRound(pointer.y))

@@ -242,6 +242,17 @@ struct glyphBitmap {
     pixels own bytes.Bytes
 }
 
+/// The measures of a face in Pango units that no text changes.
+struct faceRun {
+    ascent i64
+    descent i64
+    underlineThickness i64
+    underlinePosition i64
+    strikeThickness i64
+    strikePosition i64
+    spaceWidth i64
+}
+
 /// A font face resolved by fontconfig, shaped by HarfBuzz and rasterized by FreeType.
 struct textFace {
     family String
@@ -266,6 +277,10 @@ struct textFace {
     latin bool = true
     /// The approximate width of a character in Pango units, 0 until a label asks for it.
     charPixels i64 = 0
+    /// What every run of the face starts from, measured the first time a run asks for it.
+    run Option<faceRun> = .None
+    /// The average character width of a text view in Pango units, 0 until one asks for it.
+    viewCharWidth i64 = 0
 
     fn Metrics(self) faceMetrics {
         var extents = HarfBuzzFontExtents {

@@ -548,31 +548,53 @@ fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     style
 }
 
-fn textRunStyle(&state UiState, attrs tvAttrs, faceIndex u64, measureChars bool) tvStyle {
-    var face = takeFace(&state, faceIndex)
+/// The measures of face, taken once.
+fn faceRunOf(&face textFace) faceRun {
+    match face.run {
+        Some(known): { return known }
+        None: {}
+    }
     const metrics = face.Metrics()
     const ascent = pangoUnits(metrics.ascent)
-    const descent = pangoUnits(metrics.descent)
+    var spaces = textClusters(&face, " ")
     const underlineThickness = tvFontMetric(&face, 1970168947) else { 1024 }
     const underlinePosition = tvFontMetric(&face, 1970168943) else { -1024 }
     const strikeThickness = tvFontMetric(&face, 1937011315) else { 1024 }
     const strikePosition = tvFontMetric(&face, 1937011311) else { ascent / 2 }
-    const underline = fontLineGeometry(&state, underlineThickness, underlinePosition)
-    const strike = fontLineGeometry(&state, strikeThickness, strikePosition)
-    var spaces = textClusters(&face, " ")
-    var charWidth i64 = 0
-    if measureChars {
-        var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
-        var digits = textClusters(&face, "0123456789")
-        charWidth = fullWidth(&sample) / 52
-        const digitWidth = fullWidth(&digits) / 10
-        if digitWidth > charWidth { charWidth = digitWidth }
+    const measured = faceRun {
+        ascent = ascent
+        descent = pangoUnits(metrics.descent)
+        underlineThickness = underlineThickness
+        underlinePosition = underlinePosition
+        strikeThickness = strikeThickness
+        strikePosition = strikePosition
+        spaceWidth = fullWidth(&spaces)
     }
+    face.run = .Some(measured)
+    measured
+}
+
+fn faceViewCharWidth(&face textFace) i64 {
+    var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    var digits = textClusters(&face, "0123456789")
+    const letterWidth = fullWidth(&sample) / 52
+    const digitWidth = fullWidth(&digits) / 10
+    if digitWidth > letterWidth return digitWidth
+    letterWidth
+}
+
+fn textRunStyle(&state UiState, attrs tvAttrs, faceIndex u64, measureChars bool) tvStyle {
+    var face = takeFace(&state, faceIndex)
+    const run = faceRunOf(&face)
+    if measureChars && face.viewCharWidth == 0 { face.viewCharWidth = faceViewCharWidth(&face) }
+    const charWidth = if measureChars { face.viewCharWidth } else { 0 }
     state.faces.restore(faceIndex, $face)
+    const underline = fontLineGeometry(&state, run.underlineThickness, run.underlinePosition)
+    const strike = fontLineGeometry(&state, run.strikeThickness, run.strikePosition)
     tvStyle {
         face = faceIndex
-        ascent = ascent
-        descent = descent
+        ascent = run.ascent
+        descent = run.descent
         fg = attrs.fg
         bg = attrs.bg
         drawBg = attrs.drawBg
@@ -591,7 +613,7 @@ fn textRunStyle(&state UiState, attrs tvAttrs, faceIndex u64, measureChars bool)
         underlineThickness = underline[0]
         strikethroughPosition = strike[1]
         strikethroughThickness = strike[0]
-        spaceWidth = fullWidth(&spaces)
+        spaceWidth = run.spaceWidth
         charWidth = charWidth
     }
 }

@@ -16,17 +16,28 @@ struct cssMemoEntry {
     change [4]u32
 }
 
+/// A computed style with the style it inherited from, by their serials in the style pool.
+struct styledChain {
+    above u64 = 0
+    style u32 = 0
+    serial u64 = 0
+}
+
 /// Cascades by the declarations of a node and its ancestors. Only a cascade that no selector could
 /// make depend on siblings or on a place among them is kept.
 struct cssMemo {
     chains interner
     entries own arena<Option<cssMemoEntry>>
+    /// The style each chain came to under the style of its parent.
+    styled own arena<styledChain>
 }
 
 fn newCssMemo() own cssMemo {
     var entries = newArena<Option<cssMemoEntry>>()
     discard entries.add(.None)
-    own cssMemo { chains = newInterner() entries = entries }
+    var styled = newArena<styledChain>()
+    discard styled.add(styledChain {})
+    own cssMemo { chains = newInterner() entries = entries styled = styled }
 }
 
 fn cssMemoLimit() u64 { 16384 }
@@ -38,6 +49,7 @@ fn cssChainId(&memo cssMemo, &tree cssTree, node u32) u32 {
     const id = internName(&memo.chains, cssKeyNumber(above) + ">" + cssDeclarationKey(&tree, node))
     while memo.entries.len() <= u64.From(id) {
         discard memo.entries.add(.None)
+        discard memo.styled.add(styledChain {})
     }
     id
 }
@@ -499,4 +511,51 @@ fn orderedCssWinners(&winners arena<cssWinner>) own arena<u64> {
         slot += 1
     }
     order
+}
+
+/// The style node came to before under the style above, when nothing it depends on differs.
+fn styledChainStyle(&state UiState, node u32, above u32) Option<u32> {
+    const lent = replace state.index.memo with .None
+    const found = lent else { return .None }
+    var memo = found
+    const chain = u64.From(cssChainId(&memo, &state.css, node))
+    const known = visitArena<styledChain, styledChain>(&memo.styled, chain, fn(item styledChain) styledChain { item })
+    if known.serial == 0 || known.above != styleSerial(&state.stylePool, above) || known.serial != styleSerial(&state.stylePool, known.style) {
+        state.index.memo = .Some(memo)
+        return .None
+    }
+    const change = visitArena<Option<cssMemoEntry>, Option<[4]u32>>(&memo.entries, chain, fn(held Option<cssMemoEntry>) Option<[4]u32> {
+        match held {
+            Some(entry): .Some(entry.change)
+            None: .None
+        }
+    })
+    state.index.memo = .Some(memo)
+    const reads = change else { return .None }
+    setCssNodeChange(&state.css, node, reads)
+    setCssNodeCacheable(&state.css, node, true)
+    .Some(known.style)
+}
+
+/// Remembers the style node came to under the style above.
+fn keepStyledChain(&state UiState, node u32, above u32, style u32) void {
+    const lent = replace state.index.memo with .None
+    const found = lent else { return }
+    var memo = found
+    const chain = u64.From(cssChainId(&memo, &state.css, node))
+    setArenaValue(&memo.styled, chain, styledChain { above = styleSerial(&state.stylePool, above) style = style serial = styleSerial(&state.stylePool, style) })
+    state.index.memo = .Some(memo)
+}
+
+/// Forgets the computed styles, when the initial values they were computed with change.
+fn forgetStyledChains(&index cssIndex) void {
+    const lent = replace index.memo with .None
+    const found = lent else { return }
+    var memo = found
+    var chain u64 = 0
+    while chain < memo.styled.len() {
+        setArenaValue(&memo.styled, chain, styledChain {})
+        chain += 1
+    }
+    index.memo = .Some(memo)
 }

@@ -229,10 +229,6 @@ struct widgetNode {
     mapMark u8 = 0
     /// widget->priv->event_controllers: attached controller ids, oldest first.
     controllers own arena<u32>
-    /// gtk_css_node_style_cache: the styles computed for children of this widget, by declaration.
-    styleCacheKeys own arena<String>
-    styleCacheStyles own arena<u32>
-    styleCacheChanges own arena<u64>
     kind widgetKind
     parent u32
     firstChild u32
@@ -250,6 +246,8 @@ struct widgetNode {
     labelLayoutKeys own arena<String> = newArena<String>()
     labelLayoutCache own arena<textLayout> = newArena<textLayout>()
     labelLayoutNext u64 = 0
+    // The nodes the label was last drawn with and what they were made from.
+    labelDrawing Option<own labelDrawing> = .None
     flags u32
     visible bool
     sensitive bool
@@ -460,9 +458,6 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         generation = generation
         live = true
         controllers = newArena<u32>()
-        styleCacheKeys = newArena<String>()
-        styleCacheStyles = newArena<u32>()
-        styleCacheChanges = newArena<u64>()
         kind = kind
         parent = noWidget()
         firstChild = noWidget()

@@ -460,10 +460,64 @@ fn outsideClip(clip NodeClip, x f64, y f64, width f64, height f64, margin f64) b
         x + width + margin < left || y + height + margin < top
 }
 
-/// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
+/// The nodes of a label drawn without a clip, in window coordinates.
+struct labelDrawing {
+    signature String
+    geometry [5]i32
+    alignment [3]f64
+    raster [4]f64
+    filling u32
+    nodes own arena<GpuNode>
+}
+
+fn samePlace(first [5]i32, second [5]i32) bool {
+    first[0] == second[0] && first[1] == second[1] && first[2] == second[2] && first[3] == second[3] && first[4] == second[4]
+}
+
+fn sameRaster(first [4]f64, second [4]f64) bool {
+    first[0] == second[0] && first[1] == second[1] && first[2] == second[2] && first[3] == second[3]
+}
+
+/// Draws the label again from the nodes of the last time when nothing they were made from differs.
 fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
     const shadowed = withStyle<bool>(&state, slot, fn(&css cssStyle) bool { css.textShadows.len() != 0 })
     if !shadowed && outsideClip(clip, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]), 512.0) return
+    const reacts = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.selectable || node.labelLinks.len() != 0 })
+    if shadowed || reacts {
+        drawLabel(&state, slot, &nodes, &scene, clip, geometry, shadowed)
+        return
+    }
+    const info = nodeOf(&state, slot)
+    const signature = labelLayoutSignature(&state, slot, i64.From(geometry[2]), info, false)
+    const alignment = widgetAlignment(&state, slot)
+    const raster = scene.raster
+    const filling = state.atlas.Filling()
+    var node = takeWidget(&state, slot)
+    const kept = replace node.labelDrawing with .None
+    restoreWidget(&state, slot, $node)
+    var drawn = newArena<GpuNode>()
+    var known = false
+    match kept {
+        None: {}
+        Some(last): {
+            if last.filling == filling && samePlace(last.geometry, geometry) && last.alignment[0] == alignment[0] && last.alignment[1] == alignment[1] && last.alignment[2] == alignment[2] && sameRaster(last.raster, raster) && text.Equal(last.signature, signature) {
+                var old = last
+                drawn = replace old.nodes with newArena<GpuNode>()
+                known = true
+            }
+        }
+    }
+    if !known { drawLabel(&state, slot, &drawn, &scene, .Unclipped, geometry, false) }
+    var shown = copyNodes(&drawn)
+    clipNodes(&shown, clip)
+    appendNodes(&nodes, $shown)
+    var owner = takeWidget(&state, slot)
+    owner.labelDrawing = .Some(own labelDrawing { signature = signature geometry = geometry alignment = alignment raster = raster filling = filling nodes = drawn })
+    restoreWidget(&state, slot, $owner)
+}
+
+/// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
+fn drawLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, shadowed bool) void {
     const value = labelTextOf(&state, slot)
     if value == "" return
     var placed = labelPlacement(&state, slot, geometry)

@@ -33,6 +33,11 @@ struct GlyphAtlas {
         self.version
     }
 
+    /// Tells one filling of the atlas from the next: a slot is good as long as this stays the same.
+    fn Filling(self) u32 {
+        self.base
+    }
+
     /// Tells whether a store failed for lack of room since the last reset.
     fn Overflowed(self) bool {
         self.overflowed
