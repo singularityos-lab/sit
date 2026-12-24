@@ -1,0 +1,85 @@
+package sit
+
+import std.bytes
+
+extern c fn tiffMemoryNative(name *const u8, flags u32) i32 as memfd_create
+extern c fn tiffWriteNative(fd i32, data *const u8, size usize, offset i64) isize as pwrite
+extern c fn tiffCloseFileNative(fd i32) i32 as close
+extern c fn tiffOpenNative(fd i32, name *const u8, mode *const u8) *void as TIFFFdOpen
+extern c fn tiffCloseNative(file *void) void as TIFFClose
+extern c fn tiffFieldNative(file *void, tag u32, value *u32) i32 as TIFFGetField
+extern c fn tiffReadNative(file *void, width u32, height u32, target *u8, orientation i32, stopOnError i32) i32 as TIFFReadRGBAImageOriented
+extern c fn tiffQuietErrorsNative(handler *void) *void as TIFFSetErrorHandler
+extern c fn tiffQuietWarningsNative(handler *void) *void as TIFFSetWarningHandler
+
+/// A file without a name that holds the bytes, or -1.
+fn tiffFileOf(data bytes.Bytes) i32 {
+    const length = data.Len() else { return -1 }
+    const source = nativeCopyOf(data) else { return -1 }
+    var name [5]u8 = [116, 105, 102, 102, 0]
+    var file i32 = -1
+    // SAFETY: name ends with a zero and source holds length bytes until it is released below.
+    unsafe {
+        file = tiffMemoryNative(addressOf(name[0]), 1)
+        var written u64 = 0
+        while file >= 0 && written < length {
+            const offset = i64.From(written) else { 0 }
+            const sent = tiffWriteNative(file, pointerCast<*const u8>(source) + usize.From(written), usize.From(length - written), offset)
+            const done = u64.From(sent) else { 0 }
+            if done == 0 {
+                discard tiffCloseFileNative(file)
+                file = -1
+            }
+            written += done
+        }
+    }
+    nativeRelease(source)
+    file
+}
+
+/// The first page of a TIFF through libtiff, turned upright; libtiff gives premultiplied RGBA.
+fn decodeTiffData(data bytes.Bytes) Option<own texturePixels> {
+    const file = tiffFileOf(data)
+    if file < 0 return .None
+    var name [5]u8 = [116, 105, 102, 102, 0]
+    var mode [2]u8 = [114, 0]
+    var opened usize = 0
+    var width u32 = 0
+    var height u32 = 0
+    // SAFETY: the strings end with a zero, the outputs are locals and libtiff closes the file with TIFFClose.
+    unsafe {
+        discard tiffQuietErrorsNative(pointerFromAddress<*void>(0))
+        discard tiffQuietWarningsNative(pointerFromAddress<*void>(0))
+        const tiff = tiffOpenNative(file, addressOf(name[0]), addressOf(mode[0]))
+        opened = pointerAddress(tiff)
+        if opened == 0 {
+            discard tiffCloseFileNative(file)
+        } else {
+            discard tiffFieldNative(tiff, 256, addressOf(width))
+            discard tiffFieldNative(tiff, 257, addressOf(height))
+        }
+    }
+    if opened == 0 return .None
+    const across = i32.From(width) else { 0 }
+    const down = i32.From(height) else { 0 }
+    if across < 1 || down < 1 || across > 32767 || down > 32767 || i64.From(across) * i64.From(down) > 268435456 {
+        closeTiff(opened)
+        return .None
+    }
+    var pixels = newTexturePixels(across, down)
+    var read i32 = 0
+    // SAFETY: pixels holds width by height words of four bytes.
+    unsafe {
+        read = tiffReadNative(pointerFromAddress<*void>(opened), width, height, texturePixelsBase(&pixels), 1, 0)
+    }
+    closeTiff(opened)
+    if read == 0 return .None
+    .Some(pixels)
+}
+
+fn closeTiff(opened usize) void {
+    // SAFETY: opened came from TIFFFdOpen and is closed once.
+    unsafe {
+        tiffCloseNative(pointerFromAddress<*void>(opened))
+    }
+}

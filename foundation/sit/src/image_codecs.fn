@@ -360,6 +360,8 @@ fn decodeTextureData(data bytes.Bytes) Option<own texturePixels> {
     if isWebpData(data) return decodeWebpData(data)
     if isGifData(data) return decodeGifData(data)
     if isIcoData(data) return decodeIcoData(data)
+    if isBmpData(data) return decodeBmpData(data)
+    if isTiffData(data) return decodeTiffData(data)
     .None
 }
 

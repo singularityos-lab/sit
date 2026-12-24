@@ -1,0 +1,59 @@
+package sit
+
+import std.bytes
+
+fn fileOf(list [i32]) own bytes.Bytes {
+    const opened = bytes.NewBuilder(4096) else { return bytes.FromText("") }
+    var made = opened
+    for value in list {
+        const unit = u64.From(value) else { continue }
+        discard made.WriteByte(unit)
+    }
+    const done = made.Finish() else { return bytes.FromText("") }
+    done
+}
+
+fn pixelIs(&pixels texturePixels, x i32, y i32, red u8, green u8, blue u8) bool {
+    const found = texturePixelAt(&pixels, x, y)
+    found[0] == red && found[1] == green && found[2] == blue && found[3] == 255
+}
+
+test "a bitmap of 24 bits is read from its last row" {
+    const read = decodeTextureData(fileOf([66, 77, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 10, 20, 30, 0, 0])) else { panic("not read") }
+    var pixels = read
+    expect(pixels.width == 2 && pixels.height == 2)
+    expect(pixelIs(&pixels, 0, 1, 0, 0, 255))
+    expect(pixelIs(&pixels, 1, 1, 0, 255, 0))
+    expect(pixelIs(&pixels, 0, 0, 255, 0, 0))
+    expect(pixelIs(&pixels, 1, 0, 30, 20, 10))
+}
+
+test "a bitmap in runs keeps its palette" {
+    const read = decodeTextureData(fileOf([66, 77, 78, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 40, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 8, 0, 1, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 3, 1, 0, 0, 0, 3, 2, 1, 2, 0, 0, 1])) else { panic("not read") }
+    var pixels = read
+    expect(pixels.width == 3 && pixels.height == 2)
+    expect(pixelIs(&pixels, 2, 1, 0, 0, 255))
+    expect(pixelIs(&pixels, 0, 0, 255, 0, 0))
+    expect(pixelIs(&pixels, 1, 0, 0, 0, 255))
+    expect(pixelIs(&pixels, 2, 0, 255, 0, 0))
+}
+
+test "a bitmap of 16 bits follows its masks and may start at the top" {
+    const read = decodeTextureData(fileOf([66, 77, 70, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0, 255, 255, 255, 255, 1, 0, 16, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 0, 0, 224, 7, 0, 0, 31, 0, 0, 0, 0, 248, 224, 7])) else { panic("not read") }
+    var pixels = read
+    expect(pixels.width == 2 && pixels.height == 1)
+    expect(pixelIs(&pixels, 0, 0, 255, 0, 0))
+    expect(pixelIs(&pixels, 1, 0, 0, 255, 0))
+}
+
+test "a TIFF file is read" {
+    const read = decodeTextureData(fileOf([73, 73, 42, 0, 8, 0, 0, 0, 9, 0, 0, 1, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 1, 3, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 1, 3, 0, 3, 0, 0, 0, 122, 0, 0, 0, 3, 1, 3, 0, 1, 0, 0, 0, 1, 0, 0, 0, 6, 1, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0, 17, 1, 4, 0, 1, 0, 0, 0, 128, 0, 0, 0, 21, 1, 3, 0, 1, 0, 0, 0, 3, 0, 0, 0, 22, 1, 3, 0, 1, 0, 0, 0, 1, 0, 0, 0, 23, 1, 4, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 8, 0, 200, 10, 20, 30, 40, 250])) else { panic("not read") }
+    var pixels = read
+    expect(pixels.width == 2 && pixels.height == 1)
+    expect(pixelIs(&pixels, 0, 0, 200, 10, 20))
+    expect(pixelIs(&pixels, 1, 0, 30, 40, 250))
+}
+
+test "a broken TIFF file is refused" {
+    expect(decodeTextureData(fileOf([73, 73, 42, 0, 200, 0, 0, 0])).IsNone())
+}
