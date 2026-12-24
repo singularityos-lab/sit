@@ -1,0 +1,68 @@
+package sit
+
+fn isColor(color Rgba, red i32, green i32, blue i32) bool {
+    narrowByte(color.Red) == red && narrowByte(color.Green) == green && narrowByte(color.Blue) == blue
+}
+
+fn narrowByte(value f64) i32 {
+    floorInt(value * 255.0 + 0.5)
+}
+
+fn colored(name String) CssProvider {
+    const provider = NewCssProvider()
+    provider.LoadFromString(name)
+    provider
+}
+
+test "the providers of a widget stand among those of the display by priority" {
+    const display = Display { handle = 0 }
+    StyleContextAddProviderForDisplay(display, colored("label { color: rgb(1,2,3); } @define-color tint rgb(4,5,6);"), 600)
+    StyleContextAddProviderForDisplay(display, colored(".strong { color: rgb(7,8,9); } @define-color firm rgb(10,11,12);"), 900)
+    const plain = NewLabel("plain")
+    const styled = NewLabel("styled")
+    const mine = NewCssProvider()
+    expect(isColor(plain.GetColor(), 1, 2, 3))
+    expect(isColor(styled.GetColor(), 1, 2, 3))
+    styled.AddStyleProvider(mine, 600)
+    expect(isColor(styled.GetColor(), 1, 2, 3))
+    mine.LoadFromString("label { color: rgb(20,21,22); } @define-color tint rgb(23,24,25); @define-color firm rgb(26,27,28);")
+    expect(isColor(styled.GetColor(), 20, 21, 22))
+    expect(isColor(plain.GetColor(), 1, 2, 3))
+    match styled.LookupColor("tint") {
+        Some(found): expect(isColor(found, 23, 24, 25))
+        None: expect(false)
+    }
+    match styled.LookupColor("firm") {
+        Some(found): expect(isColor(found, 10, 11, 12))
+        None: expect(false)
+    }
+    match plain.LookupColor("tint") {
+        Some(found): expect(isColor(found, 4, 5, 6))
+        None: expect(false)
+    }
+    styled.AddCssClass("strong")
+    expect(isColor(styled.GetColor(), 7, 8, 9))
+    styled.RemoveCssClass("strong")
+    mine.LoadFromString("label { color: @tint; }")
+    expect(isColor(styled.GetColor(), 4, 5, 6))
+}
+
+test "the providers of two widgets do not touch each other" {
+    const display = Display { handle = 0 }
+    const first = NewLabel("first")
+    const second = NewLabel("second")
+    const low = colored("label { color: rgb(1,1,1); }")
+    const high = colored("label { color: rgb(2,2,2); }")
+    first.AddStyleProvider(high, 700)
+    first.AddStyleProvider(low, 600)
+    second.AddStyleProvider(low, 600)
+    expect(isColor(first.GetColor(), 2, 2, 2))
+    expect(isColor(second.GetColor(), 1, 1, 1))
+    StyleContextAddProviderForDisplay(display, colored("label { color: rgb(3,3,3); }"), 650)
+    expect(isColor(first.GetColor(), 2, 2, 2))
+    expect(isColor(second.GetColor(), 3, 3, 3))
+    low.LoadFromString("label { color: rgb(5,5,5); }")
+    first.RemoveStyleProvider(high)
+    expect(isColor(first.GetColor(), 3, 3, 3))
+    expect(isColor(second.GetColor(), 3, 3, 3))
+}

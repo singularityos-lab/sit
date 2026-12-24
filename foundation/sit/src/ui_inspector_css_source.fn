@@ -118,6 +118,7 @@ fn inspectorCssAssignLocations(&sheet cssSheet, &index cssIndex, &tree cssTree, 
 }
 
 fn inspectorCssLocations(&state UiState, node u32, &fields arena<inspectorCssField>) void {
+    ensureCascade(&state)
     const cascade = styleCascadeOf(&state, node)
     var tree = replace state.css with newCssTree()
     match cascade {
@@ -125,11 +126,13 @@ fn inspectorCssLocations(&state UiState, node u32, &fields arena<inspectorCssFie
             const slot = u64.From(found)
             const taken = state.cascades.take(slot) else { panic("style cascade slot is empty") }
             var held = taken
-            var sheet = replace held.sheet with newCssSheet()
-            var index = replace held.index with emptyCssIndex()
+            lendCascade(&state, &held)
+            var sheet = replace state.sheet with newCssSheet()
+            var index = replace state.index with emptyCssIndex()
             inspectorCssAssignLocations(&sheet, &index, &tree, node, &fields)
-            held.sheet = sheet
-            held.index = index
+            state.sheet = sheet
+            state.index = index
+            returnCascade(&state, &held)
             state.cascades.restore(slot, $held)
         }
         None: {

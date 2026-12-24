@@ -1,5 +1,7 @@
 package sit
 
+import std.text
+
 /// One provider of a widget's own GtkStyleCascade.
 struct cascadeEntry {
     provider u32
@@ -7,14 +9,16 @@ struct cascadeEntry {
     sequence u64
 }
 
-/// The GtkStyleCascade gtk_style_context_add_provider gives a widget: its providers over the display's, and the
-/// stylesheet both make.
+/// The GtkStyleCascade gtk_style_context_add_provider gives a widget: its providers over the display's. The sheet and
+/// the index hold the rules of its own providers only, numbered as the ones after those of the display.
 struct styleCascade {
     owner WidgetId
     live bool
     entries own arena<cascadeEntry>
     sheet cssSheet
-    index cssIndex
+    index own cssIndex
+    /// Where the rules, colors, keyframes and sources of the display end.
+    first [4]u64
 }
 
 fn setCssOwner(&tree cssTree, css u32, slot u32) void {
@@ -47,51 +51,87 @@ fn computeCascadeStyle(&state UiState, cascade u32, css u32, &parent cssStyle) c
     const position = u64.From(cascade)
     const taken = state.cascades.take(position) else { panic("style cascade slot is empty") }
     var held = taken
+    lendCascade(&state, &held)
     var tree = replace state.css with newCssTree()
     var initial = takeInitialStyle(&state)
-    var sheet = replace held.sheet with newCssSheet()
-    var index = replace held.index with emptyCssIndex()
+    var sheet = replace state.sheet with newCssSheet()
+    var index = replace state.index with emptyCssIndex()
     const computed = computeCssStyle(&sheet, &index, &tree, css, &parent, &initial)
-    held.sheet = sheet
-    held.index = index
+    state.sheet = sheet
+    state.index = index
     state.css = tree
     state.initial = .Some(initial)
+    returnCascade(&state, &held)
     state.cascades.restore(position, $held)
     computed
 }
 
-/// gtk_style_cascade_iter_next over a widget cascade and the display's: ascending priority, the widget's providers
-/// above the display's at equal priority, later additions above earlier ones.
-fn cascadeOrder(&state UiState, &entries arena<cascadeEntry>) own arena<u64> {
-    var keys = newArena<[4]u64>()
-    var index u64 = 0
-    while index < state.providers.len() {
-        const taken = state.providers.take(index) else {
-            index += 1
-            continue
-        }
-        const attached = taken.live && taken.attached
-        const key = [u64.From(taken.priority), 0, taken.sequence, index]
-        state.providers.restore(index, $taken)
-        if attached {
-            insertCascadeKey(&keys, key)
-        }
+/// Puts the rules and the colors of a widget cascade behind those of the display, until returnCascade.
+fn lendCascade(&state UiState, &held styleCascade) void {
+    moveArenaTail<cssRule>(&held.sheet.rules, 0, &state.sheet.rules)
+    moveArenaTail<cssColorDefinition>(&held.sheet.colors, 0, &state.sheet.colors)
+    moveArenaTail<cssKeyframes>(&held.sheet.keyframes, 0, &state.sheet.keyframes)
+    moveArenaTail<String>(&held.sheet.sources, 0, &state.sheet.sources)
+    var extra = replace held.index with own emptyCssIndex()
+    const memo = replace extra.memo with .None
+    held.index.memo = replace state.index.memo with memo
+    state.index.extra = .Some(extra)
+}
+
+/// Takes back what lendCascade lent.
+fn returnCascade(&state UiState, &held styleCascade) void {
+    takeCascadeTail(&state, &held)
+    const memo = replace held.index.memo with .None
+    const lent = replace state.index.extra with .None
+    const extra = lent else { panic("style cascade is not lent") }
+    held.index = extra
+    held.index.memo = replace state.index.memo with memo
+}
+
+/// Moves everything after the part of the display from its sheet to the one of a widget cascade.
+fn takeCascadeTail(&state UiState, &held styleCascade) void {
+    moveArenaTail<cssRule>(&state.sheet.rules, held.first[0], &held.sheet.rules)
+    moveArenaTail<cssColorDefinition>(&state.sheet.colors, held.first[1], &held.sheet.colors)
+    moveArenaTail<cssKeyframes>(&state.sheet.keyframes, held.first[2], &held.sheet.keyframes)
+    moveArenaTail<String>(&state.sheet.sources, held.first[3], &held.sheet.sources)
+}
+
+fn moveArenaTail<T>(&source arena<T>, first u64, &target arena<T>) void {
+    var index = first
+    while index < source.len() {
+        const taken = source.take(index) else { panic("style sheet slot is empty") }
+        discard target.add($taken)
         index += 1
     }
+    source.truncate(first)
+}
+
+/// The own providers of a widget in ascending order of priority, later additions above earlier ones.
+fn cascadeOrder(&entries arena<cascadeEntry>) own arena<[4]u64> {
+    var keys = newArena<[4]u64>()
     var position u64 = 0
     while position < entries.len() {
         const entry = visitArena<cascadeEntry, cascadeEntry>(&entries, position, fn(item cascadeEntry) cascadeEntry { item })
         insertCascadeKey(&keys, [u64.From(entry.priority), 1, entry.sequence, u64.From(entry.provider)])
         position += 1
     }
-    var order = newArena<u64>()
-    position = 0
-    while position < keys.len() {
-        const key = visitArena<[4]u64, [4]u64>(&keys, position, fn(item [4]u64) [4]u64 { item })
-        discard order.add(key[3])
-        position += 1
+    keys
+}
+
+/// How many providers of the display stand below a widget provider of priority: at equal priority the widget's wins.
+fn displayRankOf(&state UiState, priority u64) u64 {
+    var rank u64 = 0
+    var index u64 = 0
+    while index < state.providers.len() {
+        const taken = state.providers.take(index) else {
+            index += 1
+            continue
+        }
+        if taken.live && taken.attached && u64.From(taken.priority) <= priority { rank += 1 }
+        state.providers.restore(index, $taken)
+        index += 1
     }
-    order
+    rank
 }
 
 fn cascadeKeyBefore(first [4]u64, second [4]u64) bool {
@@ -115,15 +155,53 @@ fn insertCascadeKey(&keys arena<[4]u64>, key [4]u64) void {
 fn rebuildStyleCascade(&state UiState, cascade u64) void {
     const taken = state.cascades.take(cascade) else { return }
     var held = taken
+    held.sheet = newCssSheet()
+    held.index = own emptyCssIndex()
     if held.live && liveSlot(&state, held.owner).IsSome() {
-        var order = cascadeOrder(&state, &held.entries)
-        var sheet = sheetOfProviders(&state, &order)
-        held.index = buildCssIndex(&sheet)
-        held.sheet = sheet
+        held.first = [state.sheet.rules.len(), state.sheet.colors.len(), state.sheet.keyframes.len(), state.sheet.sources.len()]
+        var order = cascadeOrder(&held.entries)
+        var sheet = replace state.sheet with newCssSheet()
+        var ruleOrder u32 = 0
+        var position u64 = 0
+        while position < order.len() {
+            const key = visitArena<[4]u64, [4]u64>(&order, position, fn(item [4]u64) [4]u64 { item })
+            position += 1
+            const level = cssLevel(displayRankOf(&state, key[0]), position)
+            parseProviderInto(&state, key[3], &sheet, &ruleOrder, level)
+        }
+        dropOverruledColors(&sheet, held.first[1])
+        held.index = own buildCssIndexFrom(&sheet, held.first[0])
+        state.sheet = sheet
+        takeCascadeTail(&state, &held)
     } else {
         held.live = false
     }
     state.cascades.restore(cascade, $held)
+}
+
+/// Takes out the colors from first on that a color of a higher level before it defines again.
+fn dropOverruledColors(&sheet cssSheet, first u64) void {
+    var kept = newArena<cssColorDefinition>()
+    var index = first
+    while index < sheet.colors.len() {
+        const definition = sheet.colors.take(index) else { panic("style color slot is empty") }
+        index += 1
+        var overruled = false
+        var position u64 = 0
+        while position < first && !overruled {
+            overruled = visitArena<cssColorDefinition, bool>(&sheet.colors, position, fn(other cssColorDefinition) bool capture(definition) {
+                other.priority > definition.priority && text.Equal(other.name, definition.name)
+            })
+            position += 1
+        }
+        if overruled {
+            discard definition
+            continue
+        }
+        discard kept.add($definition)
+    }
+    sheet.colors.truncate(first)
+    moveArenaTail<cssColorDefinition>(&kept, 0, &sheet.colors)
 }
 
 /// Every widget cascade follows the display cascade it extends.
@@ -154,6 +232,25 @@ fn providerInCascades(&state UiState, provider u32) bool {
     false
 }
 
+/// The cascades that use provider read it again; the others keep their rules.
+fn rebuildCascadesOf(&state UiState, provider u32) void {
+    var cascade u64 = 0
+    while cascade < state.cascades.len() {
+        const found = editArena<styleCascade, bool>(&state.cascades, cascade, fn(&held styleCascade) bool capture(provider) {
+            if !held.live return false
+            var position u64 = 0
+            while position < held.entries.len() {
+                const entry = visitArena<cascadeEntry, cascadeEntry>(&held.entries, position, fn(item cascadeEntry) cascadeEntry { item })
+                if entry.provider == provider return true
+                position += 1
+            }
+            false
+        })
+        if found { rebuildStyleCascade(&state, cascade) }
+        cascade += 1
+    }
+}
+
 /// gtk_style_context_add_provider: the provider joins the widget's own cascade, created over the display's on first
 /// use; a provider added again moves behind those of its priority.
 fn widgetAddStyleProvider(id WidgetId, provider CssProvider, priority u32) void {
@@ -163,7 +260,7 @@ fn widgetAddStyleProvider(id WidgetId, provider CssProvider, priority u32) void 
         var cascade = node.cascade
         if cascade == 0 {
             const added = state.cascades.add(styleCascade {
-                owner = id live = true entries = newArena<cascadeEntry>() sheet = newCssSheet() index = emptyCssIndex()
+                owner = id live = true entries = newArena<cascadeEntry>() sheet = newCssSheet() index = own emptyCssIndex() first = [u64.From(0), 0, 0, 0]
             })
             const narrow = u32.From(added + 1) else { panic("too many style cascades") }
             cascade = narrow
@@ -240,7 +337,9 @@ fn widgetLookupColor(id WidgetId, name String) Option<Rgba> {
                 const alive = held.live
                 var result Option<Rgba> = .None
                 if alive {
-                    result = lookupNamedColorIn(&held.sheet.colors, name, &scope)
+                    lendCascade(&state, &held)
+                    result = lookupNamedColorIn(&state.sheet.colors, name, &scope)
+                    returnCascade(&state, &held)
                 }
                 state.cascades.restore(position, $held)
                 match result {

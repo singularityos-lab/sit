@@ -8,6 +8,8 @@ struct cssIndex {
     siblingStates u32
     /// The cascades already matched against this sheet; the copies that stand in for a lent index have none.
     memo Option<own cssMemo>
+    /// The rules a widget's own providers add behind those of the display.
+    extra Option<own cssIndex>
 }
 
 /// What the cascade of a node came to.
@@ -222,12 +224,17 @@ fn addCssIndexEntry(&index cssIndex, key u32, entry u64) void {
 
 /// Builds the lookup from the rightmost compound of each selector to its rule.
 fn emptyCssIndex() cssIndex {
-    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .None }
+    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .None extra = .None }
 }
 
 fn buildCssIndex(&sheet cssSheet) cssIndex {
-    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .Some(newCssMemo()) }
-    var rule u64 = 0
+    buildCssIndexFrom(&sheet, 0)
+}
+
+/// The lookup of the rules at first and after it.
+fn buildCssIndexFrom(&sheet cssSheet, first u64) cssIndex {
+    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .Some(newCssMemo()) extra = .None }
+    var rule = first
     while rule < sheet.rules.len() {
         var current = match sheet.rules.take(rule) {
             None: panic("css rule slot is empty")
@@ -420,6 +427,28 @@ fn setCssWinner(&winners arena<cssWinner>, winner cssWinner) void {
     discard winners.add(winner)
 }
 
+/// The rules of one index that match node.
+fn collectCssIndex(
+    &sheet cssSheet,
+    &index cssIndex,
+    &tree cssTree,
+    names [2]u32,
+    &classes arena<u32>,
+    node u32,
+    &matches arena<cssMatch>,
+    &change cssChangeFlags
+) void {
+    collectCssBucket(&sheet, &tree, &index.universal, node, &matches, &change)
+    collectCssName(&sheet, &index, &tree, names[0], node, &matches, &change)
+    collectCssName(&sheet, &index, &tree, names[1], node, &matches, &change)
+    var slot u64 = 0
+    while slot < classes.len() {
+        const name = readArena<u32, u32>(classes, slot, fn(item u32) u32 { item })
+        collectCssName(&sheet, &index, &tree, name, node, &matches, &change)
+        slot += 1
+    }
+}
+
 /// Returns, for each property declared on node, the rule and declaration that wins the cascade.
 fn matchCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own arena<cssWinner> {
     var matches = newArena<cssMatch>()
@@ -434,14 +463,15 @@ fn matchCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own a
     }
     restoreCssNode(&tree, node, $value)
     var change = cssChangeFlags { target = 0 parent = 0 ancestor = 0 sibling = 0 positional = false }
-    collectCssBucket(&sheet, &tree, &index.universal, node, &matches, &change)
-    collectCssName(&sheet, &index, &tree, element, node, &matches, &change)
-    collectCssName(&sheet, &index, &tree, id, node, &matches, &change)
-    slot = 0
-    while slot < classes.len() {
-        const name = readArena<u32, u32>(classes, slot, fn(item u32) u32 { item })
-        collectCssName(&sheet, &index, &tree, name, node, &matches, &change)
-        slot += 1
+    collectCssIndex(&sheet, &index, &tree, [element, id], &classes, node, &matches, &change)
+    const lent = replace index.extra with .None
+    match lent {
+        Some(found): {
+            var extra = found
+            collectCssIndex(&sheet, &extra, &tree, [element, id], &classes, node, &matches, &change)
+            index.extra = .Some(extra)
+        }
+        None: {}
     }
     setCssNodeChange(&tree, node, [change.target, change.parent, change.ancestor, change.sibling])
     setCssNodeCacheable(&tree, node, !change.positional && change.sibling == 0)
