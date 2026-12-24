@@ -1,0 +1,71 @@
+package sit
+
+import reals
+
+/// A repeatable run of numbers.
+struct torNumbers {
+    state u64
+
+    fn Below(&self, limit i64) i64 {
+        self.state = (self.state * 48271) % 2147483647
+        const next = i64.From(self.state) else { return 0 }
+        next % limit
+    }
+}
+
+/// A closed outline of invented corners, some of them outside a width by height surface.
+fn torOutline(&numbers torNumbers, width i32, height i32) own arena<fixedEdge> {
+    var edges = newArena<fixedEdge>()
+    const limit = surfaceLimit(width, height)
+    const wide = i64.From(width) * 256
+    const high = i64.From(height) * 256
+    var shapes = numbers.Below(3) + 1
+    while shapes > 0 {
+        shapes -= 1
+        const first = [numbers.Below(wide * 2) - wide / 2, numbers.Below(high * 2) - high / 2]
+        var from = first
+        var corners = numbers.Below(9) + 2
+        while corners > 0 {
+            corners -= 1
+            var to = [numbers.Below(wide * 2) - wide / 2, numbers.Below(high * 2) - high / 2]
+            const kind = numbers.Below(6)
+            if kind == 0 { to = [from[0], to[1]] }
+            if kind == 1 { to = [to[0], from[1]] }
+            if kind == 2 { to = [from[0] + numbers.Below(600) - 300, from[1] + numbers.Below(600) - 300] }
+            addExternalEdge(&edges, limit, from, to)
+            from = to
+        }
+        addExternalEdge(&edges, limit, from, first)
+    }
+    edges
+}
+
+/// A number made of all levels of a mask in order.
+fn torDigest(&mask nativeGrid, before u64) u64 {
+    var digest = before
+    const count = cellIndex(mask.width, 0, mask.height)
+    var index usize = 0
+    while index < count {
+        const level = u64.From(reals.Whole(f64.From(gridF32(&mask, index)))) else { 999 }
+        digest = (digest * 131 + level + 1) % 281474976710597
+        index += 1
+    }
+    digest
+}
+
+test "the scan converter keeps the levels of invented outlines" {
+    var numbers = torNumbers { state = 20261224 }
+    var digest u64 = 1
+    var round = 0
+    while round < 200 {
+        const width = i32.From(numbers.Below(70) + 1) else { panic("width") }
+        const height = i32.From(numbers.Below(50) + 1) else { panic("height") }
+        var edges = torOutline(&numbers, width, height)
+        for rule in [-1, 1, 0] {
+            var made = torRasterizeRule(&edges, width, height, i64.From(rule))
+            digest = torDigest(&made, digest)
+        }
+        round += 1
+    }
+    expect(digest == 170863642710867)
+}

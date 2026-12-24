@@ -102,7 +102,7 @@ fn torAddEdge(&grid nativeWords, slot i64, edge fixedEdge, rows i64) bool {
     torSet(&grid, slot, torRowQuotient(), rowQuotient)
     torSet(&grid, slot, torRowRemainder(), rowRemainder)
     var cell = quotient
-    if remainder >= truncDivide(rise, 2) {
+    if remainder >= rise >> 1 {
         cell += 1
     }
     torSet(&grid, slot, torCell(), cell)
@@ -127,16 +127,10 @@ fn torAdvance(&grid nativeWords, edge i64, quotientStep i64, remainderStep i64) 
     torSet(&grid, edge, torQuotient(), quotient)
     torSet(&grid, edge, torRemainder(), remainder)
     var cell = quotient
-    if remainder >= truncDivide(rise, 2) {
+    if remainder >= rise >> 1 {
         cell += 1
     }
     torSet(&grid, edge, torCell(), cell)
-}
-
-fn torStep(&grid nativeWords, edge i64) void {
-    const quotient = torGet(&grid, edge, torStepQuotient())
-    const remainder = torGet(&grid, edge, torStepRemainder())
-    torAdvance(&grid, edge, quotient, remainder)
 }
 
 fn torFullStep(&grid nativeWords, edge i64) void {
@@ -267,24 +261,35 @@ fn torMergeNew(&grid nativeWords, head i64, tail i64, &fresh nativeWords) void {
     torSet(&grid, tail, torNext(), -1)
 }
 
+/// The words of a row of cells: its heights, its areas, the height left of the surface and the columns it set.
+fn torCellWords(width i64) i64 { width * 2 + 3 }
+
 /// Adds coverage to the cell of pixel x; cells left of the surface only count their height, cells right of it drop.
 fn torAddCell(&cells nativeWords, width i64, x i64, covered i64, uncovered i64) void {
-    if x < 0 {
-        addWord(&cells, width * 2, covered)
-        return
-    }
     if x >= width return
-    addWord(&cells, x, covered)
-    addWord(&cells, width + x, uncovered)
+    const wide = usize.From(width) else { return }
+    // SAFETY: cells holds torCellWords words for a row of width pixels.
+    unsafe {
+        const words = pointerFromAddress<*i64>(usize.From(cells.memory))
+        if x < 0 {
+            *(words + wide * 2) = *(words + wide * 2) + covered
+            return
+        }
+        const at = usize.From(x) else { return }
+        *(words + at) = *(words + at) + covered
+        *(words + wide + at) = *(words + wide + at) + uncovered
+        if x < *(words + wide * 2 + 1) { *(words + wide * 2 + 1) = x }
+        if x >= *(words + wide * 2 + 2) { *(words + wide * 2 + 2) = x + 1 }
+    }
 }
 
 /// cell_list_add_subspan: one sample row covered from x1 to x2 in 1/256 pixel.
 fn torAddSubspan(&cells nativeWords, width i64, from i64, to i64) void {
     if from == to return
-    const fromPixel = floorDivide(from, 256)
-    const fromFraction = from - fromPixel * 256
-    const toPixel = floorDivide(to, 256)
-    const toFraction = to - toPixel * 256
+    const fromPixel = from >> 8
+    const fromFraction = from & 255
+    const toPixel = to >> 8
+    const toFraction = to & 255
     if fromPixel != toPixel {
         torAddCell(&cells, width, fromPixel, 1, fromFraction * 2)
         torAddCell(&cells, width, toPixel, -1, -(toFraction * 2))
@@ -295,51 +300,74 @@ fn torAddSubspan(&cells nativeWords, width i64, from i64, to i64) void {
 
 /// sub_row: samples one row of 15, stepping each edge, keeping the list sorted and dropping finished edges.
 fn torSubRow(&grid nativeWords, &cells nativeWords, width i64, head i64, tail i64, windingMask i64) void {
-    var edge = torNextOf(&grid, head)
-    var start = -torFar()
-    var previousCell = -torFar()
+    const far = torFar()
+    const first = usize.From(head * torStride()) else { return }
+    const last = usize.From(tail * torStride()) else { return }
+    var start = -far
+    var previousCell = -far
     var winding i64 = 0
-    while edge != tail {
-        const following = torNextOf(&grid, edge)
-        const end = torCellOf(&grid, edge)
-        const left = torGet(&grid, edge, torHeight()) - 1
-        torSet(&grid, edge, torHeight(), left)
-        if left != 0 {
-            torStep(&grid, edge)
-            const moved = torCellOf(&grid, edge)
-            if moved < previousCell {
-                var position = torPreviousOf(&grid, edge)
-                torSet(&grid, position, torNext(), following)
-                torSet(&grid, following, torPrevious(), position)
-                position = torPreviousOf(&grid, position)
-                while moved < torCellOf(&grid, position) {
-                    position = torPreviousOf(&grid, position)
+    // SAFETY: an edge is sixteen words of the grid, and the links between head and tail name edges of it.
+    unsafe {
+        const words = pointerFromAddress<*i64>(usize.From(grid.memory))
+        const links = pointerFromAddress<*usize>(usize.From(grid.memory))
+        var edge = *(links + first + 11) * 16
+        while edge != last {
+            const following = *(links + edge + 11) * 16
+            const end = *(words + edge + 3)
+            const left = *(words + edge + 1) - 1
+            *(words + edge + 1) = left
+            if left != 0 {
+                const rise = *(words + edge + 10)
+                var moved = end
+                if rise != 0 {
+                    var quotient = *(words + edge + 4) + *(words + edge + 6)
+                    var remainder = *(words + edge + 5) + *(words + edge + 7)
+                    if remainder < 0 {
+                        quotient -= 1
+                        remainder += rise
+                    }
+                    if remainder >= rise {
+                        quotient += 1
+                        remainder -= rise
+                    }
+                    *(words + edge + 4) = quotient
+                    *(words + edge + 5) = remainder
+                    moved = quotient
+                    if remainder >= rise >> 1 { moved += 1 }
+                    *(words + edge + 3) = moved
                 }
-                const after = torNextOf(&grid, position)
-                torSet(&grid, after, torPrevious(), edge)
-                torSet(&grid, edge, torNext(), after)
-                torSet(&grid, edge, torPrevious(), position)
-                torSet(&grid, position, torNext(), edge)
+                if moved < previousCell {
+                    var position = *(links + edge + 12) * 16
+                    *(links + position + 11) = following / 16
+                    *(links + following + 12) = position / 16
+                    position = *(links + position + 12) * 16
+                    while moved < *(words + position + 3) { position = *(links + position + 12) * 16 }
+                    const after = *(links + position + 11) * 16
+                    *(links + after + 12) = edge / 16
+                    *(links + edge + 11) = after / 16
+                    *(links + edge + 12) = position / 16
+                    *(links + position + 11) = edge / 16
+                } else {
+                    previousCell = moved
+                }
             } else {
-                previousCell = moved
+                const before = *(links + edge + 12) * 16
+                *(links + before + 11) = following / 16
+                *(links + following + 12) = before / 16
             }
-        } else {
-            torUnlink(&grid, edge)
-        }
-        winding += torGet(&grid, edge, torDirection())
-        if torOutside(winding, windingMask) {
-            if torCellOf(&grid, following) != end {
-                if start != -torFar() {
-                    torAddSubspan(&cells, width, start, end)
+            winding += *(words + edge + 2)
+            var outside = (winding & windingMask) == 0
+            if windingMask == 0 { outside = winding != 1 && winding != -1 }
+            if outside {
+                if *(words + following + 3) != end {
+                    if start != -far { torAddSubspan(&cells, width, start, end) }
+                    start = -far
                 }
-                start = -torFar()
+            } else {
+                if start == -far { start = end }
             }
-        } else {
-            if start == -torFar() {
-                start = end
-            }
+            edge = following
         }
-        edge = following
     }
 }
 
@@ -383,10 +411,10 @@ fn torRenderEdge(&grid nativeWords, &cells nativeWords, width i64, edge i64, sig
         toQuotient = to[0]
         toRemainder = to[1]
     }
-    var fromPixel = floorDivide(fromQuotient, 256)
-    var fromFraction = fromQuotient - fromPixel * 256
-    var toPixel = floorDivide(toQuotient, 256)
-    var toFraction = toQuotient - toPixel * 256
+    var fromPixel = fromQuotient >> 8
+    var fromFraction = fromQuotient & 255
+    var toPixel = toQuotient >> 8
+    var toFraction = toQuotient & 255
     if fromPixel == toPixel {
         torAddCell(&cells, width, fromPixel, sign * torSubrows(), sign * (fromFraction + toFraction) * torSubrows())
         return
@@ -433,35 +461,41 @@ fn torRenderEdge(&grid nativeWords, &cells nativeWords, width i64, edge i64, sig
 
 /// can_do_full_row: no edge ends inside the row and no two edges cross in it.
 fn torCanDoFullRow(&grid nativeWords, head i64, tail i64) bool {
-    var edge = torNextOf(&grid, head)
-    while edge != tail {
-        if torGet(&grid, edge, torHeight()) < torSubrows() return false
-        edge = torNextOf(&grid, edge)
-    }
-    var previousCell = -torFar()
-    edge = torNextOf(&grid, head)
-    while edge != tail {
-        var cell = torCellOf(&grid, edge)
-        const rise = torGet(&grid, edge, torRise())
-        if rise != 0 {
-            var quotient = torGet(&grid, edge, torQuotient()) + torGet(&grid, edge, torRowQuotient())
-            var remainder = torGet(&grid, edge, torRemainder()) + torGet(&grid, edge, torRowRemainder())
-            if remainder < 0 {
-                quotient -= 1
-                remainder += rise
-            }
-            if remainder >= rise {
-                quotient += 1
-                remainder -= rise
-            }
-            cell = quotient
-            if remainder >= truncDivide(rise, 2) {
-                cell += 1
-            }
+    const first = usize.From(head * torStride()) else { return false }
+    const last = usize.From(tail * torStride()) else { return false }
+    const samples = torSubrows()
+    // SAFETY: an edge is sixteen words of the grid, and the links between head and tail name edges of it.
+    unsafe {
+        const words = pointerFromAddress<*i64>(usize.From(grid.memory))
+        const links = pointerFromAddress<*usize>(usize.From(grid.memory))
+        var edge = *(links + first + 11) * 16
+        while edge != last {
+            if *(words + edge + 1) < samples return false
+            edge = *(links + edge + 11) * 16
         }
-        if cell < previousCell return false
-        previousCell = cell
-        edge = torNextOf(&grid, edge)
+        var previousCell = -torFar()
+        edge = *(links + first + 11) * 16
+        while edge != last {
+            var cell = *(words + edge + 3)
+            const rise = *(words + edge + 10)
+            if rise != 0 {
+                var quotient = *(words + edge + 4) + *(words + edge + 8)
+                var remainder = *(words + edge + 5) + *(words + edge + 9)
+                if remainder < 0 {
+                    quotient -= 1
+                    remainder += rise
+                }
+                if remainder >= rise {
+                    quotient += 1
+                    remainder -= rise
+                }
+                cell = quotient
+                if remainder >= rise >> 1 { cell += 1 }
+            }
+            if cell < previousCell return false
+            previousCell = cell
+            edge = *(links + edge + 11) * 16
+        }
     }
     true
 }
@@ -520,28 +554,65 @@ fn torFullRowDifference(&grid nativeWords, &cells nativeWords, width i64, head i
     }
 }
 
-/// blit_a8: the coverage of each pixel of the row out of 2 * 256 * 15, to eight bits.
+/// The level of 0 to 255 of an area out of 2 * 256 * 15.
+fn torLevel(area i64) f32 {
+    const level = f32.From(((area * 17 + 256) >> 9) & 255) else { 0.0 }
+    level
+}
+
+/// blit_a8: the coverage of each pixel of the row out of 2 * 256 * 15, to eight bits. Only the columns between the
+/// first and the last cell set are summed; before and after them the coverage does not change.
 fn torBlit(&cells nativeWords, width i64, &mask nativeGrid, row i64) void {
-    var cover = wordAt(&cells, width * 2) * 512
-    const left = i64.From(mask.touched[0])
-    const right = i64.From(mask.touched[2])
-    var x = left
-    while x < right {
-        cover += wordAt(&cells, x) * 512
-        const area = cover - wordAt(&cells, width + x)
-        const alpha = floorDivide(area + area * 16 + 256, 512)
-        if alpha != 0 {
-            setMaskLevel(&mask, x, row, alpha & 255)
+    const wide = usize.From(width) else { return }
+    const from = usize.From(mask.touched[0]) else { return }
+    const end = usize.From(mask.touched[2]) else { return }
+    const line = usize.From(row) else { return }
+    if end <= from return
+    // SAFETY: cells holds torCellWords words for a row of width pixels, and the row and its touched columns lie in the mask.
+    unsafe {
+        const words = pointerFromAddress<*i64>(usize.From(cells.memory))
+        const levels = pointerFromAddress<*f32>(usize.From(mask.memory)) + line * wide
+        const lowest = usize.From(*(words + wide * 2 + 1)) else { return }
+        const highest = usize.From(*(words + wide * 2 + 2)) else { return }
+        var low = lowest
+        var high = highest
+        if low < from { low = from }
+        if low > end { low = end }
+        if high > end { high = end }
+        if high < low { high = low }
+        var cover = *(words + wide * 2) * 512
+        var level = torLevel(cover)
+        var x = from
+        if level != 0.0 {
+            while x < low {
+                *(levels + x) = level
+                x += 1
+            }
         }
-        x += 1
+        x = low
+        while x < high {
+            cover += *(words + x) * 512
+            const area = cover - *(words + wide + x)
+            *(words + x) = 0
+            *(words + wide + x) = 0
+            const whole = ((area * 17 + 256) >> 9) & 255
+            if whole != 0 {
+                const shown = f32.From(whole) else { 0.0 }
+                *(levels + x) = shown
+            }
+            x += 1
+        }
+        level = torLevel(cover)
+        if level != 0.0 {
+            while x < end {
+                *(levels + x) = level
+                x += 1
+            }
+        }
+        *(words + wide * 2) = 0
+        *(words + wide * 2 + 1) = width
+        *(words + wide * 2 + 2) = 0
     }
-    var index = left
-    while index < right {
-        setWord(&cells, index, 0)
-        setWord(&cells, width + index, 0)
-        index += 1
-    }
-    setWord(&cells, width * 2, 0)
 }
 
 /// glitter_scan_converter_render over a width by height A8 surface: cairo's tor scan converter on polygon,
@@ -606,7 +677,8 @@ fn torRasterizeRule(&polygon arena<fixedEdge>, width i32, height i32, windingMas
         addWord(&placed, bucket, 1)
         edge += 1
     }
-    var cells = newNativeWords(wide * 2 + 1)
+    var cells = newNativeWords(torCellWords(wide))
+    setWord(&cells, wide * 2 + 1, wide)
     var fresh = newNativeWords(count)
     row = 0
     while row < rows {
