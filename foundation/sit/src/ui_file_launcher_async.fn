@@ -3,7 +3,7 @@ package sit
 import std.concurrent
 
 struct fileLaunchCompletion {
-    ready fn(Result<bool, LaunchError>) void
+    ready fn($Result<bool, LaunchError>) void
     work Option<Task<Result<bool, LaunchError>>>
 }
 
@@ -15,7 +15,8 @@ struct fileLaunchCompletionTable {
 var fileLaunchCallbacks fileLaunchCompletionTable = fileLaunchCompletionTable { pending = newArena<fileLaunchCompletion>() }
 
 fn startFileLaunchCompletion($work Task<Result<bool, LaunchError>>, $ready fn(Result<bool, LaunchError>) void) void {
-    var held Option<fn(Result<bool, LaunchError>) void> = .Some(ready)
+    const told = fn($outcome Result<bool, LaunchError>) void capture($ready) { ready(outcome) }
+    var held Option<fn($Result<bool, LaunchError>) void> = .Some(told)
     const token = fileLaunchCallbacks.Edit(fn(&table fileLaunchCompletionTable) u64 capture(&held) {
         const callback = replace held with .None else { panic("Missing file launch callback") }
         table.pending.add(fileLaunchCompletion { ready = callback work = .None })
@@ -40,7 +41,7 @@ fn completeFileLaunch(token u64) void {
     const fileLaunchCompletion { ready work } = found
     const worker = work else { return }
     const outcome = $worker.wait()
-    ready(outcome)
+    ready($outcome)
 }
 
 methods FileLauncher {
