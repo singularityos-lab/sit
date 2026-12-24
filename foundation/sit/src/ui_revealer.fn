@@ -720,8 +720,8 @@ fn appendProjectedGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own 
     var held = inner
     const extent = nodeExtent(&held)
     const scale = scene.scale
-    const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
-    const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
+    const left = largerWide(reals.Floor(extent[0] * scale), reals.Floor(scene.bounds[0] * scale))
+    const top = largerWide(reals.Floor(extent[1] * scale), reals.Floor(scene.bounds[1] * scale))
     const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.bounds[2] * scale))
     const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return

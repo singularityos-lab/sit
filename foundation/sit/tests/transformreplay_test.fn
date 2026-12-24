@@ -1,0 +1,54 @@
+package sit
+
+import std.bytes
+
+/// What a square of 100 around the middle of a 100 pixel window covers when it is drawn after a transform.
+fn coveredBy($transform snapOp, $square snapOp, wrapped bool) [4]f64 {
+    var ops = newArena<snapOp>()
+    discard ops.add(.Translate([50.0, 50.0]))
+    discard ops.add($transform)
+    if wrapped { discard ops.add(.PushOpacity(0.5)) }
+    discard ops.add($square)
+    if wrapped { discard ops.add(.Pop) }
+    ui.Edit(fn(&state UiState) [4]f64 capture(&ops) {
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(100, 100, 1.0)
+        replayCustomOps(&state, noWidget(), &ops, &nodes, &scene, .Unclipped, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 })
+        expect(scene.bounds[0] == 0.0 && scene.bounds[1] == 0.0 && scene.bounds[2] == 100.0 && scene.bounds[3] == 100.0)
+        nodeExtent(&nodes)
+    })
+}
+
+fn wholeWindow(extent [4]f64) bool {
+    const near = fn(value f64, wanted f64) bool { value > wanted - 0.01 && value < wanted + 0.01 }
+    near(extent[0], 0.0) && near(extent[1], 0.0) && near(extent[2], 100.0) && near(extent[3], 100.0)
+}
+
+fn inkSquare() snapOp {
+    .Color(colorOp { color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 } rect = [-50.0, -50.0, 100.0, 100.0] })
+}
+
+fn textureSquare() snapOp {
+    const texture = NewMemoryTexture(1, 1, .R8G8B8, bytes.FromText("abc"), 3)
+    .ScaledTexture(scaledTextureOp { paintable = texture.id filter = filterCode(.Best) rect = [-50.0, -50.0, 100.0, 100.0] })
+}
+
+test "a texture drawn around a moved middle keeps its left and top part" {
+    expect(wholeWindow(coveredBy($.Rotate(0.0), $textureSquare(), false)))
+}
+
+test "a turned texture is not cut" {
+    expect(wholeWindow(coveredBy($.Rotate(90.0), $textureSquare(), false)))
+    expect(wholeWindow(coveredBy($.Rotate(180.0), $textureSquare(), false)))
+}
+
+test "a moved or turned group is not cut" {
+    expect(wholeWindow(coveredBy($.Rotate(0.0), $inkSquare(), true)))
+    expect(wholeWindow(coveredBy($.Rotate(90.0), $inkSquare(), true)))
+    expect(wholeWindow(coveredBy($.Scale([1.0, 1.0]), $inkSquare(), true)))
+}
+
+test "a texture larger than the window is cut to it" {
+    const covered = coveredBy($.Scale([4.0, 4.0]), $textureSquare(), false)
+    expect(wholeWindow(covered))
+}

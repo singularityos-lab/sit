@@ -1143,6 +1143,24 @@ fn affineInverse(matrix [16]f64) Option<[16]f64> {
     .Some(inverse)
 }
 
+/// The part of the window that the space before transform can show, both relative to origin.
+fn windowBefore(window [4]f64, transform [16]f64, origin [2]i32) [4]f64 {
+    if isIdentityTransform(transform) return window
+    const inverse = affineInverse(transform) else { return window }
+    const originX = realOf(origin[0])
+    const originY = realOf(origin[1])
+    const first = projectPoint(inverse, window[0] - originX, window[1] - originY)
+    var seen = [first[0], first[1], first[0], first[1]]
+    for corner in [[window[2], window[1]], [window[2], window[3]], [window[0], window[3]]] {
+        const point = projectPoint(inverse, corner[0] - originX, corner[1] - originY)
+        seen[0] = smallerWide(seen[0], point[0])
+        seen[1] = smallerWide(seen[1], point[1])
+        seen[2] = largerWide(seen[2], point[0])
+        seen[3] = largerWide(seen[3], point[1])
+    }
+    [seen[0] + originX, seen[1] + originY, seen[2] + originX, seen[3] + originY]
+}
+
 /// The transform from the space of inner into the space of outer, both relative to the content origin.
 fn relativeTransform(inner [16]f64, outer [16]f64) [16]f64 {
     const inverse = affineInverse(outer) else { return transformIdentity() }
@@ -1193,13 +1211,14 @@ fn emitReplayed(&frames arena<replayFrame>, &scene snapshotScene, $nodes own are
 }
 
 /// Closes the innermost frame: its effect applied in its own space, then the result placed into its parent.
-fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, origin [2]i32) [16]f64 {
+fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, window [4]f64, origin [2]i32) [16]f64 {
     const last = frames.len() - 1
     const taken = frames.take(last) else { return transformIdentity() }
     frames.truncate(last)
     var frame = taken
     var content = replace frame.nodes with newArena<GpuNode>()
     var wrapped = newArena<GpuNode>()
+    scene.bounds = windowBefore(window, frame.matrix, origin)
     if frame.kind == replayMask() {
         var maskNodes = replace frame.maskNodes with newArena<GpuNode>()
         appendMaskGroupPair(&wrapped, &scene, $maskNodes, $content, frame.maskMode)
@@ -1289,8 +1308,8 @@ fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes o
         if emptyMask return
     }
     const scale = scene.scale
-    const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
-    const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
+    const left = largerWide(reals.Floor(extent[0] * scale), reals.Floor(scene.bounds[0] * scale))
+    const top = largerWide(reals.Floor(extent[1] * scale), reals.Floor(scene.bounds[1] * scale))
     const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.bounds[2] * scale))
     const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
@@ -1322,10 +1341,12 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
     pushReplayFrame(&frames, replayRoot(), transformIdentity(), 1.0, .Unclipped, identityColorMatrix())
     var saved = newArena<[16]f64>()
     var current = start
+    const window = scene.bounds
     var index u64 = 0
     while index < ops.len() {
         const op = visitArena<snapOp, snapOp>(&ops, index, fn(value snapOp) snapOp { value })
         index += 1
+        scene.bounds = windowBefore(window, current, origin)
         match op {
             Save: { discard saved.add(current) }
             Restore: {
@@ -1361,7 +1382,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                     if maskPhase {
                         current = topMatrix
                     } else {
-                        current = popReplayFrame(&frames, &scene, origin)
+                        current = popReplayFrame(&frames, &scene, window, origin)
                     }
                 }
             }
@@ -1387,6 +1408,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Glass(shape): {
+                scene.bounds = window
                 var piece = newArena<GpuNode>()
                 var usedCapture = false
                 if translationOnlyTransform(current) {
@@ -1477,8 +1499,9 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
         }
     }
     while frames.len() > 1 {
-        discard popReplayFrame(&frames, &scene, origin)
+        discard popReplayFrame(&frames, &scene, window, origin)
     }
+    scene.bounds = window
     const rootFrame = frames.take(0) else { return }
     var root = rootFrame
     var content = replace root.nodes with newArena<GpuNode>()

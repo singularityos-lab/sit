@@ -492,8 +492,8 @@ fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes arena<GpuNode>, 
     if record.pixels == noIndex() return
     const scale = scene.scale
     const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
-    const left = largerWide(reals.Floor(bounds[0]), 0.0)
-    const top = largerWide(reals.Floor(bounds[1]), 0.0)
+    const left = largerWide(reals.Floor(bounds[0]), reals.Floor(scene.bounds[0] * scale))
+    const top = largerWide(reals.Floor(bounds[1]), reals.Floor(scene.bounds[1] * scale))
     const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.bounds[2] * scale))
     const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
