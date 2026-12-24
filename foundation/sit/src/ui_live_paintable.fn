@@ -110,6 +110,12 @@ fn NewLivePaintable() LivePaintable {
     LivePaintable { id = id thread = currentUiThread() }
 }
 
+/// Keeps a paintable, such as the one of a snapshot, while the application may show it again; ReleasePaintable gives it back.
+fn HoldPaintable(paintable IsPaintable) void {
+    const id = paintable.PaintableId()
+    ui.Edit(fn(&state UiState) void capture(id) { markExternal(&state, id) })
+}
+
 /// Gives a paintable the application created back to the toolkit: it goes away with the last widget or paintable
 /// that shows it, at once when none does. The handle must not be used to show it again.
 fn ReleasePaintable(paintable IsPaintable) void {

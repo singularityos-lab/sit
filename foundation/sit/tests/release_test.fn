@@ -1,0 +1,111 @@
+package sit
+
+struct endedCount {
+    ended u64
+}
+
+@threadlocal
+var endedWidgets endedCount = endedCount { ended = 0 }
+
+fn endedSoFar() u64 {
+    endedWidgets.Edit(fn(&held endedCount) u64 { held.ended })
+}
+
+fn countedLabel(name String) Label {
+    const label = NewLabel(name)
+    discard label.OnDestroy(fn() void {
+        endedWidgets.Edit(fn(&held endedCount) void { held.ended += 1 })
+    })
+    label
+}
+
+fn emptyBox(box Box) void {
+    while true {
+        const child = box.GetFirstChild() else { return }
+        box.Remove(child)
+    }
+}
+
+fn isLive(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) { liveSlot(&state, id).IsSome() })
+}
+
+test "the children taken out of a box end at the next turn" {
+    const start = endedSoFar()
+    const box = NewBox(.Vertical, 0)
+    const inner = NewBox(.Vertical, 0)
+    const label = countedLabel("inner")
+    inner.Append(label)
+    box.Append(inner)
+    box.Append(countedLabel("second"))
+    ReleaseChildren(box)
+    emptyBox(box)
+    expect(isLive(label.Id()))
+    discard dispatchTimeouts()
+    expect(!isLive(label.Id()) && !isLive(inner.Id()))
+    expect(endedSoFar() == start + 2)
+    expect(isLive(box.Id()))
+}
+
+test "a child that has a parent again stays" {
+    const start = endedSoFar()
+    const box = NewBox(.Vertical, 0)
+    const kept = countedLabel("kept")
+    box.Append(kept)
+    box.Append(countedLabel("gone"))
+    ReleaseChildren(box)
+    emptyBox(box)
+    box.Append(kept)
+    discard dispatchTimeouts()
+    expect(isLive(kept.Id()))
+    expect(endedSoFar() == start + 1)
+    ReleaseWidget(kept)
+    discard dispatchTimeouts()
+    expect(isLive(kept.Id()))
+    box.Remove(kept)
+    ReleaseWidget(kept)
+    ReleaseWidget(kept)
+    discard dispatchTimeouts()
+    expect(!isLive(kept.Id()))
+    expect(endedSoFar() == start + 2)
+}
+
+test "rebuilding a list many times keeps the number of widgets" {
+    const box = NewBox(.Vertical, 0)
+    var most u32 = 0
+    var round = 0
+    while round < 200 {
+        ReleaseChildren(box)
+        emptyBox(box)
+        var row = 0
+        while row < 10 {
+            const label = NewLabel("row")
+            if label.Id().Slot > most && round < 3 { most = label.Id().Slot }
+            expect(label.Id().Slot <= most || round < 3)
+            box.Append(label)
+            row += 1
+        }
+        discard dispatchTimeouts()
+        round += 1
+    }
+}
+
+test "a held picture of a snapshot outlives the widget that shows it" {
+    const taken = fn(held bool) bool {
+        const snapshot = NewSnapshot()
+        snapshot.AppendColor(Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }, 0.0, 0.0, 8.0, 8.0)
+        const picture = snapshot.ToPaintable(8.0, 8.0)
+        if held { HoldPaintable(picture) }
+        const id = picture.PaintableId()
+        const shown = NewPictureForPaintable(picture)
+        shown.UnsetPaintable()
+        const alive = ui.Edit(fn(&state UiState) bool capture(id) { paintableRecordOf(&state, id).IsSome() })
+        if held {
+            ReleasePaintable(picture)
+            expect(ui.Edit(fn(&state UiState) bool capture(id) { paintableRecordOf(&state, id).IsNone() }))
+        }
+        alive
+    }
+    expect(!taken(false))
+    expect(taken(true))
+}

@@ -15,13 +15,44 @@ fn Unparent(widget Widget) void {
 /// The last g_object_unref of a widget taken out of its parent: at the next turn of the loop the widget and its children
 /// end, ::destroy runs and their handlers go, unless the widget has a parent again by then.
 fn ReleaseWidget(widget Widget) void {
-    const id = widget.Id()
-    discard AddIdle(0, fn() bool capture(id) {
-        widgetDo(id, fn(&state UiState, slot u32) void {
-            if widgetLink(&state, slot, 0) == noWidget() { destroyWidget(&state, slot) }
-        })
+    releaseLater(widget.Id())
+}
+
+/// ReleaseWidget for every child widget has now. Called before a container is emptied, it ends the children nothing
+/// took over by the next turn of the loop.
+fn ReleaseChildren(widget Widget) void {
+    var next = widget.GetFirstChild()
+    while true {
+        const child = next else { return }
+        releaseLater(child.Id())
+        next = child.GetNextSibling()
+    }
+}
+
+fn releaseLater(id WidgetId) void {
+    const first = ui.Edit(fn(&state UiState) bool capture(id) {
+        discard state.released.add(id)
+        state.released.len() == 1
+    })
+    if !first return
+    discard AddIdle(PriorityDefault(), fn() bool {
+        endReleased()
         false
     })
+}
+
+fn endReleased() void {
+    ui.Edit(fn(&state UiState) void {
+        var given = replace state.released with newArena<WidgetId>()
+        var index u64 = 0
+        while index < given.len() {
+            const id = visitArena<WidgetId, WidgetId>(&given, index, fn(item WidgetId) WidgetId { item })
+            index += 1
+            const slot = liveSlot(&state, id) else { continue }
+            if widgetLink(&state, slot, 0) == noWidget() { destroyWidget(&state, slot) }
+        }
+    })
+    flushStateChanges()
 }
 
 fn SetParent(widget Widget, parent Widget) void {

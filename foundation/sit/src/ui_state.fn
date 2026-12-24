@@ -91,6 +91,8 @@ struct UiState {
     stateChanges own arena<stateChange>
     focusCrossings own arena<queuedCrossing>
     destroyed own arena<WidgetId>
+    // Widgets given up while the loop turns; the next turn ends those without a parent.
+    released own arena<WidgetId>
     notifies own arena<pendingNotify>
     transients own arena<transientLink>
     windowGroupSequence u64
@@ -210,6 +212,7 @@ fn newUiState() UiState {
         stateChanges = newArena<stateChange>()
         focusCrossings = newArena<queuedCrossing>()
         destroyed = newArena<WidgetId>()
+        released = newArena<WidgetId>()
         notifies = newArena<pendingNotify>()
         transients = newArena<transientLink>()
         windowGroupSequence = 0
