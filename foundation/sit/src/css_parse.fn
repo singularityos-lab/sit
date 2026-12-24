@@ -85,6 +85,7 @@ struct cssRule {
 
 struct cssColorDefinition {
     name String
+    priority u32
     value own arena<cssToken>
 }
 
@@ -910,7 +911,7 @@ fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet) void {
             parser.advance()
         }
         if parser.skip > 0 return
-        discard sheet.colors.add(cssColorDefinition { name = color value = value })
+        discard sheet.colors.add(cssColorDefinition { name = color priority = parser.priority value = value })
         return
     }
     if name == "import" {

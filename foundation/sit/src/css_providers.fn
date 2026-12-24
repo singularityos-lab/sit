@@ -343,7 +343,7 @@ fn reloadProvider(slot u32, source String, base String, origin String) void {
             return
         }
         if providerInCascades(&state, slot) {
-            rebuildStyleCascades(&state)
+            rebuildCascadesOf(&state, slot)
             restyleAll(&state)
         }
     })
@@ -386,18 +386,25 @@ fn sheetOfProviders(&state UiState, &order arena<u64>) cssSheet {
     var rank u64 = 0
     while rank < order.len() {
         const slot = visitArena<u64, u64>(&order, rank, fn(value u64) u64 { value })
-        const taken = state.providers.take(slot) else {
-            rank += 1
-            continue
-        }
-        const source = text.Copy(taken.source)
-        const base = text.Copy(taken.base)
-        const origin = text.Copy(taken.origin)
-        const features = cssFeaturesFor(taken.colorScheme, taken.contrast, taken.motion)
-        state.providers.restore(slot, $taken)
-        const level = u32.From(rank + 1) else { 4294967295 }
-        parseNamedCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base, origin)
         rank += 1
+        parseProviderInto(&state, slot, &sheet, &ruleOrder, cssLevel(rank, 0))
     }
     sheet
+}
+
+/// The level of the rules of the provider at rank among those of the display, or of the widget provider at place
+/// between it and the next.
+fn cssLevel(rank u64, place u64) u32 {
+    const level = u32.From(rank * 4096 + place) else { return 4294967295 }
+    level
+}
+
+fn parseProviderInto(&state UiState, slot u64, &sheet cssSheet, &ruleOrder u32, level u32) void {
+    const taken = state.providers.take(slot) else { return }
+    const source = text.Copy(taken.source)
+    const base = text.Copy(taken.base)
+    const origin = text.Copy(taken.origin)
+    const features = cssFeaturesFor(taken.colorScheme, taken.contrast, taken.motion)
+    state.providers.restore(slot, $taken)
+    parseNamedCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base, origin)
 }
