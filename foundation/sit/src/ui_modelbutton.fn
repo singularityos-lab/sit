@@ -148,6 +148,9 @@ fn widgetSetVisibleIn(&state UiState, slot u32, visible bool) void {
     if !changed return
     queueNotifyIn(&state, slot, "visible")
     const parent = widgetLink(&state, slot, 0)
+    if parent != noWidget() && expandReachesParent(&state, slot) {
+        forgetExpand(&state, parent)
+    }
     if visible {
         queueResize(&state, parent)
         setCssVisible(&state.css, css, true)

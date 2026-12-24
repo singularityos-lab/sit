@@ -1,0 +1,27 @@
+package sit
+
+test "a box follows the expand of the children that come and go" {
+    const box = NewBox(.Horizontal, 0)
+    const child = NewLabel("text")
+    child.SetHexpand(true)
+    expect(!box.ComputeExpand(.Horizontal))
+    box.Append(child)
+    expect(box.ComputeExpand(.Horizontal))
+    box.Remove(child)
+    expect(!box.ComputeExpand(.Horizontal))
+}
+
+test "a box follows the expand of the children shown and hidden" {
+    const outer = NewBox(.Vertical, 0)
+    const inner = NewBox(.Horizontal, 0)
+    const child = NewLabel("text")
+    child.SetHexpand(true)
+    child.SetVisible(false)
+    inner.Append(child)
+    outer.Append(inner)
+    expect(!outer.ComputeExpand(.Horizontal))
+    child.SetVisible(true)
+    expect(outer.ComputeExpand(.Horizontal))
+    child.SetVisible(false)
+    expect(!outer.ComputeExpand(.Horizontal))
+}

@@ -1766,15 +1766,27 @@ fn propagateInsensitive(&state UiState, slot u32, parentInsensitive bool) void {
 
 /// Marks the computed expand of slot and its ancestors stale, as gtk_widget_queue_compute_expand does.
 fn invalidateExpand(&state UiState, slot u32) void {
+    forgetExpand(&state, slot)
+    queueResize(&state, slot)
+}
+
+/// Marks the computed expand of slot and its ancestors stale, for callers that queue the resize themselves.
+fn forgetExpand(&state UiState, slot u32) void {
     var current = slot
     while current != noWidget() {
-        var node = takeWidget(&state, current)
-        node.expandValid = false
-        const parent = node.parent
-        restoreWidget(&state, current, $node)
-        current = parent
+        const valid = readWidget<bool>(&state, current, fn(node widgetNode) bool { node.expandValid })
+        if valid {
+            var node = takeWidget(&state, current)
+            node.expandValid = false
+            restoreWidget(&state, current, $node)
+        }
+        current = widgetLink(&state, current, 0)
     }
-    queueResize(&state, slot)
+}
+
+/// Whether showing, hiding, adding or removing slot can change what its parent computes for its own expand.
+fn expandReachesParent(&state UiState, slot u32) bool {
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { !node.expandValid || node.computedHexpand || node.computedVexpand })
 }
 
 /// gtk_widget_compute_expand: an explicit setting wins, otherwise any visible child that expands.

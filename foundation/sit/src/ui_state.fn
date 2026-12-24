@@ -493,6 +493,9 @@ fn detachWidget(&state UiState, slot u32) void {
     if widgetVisibleIn(&state, slot) && widgetVisibleIn(&state, parent) {
         queueResize(&state, parent)
     }
+    if widgetVisibleIn(&state, slot) && expandReachesParent(&state, slot) {
+        forgetExpand(&state, parent)
+    }
     if isPopoverSlot(&state, slot) {
         popoverUntrackParent(&state, slot)
     }
@@ -618,6 +621,9 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     invalidateChildrenStyle(&state, parent)
     if widgetVisibleIn(&state, parent) && widgetVisibleIn(&state, slot) {
         queueResize(&state, parent)
+    }
+    if widgetVisibleIn(&state, slot) && expandReachesParent(&state, slot) {
+        forgetExpand(&state, parent)
     }
     inheritParentState(&state, slot)
     updateParentMuxer(&state, slot)
