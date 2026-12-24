@@ -1,0 +1,13 @@
+package sit
+
+test "tags without a name can be made again and again" {
+    const buffer = NewTextBuffer(.None)
+    buffer.SetText("one two", -1)
+    const first = buffer.CreateTag("")
+    const second = buffer.CreateTag("")
+    TextBufferApplyTag(buffer, first, TextBufferIterAtOffset(buffer, 0), TextBufferIterAtOffset(buffer, 3))
+    TextBufferApplyTag(buffer, second, TextBufferIterAtOffset(buffer, 4), TextBufferIterAtOffset(buffer, 7))
+    expect(buffer.GetTagTable().GetSize() == 2)
+    expect(textIterTagsArena(TextBufferIterAtOffset(buffer, 1)).len() == 1)
+    expect(textIterTagsArena(TextBufferIterAtOffset(buffer, 5)).len() == 1)
+}

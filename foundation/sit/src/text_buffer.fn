@@ -2318,9 +2318,9 @@ struct TextBuffer {
         bufferSetText(self.handle(), value)
     }
 
-    /// gtk_text_buffer_create_tag: a tag added to the buffer's table.
+    /// gtk_text_buffer_create_tag: a tag added to the buffer's table, without a name when it is empty.
     fn CreateTag(self, name String) TextTag {
-        const tag = NewTextTag(name)
+        const tag = if name == "" { NewAnonymousTextTag() } else { NewTextTag(name) }
         discard self.GetTagTable().Add(tag)
         tag
     }
