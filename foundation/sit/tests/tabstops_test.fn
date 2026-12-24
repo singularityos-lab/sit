@@ -1,0 +1,38 @@
+package sit
+
+fn tabLayout(value String, alignment TabStopAlignment, position i32, width i32) TypesetLayout {
+    var layout = NewTypesetLayout(false)
+    layout.SetText(value)
+    layout.AddTab(alignment, position * 1024, 46)
+    if width > 0 { layout.SetWidth(width * 1024) }
+    layout
+}
+
+test "text after a right stop ends at the stop" {
+    var layout = tabLayout("a\t12", .Right, 200, 0)
+    expect(layout.LineCount() == 1)
+    expect(layout.LineExtents(0).Logical.Width == 200 * 1024)
+}
+
+test "text that fits before a right stop past the edge stays on its line" {
+    var layout = tabLayout("a week\t12", .Right, 200, 140)
+    expect(layout.LineCount() == 1)
+    expect(layout.LineExtents(0).Logical.Width == 200 * 1024)
+}
+
+test "text after a left stop past the edge goes to the next line" {
+    var layout = tabLayout("a\tb", .Left, 200, 140)
+    expect(layout.LineCount() == 2)
+}
+
+test "a centre stop is in the middle of its text" {
+    var layout = tabLayout("a\tbbbb", .Center, 100, 0)
+    const sum = layout.IndexToX(0, 2, false) + layout.IndexToX(0, 6, false)
+    expect(sum > 2 * 100 * 1024 - 16 && sum < 2 * 100 * 1024 + 16)
+}
+
+test "the text of the next line does not narrow a tab" {
+    var layout = tabLayout("a\tb\nlonger words", .Right, 100, 120)
+    expect(layout.LineCount() == 2)
+    expect(layout.LineExtents(0).Logical.Width == 100 * 1024)
+}

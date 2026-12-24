@@ -961,8 +961,8 @@ fn tvShapeAnchor(&state UiState, &record textBufferRecord, slot u32, &display tv
 }
 
 /// The tab stop pango places after x: the single stop repeats; default stops are eight spaces apart.
-fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64, index u64) i64 {
-    if display.tabs.len() != 0 return labelTabAdvance(&display, x, index)
+fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64, index u64, last u64) i64 {
+    if display.tabs.len() != 0 return labelTabAdvance(&display, x, index, last)
     const firstStyle = tvStyleAt(&display.styles, 0)
     var stop = tvUnits(para.tabWidth)
     var minimum i64 = 1
@@ -1158,6 +1158,8 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
         return count
     }
     var used i64 = 0
+    var placed i64 = 0
+    var room = labelTab { position = 0 alignment = 0 decimal = 0 }
     var lastBreak = start
     var lastChar = start
     var overflow = false
@@ -1165,7 +1167,14 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
     while index < count {
         var cluster = tvClusterAt(&display.clusters, index)
         if cluster.tab {
-            cluster.advance = tvTabAdvance(&display, para, used, index)
+            room.alignment = 0
+            if display.tabs.len() != 0 { room = labelTabAfter(&display, placed) }
+            cluster.advance = tvTabAdvance(&display, para, placed, index, index + 1)
+        } else {
+            const taken = labelTabTaken(&display, room, cluster)
+            if labelTabDecimal(&display, room, cluster) { room.alignment = 0 }
+            room.position -= taken
+            cluster.advance -= taken
         }
         if (overflow || (!cluster.space && used + cluster.advance > limit)) && index > start {
             match para.wrapMode {
@@ -1189,6 +1198,8 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
             }
         }
         used += cluster.advance
+        placed += cluster.advance
+        if cluster.tab && used > limit { used = limit }
         index += 1
         const after = tvClusterAt(&display.clusters, index - 1)
         if after.mandatoryBreak return index
@@ -1217,7 +1228,7 @@ fn tvLineFrom(&display tvDisplay, para tvAttrs, from u64, to u64, wrappedHere bo
     while index < to {
         var cluster = tvClusterAt(&display.clusters, index)
         if cluster.tab {
-            cluster.advance = tvTabAdvance(&display, para, x, index)
+            cluster.advance = tvTabAdvance(&display, para, x, index, to)
         }
         if wrappedHere && index + 1 == to {
             const hyphen = cluster.hyphen
