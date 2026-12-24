@@ -352,6 +352,8 @@ fn tvDefaultAttrs(&state UiState, slot u32, params tvLayoutParams) tvAttrs {
             pgBg = transparentRgba()
             pgBgSet = false
             tabWidth = params.tabWidth
+            lineHeight = if css.lineHeightAbsolute { 0.0 } else { css.lineHeight }
+            lineHeightUnits = if css.lineHeightAbsolute { reals.Whole(css.lineHeight * 1024.0) } else { 0 }
         }
     })
 }
@@ -474,6 +476,10 @@ fn tvFillFromTags(&state UiState, base tvAttrs, &tags arena<u32>) tvAttrs {
         if (mask & tagPropLetterSpacing()) != 0 {
             attrs.letterSpacing = i64.From(props.letterSpacing)
         }
+        if (mask & tagPropLineHeight()) != 0 {
+            attrs.lineHeight = props.lineHeight
+            attrs.lineHeightUnits = 0
+        }
     }
     attrs.leftMargin += leftAccumulated
     attrs.rightMargin += rightAccumulated
@@ -537,7 +543,9 @@ fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     const chosen = tvFamilyOf(&state, attrs, family)
     const features = tvFeaturesOf(&state, slot, attrs)
     const index = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, features)
-    textRunStyle(&state, attrs, index, true)
+    var style = textRunStyle(&state, attrs, index, true)
+    layoutLineHeight(&style, attrs.lineHeight, attrs.lineHeightUnits)
+    style
 }
 
 fn textRunStyle(&state UiState, attrs tvAttrs, faceIndex u64, measureChars bool) tvStyle {

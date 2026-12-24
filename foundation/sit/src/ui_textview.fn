@@ -51,12 +51,14 @@ struct TextLineAt {
     Top i32
 }
 
-/// An AnchoredChild: a child widget placed at a child anchor, with its offsets from the layout.
+/// An AnchoredChild: a child widget placed at a child anchor, with its offsets from the layout and the size it had there.
 struct tvAnchored {
     widget WidgetId
     anchor u64
     fromTop i32
     fromLeft i32
+    width i32 = -1
+    height i32 = -1
 }
 
 /// The layout of a text view and its anchored children, kept in the text store.
@@ -411,6 +413,7 @@ fn tvEnsureValid(&state UiState, slot u32) void {
             record.layout = emptyTextViewLayout()
         }
         tvPlaceAnchored(&state, &record)
+        discard tvAnchoredSizes(&state, &record.anchored, true)
     } else {
         if tv.hasBuffer && textBufferLive(&state, tv.buffer.index, tv.buffer.generation) {
             tvLayoutRefreshCursors(&state, &record.layout, tv.buffer, params)
@@ -468,6 +471,39 @@ fn tvPlaceAnchored(&state UiState, &record textViewRecord) void {
         record.layout.displays.restore(index, $display)
         index += 1
     }
+}
+
+/// Whether an anchored child asks for another size than the one in the layout; keep stores the sizes it asks for now.
+fn tvAnchoredSizes(&state UiState, &anchored arena<tvAnchored>, keep bool) bool {
+    var changed = false
+    var index u64 = 0
+    while index < anchored.len() {
+        const taken = anchored.take(index) else { break }
+        var child = taken
+        match liveSlot(&state, child.widget) {
+            None: {}
+            Some(childSlot): {
+                const size = widgetPreferredSize(&state, childSlot)
+                if child.width != size[0] || child.height != size[1] { changed = true }
+                if keep {
+                    child.width = size[0]
+                    child.height = size[1]
+                }
+            }
+        }
+        anchored.restore(index, child)
+        index += 1
+    }
+    changed
+}
+
+/// gtk_text_child_anchor_queue_resize: the text is laid out again once an anchored child asks for another size.
+fn tvAnchoredResized(&state UiState, slot u32) void {
+    const index = tvOf(&state, slot).record
+    var record = takeViewRecord(&state, index)
+    const changed = record.anchored.len() > 0 && tvAnchoredSizes(&state, &record.anchored, false)
+    restoreViewRecord(&state, index, $record)
+    if changed { textViewInvalidate(&state, slot) }
 }
 
 /// gtk_anchored_child_allocated: the offsets of the children registered at anchor.

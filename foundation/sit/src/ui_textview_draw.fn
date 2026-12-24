@@ -399,6 +399,7 @@ fn textViewAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i3
         allocateWidget(&state, child, x, y, rect[0], rect[1], rect[2], rect[3], -1)
     }
     tvUpdateLayoutWidth(&state, slot)
+    tvAnchoredResized(&state, slot)
     tvFlushFirstValidate(&state, slot)
     tvAllocateAnchored(&state, slot, x, y)
 }

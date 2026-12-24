@@ -322,18 +322,13 @@ fn cssTextStyled(&state UiState, slot u32) bool {
     })
 }
 
-/// Adds the line height and the letter case of the style of slot to attrs.
+/// Adds the letter case of the style of slot to attrs.
 fn cssTextAttrs(&state UiState, slot u32, attrs tvAttrs) tvAttrs {
     withStyle<tvAttrs>(&state, slot, fn(&css cssStyle) tvAttrs capture(attrs) {
         var styled = attrs
         styled.transform = css.textTransform
         if css.textTransform == 1 { styled.transform = 2 }
         if css.textTransform == 2 { styled.transform = 1 }
-        if css.lineHeightAbsolute {
-            styled.lineHeightUnits = reals.Whole(css.lineHeight * 1024.0)
-        } else {
-            styled.lineHeight = css.lineHeight
-        }
         styled
     })
 }
