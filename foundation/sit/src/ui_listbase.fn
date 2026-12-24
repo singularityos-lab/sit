@@ -1161,8 +1161,8 @@ fn listBaseUpdateAdjustments(&state UiState, slot u32, width i32, height i32) vo
                 if value.anchorSideAlong == packEnd() {
                     valueAlong += area[3]
                 }
-                valueAcross -= wholeInt(value.anchorAlignAcross * realOf(pageAcross))
-                valueAlong -= wholeInt(value.anchorAlignAlong * realOf(pageAlong))
+                valueAcross = wholeInt(realOf(valueAcross) - value.anchorAlignAcross * realOf(pageAcross))
+                valueAlong = wholeInt(realOf(valueAlong) - value.anchorAlignAlong * realOf(pageAlong))
             }
             None: {}
         }
