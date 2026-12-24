@@ -46,6 +46,7 @@ struct tvAttrs {
     lineHeightUnits i64 = 0
     /// 1 is uppercase, 2 lowercase, 3 capitalize.
     transform u8 = 0
+    fallback bool = true
 }
 
 /// The view fields the layout reads: the layout's default style, screen width and cursor settings.
@@ -153,6 +154,8 @@ struct tvDisplay {
     visible own arena<bool>
     clusters own arena<tvCluster>
     styles own arena<tvStyle>
+    /// The fonts of the styles, in the same order; only text views keep them here.
+    fonts own arena<layoutFont>
     lines own arena<tvLine>
     cursors own arena<tvCursor>
     top i32
@@ -406,6 +409,9 @@ fn tvFillFromTags(&state UiState, base tvAttrs, &tags arena<u32>) tvAttrs {
         }
         if (mask & tagPropFontFeatures()) != 0 {
             attrs.featuresTag = tag
+        }
+        if (mask & tagPropFallback()) != 0 {
+            attrs.fallback = props.fallback
         }
         if (mask & tagPropSize()) != 0 {
             attrs.size = tvPointsToPixels(&state, props.size)
@@ -831,9 +837,21 @@ fn tvSetParaValues(&display tvDisplay, style tvAttrs, params tvLayoutParams, lay
     display.pgBgSet = style.pgBgSet
 }
 
-/// pango_layout_set_text with the attributes of each run: every run shaped with its own face; anchors become shapes.
+/// The font of tvStyleOf, from which the fonts for the characters it lacks are looked up.
+fn tvFontOf(&state UiState, slot u32, attrs tvAttrs, family String) layoutFont {
+    layoutFont {
+        gravity = 0 separate = false transform = 0 show = 0 stretch = 100 language = ""
+        family = tvFamilyOf(&state, attrs, family) features = tvFeaturesOf(&state, slot, attrs)
+        weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
+    }
+}
+
+/// pango_layout_set_text with the attributes of each run: every run shaped with its own font and those it falls back
+/// to; anchors become shapes.
 fn tvShapeDisplay(&state UiState, &record textBufferRecord, slot u32, &display tvDisplay, &runAttrs arena<tvAttrs>, &charRun arena<u32>, family String) void {
     const total = text.ByteLen(display.layoutText)
+    var fonts = newArena<layoutFont>()
+    var levels = newArena<u8>()
     var styleOfRun = newArena<u32>()
     var index u64 = 0
     while index < runAttrs.len() {
@@ -851,11 +869,12 @@ fn tvShapeDisplay(&state UiState, &record textBufferRecord, slot u32, &display t
             runEndByte += runStep
             runEndChar += 1
         }
+        const attrs = visitArena<tvAttrs, tvAttrs>(&runAttrs, u64.From(run), fn(item tvAttrs) tvAttrs { item })
         var styleIndex = tvU32At(&styleOfRun, u64.From(run))
         if styleIndex == noWidget() {
-            const attrs = visitArena<tvAttrs, tvAttrs>(&runAttrs, u64.From(run), fn(item tvAttrs) tvAttrs { item })
             styleIndex = tvU32OfWide(display.styles.len())
             discard display.styles.add(tvStyleOf(&state, slot, attrs, family))
+            discard fonts.add(tvFontOf(&state, slot, attrs, family))
             discard styleOfRun.take(u64.From(run))
             styleOfRun.restore(u64.From(run), styleIndex)
         }
@@ -868,7 +887,7 @@ fn tvShapeDisplay(&state UiState, &record textBufferRecord, slot u32, &display t
                 stop += stopStep
             }
             if stop > segment {
-                tvShapeText(&state, &display, style, styleIndex, segment, stop)
+                shapeFontRuns(&state, &fonts, &display, &levels, attrs.fallback, 0, styleIndex, attrs, segment, stop)
             }
             if stop < runEndByte {
                 const length = utf8SequenceLength(utf8Byte(display.layoutText, stop))
@@ -882,6 +901,7 @@ fn tvShapeDisplay(&state UiState, &record textBufferRecord, slot u32, &display t
         byte = runEndByte
         charIndex = runEndChar
     }
+    display.fonts = $fonts
 }
 
 /// The paragraph character whose layout byte is byte.

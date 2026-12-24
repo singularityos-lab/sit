@@ -1,0 +1,63 @@
+package sit
+
+/// Shapes one line of a text view with the font of the interface and gives its display.
+fn fallbackLine(value String, fallback bool, wrapAt i32) tvDisplay {
+    ui.Edit(fn(&state UiState) tvDisplay capture(value, fallback, wrapAt) {
+        const spec = layoutSpec {
+            value = value markup = false font = ParseFontDescription("Inter 12") width = -1 wrap = .WordChar
+            ellipsize = .None alignment = .Left attributes = NewAttrList()
+        }
+        var attrs = canvasBaseAttrs(spec)
+        attrs.fallback = fallback
+        var display = newParagraphDisplay(0, 0, 0)
+        display.layoutText = value
+        const face = faceIndexForFont(&state, "Inter", attrs.weight, attrs.fontStyle, attrs.size, "")
+        discard display.styles.add(textRunStyle(&state, attrs, face, true))
+        var fonts = newArena<layoutFont>()
+        discard fonts.add(layoutFont {
+            gravity = 0 separate = false transform = 0 show = 0 stretch = 100 language = ""
+            family = "Inter" features = "" weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size
+        })
+        var levels = newArena<u8>()
+        shapeFontRuns(&state, &fonts, &display, &levels, fallback, 0, 0, attrs, 0, text.ByteLen(value))
+        display.fonts = $fonts
+        if wrapAt > 0 {
+            display.wrapped = true
+            display.totalWidth = wrapAt
+        }
+        tvBreakLines(&display, attrs)
+        display
+    })
+}
+
+test "plain text of a text view keeps its own font" {
+    var display = fallbackLine("ab cd", true, 0)
+    expect(display.styles.len() == 1 && display.fonts.len() == 1 && display.clusters.len() == 5)
+}
+
+test "a character the font lacks is drawn with another font or as its code box" {
+    var display = fallbackLine("ab▭cd", true, 0)
+    expect(display.clusters.len() == 5 && display.fonts.len() == display.styles.len())
+    const symbol = tvClusterAt(&display.clusters, 2)
+    expect(symbol.style != 0 || symbol.missing == 0x25ad || display.styles.len() == 1)
+    expect(symbol.advance > 0)
+    expect(tvClusterAt(&display.clusters, 3).style == 0 && tvClusterAt(&display.clusters, 4).style == 0)
+}
+
+test "a character no font has becomes a code box in the middle of the line" {
+    var display = fallbackLine("ab􏿽cd", true, 0)
+    const box = tvClusterAt(&display.clusters, 2)
+    expect(box.missing == 0x10fffd && box.advance > 0 && box.missingHeight > 0)
+    const after = tvClusterAt(&display.clusters, 3)
+    expect(after.missing == 0 && after.start == box.end && after.x == box.x + box.advance)
+}
+
+test "text without fallback stays with its own font" {
+    var display = fallbackLine("ab▭cd", false, 0)
+    expect(display.styles.len() == 1)
+}
+
+test "a line with a code box wraps like any other" {
+    var display = fallbackLine("ab 􏿽􏿽 cd", true, 30)
+    expect(display.lines.len() > 1)
+}
