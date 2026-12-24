@@ -1,0 +1,34 @@
+package sit.gio
+
+import std.text
+import texts
+
+fn linkForTest(target String, path String) bool {
+    const targetText = texts.NewCText(target)
+    const pathText = texts.NewCText(path)
+    var code i32 = 0
+    // SAFETY: both texts live across the call.
+    unsafe { code = fileCopySymlinkNative(targetText.Pointer(), pathText.Pointer()) }
+    code == 0
+}
+
+test "A folder reached through a link is a folder" {
+    const base = text.Copy(GetTmpDir() + "/sit-gio-filekind")
+    const link = base + "/link"
+    discard Rmdir(base + "/real/below/inner")
+    discard Rmdir(base + "/real/below")
+    discard Rmdir(base + "/real")
+    discard Unlink(link)
+    expect(MkdirWithParents(base + "/real", 448) == 0)
+    expect(linkForTest("real", link))
+    expect(FileTest(link, FileTestIsDir()))
+    expect(FileTest(link, FileTestIsSymlink()))
+    expect(!FileTest(link, FileTestIsRegular()))
+    expect(MkdirWithParents(link + "/below/inner", 448) == 0)
+    expect(FileTest(base + "/real/below/inner", FileTestIsDir()))
+    expect(Rmdir(base + "/real/below/inner") == 0)
+    expect(Rmdir(base + "/real/below") == 0)
+    expect(Unlink(link) == 0)
+    expect(Rmdir(base + "/real") == 0)
+    expect(Rmdir(base) == 0)
+}

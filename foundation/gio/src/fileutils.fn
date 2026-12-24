@@ -49,10 +49,7 @@ fn fileErrno() i32 {
 }
 
 fn fileMode(path String) Option<u32> {
-    const descriptor = linux.OpenToInspect(path) else { return .None }
-    const facts = linux.DescriptorStatus(descriptor)
-    linux.CloseDescriptor(descriptor)
-    const found = facts else { return .None }
+    const found = Stat(path) else { return .None }
     .Some(found.Mode)
 }
 
