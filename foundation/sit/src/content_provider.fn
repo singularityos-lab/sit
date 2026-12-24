@@ -41,23 +41,43 @@ fn copyContentValue(value ContentValue) ContentValue {
     ContentValue { Type = text.Copy(value.Type) Text = text.Copy(value.Text) Uris = text.Copy(value.Uris) Color = value.Color Image = value.Image Handle = value.Handle }
 }
 
+/// The picture a part offers, which its provider holds as a GValue holds its object.
+fn partImage(&parts arena<contentPart>, index u64) Option<Texture> {
+    visitArena<contentPart, Option<Texture>>(&parts, index, fn(item contentPart) Option<Texture> {
+        if item.isBytes return .None
+        item.value.Image
+    })
+}
+
+fn partBuffer(&parts arena<contentPart>, index u64) Option<TextBuffer> {
+    visitArena<contentPart, Option<TextBuffer>>(&parts, index, fn(item contentPart) Option<TextBuffer> {
+        if item.isBytes return .None
+        contentValueBuffer(item.value)
+    })
+}
+
 fn addProvider(&state UiState, $parts own arena<contentPart>) u64 {
     var owned = parts
     var index u64 = 0
     while index < owned.len() {
-        const held = visitArena<contentPart, Option<TextBuffer>>(&owned, index, fn(item contentPart) Option<TextBuffer> {
-            if item.isBytes return .None
-            contentValueBuffer(item.value)
-        })
-        index += 1
-        match held {
+        match partBuffer(&owned, index) {
             None: {}
             Some(buffer): bufferRefIn(&state, buffer)
         }
+        match partImage(&owned, index) {
+            None: {}
+            Some(image): retainPaintable(&state, image.PaintableId())
+        }
+        index += 1
     }
+    addHeldProvider(&state, $owned)
+}
+
+/// Adds a provider of parts whose buffers and pictures are already held.
+fn addHeldProvider(&state UiState, $parts own arena<contentPart>) u64 {
     state.dnd.providerSequence += 1
     const id = state.dnd.providerSequence
-    discard state.dnd.providers.add(contentRecord { id = id refs = 0 parts = owned })
+    discard state.dnd.providers.add(contentRecord { id = id refs = 0 parts = parts })
     id
 }
 
@@ -84,15 +104,15 @@ fn releaseProvider(&state UiState, id u64) void {
     var released = taken
     var position u64 = 0
     while position < released.parts.len() {
-        const held = visitArena<contentPart, Option<TextBuffer>>(&released.parts, position, fn(item contentPart) Option<TextBuffer> {
-            if item.isBytes return .None
-            contentValueBuffer(item.value)
-        })
-        position += 1
-        match held {
+        match partBuffer(&released.parts, position) {
             None: {}
             Some(buffer): bufferUnrefIn(&state, buffer)
         }
+        match partImage(&released.parts, position) {
+            None: {}
+            Some(image): releasePaintable(&state, image.PaintableId())
+        }
+        position += 1
     }
 }
 
@@ -173,7 +193,7 @@ fn NewContentProviderUnion(providers [ContentProvider]) ContentProvider {
             state.dnd.providers.restore(found, $record)
             releaseProvider(&state, member)
         }
-        addProvider(&state, $parts)
+        addHeldProvider(&state, $parts)
     })
     ContentProvider { Id = id thread = currentUiThread() }
 }
