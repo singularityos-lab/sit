@@ -12,6 +12,14 @@ fn currentPopoverGrab(&state UiState) u32 {
     noWidget()
 }
 
+/// gtk_main_do_event: while a popover holds the grab, the events of its window for a widget outside it go to the popover.
+fn targetWithPopoverGrab(&state UiState, target u32) u32 {
+    const grab = currentPopoverGrab(&state)
+    if grab == noWidget() || rootWindowOf(&state, grab) != rootWindowOf(&state, target) return target
+    if widgetIsSensitive(&state, target) && isAncestorOrSelf(&state, grab, target) return target
+    grab
+}
+
 /// Whether id holds a grab; takes it off the stack when drop is set, with the grabs of dead widgets.
 fn popoverGrabHeld(&state UiState, id WidgetId, drop bool) bool {
     var kept = newArena<WidgetId>()

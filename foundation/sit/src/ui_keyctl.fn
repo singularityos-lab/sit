@@ -44,8 +44,9 @@ fn dispatchKeyInput(event InputEvent) bool {
     const window = event.window
     const target = ui.Edit(fn(&state UiState) u32 capture(window) {
         const focus = windowFocusWidget(&state, window)
-        if focus == noWidget() return targetWithModalGrab(&state, window, window)
-        targetWithModalGrab(&state, window, focus)
+        const wanted = if focus == noWidget() { window } else { focus }
+        const allowed = targetWithModalGrab(&state, window, wanted)
+        targetWithPopoverGrab(&state, allowed)
     })
     const handled = propagateEventInternal(target, event, noWidget())
     tooltipHandleEvent(target, event)

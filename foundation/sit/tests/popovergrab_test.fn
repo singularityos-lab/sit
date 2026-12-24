@@ -1,0 +1,18 @@
+package sit
+
+test "keys go to the popover that holds the grab" {
+    const box = NewBox(.Vertical, 0)
+    const outside = NewButtonWithLabel("outside")
+    const popover = NewPopover()
+    const inside = NewButtonWithLabel("inside")
+    popover.SetChild(inside)
+    popover.SetParent(outside)
+    box.Append(outside)
+    const held = popover.Id()
+    popoverGrabAdd(held)
+    const target = fn(id WidgetId) u32 { ui.Edit(fn(&state UiState) u32 capture(id) { targetWithPopoverGrab(&state, id.Slot) }) }
+    expect(target(outside.Id()) == held.Slot)
+    expect(target(inside.Id()) == inside.Id().Slot)
+    popoverGrabRemove(held)
+    expect(target(outside.Id()) == outside.Id().Slot)
+}
