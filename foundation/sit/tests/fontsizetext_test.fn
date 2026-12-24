@@ -1,0 +1,11 @@
+package sit
+
+test "a font size has two places and four digits" {
+    expect(fontSizeText(0.0) == " 0")
+    expect(fontSizeText(9.0) == " 9")
+    expect(fontSizeText(12.0) == "12")
+    expect(fontSizeText(9.5) == "9.5")
+    expect(fontSizeText(10.25) == "10.25")
+    expect(fontSizeText(123.46) == "123.5")
+    expect(fontSizeText(1234.4) == "1234")
+}

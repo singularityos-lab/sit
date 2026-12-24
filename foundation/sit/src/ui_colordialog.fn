@@ -608,7 +608,21 @@ fn fontButtonUpdateFontData(&button fontButtonState) void {
 
 /// g_strdup_printf ("%2.4g") of a font size.
 fn fontSizeText(size f64) String {
-    const scaled = wholeOf(size * 100.0 + 0.5)
+    const digits = fontSizeDigits(size)
+    if size < 9.995 && !text.Contains(digits, ".") return " " + digits
+    digits
+}
+
+/// The four significant digits of a font size, without the zeros at the end.
+fn fontSizeDigits(size f64) String {
+    var step = 1
+    if size >= 99.995 {
+        step = 10
+    }
+    if size >= 999.95 {
+        step = 100
+    }
+    const scaled = wholeOf(size * 100.0 / f64.From(step) + 0.5) * step
     const whole = scaled / 100
     const fraction = scaled % 100
     if fraction == 0 return decimalSigned(i64.From(whole))
