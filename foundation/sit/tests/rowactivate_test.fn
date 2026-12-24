@@ -1,0 +1,33 @@
+package sit
+
+test "activating a row of a list from code runs the handler of the list" {
+    const seen = NewLabel("")
+    const box = NewListBox()
+    box.Append(NewLabel("first"))
+    box.Append(NewLabel("second"))
+    discard box.OnRowActivated(fn(row ListBoxRow) void capture(seen) {
+        seen.SetLabel(seen.GetLabel() + (if row.GetIndex() == 1 { "second " } else { "other " }))
+    })
+    const row = box.GetRowAtIndex(1) else { panic("the list has no second row") }
+    expect(row.Activate())
+    expect(seen.GetLabel() == "second ")
+    row.SetActivatable(false)
+    expect(row.Activate())
+    expect(seen.GetLabel() == "second ")
+}
+
+test "activating a child of a flow box from code runs the handler of the box" {
+    const seen = NewLabel("")
+    const box = NewFlowBox()
+    box.Append(NewLabel("only"))
+    discard box.OnChildActivated(fn(child FlowBoxChild) void capture(seen) {
+        seen.SetLabel(seen.GetLabel() + (if child.GetIndex() == 0 { "only " } else { "other " }))
+    })
+    const child = box.GetChildAtIndex(0) else { panic("the box has no child") }
+    expect(child.Activate())
+    expect(seen.GetLabel() == "only ")
+}
+
+test "a widget without an activate signal says so" {
+    expect(!NewLabel("text").Activate())
+}
