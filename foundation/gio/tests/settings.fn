@@ -148,7 +148,7 @@ fn endOther(child i32) void {
 }
 
 fn writeOutside(dir String, contents String) void {
-    fs.WriteTextAtomic(dir + "/glib-2.0/settings/keyfile", contents, 4096) else { panic("cannot write the settings file") }
+    fs.WriteTextAtomic(dir + "/glib-2.0/settings/keyfile", contents, 65536) else { panic("cannot write the settings file") }
 }
 
 test "two programs that write at the same time keep each other's keys" {
@@ -205,27 +205,82 @@ test "a missing settings file loses nothing" {
     fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
 }
 
-test "a settings file that cannot be read is left as it is" {
+fn asideText(dir String) String {
+    const found = fs.ReadBytesSync(dir + "/glib-2.0/settings/keyfile.damaged", 1048576) else { return "" }
+    texts.Lossy(found)
+}
+
+test "a settings file full of zeros is kept aside and the known keys are written" {
     const dir = prepare()
     const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30) && s.SetString("choice", "two"))
+    var zeros = texts.FromCode(0)
+    while text.ByteLen(zeros) < 4096 { zeros = zeros + zeros }
+    writeOutside(dir, zeros)
+    discard SettingsWatchDescriptor()
+    SettingsDispatch()
+    expect(s.GetInt("size") == 30 && s.GetString("choice") == "two")
+    expect(s.SetInt("size", 31))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=31\nchoice='two'\n")
+    expect(asideText(dir) == zeros)
+    expect(s.SetInt("size", 32))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=32\nchoice='two'\n")
+    writeOutside(dir, "[another/program]\nkey=5\n" + zeros + "[org/sit/test/sub]\nlevel=7\n")
+    endOther(startOther(fn() void {
+        expect(NewSettings("org.sit.test").SetInt("size", 33))
+        expect(NewSettings("org.sit.test.sub").GetUint("level") == 7)
+    }))
+    expect(text.Contains(keyfileText(dir), "[another/program]\nkey=5\n") && text.Contains(keyfileText(dir), "[org/sit/test/sub]\nlevel=7\n"))
+    expect(text.Contains(keyfileText(dir), "size=33\n") && text.Contains(keyfileText(dir), "choice='two'\n"))
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a settings file cut within a line keeps what can still be read" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30) && s.SetString("choice", "two"))
+    const cut = "[another/program]\nkey=5\n\n[org/sit/test]\nsize=31\nname='half a na"
+    writeOutside(dir, cut)
+    expect(s.SetBoolean("flag", false))
+    expect(s.GetInt("size") == 31 && s.GetString("choice") == "two" && s.GetString("name") == "desktop name")
+    expect(asideText(dir) == cut)
+    const kept = keyfileText(dir)
+    expect(text.Contains(kept, "key=5\n") && text.Contains(kept, "size=31\n") && text.Contains(kept, "choice='two'\n") && text.Contains(kept, "flag=false\n"))
+    expect(!text.Contains(kept, "half"))
+    writeOutside(dir, "[org/sit/test]\nsize=32\ncho")
+    SettingsSync()
+    expect(s.GetInt("size") == 32 && s.GetString("choice") == "two")
+    expect(asideText(dir) == "[org/sit/test]\nsize=32\ncho")
+    writeOutside(dir, "[org/sit/test]\nsize=35\nchoice='tv'")
+    expect(s.SetBoolean("flag", true))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=35\nchoice='tv'\nflag=true\n")
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a settings file without permission or that the disk refuses is left as it is" {
+    const dir = prepare()
+    const path = dir + "/glib-2.0/settings/keyfile"
+    const s = NewSettings("org.sit.test")
     expect(s.SetInt("size", 30))
-    const damaged = "[org/sit/test]\nsize=31\nthis line is no setting\n"
-    writeOutside(dir, damaged)
+    expect(Chmod(path, 0) == 0)
+    const refused = fs.ReadTextSync(path, 4096)
+    match refused {
+        Ok(_): panic("this user reads files without permission, so the test proves nothing")
+        Err(_): {}
+    }
     expect(!s.SetInt("size", 32))
     s.Reset("size")
     SettingsSync()
-    s.Delay()
-    discard s.SetInt("size", 33)
-    s.Apply()
-    expect(keyfileText(dir) == damaged)
     expect(s.GetInt("size") == 30)
-    const late = startOther(fn() void { expect(!NewSettings("org.sit.test").SetInt("size", 34)) })
-    endOther(late)
-    expect(keyfileText(dir) == damaged)
-    writeOutside(dir, "[org/sit/test]\nsize=35\nchoice='two'\n")
-    const t = NewSettings("org.sit.test")
-    expect(t.SetBoolean("flag", false))
-    expect(keyfileText(dir) == "[org/sit/test]\nsize=35\nchoice='two'\nflag=false\n")
+    expect(Chmod(path, 384) == 0)
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=30\n" && asideText(dir) == "")
+    expect(s.SetInt("size", 33))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=33\n")
+    fs.RemoveFile(path) else { panic("cannot delete") }
+    fs.CreateDirectory(path) else { panic("cannot create") }
+    expect(!s.SetInt("size", 34) && s.GetInt("size") == 33)
+    const present = fs.Exists(path) else { false }
+    expect(present)
     fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
 }
 

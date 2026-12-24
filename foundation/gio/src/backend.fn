@@ -43,13 +43,103 @@ fn placeOf(path String) keyPlace {
     keyPlace { valid = true group = texts.Slice(path, 1, slash) name = texts.Slice(path, slash + 1, length) }
 }
 
-/// The text of the user's keyfile, nothing when there is none, or the problem when it is there and cannot be read.
+/// The text of the user's keyfile, nothing when there is none, or the problem when the disk or its permissions refuse it.
+/// Bytes that are no text become zeros, which no keyfile holds.
 fn settingsText() Result<Option<String>, fs.HostError> {
     const found = ReadTextFile(settingsFile(), 16777216) else problem {
-        if problem != .NotFound return .Err(problem)
-        return .Ok(.None)
+        if problem == .NotFound return .Ok(.None)
+        if problem != .InvalidUtf8 return .Err(problem)
+        const data = ReadBytesFile(settingsFile(), 16777216) else other { return .Err(other) }
+        return .Ok(.Some(texts.Replace(texts.Lossy(data), texts.FromCode(65533), texts.FromCode(0))))
     }
     .Ok(.Some(found))
+}
+
+fn holdsZeros(source String) bool { text.Contains(source, texts.FromCode(0)) }
+
+/// Whether the last line of a keyfile ends before its value does, as when the file was cut while it was written.
+fn endsShort(source String) bool {
+    if source == "" || text.EndsWith(source, "\n") return false
+    const lines = texts.Lines(source)
+    const line = lines.At(lines.Len() - 1)
+    const at = text.Find(line, "=") else { return false }
+    const length = text.ByteLen(line)
+    var index = at + 1
+    var quote u64 = 0
+    var depth = 0
+    while index < length {
+        const code = u64.From(texts.ByteAt(line, index))
+        index += 1
+        if quote != 0 {
+            if code == 92 { index += 1 }
+            if code == quote { quote = 0 }
+            continue
+        }
+        if code == 39 || code == 34 { quote = code }
+        if code == 40 || code == 91 || code == 123 || code == 60 { depth += 1 }
+        if code == 41 || code == 93 || code == 125 || code == 62 { depth -= 1 }
+    }
+    quote != 0 || depth > 0 || at + 1 == length
+}
+
+/// The keys of an undamaged keyfile.
+fn wholeKeys(source String) Option<keyfile.KeyFile> {
+    if holdsZeros(source) || endsShort(source) return .None
+    const parsed = keyfile.Parse(source, keyfile.NoFlags()) else { return .None }
+    .Some(parsed)
+}
+
+/// The group whose name follows the last zero of a line, or nothing: a path in brackets up to the end of the line.
+fn groupAfterZeros(line String) String {
+    const length = text.ByteLen(line)
+    var start = length
+    while start > 0 && texts.ByteAt(line, start - 1) != 0 { start -= 1 }
+    const rest = texts.Slice(line, start, length)
+    if !text.StartsWith(rest, "[") || !text.EndsWith(rest, "]") return ""
+    const name = texts.Slice(rest, 1, text.ByteLen(rest) - 1)
+    if !text.Contains(name, "/") return ""
+    var index u64 = 0
+    while index < text.ByteLen(name) {
+        const code = u64.From(texts.ByteAt(name, index))
+        index += 1
+        const letter = (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || (code >= 45 && code <= 58) || code == 95
+        if !letter return ""
+    }
+    name
+}
+
+/// Adds to keys what can still be read of a damaged keyfile, line by line. A line the file ends in is left out, and so
+/// is every key after zeros until the next group, since the zeros may have covered the name of its group.
+fn addReadable(&keys keyfile.KeyFile, source String) void {
+    const lines = texts.Lines(source)
+    const whole = text.EndsWith(source, "\n")
+    var group = ""
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.Trim(lines.At(index))
+        index += 1
+        if index == lines.Len() && !whole return
+        if holdsZeros(line) {
+            group = groupAfterZeros(line)
+            continue
+        }
+        if text.StartsWith(line, "[") {
+            group = ""
+            const header = keyfile.Parse(line + "\n", keyfile.NoFlags()) else { continue }
+            const names = header.Groups()
+            if names.Len() == 1 { group = names.At(0) }
+            continue
+        }
+        if group == "" || line == "" { continue }
+        const pair = keyfile.Parse("[" + group + "]\n" + line + "\n", keyfile.NoFlags()) else { continue }
+        const found = pair.Keys(group) else { continue }
+        if found.Len() != 1 { continue }
+        const value = pair.Value(group, found.At(0)) else { continue }
+        match keys.Set(group, found.At(0), value) {
+            Ok: {}
+            Err(problem): { discard problem }
+        }
+    }
 }
 
 /// Takes the lock that GLib takes beside the keyfile while it reads and writes it again, or -1.
@@ -96,6 +186,7 @@ struct keyfileBackend {
     locks texts.List
     written String
     late texts.List
+    refused bool
     damaged bool
     watch own dirwatch.Watch
     watching bool
@@ -103,39 +194,9 @@ struct keyfileBackend {
     fn load(&self) void {
         if self.loaded return
         self.loaded = true
-        self.takeFile(self.lookFile())
+        discard self.reload()
         self.defaults = readKeyFile(joinPath(defaultsDirectory(), "defaults"))
         self.locks = readLocks()
-    }
-
-    /// Reads the keyfile: its text, or nothing when it is missing or holds nothing that can be read. A keyfile that is
-    /// there and cannot be read is marked, so that no write replaces it.
-    fn lookFile(&self) Option<String> {
-        const before = self.damaged
-        self.damaged = true
-        const found = settingsText() else {
-            if !before { discard io.WriteStderrText("sit: the settings file cannot be read, so it is left as it is\n") }
-            return .None
-        }
-        const source = found else {
-            self.damaged = false
-            self.written = ""
-            return .None
-        }
-        const readable = keyfile.Parse(source, keyfile.NoFlags()) else {
-            if !before { discard io.WriteStderrText("sit: the settings file is damaged, so it is left as it is\n") }
-            return .None
-        }
-        discard readable
-        self.damaged = false
-        .Some(source)
-    }
-
-    fn takeFile(&self, $found Option<String>) void {
-        const source = found else { return }
-        const kept = keyfile.Parse(source, keyfile.NoFlags()) else { return }
-        self.user = kept
-        self.written = source
     }
 
     /// The user value of path, as written in the keyfile, or nothing.
@@ -164,7 +225,7 @@ struct keyfileBackend {
     /// set_to_keyfile: printed is the value as g_variant_print(value, FALSE) writes it, or empty to
     /// remove the key, and the group goes once it holds no key.
     fn storeText(&self, path String, printed String) bool {
-        if !self.writable(path) || self.damaged return false
+        if !self.writable(path) || self.refused return false
         const place = placeOf(path)
         if printed != "" {
             match self.user.Set(place.group, place.name, printed) {
@@ -196,9 +257,17 @@ struct keyfileBackend {
         self.late = self.reload()
     }
 
-    /// keyfile_to_file: the whole keyfile replaced atomically, unless the file already holds it.
+    /// keyfile_to_file: the whole keyfile replaced atomically, unless the file already holds it. A damaged keyfile is kept
+    /// beside the new one, and one that the disk or its permissions refuse is never written.
     fn flush(&self) bool {
-        if self.damaged return false
+        if self.refused return false
+        if self.damaged {
+            const aside = settingsFile() + ".damaged"
+            fs.Replace(settingsFile(), aside) else { return false }
+            discard io.WriteStderrText("sit: the settings file was damaged, it is kept as " + aside + "\n")
+            self.damaged = false
+            self.written = ""
+        }
         const contents = self.user.Text()
         if contents == self.written return true
         makeDirectories(settingsDirectory())
@@ -215,17 +284,37 @@ struct keyfileBackend {
     }
 
     /// Reads the keyfile again after a change on disk; the paths whose value changed since the last reload that another
-    /// process wrote, or none when the file holds what this process last wrote. While the file is missing or damaged the
-    /// values stay as they were.
+    /// process wrote, or none when the file holds what this process last wrote. While the file is missing or refused the
+    /// values stay as they were; what a damaged file still holds is added to them.
     fn reload(&self) texts.List {
         var changed = replace self.late with texts.NewList()
-        const source = self.lookFile() else { return changed }
-        if source == self.written return changed
-        const fresh = keyfile.Parse(source, keyfile.NoFlags()) else { keyfile.New() }
+        const looked = settingsText() else {
+            if !self.refused { discard io.WriteStderrText("sit: the settings file cannot be read, so it is left as it is\n") }
+            self.refused = true
+            return changed
+        }
+        self.refused = false
+        const source = looked else {
+            self.damaged = false
+            self.written = ""
+            return changed
+        }
+        if !self.damaged && source == self.written return changed
+        var fresh = keyfile.New()
+        self.damaged = false
+        match wholeKeys(source) {
+            Some(keys): { fresh = keys }
+            None: {
+                self.damaged = true
+                const known = keyfile.Parse(self.user.Text(), keyfile.NoFlags()) else { keyfile.New() }
+                fresh = known
+                addReadable(&fresh, source)
+            }
+        }
         collectDifferences(&changed, self.user, fresh)
         collectDifferences(&changed, fresh, self.user)
         self.user = fresh
-        self.written = source
+        self.written = if self.damaged { "" } else { source }
         changed
     }
 }
@@ -289,6 +378,7 @@ fn newKeyfileBackend() own keyfileBackend {
         locks = texts.NewList()
         written = ""
         late = texts.NewList()
+        refused = false
         damaged = false
         watch = dirwatch.Files(settingsDirectory(), "keyfile")
         watching = false
