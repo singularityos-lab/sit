@@ -203,7 +203,6 @@ struct objectStore {
     menuCustomSlots own arena<menuCustomSlot>
     popoverMenus own arena<popoverMenuState>
     sizeGroups own arena<sizeGroupRecord>
-    sizeGroupMembers u32
     menuEffects own arena<menuEffect>
     rootedMenus own arena<menuRootEntry>
     rootedMenuWidgets u32
@@ -248,7 +247,6 @@ fn newObjectStore() objectStore {
         menuCustomSlots = newArena<menuCustomSlot>()
         popoverMenus = reservedTable<popoverMenuState>(reservedPopoverMenuState())
         sizeGroups = newArena<sizeGroupRecord>()
-        sizeGroupMembers = 0
         menuEffects = newArena<menuEffect>()
         rootedMenus = newArena<menuRootEntry>()
         rootedMenuWidgets = 0

@@ -110,6 +110,7 @@ struct nodeInfo {
     useMarkup bool
     decorated bool
     fullscreen bool
+    grouped bool
 }
 
 fn nodeOf(&state UiState, slot u32) nodeInfo {
@@ -142,6 +143,7 @@ fn nodeOf(&state UiState, slot u32) nodeInfo {
         useMarkup = node.useMarkup
         decorated = node.decorated
         fullscreen = node.fullscreen
+        grouped = node.sizeGroups > 0
         }
         info
     })
@@ -440,10 +442,7 @@ fn storeMeasure(&state UiState, slot u32, horizontal bool, forSize i32, request 
 fn measureWidget(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
     const shown = nodeOf(&state, slot)
     if !shown.visible && !kindIsWindow(shown.kind) return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
-    match sizeGroupMeasure(&state, slot, orientation, requested) {
-        None: {}
-        Some(found): { return found }
-    }
+    if shown.grouped return sizeGroupMeasure(&state, slot, orientation, requested)
     queryWidgetSize(&state, slot, orientation, requested)
 }
 

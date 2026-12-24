@@ -58,13 +58,14 @@ fn sizeGroupMembersOf(&state UiState, group u32) own arena<WidgetId> {
 }
 
 fn sizeGroupHas(&state UiState, group u32, member WidgetId) bool {
-    var members = sizeGroupMembersOf(&state, group)
-    var index u64 = 0
-    while index < members.len() {
-        if sameWidget(visitArena<WidgetId, WidgetId>(&members, index, fn(item WidgetId) WidgetId { item }), member) return true
-        index += 1
-    }
-    false
+    editArena<sizeGroupRecord, bool>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) bool capture(member) {
+        var index u64 = 0
+        while index < record.members.len() {
+            if sameWidget(visitArena<WidgetId, WidgetId>(&record.members, index, fn(item WidgetId) WidgetId { item }), member) return true
+            index += 1
+        }
+        false
+    })
 }
 
 /// gtk_size_group_add_widget.
@@ -72,7 +73,9 @@ fn sizeGroupAddWidget(&state UiState, group u32, slot u32) void {
     const member = widgetIdOf(&state, slot)
     if sizeGroupHas(&state, group, member) return
     editArena<sizeGroupRecord, void>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) void capture(member) { discard record.members.add(member) })
-    state.objects.sizeGroupMembers += 1
+    var node = takeWidget(&state, slot)
+    node.sizeGroups += 1
+    restoreWidget(&state, slot, $node)
     sizeGroupQueueResize(&state, group)
 }
 
@@ -97,7 +100,9 @@ fn sizeGroupRemoveWidget(&state UiState, group u32, slot u32) void {
         false
     })
     if !removed return
-    state.objects.sizeGroupMembers -= 1
+    var node = takeWidget(&state, slot)
+    if node.sizeGroups > 0 { node.sizeGroups -= 1 }
+    restoreWidget(&state, slot, $node)
     sizeGroupQueueResize(&state, group)
     queueResize(&state, slot)
 }
@@ -116,7 +121,7 @@ fn sizeGroupQueueResize(&state UiState, group u32) void {
 
 /// The size groups of gtk_widget_queue_resize: every group of the widget queues its other widgets.
 fn sizeGroupQueueResizeOf(&state UiState, slot u32) void {
-    if state.objects.sizeGroupMembers == 0 return
+    if !widgetInSizeGroup(&state, slot) return
     const member = widgetIdOf(&state, slot)
     var group u64 = 0
     while group < state.objects.sizeGroups.len() {
@@ -136,7 +141,7 @@ fn sizeGroupQueueResizeOf(&state UiState, slot u32) void {
 
 /// gtk_widget_dispose leaves every size group of the widget.
 fn sizeGroupForget(&state UiState, slot u32) void {
-    if state.objects.sizeGroupMembers == 0 return
+    if !widgetInSizeGroup(&state, slot) return
     const member = widgetIdOf(&state, slot)
     var group u64 = 0
     while group < state.objects.sizeGroups.len() {
@@ -182,20 +187,11 @@ fn sizeGroupAddToClosure(&state UiState, &peers arena<u32>, slot u32, orientatio
 }
 
 fn widgetInSizeGroup(&state UiState, slot u32) bool {
-    const member = widgetIdOf(&state, slot)
-    var group u64 = 0
-    while group < state.objects.sizeGroups.len() {
-        const found = u32.From(group) else { return false }
-        group += 1
-        if sizeGroupHas(&state, found, member) return true
-    }
-    false
+    readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.sizeGroups > 0 })
 }
 
 /// The size group branch of gtk_widget_measure: the largest of the peers, without baselines.
-fn sizeGroupMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) Option<sizeRequest> {
-    if state.objects.sizeGroupMembers == 0 return .None
-    if !widgetInSizeGroup(&state, slot) return .None
+fn sizeGroupMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
     var peers = newArena<u32>()
     sizeGroupAddToClosure(&state, &peers, slot, orientation)
     var minimum i32 = 0
@@ -212,5 +208,5 @@ fn sizeGroupMeasure(&state UiState, slot u32, orientation Orientation, forSize i
             natural = request.natural
         }
     }
-    .Some(sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 })
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
 }

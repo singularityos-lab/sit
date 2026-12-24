@@ -1,0 +1,28 @@
+package sit
+
+test "the widgets of a size group ask for the size of the largest" {
+    const small = NewLabel("a")
+    const large = NewLabel("a much longer text")
+    const alone = small.Measure(.Horizontal, -1).Natural
+    const wide = large.Measure(.Horizontal, -1).Natural
+    expect(wide > alone)
+    const group = NewSizeGroup(.Horizontal)
+    group.AddWidget(small)
+    group.AddWidget(large)
+    expect(small.Measure(.Horizontal, -1).Natural == wide)
+    group.RemoveWidget(small)
+    expect(small.Measure(.Horizontal, -1).Natural == alone)
+}
+
+test "a widget in two size groups stays in the second when it leaves the first" {
+    const small = NewLabel("a")
+    const large = NewLabel("a much longer text")
+    const wide = large.Measure(.Horizontal, -1).Natural
+    const first = NewSizeGroup(.Horizontal)
+    const second = NewSizeGroup(.Horizontal)
+    first.AddWidget(small)
+    second.AddWidget(small)
+    second.AddWidget(large)
+    first.Release()
+    expect(small.Measure(.Horizontal, -1).Natural == wide)
+}
