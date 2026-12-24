@@ -12,10 +12,10 @@ test "A file larger than one write is saved whole" {
     }
     const path = text.Copy(GetTmpDir() + "/sit-gio-largefile")
     discard Unlink(path)
-    expect(FileSetContents(path, bytes.FromText(content)).IsOk())
+    FileSetContents(path, bytes.FromText(content)) else { panic("cannot save the file") }
     const fresh = Stat(path) else { expect(false) return }
     expect(fresh.Size == 33554432)
-    expect(FileSetContents(path, bytes.FromText(content + "end")).IsOk())
+    FileSetContents(path, bytes.FromText(content + "end")) else { panic("cannot save the file") }
     const replaced = Stat(path) else { expect(false) return }
     expect(replaced.Size == 33554435)
     expect(Unlink(path) == 0)
