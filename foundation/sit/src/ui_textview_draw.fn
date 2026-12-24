@@ -849,7 +849,16 @@ fn tvDrawLine(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &
             continue
         }
         if cluster.shape == tvShapeChild() continue
-        if !cluster.tab {
+        if cluster.missing != 0 {
+            var boxed = style
+            boxed.fg = ink
+            const run = labelRun {
+                rtl = false missing = cluster.missing font = u64.From(cluster.style) offset = 0.0 value = "" x = x baseline = runY
+                width = advance style = boxed scaled = style.face
+            }
+            drawMissingGlyph(&state, &nodes, clip, run, layoutFontAt(&display.fonts, u64.From(cluster.style)), scene.raster, false)
+        }
+        if !cluster.tab && cluster.missing == 0 {
             const value = byteSlice(display.layoutText, u64.From(cluster.start), u64.From(cluster.end))
             if value != "" && !cluster.space {
                 var face = takeFace(&state, style.face)

@@ -308,8 +308,8 @@ fn layoutLatin(&state UiState, id u64) bool {
     latin
 }
 
-fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, emoji bool) u32 {
-    const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
+fn layoutFallback(&state UiState, &fonts arena<layoutFont>, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, emoji bool) u32 {
+    const font = layoutFontAt(&fonts, firstFont + u64.From(primary))
     var family = text.Copy(font.family)
     const language = if emoji { "und-zsye" } else { text.Copy(font.language) }
     var id u64 = 0
@@ -331,7 +331,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     var style = textRunStyle(&state, attrs, id, false)
     layoutLineHeight(&style, attrs.lineHeight, attrs.lineHeightUnits)
     if !layoutCoverage(&state, style.face, code) return primary
-    discard layout.fonts.add(layoutFont {
+    discard fonts.add(layoutFont {
         stretch = font.stretch language = text.Copy(language)
         fontPath = if emoji { "" } else { text.Copy(font.fontPath) } fontGlyph = glyph
         primary = primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
@@ -366,7 +366,25 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
             }
         }
     }
-    const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
+    shapeFontRuns(&state, &layout.fonts, &display, &levels, fallback, firstFont, primary, attrs, start, end)
+}
+
+/// Whether a piece of text has only printable ASCII characters and tabs.
+fn plainAscii(value String, start u64, end u64) bool {
+    var pos = start
+    while pos < end {
+        const byte = utf8Byte(value, pos)
+        if byte != 9 && (byte < 32 || byte > 126) return false
+        pos += 1
+    }
+    true
+}
+
+/// pango_itemize for text with one style: the characters its font lacks are shaped with the first sorted font that has
+/// them, emoji with the emoji font, and a character no font has becomes its code box. The fonts keep the order of the
+/// styles of the display, from firstFont on.
+fn shapeFontRuns(&state UiState, &fonts arena<layoutFont>, &display tvDisplay, &levels arena<u8>, fallback bool, firstFont u64, primary u32, attrs tvAttrs, start u64, end u64) void {
+    const font = layoutFontAt(&fonts, firstFont + u64.From(primary))
     const original = tvStyleAt(&display.styles, u64.From(primary))
     var current = primary
     var style = original
@@ -376,6 +394,10 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
     var emoji = false
     var emojiStyle = primary
     const latin = layoutLatin(&state, original.face)
+    if latin && levels.len() == 0 && font.show == 0 && plainAscii(display.layoutText, start, end) {
+        if end > start { shapeLayoutPiece(&state, &fonts, &display, firstFont, original, primary, start, end) }
+        return
+    }
     while pos < end {
         const code = utf8DecodeAt(display.layoutText, pos)
         const step = utf8SequenceLength(utf8Byte(display.layoutText, pos))
@@ -394,7 +416,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         const drawnColored = fallback && emojiAt(display.layoutText, pos, end)
         if drawnColored {
             if emojiStyle == primary || !layoutCoverage(&state, tvStyleAt(&display.styles, u64.From(emojiStyle)).face, code) {
-                emojiStyle = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, true)
+                emojiStyle = layoutFallback(&state, &fonts, &display, firstFont, primary, attrs, code, true)
             }
             selected = emojiStyle
         }
@@ -402,7 +424,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         if fallback && !colored && (probe >= 128 || (!latin && probe > 32 && probe < 127)) && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
             selected = current
             if current == primary || !layoutCoverage(&state, style.face, probe) {
-                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, false)
+                selected = layoutFallback(&state, &fonts, &display, firstFont, primary, attrs, probe, false)
             }
         }
         const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
@@ -414,7 +436,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
             missing = 9251
         }
         if missing != 0 {
-            if pos > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, pos) }
+            if pos > first { shapeLayoutPiece(&state, &fonts, &display, firstFont, style, current, first, pos) }
             const box = missingGlyphBox(&state, selectedStyle, font, missing, false)
             discard display.clusters.add(tvCluster {
                 noBreak = false hyphen = 0 missing = missing start = tvU32OfWide(pos) end = tvU32OfWide(pos + step)
@@ -428,7 +450,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
             continue
         }
         if selected != current || direction != rtl {
-            if pos > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, pos) }
+            if pos > first { shapeLayoutPiece(&state, &fonts, &display, firstFont, style, current, first, pos) }
             current = selected
             style = tvStyleAt(&display.styles, u64.From(current))
             rtl = direction
@@ -437,7 +459,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         emoji = colored || (code >= 127744 && code <= 129791)
         pos += step
     }
-    if end > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, end) }
+    if end > first { shapeLayoutPiece(&state, &fonts, &display, firstFont, style, current, first, end) }
 }
 
 fn layoutPiece(value String, first u64, end u64, font layoutFont) String {
@@ -460,8 +482,8 @@ fn layoutPiece(value String, first u64, end u64, font layoutFont) String {
     result
 }
 
-fn shapeLayoutPiece(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, style tvStyle, id u32, first u64, end u64) void {
-    const font = layoutFontAt(&layout.fonts, firstFont + u64.From(id))
+fn shapeLayoutPiece(&state UiState, &fonts arena<layoutFont>, &display tvDisplay, firstFont u64, style tvStyle, id u32, first u64, end u64) void {
+    const font = layoutFontAt(&fonts, firstFont + u64.From(id))
     if font.show == 0 && font.transform == 0 {
         tvShapeText(&state, &display, style, id, first, end)
         return
