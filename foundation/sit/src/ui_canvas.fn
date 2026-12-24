@@ -2651,12 +2651,7 @@ fn inverseOrIdentity(matrix svgMatrix) svgMatrix {
 
 fn fullCoverage(width i32, height i32) own nativeGrid {
     var grid = newNativeGrid(width, height)
-    const count = cellIndex(width, 0, height)
-    var index usize = 0
-    while index < count {
-        setGridF32(&grid, index, 255.0)
-        index += 1
-    }
+    fillGrid(&grid, cellIndex(width, 0, height), 255.0)
     grid
 }
 
