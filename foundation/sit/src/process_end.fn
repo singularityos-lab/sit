@@ -1,0 +1,73 @@
+package sit
+
+import foundation.worker
+
+extern c fn processFlushStreams(stream *void) i32 as fflush
+
+struct endingCall {
+    run fn() void
+}
+
+struct endingCalls {
+    calls own arena<endingCall>
+}
+
+@threadlocal
+var endings endingCalls = endingCalls { calls = newArena<endingCall>() }
+
+/// How long EndProcess waits for the calls kept with BeforeEnd, in nanoseconds.
+fn endingLimit() u64 { 10000000000 }
+
+/// Keeps a call that EndProcess makes on this thread before the program ends, such as waiting for a file that
+/// another thread still writes.
+fn BeforeEnd($call fn() void) void {
+    var pending Option<endingCall> = .Some(endingCall { run = $call })
+    endings.Edit(fn(&state endingCalls) void capture(&pending) {
+        const taken = replace pending with .None else { return }
+        discard state.calls.add($taken)
+    })
+}
+
+/// Ends the program as returning from main does in C: what was written is flushed, the status is kept and the
+/// memory is left to the system. A kept call that never returns holds the end for ten seconds at most.
+fn EndProcess(status i32) void { endProcessWithin(status, endingLimit()) }
+
+fn endProcessWithin(status i32, limit u64) void {
+    const calls = endings.Edit(fn(&state endingCalls) own arena<endingCall> {
+        var taken = replace state.calls with newArena<endingCall>()
+        taken
+    })
+    if calls.len() > 0 {
+        const guard = worker.NewPool(1)
+        guard.Start(spawn leaveAfter(status, limit))
+        makeEndingCalls($calls)
+        flushAndLeave(status)
+    }
+    flushAndLeave(status)
+}
+
+fn makeEndingCalls($calls own arena<endingCall>) void {
+    var waiting = calls
+    var index u64 = 0
+    while index < waiting.len() {
+        const slot = index
+        index += 1
+        const call = waiting.take(slot) else { continue }
+        const endingCall { run } = call
+        run()
+    }
+}
+
+task leaveAfter(status i32, limit u64) void {
+    const sleeping = spawn sleepNanoseconds(limit)
+    $sleeping.wait()
+    flushAndLeave(status)
+}
+
+fn flushAndLeave(status i32) void {
+    // SAFETY: a null stream flushes every open one, and nothing of the program runs after the end.
+    unsafe {
+        discard processFlushStreams(null<*void>())
+        processLeave(status)
+    }
+}

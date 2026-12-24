@@ -1,0 +1,51 @@
+package sit
+
+extern c fn endTestFork() i32 as fork
+
+/// Runs the end of a program in a child process and returns the status that its parent reads.
+fn statusOfEnd($ending fn() void) i32 {
+    const child = endTestFork()
+    if child == 0 {
+        ending()
+        flushAndLeave(99)
+    }
+    var status = 0
+    // SAFETY: waitpid writes one i32 that outlives the call.
+    unsafe { expect(appChooserWaitNative(child, addressOf(status), 0) == child) }
+    status / 256
+}
+
+test "a program ends with the status it gives" {
+    expect(statusOfEnd(fn() void { EndProcess(0) }) == 0)
+    expect(statusOfEnd(fn() void { EndProcess(3) }) == 3)
+}
+
+test "the kept calls run in order before the end" {
+    const status = statusOfEnd(fn() void {
+        BeforeEnd(fn() void { endTrace.Edit(fn(&state endTestTrace) void { state.value = state.value * 10 + 1 }) })
+        BeforeEnd(fn() void { endTrace.Edit(fn(&state endTestTrace) void { state.value = state.value * 10 + 2 }) })
+        BeforeEnd(fn() void { flushAndLeave(endTrace.With(fn(state endTestTrace) i32 { state.value })) })
+        EndProcess(5)
+    })
+    expect(status == 12)
+}
+
+struct endTestTrace {
+    value i32
+}
+
+@threadlocal
+var endTrace endTestTrace = endTestTrace { value = 0 }
+
+test "a call that never returns does not hold the end" {
+    const status = statusOfEnd(fn() void {
+        BeforeEnd(fn() void { 
+            while true {
+                const pause = spawn sleepNanoseconds(1000000000)
+                $pause.wait()
+            }
+        })
+        endProcessWithin(4, 200000000)
+    })
+    expect(status == 4)
+}
