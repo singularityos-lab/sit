@@ -67,9 +67,9 @@ fn fragmentExtents(&state UiState, value String, part layoutRun, font layoutFont
         return textExtents { logical = area ink = area }
     }
     if part.missing != 0 && part.missing != 9251 && !part.dots {
-        const box = missingGlyphBox(&state, part.style, font, part.missing)
+        const box = missingGlyphBox(&state, part.style, font, part.missing, false)
         const top = box.descent - box.height
-        const columns = if part.missing > 65535 { 3.0 } else { 2.0 }
+        const columns = f64.From(missingGlyphColumns(part.missing, box.rows))
         return textExtents {
             logical = textBounds {
                 x = x y = baseline + reals.Whole((top - box.pad) * 1024.0)

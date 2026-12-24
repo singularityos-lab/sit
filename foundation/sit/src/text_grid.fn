@@ -17,6 +17,7 @@ struct gridPiece {
 struct gridBox {
     run labelRun
     font layoutFont
+    hinted bool
 }
 
 /// A shaped run of text on a fixed grid, kept while a recorded snapshot uses it and for a while after.
@@ -81,14 +82,14 @@ fn buildGridPieces(&state UiState, value String, font FontDescription, advance f
             if advance > 0.0 {
                 const steps = i64.From(gridColumn(built.value, u64.From(part.start))) else { 0 }
                 left = reals.Of(steps) * advance
-                width = advance
+                width = reals.Of(missingGlyphBox(&state, part.style, used, part.missing, true).width) / 1024.0
             }
             discard boxes.add(gridBox {
                 run = labelRun {
                     rtl = false missing = part.missing font = part.font offset = 0.0 value = "" x = left baseline = 0.0 width = width
                     style = part.style scaled = part.style.face
                 }
-                font = used
+                font = used hinted = advance > 0.0
             })
             continue
         }
@@ -222,7 +223,7 @@ fn gridRunNodes(&state UiState, &nodes arena<GpuNode>, op gridOp, x f64, baselin
         box.run.x = left + x
         box.run.baseline = baseline
         box.run.style.fg = op.color
-        drawMissingGlyph(&state, &nodes, .Unclipped, box.run, box.font, raster)
+        drawMissingGlyph(&state, &nodes, .Unclipped, box.run, box.font, raster, box.hinted)
         box.run.x = left
         run.boxes.restore(index, $box)
         index += 1

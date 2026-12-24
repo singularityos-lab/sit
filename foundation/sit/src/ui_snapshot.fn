@@ -550,7 +550,7 @@ fn drawLabelRuns(&state UiState, &nodes arena<GpuNode>, &layout textLayout, &run
         const item = runs.take(run) else { break }
         if item.missing != 0 && item.missing != 9251 {
             const font = layoutFontAt(&layout.fonts, item.font)
-            drawMissingGlyph(&state, &nodes, clip, item, font, raster)
+            drawMissingGlyph(&state, &nodes, clip, item, font, raster, false)
         }
         if item.value != "" {
             const faceIndex = item.style.face
@@ -751,10 +751,11 @@ fn rectIntersection(box RoundedBox, x f32, y f32, width f32, height f32) Rounded
     rectBox(left, top, largerF32(right - left, 0.0), largerF32(bottom - top, 0.0))
 }
 
-fn drawMissingGlyph(&state UiState, &nodes arena<GpuNode>, clip NodeClip, run labelRun, font layoutFont, raster [4]f64) void {
-    const box = missingGlyphBox(&state, run.style, font, run.missing)
+fn drawMissingGlyph(&state UiState, &nodes arena<GpuNode>, clip NodeClip, run labelRun, font layoutFont, raster [4]f64, hinted bool) void {
+    const box = missingGlyphBox(&state, run.style, font, run.missing, hinted)
     if box.pad <= 0.0 return
-    const columns u64 = if run.missing > 65535 { 3 } else { 2 }
+    const columns = u64.From(missingGlyphColumns(run.missing, box.rows))
+    const count = columns * u64.From(box.rows)
     const pad = box.pad
     const width = 3.0 * pad + f64.From(tvU32OfWide(columns)) * (box.digitWidth + pad)
     const start = run.x + reals.Floor((run.width - width) * 0.5 / pad) * pad
@@ -764,14 +765,14 @@ fn drawMissingGlyph(&state UiState, &nodes arena<GpuNode>, clip NodeClip, run la
     const stroke = gpuReal(pad)
     discard nodes.add(BorderNode(frame, [stroke, stroke, stroke, stroke], color, clip))
     var digits = hexDigits(run.missing, true)
-    while text.ByteLen(digits) < columns * 2 { digits = "0" + digits }
+    while text.ByteLen(digits) < count { digits = "0" + digits }
     var index u64 = 0
     var face = takeFace(&state, box.face)
-    while index < columns * 2 {
+    while index < count {
         const col = tvU32OfWide(index % columns)
         const x = start + pad * 3.0 + f64.From(col) * (box.digitWidth + pad)
         var y = run.baseline + box.descent - pad * 2.0
-        if index < columns { y -= box.digitHeight + pad }
+        if box.rows == 2 && index < columns { y -= box.digitHeight + pad }
         const digit = byteSlice(digits, index, index + 1)
         labelRunNodes(&nodes, &state, &face, box.face, box.face, digit, false, x, y, color, clip, raster)
         index += 1
