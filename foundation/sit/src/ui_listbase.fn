@@ -72,6 +72,7 @@ struct listBaseState {
     aboveBelowWidgets u32
     focus u32
     selected u32
+    wanted u32
     singleClickActivate bool
     enableRubberband bool
     showSeparators bool
@@ -328,7 +329,7 @@ fn inRange(position u32, range [2]u32) bool {
 /// Whether one of the trackers keeps the item at position alive.
 fn listBaseWantsItem(value listBaseState, count u32, position u32) bool {
     if inRange(position, anchorRange(value, count)) return true
-    if position == value.focus || position == value.selected return true
+    if position == value.focus || position == value.selected || position == value.wanted return true
     false
 }
 
@@ -1713,7 +1714,7 @@ fn listBaseGrabFocusOnItem(id WidgetId, position u32, selecting bool, modify boo
         const slot = liveSlot(&state, id) else { return }
         var value = listBaseOf(&state, slot)
         if position >= listBaseCountIn(&state, value) return
-        value.focus = position
+        value.wanted = position
         storeListBase(&state, slot, value)
     })
     listBaseSync(id)
@@ -1721,8 +1722,11 @@ fn listBaseGrabFocusOnItem(id WidgetId, position u32, selecting bool, modify boo
         const slot = liveSlot(&state, id) else { return noWidgetId() }
         const value = listBaseOf(&state, slot)
         const widget = tileWidgetIn(&state, value.tiles, position)
-        if widget == noWidget() return noWidgetId()
-        if !grabFocus(&state, widget) return noWidgetId()
+        const taken = widget != noWidget() && grabFocus(&state, widget)
+        var after = listBaseOf(&state, slot)
+        after.wanted = InvalidListPosition()
+        storeListBase(&state, slot, after)
+        if !taken return noWidgetId()
         widgetIdOf(&state, widget)
     })
     flushListViews()
@@ -2001,6 +2005,7 @@ fn initListBaseIn(&state UiState, slot u32, kind u8, owner u32) void {
         aboveBelowWidgets = aboveBelow
         focus = InvalidListPosition()
         selected = InvalidListPosition()
+        wanted = InvalidListPosition()
         singleClickActivate = false
         enableRubberband = false
         showSeparators = false
