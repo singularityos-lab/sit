@@ -1320,13 +1320,14 @@ fn bufferEmitDelete(buffer TextBuffer, start i32, end i32) void {
 }
 
 fn bufferUpdateHasSelection(buffer TextBuffer) void {
-    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
+    const changed = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
         const selection = selectionOffsetsIn(&state, &record)
         const has = selection[2] != 0
         if has == record.hasSelection return false
         record.hasSelection = has
         true
     })
+    if changed { emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferHasSelection()) }
 }
 
 /// update_selection_clipboards: the primary selection follows a buffer that has one registered.
@@ -2111,6 +2112,11 @@ struct TextBuffer {
     /// notify::can-undo and notify::can-redo.
     fn OnUndoStateChanged(self, $handler fn() void) Subscription {
         subscribe(self.eventId(), eventTextBufferUndoState(), $handler)
+    }
+
+    /// notify::has-selection: a selection was made or is gone.
+    fn OnHasSelectionChanged(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferHasSelection(), $handler)
     }
 
     fn CopyClipboard(self, clipboard Clipboard) void {

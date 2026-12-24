@@ -1,0 +1,33 @@
+package sit
+
+/// Runs work and gives the selection state at every notification sent meanwhile.
+fn selectionStates(buffer TextBuffer, work fn(TextBuffer) void) String {
+    const log = NewLabel("")
+    const held = buffer.OnHasSelectionChanged(fn() void capture(log, buffer) {
+        const state = if buffer.GetHasSelection() { "on " } else { "off " }
+        log.SetLabel(log.GetLabel() + state)
+    })
+    work(buffer)
+    held.Cancel()
+    log.GetLabel()
+}
+
+fn selectFrom(buffer TextBuffer, insert i32, bound i32) void {
+    TextBufferSelectRange(buffer, TextBufferIterAtOffset(buffer, insert), TextBufferIterAtOffset(buffer, bound))
+}
+
+test "a text buffer tells when a selection appears and goes" {
+    const buffer = NewTextBuffer(.None)
+    buffer.SetText("one two", -1)
+    const made = selectionStates(buffer, fn(target TextBuffer) void { selectFrom(target, 3, 0) })
+    expect(made == "on ")
+    const longer = selectionStates(buffer, fn(target TextBuffer) void { selectFrom(target, 5, 0) })
+    expect(longer == "")
+    const deleted = selectionStates(buffer, fn(target TextBuffer) void { discard target.DeleteSelection(true, true) })
+    expect(deleted == "off ")
+    const placed = selectionStates(buffer, fn(target TextBuffer) void {
+        selectFrom(target, 1, 0)
+        TextBufferPlaceCursor(target, TextBufferIterAtOffset(target, 0))
+    })
+    expect(placed == "on off ")
+}
