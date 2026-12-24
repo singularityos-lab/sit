@@ -1,0 +1,12 @@
+package sit
+
+test "a character is split as Unicode composes it" {
+    const arrow = decomposedPair(0x219a)
+    expect(arrow[0] == 0x2190 && arrow[1] == 0x338)
+    const wide = decomposedPair(0x1d6)
+    expect(wide[0] == 0xfc && wide[1] == 0x304)
+    const single = decomposedPair(0x2126)
+    expect(single[0] == 0x3a9 && single[1] == 0)
+    const whole = decomposedPair(0x2190)
+    expect(whole[0] == 0 && whole[1] == 0)
+}

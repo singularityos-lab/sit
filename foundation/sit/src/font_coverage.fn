@@ -26,7 +26,7 @@ fn FontCharacters(family String, first u32, last u32) Option<own collections.Lis
             known = true
             var code = last
             while code >= first {
-                if fcCharSetHasCharNative(coverage, code) != 0 { found.PushFront(code) }
+                if charSetCovers(coverage, code) { found.PushFront(code) }
                 if code == first break
                 code -= 1
             }

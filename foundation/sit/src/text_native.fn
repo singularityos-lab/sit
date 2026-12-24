@@ -173,6 +173,8 @@ extern c fn fcPatternGetStringNative(pattern *void, name *const u8, index i32, v
 extern c fn fcPatternGetBoolNative(pattern *void, name *const u8, index i32, value *i32) i32 as FcPatternGetBool
 extern c fn fcPatternGetCharSetNative(pattern *void, name *const u8, index i32, value **void) i32 as FcPatternGetCharSet
 extern c fn fcCharSetHasCharNative(charset *void, code u32) i32 as FcCharSetHasChar
+extern c fn hbUnicodeDefaultNative() *void as hb_unicode_funcs_get_default
+extern c fn hbUnicodeDecomposeNative(functions *void, code u32, first *u32, second *u32) i32 as hb_unicode_decompose
 extern c fn fcPatternGetIntegerNative(pattern *void, name *const u8, index i32, value *i32) i32 as FcPatternGetInteger
 extern c fn fcConfigCreateNative() *void as FcConfigCreate
 extern c fn fcConfigDestroyNative(config *void) void as FcConfigDestroy
@@ -543,13 +545,35 @@ fn fontFormatSupported(font *void) bool {
     }
 }
 
+/// g_unichar_decompose: the one or two characters a character is made of, zero where there is none.
+fn decomposedPair(code u32) [2]u32 {
+    var first u32 = 0
+    var second u32 = 0
+    // SAFETY: the default functions live as long as the program and both results are local out parameters.
+    unsafe {
+        if hbUnicodeDecomposeNative(hbUnicodeDefaultNative(), code, addressOf(first), addressOf(second)) == 0 return [0, 0]
+    }
+    [first, second]
+}
+
+/// pango_fc_coverage_real_get: whether a set of characters has a character or everything it is made of.
+fn charSetCovers(coverage *void, code u32) bool {
+    // SAFETY: the callers pass a live set of characters.
+    unsafe {
+        if fcCharSetHasCharNative(coverage, code) != 0 return true
+    }
+    const pieces = decomposedPair(code)
+    if pieces[0] == 0 || !charSetCovers(coverage, pieces[0]) return false
+    pieces[1] == 0 || charSetCovers(coverage, pieces[1])
+}
+
 /// Whether a font pattern has a character; zero asks for none.
 fn patternCovers(font *void, code u32) bool {
     if code == 0 return true
     // SAFETY: the callers pass a live pattern, which owns the set of characters.
     unsafe {
         var coverage = null<*void>()
-        return fcPatternGetCharSetNative(font, cString("charset"), 0, addressOf(coverage)) == 0 && fcCharSetHasCharNative(coverage, code) != 0
+        return fcPatternGetCharSetNative(font, cString("charset"), 0, addressOf(coverage)) == 0 && charSetCovers(coverage, code)
     }
 }
 
@@ -645,7 +669,7 @@ fn matchFontPatternIn(family String, weight f64, italic bool, stretch i32, langu
         if isNull(matched) return .None
         if glyph != 0 {
             var coverage = null<*void>()
-            if fcPatternGetCharSetNative(matched, cString("charset"), 0, addressOf(coverage)) != 0 || fcCharSetHasCharNative(coverage, glyph) == 0 {
+            if fcPatternGetCharSetNative(matched, cString("charset"), 0, addressOf(coverage)) != 0 || !charSetCovers(coverage, glyph) {
                 fcPatternDestroyNative(matched)
                 return .None
             }
@@ -857,12 +881,16 @@ extern c fn fcCharSetAddCharNative(charset *void, code u32) i32 as FcCharSetAddC
 extern c fn fcCharSetDestroyNative(charset *void) void as FcCharSetDestroy
 extern c fn fcPatternAddCharSetNative(pattern *void, name *const u8, charset *void) i32 as FcPatternAddCharSet
 
+/// Whether a font can draw a character, with a glyph of its own or from the characters it is made of.
 fn faceCovers(&face textFace, code u32) bool {
     var glyph u32 = 0
     // SAFETY: face owns the live font and glyph is a local out parameter.
     unsafe {
-        return hbNominalGlyphNative(pointerFromAddress<*void>(usize.From(face.font)), code, addressOf(glyph)) != 0
+        if hbNominalGlyphNative(pointerFromAddress<*void>(usize.From(face.font)), code, addressOf(glyph)) != 0 return true
     }
+    const pieces = decomposedPair(code)
+    if pieces[0] == 0 || !faceCovers(&face, pieces[0]) return false
+    pieces[1] == 0 || faceCovers(&face, pieces[1])
 }
 
 /// Whether a font has every printable ASCII character.
