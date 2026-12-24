@@ -1,0 +1,13 @@
+package sit
+
+test "a font file is added to the fonts of the program" {
+    const known = matchFontFile("sans-serif", 400.0, false) else { return }
+    ui.Edit(fn(&state UiState) void {
+        discard sortedFonts(&state, "sans-serif", 400, false, 100, "")
+    })
+    expect(AddFontFile(known.path))
+    const left = ui.Edit(fn(&state UiState) u64 { state.sortedFonts.values.len() })
+    expect(left == 0)
+    expect(!AddFontFile(""))
+    expect(!AddFontFile("/nonexistent/font.ttf"))
+}

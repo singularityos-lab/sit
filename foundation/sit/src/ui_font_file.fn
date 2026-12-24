@@ -60,3 +60,35 @@ methods Layout {
         self.fontPath = text.Copy(file.path)
     }
 }
+
+/// pango_font_map_add_font_file on the default font map: from now on the program finds the fonts of a file by
+/// their family, as if they were installed; false when the file has none.
+fn AddFontFile(path String) bool {
+    if path == "" return false
+    const nul = text.Find(path, "\0") else { text.ByteLen(path) }
+    if nul < text.ByteLen(path) return false
+    const name = wlCString(path)
+    var added i32 = 0
+    // SAFETY: the current configuration belongs to the library and name outlives the call, which copies it.
+    unsafe {
+        discard fcInitNative()
+        added = fcConfigAppFontAddFileNative(null<*void>(), pointerFromAddress<*const u8>(usize.From(name.address)))
+    }
+    if added == 0 return false
+    ui.Edit(fn(&state UiState) void { forgetFontMatches(&state) })
+    true
+}
+
+/// pango_font_map_changed: the next lookup of a family asks again; the faces in use stay open.
+fn forgetFontMatches(&state UiState) void {
+    var index u64 = 0
+    while index < state.sortedFonts.values.len() {
+        const stored = visitArena<u64, u64>(&state.sortedFonts.values, index, fn(value u64) u64 { value })
+        index += 1
+        if stored < 2 continue
+        // SAFETY: the set was made by sortedFonts and nothing else keeps its address.
+        unsafe { fcSortedSetDestroyNative(pointerFromAddress<*void>(usize.From(stored - 1))) }
+    }
+    state.sortedFonts = newNameIndex()
+    state.faceKeys = newNameIndex()
+}
