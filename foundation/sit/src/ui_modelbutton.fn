@@ -907,7 +907,9 @@ fn modelButtonUpdateAccelController(id WidgetId) void {
     match optionalText(button.accel) {
         None: {
             if button.hasAccelController {
-                widget.RemoveController(ShortcutController { id = button.accelController thread = currentUiThread() })
+                const former = button.accelController
+                widget.RemoveController(ShortcutController { id = former thread = currentUiThread() })
+                ui.Edit(fn(&state UiState) void capture(former) { finishController(&state, former) })
                 ui.Edit(fn(&state UiState) void capture(id) {
                     const slot = liveSlot(&state, id) else { return }
                     var updated = modelButtonOf(&state, slot)

@@ -1192,18 +1192,9 @@ fn popoverFocusOut(id WidgetId) void {
 
 /// gtk_event_controller_*_new and gtk_widget_add_controller inside a UI borrow.
 fn createControllerIn(&state UiState, slot u32, kind controllerKind, phase PropagationPhase) ControllerId {
-    state.controllerSequence = state.controllerSequence + 1
-    const generation = state.controllerSequence
-    const index = state.controllers.len()
-    const id = u32.From(index) else { panic("controller table is full") }
-    var record = newControllerRecord(kind, generation, id)
-    record.phase = phase
-    if controllerKindCode(kind) == controllerKindCode(.Pan) {
-        record.orientation = .Horizontal
-    }
-    discard state.controllers.add($record)
-    attachController(&state, slot, id)
-    ControllerId { Slot = id Generation = generation }
+    const made = placeController(&state, kind, phase)
+    attachController(&state, slot, made.Slot)
+    made
 }
 
 /// gtk_popover_init: the key and focus controllers, the arrow node, the contents widget and the

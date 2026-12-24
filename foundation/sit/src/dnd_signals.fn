@@ -511,3 +511,18 @@ fn emitDragCancel(controller u32, signal u8, drag Drag, reason u32) bool {
     }
     answer
 }
+
+fn dndSignalsRunning(&signals signalTable) u32 {
+    var running u32 = 0
+    running += signals.dnd.dropAccepts.running
+    running += signals.dnd.dropActions.running
+    running += signals.dnd.pointActions.running
+    running += signals.dnd.dropVoids.running
+    running += signals.dnd.dropDrops.running
+    running += signals.dnd.valueDrops.running
+    running += signals.dnd.prepares.running
+    running += signals.dnd.dragVoids.running
+    running += signals.dnd.dragEnds.running
+    running += signals.dnd.dragCancels.running
+    running
+}

@@ -606,6 +606,17 @@ fn shortcutRecordOf(&state UiState, controller u32) Option<u32> {
 }
 
 fn addShortcutControllerRecord(&state UiState, $record shortcutControllerRecord) u32 {
+    var place u64 = 0
+    while place < state.objects.shortcutControllers.len() {
+        const free = visitArena<shortcutControllerRecord, bool>(&state.objects.shortcutControllers, place, fn(item shortcutControllerRecord) bool { item.controller == noController() })
+        if free {
+            discard state.objects.shortcutControllers.take(place)
+            state.objects.shortcutControllers.restore(place, $record)
+            const reused = u32.From(place) else { panic("shortcut controller table is full") }
+            return reused
+        }
+        place += 1
+    }
     const added = state.objects.shortcutControllers.add($record)
     const index = u32.From(added) else { panic("shortcut controller table is full") }
     index
@@ -648,14 +659,68 @@ fn managerOfWidget(&state UiState, slot u32) Option<u32> {
     .None
 }
 
+/// Puts the manager of slot in the place of one whose controllers are gone, or in a new one.
+fn addShortcutManager(&state UiState, slot u32) u32 {
+    var place u64 = 0
+    while place < state.objects.managers.len() {
+        const free = editArena<shortcutManagerRecord, bool>(&state.objects.managers, place, fn(&item shortcutManagerRecord) bool capture(slot) {
+            if item.live || item.widget != noWidget() return false
+            item.live = true
+            item.widget = slot
+            true
+        })
+        if free {
+            const reused = u32.From(place) else { panic("shortcut manager table is full") }
+            return reused
+        }
+        place += 1
+    }
+    const added = state.objects.managers.add(shortcutManagerRecord { live = true widget = slot captured = newArena<u32>() bubbled = newArena<u32>() })
+    const manager = u32.From(added) else { panic("shortcut manager table is full") }
+    manager
+}
+
+/// Gives out again the shortcut record of a finalized controller, and the manager it served.
+fn forgetShortcutController(&state UiState, controller u32) void {
+    match shortcutRecordOf(&state, controller) {
+        None: {}
+        Some(live): releaseShortcutControllerRecord(&state, live)
+    }
+    var index u64 = 0
+    while index < state.objects.shortcutControllers.len() {
+        const place = index
+        index += 1
+        const manager = editArena<shortcutControllerRecord, Option<u32>>(&state.objects.shortcutControllers, place, fn(&item shortcutControllerRecord) Option<u32> capture(controller) {
+            if item.controller != controller return .None
+            item.controller = noController()
+            if item.source != shortcutSourceManager() return .Some(noController())
+            .Some(item.manager)
+        })
+        const served = manager else { continue }
+        const record = u32.From(place) else { continue }
+        var other u64 = 0
+        while other < state.objects.managers.len() {
+            editArena<shortcutManagerRecord, void>(&state.objects.managers, other, fn(&item shortcutManagerRecord) void capture(record) {
+                removeFromList(&item.captured, record)
+                removeFromList(&item.bubbled, record)
+            })
+            other += 1
+        }
+        if served != noController() {
+            editArena<shortcutManagerRecord, void>(&state.objects.managers, u64.From(served), fn(&item shortcutManagerRecord) void {
+                if !item.live { item.widget = noWidget() }
+            })
+        }
+    }
+}
+
 /// gtk_shortcut_manager_create_controllers: the bubble then the capture controller over the manager's models.
 fn attachShortcutManager(widget WidgetId) void {
     const bubble = createController(.Shortcut)
     const capturing = createController(.Shortcut)
     ui.Edit(fn(&state UiState) void capture(widget, bubble, capturing) {
         const slot = liveSlot(&state, widget) else { return }
-        const added = state.objects.managers.add(shortcutManagerRecord { live = true widget = slot captured = newArena<u32>() bubbled = newArena<u32>() })
-        const manager = u32.From(added) else { panic("shortcut manager table is full") }
+        const manager = addShortcutManager(&state, slot)
         var bubbleRecord = newShortcutControllerRecord(bubble.Slot, shortcutSourceManager())
         bubbleRecord.manager = manager
         bubbleRecord.phase = .Bubble
@@ -1255,6 +1320,7 @@ contract IsShortcutController {
     fn GetMnemonicsModifiers(self) u32 {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) u32 capture(id) {
+            if !controllerLive(&state, id) return 0
             const record = shortcutRecordOf(&state, id.Slot) else { return 0 }
             editArena<shortcutControllerRecord, u32>(&state.objects.shortcutControllers, u64.From(record), fn(&item shortcutControllerRecord) u32 { item.mnemonics })
         })
@@ -1264,6 +1330,7 @@ contract IsShortcutController {
     fn SetMnemonicsModifiers(self, modifiers u32) void {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) void capture(id, modifiers) {
+            if !controllerLive(&state, id) return
             const record = shortcutRecordOf(&state, id.Slot) else { return }
             editArena<shortcutControllerRecord, void>(&state.objects.shortcutControllers, u64.From(record), fn(&item shortcutControllerRecord) void capture(modifiers) { item.mnemonics = modifiers })
         })
@@ -1273,6 +1340,7 @@ contract IsShortcutController {
     fn GetScope(self) ShortcutScope {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) ShortcutScope capture(id) {
+            if !controllerLive(&state, id) return .Local
             const record = shortcutRecordOf(&state, id.Slot) else { return .Local }
             shortcutControllerScope(&state, record)
         })
@@ -1282,6 +1350,7 @@ contract IsShortcutController {
     fn SetScope(self, scope ShortcutScope) void {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) void capture(id, scope) {
+            if !controllerLive(&state, id) return
             const record = shortcutRecordOf(&state, id.Slot) else { return }
             const current = shortcutControllerScope(&state, record)
             if shortcutScopeCode(current) == shortcutScopeCode(scope) return

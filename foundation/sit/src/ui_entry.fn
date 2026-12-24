@@ -1744,6 +1744,7 @@ fn searchSetCaptureWidget(id WidgetId, widget WidgetId) void {
     const oldController = entryWith<ControllerId>(id, ControllerId { Slot = noController() Generation = 0 }, fn(&state UiState, slot u32) ControllerId { entryOf(&state, slot).captureController })
     if old.Slot != noWidget() && oldController.Slot != noController() {
         removeWidgetController(old, oldController)
+        ui.Edit(fn(&state UiState) void capture(oldController) { finishController(&state, oldController) })
     }
     var controller = ControllerId { Slot = noController() Generation = 0 }
     if widget.Slot != noWidget() {

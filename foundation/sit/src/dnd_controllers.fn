@@ -149,6 +149,18 @@ fn storeDndController(&state UiState, record dndControllerState) void {
     state.dnd.controllers.restore(index, $owned)
 }
 
+/// Drops the fields of a finalized controller; the last ones take their place.
+fn forgetDndController(&state UiState, id u32) void {
+    const index = dndControllerIndex(&state, id) else { return }
+    const last = state.dnd.controllers.len() - 1
+    discard state.dnd.controllers.take(index)
+    if index != last {
+        const moved = state.dnd.controllers.take(last) else { panic("drag controller is missing") }
+        state.dnd.controllers.restore(index, $moved)
+    }
+    state.dnd.controllers.truncate(last)
+}
+
 /// The fields of a new controller, made with its default actions.
 fn createDndController(kind controllerKind, actions u32) ControllerId {
     const id = createController(kind)
@@ -859,7 +871,7 @@ struct DragSource implements EventController, Gesture, GestureSingle {
 
     /// gtk_drag_source_set_content: the source holds the provider.
     fn SetContent(self, content Option<ContentProvider>) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         const changed = ui.Edit(fn(&state UiState) bool capture(id, content) {
             var record = dndControllerOf(&state, id)
             const old = record.content
@@ -891,7 +903,7 @@ struct DragSource implements EventController, Gesture, GestureSingle {
 
     /// gtk_drag_source_get_content.
     fn GetContent(self) Option<ContentProvider> {
-        const id = self.id.Slot
+        const id = self.id.place()
         const content = ui.Edit(fn(&state UiState) u64 capture(id) { dndControllerOf(&state, id).content })
         if content == 0 return .None
         .Some(ContentProvider { Id = content thread = currentUiThread() })
@@ -899,7 +911,7 @@ struct DragSource implements EventController, Gesture, GestureSingle {
 
     /// gtk_drag_source_set_actions.
     fn SetActions(self, actions u32) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         const changed = ui.Edit(fn(&state UiState) bool capture(id, actions) {
             var record = dndControllerOf(&state, id)
             if record.actions == actions return false
@@ -914,13 +926,13 @@ struct DragSource implements EventController, Gesture, GestureSingle {
 
     /// gtk_drag_source_get_actions.
     fn GetActions(self) u32 {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) u32 capture(id) { dndControllerOf(&state, id).actions })
     }
 
     /// gtk_drag_source_set_icon.
     fn SetIcon(self, paintable Option<Paintable>, hotX i32, hotY i32) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id, paintable, hotX, hotY) {
             var record = dndControllerOf(&state, id)
             match paintable {
@@ -945,12 +957,12 @@ struct DragSource implements EventController, Gesture, GestureSingle {
 
     /// gtk_drag_source_drag_cancel.
     fn DragCancel(self) void {
-        dragSourceDragCancel(self.id.Slot)
+        dragSourceDragCancel(self.id.place())
     }
 
     /// gtk_drag_source_get_drag.
     fn GetDrag(self) Option<Drag> {
-        const id = self.id.Slot
+        const id = self.id.place()
         const drag = ui.Edit(fn(&state UiState) u64 capture(id) { dndControllerOf(&state, id).drag })
         if drag == 0 return .None
         .Some(Drag { Id = drag thread = currentUiThread() })
@@ -958,22 +970,22 @@ struct DragSource implements EventController, Gesture, GestureSingle {
 
     /// ::prepare.
     fn OnPrepare(self, $handler fn(f64, f64) Option<ContentProvider>) SignalHandler {
-        connectPrepare(self.id.Slot, signalDragPrepare(), $handler)
+        connectPrepare(self.id.place(), signalDragPrepare(), $handler)
     }
 
     /// ::drag-begin.
     fn OnDragBegin(self, $handler fn(Drag) void) SignalHandler {
-        connectDragVoid(self.id.Slot, signalDragBeginSource(), $handler)
+        connectDragVoid(self.id.place(), signalDragBeginSource(), $handler)
     }
 
     /// ::drag-end.
     fn OnDragEnd(self, $handler fn(Drag, bool) void) SignalHandler {
-        connectDragEnd(self.id.Slot, signalDragEndSource(), $handler)
+        connectDragEnd(self.id.place(), signalDragEndSource(), $handler)
     }
 
     /// ::drag-cancel.
     fn OnDragCancel(self, $handler fn(Drag, u32) bool) SignalHandler {
-        connectDragCancel(self.id.Slot, signalDragCancelSource(), $handler)
+        connectDragCancel(self.id.place(), signalDragCancelSource(), $handler)
     }
 }
 
@@ -993,7 +1005,7 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_set_gtypes.
     fn SetGtypes(self, types [String]) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         var formats = emptyContentFormats()
         var index usize = 0
         while index < len(types) {
@@ -1010,7 +1022,7 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_get_formats.
     fn GetFormats(self) Option<ContentFormats> {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) Option<ContentFormats> capture(id) {
             const record = dndControllerOf(&state, id)
             if !record.hasFormats return .None
@@ -1020,7 +1032,7 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_set_actions.
     fn SetActions(self, actions u32) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id, actions) {
             var record = dndControllerOf(&state, id)
             record.actions = actions
@@ -1030,13 +1042,13 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_get_actions.
     fn GetActions(self) u32 {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) u32 capture(id) { dndControllerOf(&state, id).actions })
     }
 
     /// gtk_drop_target_set_preload.
     fn SetPreload(self, preload bool) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id, preload) {
             var record = dndControllerOf(&state, id)
             record.preload = preload
@@ -1046,13 +1058,13 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_get_preload.
     fn GetPreload(self) bool {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) bool capture(id) { dndControllerOf(&state, id).preload })
     }
 
     /// gtk_drop_target_get_current_drop.
     fn GetCurrentDrop(self) Option<Drop> {
-        const id = self.id.Slot
+        const id = self.id.place()
         const drop = ui.Edit(fn(&state UiState) u64 capture(id) { dndControllerOf(&state, id).drop })
         if drop == 0 return .None
         .Some(Drop { Id = drop thread = currentUiThread() })
@@ -1060,7 +1072,7 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_get_value.
     fn GetValue(self) Option<ContentValue> {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) Option<ContentValue> capture(id) {
             const record = dndControllerOf(&state, id)
             if !record.hasValue return .None
@@ -1070,33 +1082,33 @@ struct DropTarget implements EventController {
 
     /// gtk_drop_target_reject.
     fn Reject(self) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id) { dropTargetEndDrop(&state, id) })
     }
 
     /// ::accept.
     fn OnAccept(self, $handler fn(Drop) bool) SignalHandler {
-        connectDropAccept(self.id.Slot, signalDndAccept(), $handler)
+        connectDropAccept(self.id.place(), signalDndAccept(), $handler)
     }
 
     /// ::enter.
     fn OnEnter(self, $handler fn(f64, f64) u32) SignalHandler {
-        connectPointAction(self.id.Slot, signalDndEnter(), $handler)
+        connectPointAction(self.id.place(), signalDndEnter(), $handler)
     }
 
     /// ::motion.
     fn OnMotion(self, $handler fn(f64, f64) u32) SignalHandler {
-        connectPointAction(self.id.Slot, signalDndMotion(), $handler)
+        connectPointAction(self.id.place(), signalDndMotion(), $handler)
     }
 
     /// ::leave.
     fn OnLeave(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalDndLeave(), $handler)
+        connectVoid(self.id.place(), signalDndLeave(), $handler)
     }
 
     /// ::drop.
     fn OnDrop(self, $handler fn(ContentValue, f64, f64) bool) SignalHandler {
-        connectValueDrop(self.id.Slot, signalDndDrop(), $handler)
+        connectValueDrop(self.id.place(), signalDndDrop(), $handler)
     }
 }
 
@@ -1120,7 +1132,7 @@ struct DropTargetAsync implements EventController {
 
     /// gtk_drop_target_async_set_formats.
     fn SetFormats(self, formats Option<ContentFormats>) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id, formats) {
             var record = dndControllerOf(&state, id)
             match formats {
@@ -1139,7 +1151,7 @@ struct DropTargetAsync implements EventController {
 
     /// gtk_drop_target_async_get_formats.
     fn GetFormats(self) Option<ContentFormats> {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) Option<ContentFormats> capture(id) {
             const record = dndControllerOf(&state, id)
             if !record.hasFormats return .None
@@ -1149,7 +1161,7 @@ struct DropTargetAsync implements EventController {
 
     /// gtk_drop_target_async_set_actions.
     fn SetActions(self, actions u32) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id, actions) {
             var record = dndControllerOf(&state, id)
             record.actions = actions
@@ -1159,13 +1171,13 @@ struct DropTargetAsync implements EventController {
 
     /// gtk_drop_target_async_get_actions.
     fn GetActions(self) u32 {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) u32 capture(id) { dndControllerOf(&state, id).actions })
     }
 
     /// gtk_drop_target_async_reject_drop.
     fn RejectDrop(self, drop Drop) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         const dropId = drop.Id
         ui.Edit(fn(&state UiState) void capture(id, dropId) {
             var record = dndControllerOf(&state, id)
@@ -1178,27 +1190,27 @@ struct DropTargetAsync implements EventController {
 
     /// ::accept.
     fn OnAccept(self, $handler fn(Drop) bool) SignalHandler {
-        connectDropAccept(self.id.Slot, signalDndAccept(), $handler)
+        connectDropAccept(self.id.place(), signalDndAccept(), $handler)
     }
 
     /// ::drag-enter.
     fn OnDragEnter(self, $handler fn(Drop, f64, f64) u32) SignalHandler {
-        connectDropAction(self.id.Slot, signalDndEnter(), $handler)
+        connectDropAction(self.id.place(), signalDndEnter(), $handler)
     }
 
     /// ::drag-motion.
     fn OnDragMotion(self, $handler fn(Drop, f64, f64) u32) SignalHandler {
-        connectDropAction(self.id.Slot, signalDndMotion(), $handler)
+        connectDropAction(self.id.place(), signalDndMotion(), $handler)
     }
 
     /// ::drag-leave.
     fn OnDragLeave(self, $handler fn(Drop) void) SignalHandler {
-        connectDropVoid(self.id.Slot, signalDndLeave(), $handler)
+        connectDropVoid(self.id.place(), signalDndLeave(), $handler)
     }
 
     /// ::drop.
     fn OnDrop(self, $handler fn(Drop, f64, f64) bool) SignalHandler {
-        connectDropDrop(self.id.Slot, signalDndDrop(), $handler)
+        connectDropDrop(self.id.place(), signalDndDrop(), $handler)
     }
 }
 
@@ -1220,19 +1232,19 @@ struct DropControllerMotion implements EventController {
 
     /// gtk_drop_controller_motion_contains_pointer.
     fn ContainsPointer(self) bool {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) bool capture(id) { dndControllerOf(&state, id).containsPointer })
     }
 
     /// gtk_drop_controller_motion_is_pointer.
     fn IsPointer(self) bool {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) bool capture(id) { dndControllerOf(&state, id).isPointer })
     }
 
     /// gtk_drop_controller_motion_get_drop.
     fn GetDrop(self) Option<Drop> {
-        const id = self.id.Slot
+        const id = self.id.place()
         const drop = ui.Edit(fn(&state UiState) u64 capture(id) { dndControllerOf(&state, id).drop })
         if drop == 0 return .None
         .Some(Drop { Id = drop thread = currentUiThread() })
@@ -1240,17 +1252,17 @@ struct DropControllerMotion implements EventController {
 
     /// ::enter.
     fn OnEnter(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDndEnter(), $handler)
+        connectPoint(self.id.place(), signalDndEnter(), $handler)
     }
 
     /// ::motion.
     fn OnMotion(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDndMotion(), $handler)
+        connectPoint(self.id.place(), signalDndMotion(), $handler)
     }
 
     /// ::leave.
     fn OnLeave(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalDndLeave(), $handler)
+        connectVoid(self.id.place(), signalDndLeave(), $handler)
     }
 }
 

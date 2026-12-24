@@ -121,16 +121,16 @@ struct GestureStylus implements EventController, Gesture, GestureSingle {
     }
 
     fn OnStylusOnlyChanged(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalStylusOnlyChanged(), $handler)
+        connectVoid(self.id.place(), signalStylusOnlyChanged(), $handler)
     }
 
     fn GetAxis(self, axis AxisUse) Option<f64> {
-        const event = controllerCurrentEvent(self.id.Slot) else { return .None }
+        const event = controllerCurrentEvent(self.id.place()) else { return .None }
         event.GetAxis(axis)
     }
 
     fn GetAxes(self, axes [AxisUse]) Option<own arena<f64>> {
-        const event = controllerCurrentEvent(self.id.Slot) else { return .None }
+        const event = controllerCurrentEvent(self.id.place()) else { return .None }
         var values = newArena<f64>()
         for axis in axes {
             const index = tabletAxisIndex(axis)
@@ -146,24 +146,24 @@ struct GestureStylus implements EventController, Gesture, GestureSingle {
     }
 
     fn GetDeviceTool(self) Option<DeviceTool> {
-        const event = controllerCurrentEvent(self.id.Slot) else { return .None }
+        const event = controllerCurrentEvent(self.id.place()) else { return .None }
         event.GetDeviceTool()
     }
 
     fn OnDown(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalStylusDown(), $handler)
+        connectPoint(self.id.place(), signalStylusDown(), $handler)
     }
 
     fn OnMotion(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalStylusMotion(), $handler)
+        connectPoint(self.id.place(), signalStylusMotion(), $handler)
     }
 
     fn OnUp(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalStylusUp(), $handler)
+        connectPoint(self.id.place(), signalStylusUp(), $handler)
     }
 
     fn OnProximity(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalStylusProximity(), $handler)
+        connectPoint(self.id.place(), signalStylusProximity(), $handler)
     }
 }
 

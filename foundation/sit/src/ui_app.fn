@@ -1420,6 +1420,8 @@ struct loopHostState {
     ended bool
     displayLinks Option<loopDisplayLinks>
     pendingDisplays own arena<loopDisplaySource>
+    // How many passes of the loop are under way, one inside the other.
+    depth u32
 }
 
 @threadlocal
@@ -1442,7 +1444,7 @@ fn InInputDispatch() bool {
 @threadlocal
 var loopHost loopHostState = loopHostState {
     session = .None present = false ended = false displayLinks = .None
-    pendingDisplays = newArena<loopDisplaySource>()
+    pendingDisplays = newArena<loopDisplaySource>() depth = 0
 }
 
 /// The result of one iteration: the session handed back and whether anything was dispatched.
@@ -1551,6 +1553,17 @@ fn CloseLoop() void {
 /// Without Init or an application it needs no display: bus messages, descriptors, signals, timeouts and
 /// idles are served, as a service without windows needs.
 fn Iterate(block bool) bool {
+    const outermost = loopHost.Edit(fn(&host loopHostState) bool {
+        host.depth += 1
+        host.depth == 1
+    })
+    if outermost { recycleControllers() }
+    const dispatched = iterateOnce(block)
+    loopHost.Edit(fn(&host loopHostState) void { host.depth -= 1 })
+    dispatched
+}
+
+fn iterateOnce(block bool) bool {
     var held = takeLoopSession()
     const session = replace held with .None else { return iterateSources(block) }
     const running = spawn loopIterate($session, block)

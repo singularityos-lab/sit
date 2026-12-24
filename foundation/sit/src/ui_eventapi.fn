@@ -169,11 +169,11 @@ contract Gesture extends EventController {
     }
 
     fn SetState(self, value EventSequenceState) bool {
-        gestureSetState(self.ControllerId().Slot, value)
+        gestureSetState(self.ControllerId().place(), value)
     }
 
     fn SetSequenceState(self, sequence EventSequence, value EventSequenceState) bool {
-        gestureSetSequenceState(self.ControllerId().Slot, sequence.Id, value)
+        gestureSetSequenceState(self.ControllerId().place(), sequence.Id, value)
     }
 
     fn GetPoint(self, sequence EventSequence) Option< [2]f64> {
@@ -205,6 +205,7 @@ contract Gesture extends EventController {
     fn GetLastUpdatedSequence(self) EventSequence {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) EventSequence capture(id) {
+            if !controllerLive(&state, id) return EventSequence { Id = 0 }
             const record = takeController(&state, id.Slot) else { return EventSequence { Id = 0 } }
             const sequence = record.lastSequence
             restoreController(&state, id.Slot, $record)
@@ -266,23 +267,23 @@ contract Gesture extends EventController {
     }
 
     fn OnBegin(self, $handler fn(EventSequence) void) SignalHandler {
-        connectSequence(self.ControllerId().Slot, signalBegin(), $handler)
+        connectSequence(self.ControllerId().place(), signalBegin(), $handler)
     }
 
     fn OnEnd(self, $handler fn(EventSequence) void) SignalHandler {
-        connectSequence(self.ControllerId().Slot, signalEnd(), $handler)
+        connectSequence(self.ControllerId().place(), signalEnd(), $handler)
     }
 
     fn OnUpdate(self, $handler fn(EventSequence) void) SignalHandler {
-        connectSequence(self.ControllerId().Slot, signalUpdate(), $handler)
+        connectSequence(self.ControllerId().place(), signalUpdate(), $handler)
     }
 
     fn OnCancel(self, $handler fn(EventSequence) void) SignalHandler {
-        connectSequence(self.ControllerId().Slot, signalCancel(), $handler)
+        connectSequence(self.ControllerId().place(), signalCancel(), $handler)
     }
 
     fn OnSequenceStateChanged(self, $handler fn(EventSequence, EventSequenceState) void) SignalHandler {
-        connectState(self.ControllerId().Slot, signalSequenceStateChanged(), $handler)
+        connectState(self.ControllerId().place(), signalSequenceStateChanged(), $handler)
     }
 }
 
@@ -301,7 +302,7 @@ contract GestureSingle {
     fn SetButton(self, button u32) void {
         const id = self.ControllerId()
         controllerDo(id, fn(&state UiState, slot u32) void capture(button) { setSingleButton(&state, slot, button) })
-        controllerReset(id.Slot)
+        controllerReset(id.place())
     }
 
     fn GetButton(self) u32 {
@@ -354,19 +355,19 @@ struct GestureClick implements EventController, Gesture, GestureSingle {
     }
 
     fn OnPressed(self, $handler fn(i32, f64, f64) void) SignalHandler {
-        connectPress(self.id.Slot, signalPressed(), $handler)
+        connectPress(self.id.place(), signalPressed(), $handler)
     }
 
     fn OnReleased(self, $handler fn(i32, f64, f64) void) SignalHandler {
-        connectPress(self.id.Slot, signalReleased(), $handler)
+        connectPress(self.id.place(), signalReleased(), $handler)
     }
 
     fn OnStopped(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalStopped(), $handler)
+        connectVoid(self.id.place(), signalStopped(), $handler)
     }
 
     fn OnUnpairedRelease(self, $handler fn(f64, f64, u32, EventSequence) void) SignalHandler {
-        connectUnpaired(self.id.Slot, signalUnpairedRelease(), $handler)
+        connectUnpaired(self.id.place(), signalUnpairedRelease(), $handler)
     }
 }
 
@@ -384,15 +385,15 @@ struct GestureDrag implements EventController, Gesture, GestureSingle {
     }
 
     fn OnDragBegin(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDragBegin(), $handler)
+        connectPoint(self.id.place(), signalDragBegin(), $handler)
     }
 
     fn OnDragUpdate(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDragUpdate(), $handler)
+        connectPoint(self.id.place(), signalDragUpdate(), $handler)
     }
 
     fn OnDragEnd(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDragEnd(), $handler)
+        connectPoint(self.id.place(), signalDragEnd(), $handler)
     }
 
     fn GetStartPoint(self) Option< [2]f64> {
@@ -439,19 +440,19 @@ struct GesturePan implements EventController, Gesture, GestureSingle {
     }
 
     fn OnPan(self, $handler fn(PanDirection, f64) void) SignalHandler {
-        connectPan(self.id.Slot, signalPan(), $handler)
+        connectPan(self.id.place(), signalPan(), $handler)
     }
 
     fn OnDragBegin(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDragBegin(), $handler)
+        connectPoint(self.id.place(), signalDragBegin(), $handler)
     }
 
     fn OnDragUpdate(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDragUpdate(), $handler)
+        connectPoint(self.id.place(), signalDragUpdate(), $handler)
     }
 
     fn OnDragEnd(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDragEnd(), $handler)
+        connectPoint(self.id.place(), signalDragEnd(), $handler)
     }
 }
 
@@ -471,15 +472,15 @@ struct EventControllerMotion implements EventController {
     }
 
     fn OnEnter(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalEnter(), $handler)
+        connectPoint(self.id.place(), signalEnter(), $handler)
     }
 
     fn OnLeave(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalLeave(), $handler)
+        connectVoid(self.id.place(), signalLeave(), $handler)
     }
 
     fn OnMotion(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalMotion(), $handler)
+        connectPoint(self.id.place(), signalMotion(), $handler)
     }
 
     fn ContainsPointer(self) bool {
@@ -502,7 +503,7 @@ struct EventControllerLegacy implements EventController {
 
     /// GtkEventControllerLegacy::event: true stops the event.
     fn OnEvent(self, $handler fn(InputEvent) bool) SignalHandler {
-        connectLegacy(self.id.Slot, $handler)
+        connectLegacy(self.id.place(), $handler)
     }
 }
 
@@ -578,11 +579,11 @@ struct GestureLongPress implements EventController, Gesture, GestureSingle {
     }
 
     fn OnPressed(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalLongPressed(), $handler)
+        connectPoint(self.id.place(), signalLongPressed(), $handler)
     }
 
     fn OnCancelled(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalLongCancelled(), $handler)
+        connectVoid(self.id.place(), signalLongCancelled(), $handler)
     }
 }
 
@@ -602,7 +603,7 @@ struct GestureZoom implements EventController, Gesture {
 
     /// GtkGestureZoom::scale-changed: the distance between the points over the distance at begin.
     fn OnScaleChanged(self, $handler fn(f64) void) SignalHandler {
-        connectScale(self.id.Slot, signalScaleChanged(), $handler)
+        connectScale(self.id.place(), signalScaleChanged(), $handler)
     }
 
     /// gtk_gesture_zoom_get_scale_delta.
@@ -629,7 +630,7 @@ struct GestureSwipe implements EventController, Gesture, GestureSingle {
     }
 
     fn OnSwipe(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalSwipe(), $handler)
+        connectPoint(self.id.place(), signalSwipe(), $handler)
     }
 
     fn GetVelocity(self) Option< [2]f64> {
@@ -672,19 +673,19 @@ struct EventControllerScroll implements EventController {
     }
 
     fn OnScrollBegin(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalScrollBegin(), $handler)
+        connectVoid(self.id.place(), signalScrollBegin(), $handler)
     }
 
     fn OnScroll(self, $handler fn(f64, f64) bool) SignalHandler {
-        connectScroll(self.id.Slot, signalScroll(), $handler)
+        connectScroll(self.id.place(), signalScroll(), $handler)
     }
 
     fn OnScrollEnd(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalScrollEnd(), $handler)
+        connectVoid(self.id.place(), signalScrollEnd(), $handler)
     }
 
     fn OnDecelerate(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalDecelerate(), $handler)
+        connectPoint(self.id.place(), signalDecelerate(), $handler)
     }
 }
 
@@ -712,11 +713,11 @@ struct EventControllerFocus implements EventController {
     }
 
     fn OnEnter(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalFocusEnter(), $handler)
+        connectVoid(self.id.place(), signalFocusEnter(), $handler)
     }
 
     fn OnLeave(self, $handler fn() void) SignalHandler {
-        connectVoid(self.id.Slot, signalFocusLeave(), $handler)
+        connectVoid(self.id.place(), signalFocusLeave(), $handler)
     }
 }
 
@@ -734,20 +735,20 @@ struct EventControllerKey implements EventController {
     }
 
     fn OnKeyPressed(self, $handler fn(u32, u32, u32) bool) SignalHandler {
-        connectKey(self.id.Slot, signalKeyPressed(), $handler)
+        connectKey(self.id.place(), signalKeyPressed(), $handler)
     }
 
     fn OnKeyReleased(self, $handler fn(u32, u32, u32) void) SignalHandler {
-        connectKeyRelease(self.id.Slot, signalKeyReleased(), $handler)
+        connectKeyRelease(self.id.place(), signalKeyReleased(), $handler)
     }
 
     fn OnModifiers(self, $handler fn(u32) bool) SignalHandler {
-        connectModifiers(self.id.Slot, signalKeyModifiers(), $handler)
+        connectModifiers(self.id.place(), signalKeyModifiers(), $handler)
     }
 
     /// gtk_event_controller_key_set_im_context: keys go through the context first.
     fn SetImContext(self, context Option<InputMethodContext>) void {
-        const id = self.id.Slot
+        const id = self.id.place()
         ui.Edit(fn(&state UiState) void capture(id, context) {
             match context {
                 Some(value): { keySetImContext(&state, id, value.widget, imClientCustom(), true) }
@@ -758,7 +759,7 @@ struct EventControllerKey implements EventController {
 
     /// gtk_event_controller_key_forward: send the current key event to this widget's controllers.
     fn Forward(self, widget Widget) bool {
-        const event = controllerCurrentEvent(self.id.Slot) else { return false }
+        const event = controllerCurrentEvent(self.id.place()) else { return false }
         if !eventIs(event, .KeyPress) && !eventIs(event, .KeyRelease) return false
         const id = widget.Id()
         realizeChildForEvent(id)

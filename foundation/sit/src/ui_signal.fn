@@ -33,6 +33,8 @@ struct signalSlots<F> {
     last own arena<u64>
     free own arena<u64>
     late own arena<signalSlot<F>>
+    // How many handlers are lent.
+    running u32
 
     fn current(&self, handle u64) bool {
         signalLink(&self.generations, handle % signalHandleBase()) == handle / signalHandleBase()
@@ -41,12 +43,15 @@ struct signalSlots<F> {
     /// Lends the handler of handle; none when it is running, ended or the slot belongs to another one.
     fn take(&self, handle u64) Option<signalSlot<F>> {
         if !self.current(handle) return .None
-        self.items.take(handle % signalHandleBase())
+        const lent = self.items.take(handle % signalHandleBase()) else { return .None }
+        self.running += 1
+        .Some(lent)
     }
 
     /// Gives back a lent handler; one that ended while it ran waits in late to be dropped outside the table.
     fn restore(&self, handle u64, $handler signalSlot<F>) void {
         const slot = handle % signalHandleBase()
+        self.running -= 1
         if handler.live && !self.released(slot) {
             self.items.restore(slot, $handler)
             return
@@ -95,6 +100,7 @@ fn newSignalSlots<F>() signalSlots<F> {
         last = newArena<u64>()
         free = newArena<u64>()
         late = newArena<signalSlot<F>>()
+        running = 0
     }
 }
 
@@ -321,6 +327,26 @@ fn sweepSlots<F>(&slots signalSlots<F>, &dead arena<signalSlot<F>>) void {
         index += 1
     }
     slots.late.truncate(0)
+}
+
+/// Whether a handler of a controller is being called.
+fn signalsRunning(&signals signalTable) bool {
+    var running = dndSignalsRunning(&signals)
+    running += signals.voids.running
+    running += signals.sequences.running
+    running += signals.states.running
+    running += signals.presses.running
+    running += signals.points.running
+    running += signals.unpaired.running
+    running += signals.pans.running
+    running += signals.scrolls.running
+    running += signals.keys.running
+    running += signals.crossings.running
+    running += signals.keyReleases.running
+    running += signals.modifiers.running
+    running += signals.legacy.running
+    running += signals.scales.running
+    running > 0
 }
 
 /// Moves the handlers of a finalized controller to dead.

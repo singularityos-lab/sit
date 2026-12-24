@@ -69,12 +69,7 @@ fn searchBarDetachControllerIn(&state UiState, widget WidgetId, controller Contr
     if !controllerLive(&state, controller) return
     const slot = liveSlot(&state, widget) else { return }
     if controllerWidget(&state, controller.Slot) != slot return
-    shortcutControllerUnsetWidget(&state, controller.Slot)
-    const record = takeController(&state, controller.Slot) else { return }
-    var updated = record
-    updated.widget = noWidget()
-    updated.widgetGeneration = 0
-    restoreController(&state, controller.Slot, $updated)
+    finishController(&state, controller)
     updateWidgetObservedList(&state, slot, true)
 }
 
@@ -250,6 +245,8 @@ fn searchBarSetCaptureWidget(id WidgetId, widget WidgetId) void {
     if bar.captureWidget.Slot == widget.Slot && bar.captureWidget.Generation == widget.Generation return
     if bar.captureWidget.Slot != noWidget() && bar.captureController.Slot != noController() {
         removeWidgetController(bar.captureWidget, bar.captureController)
+        const former = bar.captureController
+        ui.Edit(fn(&state UiState) void capture(former) { finishController(&state, former) })
     }
     bar.captureWidget = widget
     bar.captureController = ControllerId { Slot = noController() Generation = 0 }

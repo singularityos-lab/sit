@@ -88,6 +88,9 @@ struct UiState {
     controllerOrder u64
     pointerFoci own arena<pointerFocus>
     deadControllers own arena<u32>
+    // The finalized controllers whose slot waits for the loop, and the slots to give out again.
+    endedControllers own arena<u32>
+    freeControllers own arena<u32>
     stateChanges own arena<stateChange>
     focusCrossings own arena<queuedCrossing>
     destroyed own arena<WidgetId>
@@ -209,6 +212,8 @@ fn newUiState() UiState {
         controllerOrder = 0
         pointerFoci = newArena<pointerFocus>()
         deadControllers = newArena<u32>()
+        endedControllers = newArena<u32>()
+        freeControllers = newArena<u32>()
         stateChanges = newArena<stateChange>()
         focusCrossings = newArena<queuedCrossing>()
         destroyed = newArena<WidgetId>()

@@ -20,7 +20,10 @@ fn labelUpdateMnemonic(id WidgetId) void {
     })
     const widget = WidgetRef { id = id thread = currentUiThread() }
     match previous {
-        Some(old): { widget.RemoveController(ShortcutController { id = old thread = currentUiThread() }) }
+        Some(old): {
+            widget.RemoveController(ShortcutController { id = old thread = currentUiThread() })
+            ui.Edit(fn(&state UiState) void capture(old) { finishController(&state, old) })
+        }
         None: {}
     }
     if keyval == 0 return

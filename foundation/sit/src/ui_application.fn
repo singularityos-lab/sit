@@ -503,10 +503,7 @@ fn windowReleaseApplication(window WidgetId) void {
     })
     if !lookup.found return
     removeWidgetController(window, lookup.controller)
-    ui.Edit(fn(&state UiState) void capture(lookup) {
-        const record = shortcutRecordOf(&state, lookup.controller.Slot) else { return }
-        releaseShortcutControllerRecord(&state, record)
-    })
+    ui.Edit(fn(&state UiState) void capture(lookup) { finishController(&state, lookup.controller) })
     applicationRemoveWindow(window)
 }
 

@@ -1,0 +1,143 @@
+package sit
+
+struct slotNotes {
+    presses i32
+    other u32
+}
+
+@threadlocal
+var slotSeen slotNotes = slotNotes { presses = 0 other = 0 }
+
+fn finishNow(id ControllerId) void {
+    ui.Edit(fn(&state UiState) void capture(id) { finishController(&state, id) })
+}
+
+fn controllerPlaces() u64 {
+    ui.Edit(fn(&state UiState) u64 { state.controllers.len() })
+}
+
+fn slotPresses() i32 {
+    slotSeen.Edit(fn(&notes slotNotes) i32 { notes.presses })
+}
+
+fn countPress() void {
+    slotSeen.Edit(fn(&notes slotNotes) void { notes.presses += 1 })
+}
+
+test "the table of the controllers does not grow after the first round" {
+    var round = 0
+    var places u64 = 0
+    var last u32 = 0
+    while round < 3 {
+        var made = newArena<ControllerId>()
+        var index = 0
+        while index < 10000 {
+            const click = NewGestureClick()
+            discard click.OnPressed(fn(count i32, x f64, y f64) void {
+                discard count
+                discard x
+                discard y
+            })
+            discard made.add(click.id)
+            index += 1
+        }
+        var position u64 = 0
+        while position < made.len() {
+            const id = visitArena<ControllerId, ControllerId>(&made, position, fn(value ControllerId) ControllerId { value })
+            expect(id.Generation > last)
+            finishNow(id)
+            position += 1
+            if position == made.len() { last = id.Generation }
+        }
+        recycleControllers()
+        if round == 0 { places = controllerPlaces() }
+        expect(controllerPlaces() == places)
+        round += 1
+    }
+    expect(places == 10001)
+}
+
+test "an old controller never touches the one in its slot" {
+    const old = NewGestureClick()
+    old.SetButton(2)
+    finishNow(old.id)
+    recycleControllers()
+    const fresh = NewGestureClick()
+    expect(fresh.id.Slot == old.id.Slot)
+    expect(fresh.id.Generation != old.id.Generation)
+    old.SetButton(3)
+    old.SetPropagationPhase(.Capture)
+    old.SetName("old")
+    discard old.OnPressed(fn(count i32, x f64, y f64) void {
+        discard count
+        discard x
+        discard y
+        countPress()
+    })
+    old.Reset()
+    expect(fresh.GetButton() == 1)
+    expect(fresh.GetName() == "")
+    expect(old.GetButton() == 0)
+    emitPress(fresh.id.Slot, signalPressed(), 1, 0.0, 0.0)
+    expect(slotPresses() == 0)
+    finishNow(old.id)
+    expect(ui.Edit(fn(&state UiState) bool capture(fresh) { controllerLive(&state, fresh.id) }))
+    recycleControllers()
+    expect(events.Edit(fn(&table eventTable) u64 { table.signals.presses.items.len() - table.signals.presses.free.len() }) == 0)
+}
+
+test "a slot waits for the handler that is running" {
+    const click = NewGestureClick()
+    const id = click.id
+    discard click.OnPressed(fn(count i32, x f64, y f64) void capture(id) {
+        discard count
+        discard x
+        discard y
+        finishNow(id)
+        recycleControllers()
+        const other = NewGestureClick()
+        slotSeen.Edit(fn(&notes slotNotes) void capture(other) { notes.other = other.id.Slot })
+    })
+    emitPress(id.Slot, signalPressed(), 1, 0.0, 0.0)
+    expect(slotSeen.Edit(fn(&notes slotNotes) u32 { notes.other }) != id.Slot)
+    recycleControllers()
+    expect(NewGestureClick().id.Slot == id.Slot)
+}
+
+test "a slot waits for the loop that runs inside another" {
+    const click = NewGestureClick()
+    loopHost.Edit(fn(&host loopHostState) void { host.depth = 1 })
+    finishNow(click.id)
+    discard Iterate(false)
+    expect(NewGestureClick().id.Slot != click.id.Slot)
+    loopHost.Edit(fn(&host loopHostState) void { host.depth = 0 })
+    discard Iterate(false)
+    expect(NewGestureClick().id.Slot == click.id.Slot)
+}
+
+test "the records of shortcuts, managers and drags are used again" {
+    var round = 0
+    var before [3]u64 = [0, 0, 0]
+    while round < 3 {
+        var index = 0
+        while index < 20 {
+            const shortcuts = NewShortcutController()
+            shortcuts.SetScope(.Managed)
+            finishNow(shortcuts.id)
+            finishNow(createDndController(.DragSource, DragActionCopy()))
+            const popover = NewPopover().Id().Slot
+            ui.Edit(fn(&state UiState) void capture(popover) { destroyWidget(&state, popover) })
+            index += 1
+        }
+        recycleControllers()
+        const held = ui.Edit(fn(&state UiState) [3]u64 { [state.objects.shortcutControllers.len(), state.objects.managers.len(), state.dnd.controllers.len()] })
+        if round > 0 {
+            expect(held[0] == before[0])
+            expect(held[1] == before[1])
+        }
+        expect(held[2] == 0)
+        before = held
+        round += 1
+    }
+    expect(ui.Edit(fn(&state UiState) u64 { u64.From(state.objects.scopedShortcutControllers) }) == 0)
+}

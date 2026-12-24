@@ -80,7 +80,7 @@ struct GestureRotate implements EventController, Gesture {
 
     /// GtkGestureRotate::angle-changed: the angle of the points and the turn since begin, in radians.
     fn OnAngleChanged(self, $handler fn(f64, f64) void) SignalHandler {
-        connectPoint(self.id.Slot, signalAngleChanged(), $handler)
+        connectPoint(self.id.place(), signalAngleChanged(), $handler)
     }
 
     /// gtk_gesture_rotate_get_angle_delta.

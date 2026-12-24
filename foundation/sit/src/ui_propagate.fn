@@ -1015,7 +1015,11 @@ fn flushDeadControllers() void {
             updated.holdTimeout = 0
             updated.longTimeout = 0
             updated.points = newArena<pointData>()
+            const over = !updated.live && id != nobodyController()
             restoreController(&state, id, $updated)
+            if over {
+                discard state.endedControllers.add(id)
+            }
             pending
         })
         removeTimeout(timers[0])

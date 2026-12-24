@@ -271,7 +271,21 @@ fn newControllerRecord(kind controllerKind, generation u32, group u32) controlle
 struct ControllerId {
     Slot u32
     Generation u32
+
+    /// The slot while the controller lives, else that of nobody: a slot is given out again.
+    fn place(self) u32 {
+        const slot = self.Slot
+        const generation = self.Generation
+        ui.Edit(fn(&state UiState) u32 capture(slot, generation) {
+            if controllerLive(&state, ControllerId { Slot = slot Generation = generation }) return slot
+            discard state.deadControllers.add(nobodyController())
+            nobodyController()
+        })
+    }
 }
+
+/// A controller that never lives; what is connected to it is dropped by the next pass of the loop.
+fn nobodyController() u32 { 0 }
 
 fn takeController(&state UiState, id u32) Option<controllerRecord> {
     state.controllers.take(u64.From(id))
@@ -283,21 +297,92 @@ fn restoreController(&state UiState, id u32, $record controllerRecord) void {
 
 /// Creates a controller of kind; GtkGestureSingle and GtkGestureClick keep button 1 as the default.
 fn createController(kind controllerKind) ControllerId {
-    ui.Edit(fn(&state UiState) ControllerId capture(kind) {
-        state.controllerSequence = state.controllerSequence + 1
-        const generation = state.controllerSequence
-        const index = state.controllers.len()
-        const id = u32.From(index) else { panic("controller table is full") }
-        var record = newControllerRecord(kind, generation, id)
-        if controllerKindCode(kind) == controllerKindCode(.Pan) {
-            record.orientation = .Horizontal
+    ui.Edit(fn(&state UiState) ControllerId capture(kind) { placeController(&state, kind, .Bubble) })
+}
+
+/// Puts a new controller in a free slot of the table.
+fn placeController(&state UiState, kind controllerKind, phase PropagationPhase) ControllerId {
+    if state.controllers.len() == 0 {
+        var nobody = newControllerRecord(.Motion, 0, 0)
+        nobody.live = false
+        discard state.controllers.add($nobody)
+    }
+    state.controllerSequence = state.controllerSequence + 1
+    const generation = state.controllerSequence
+    var record = newControllerRecord(kind, generation, generation)
+    record.phase = phase
+    if controllerKindCode(kind) == controllerKindCode(.Pan) {
+        record.orientation = .Horizontal
+    }
+    if kindIsPinch(kind) {
+        record.nPoints = 2
+    }
+    const count = state.freeControllers.len()
+    if count > 0 {
+        const slot = visitArena<u32, u32>(&state.freeControllers, count - 1, fn(value u32) u32 { value })
+        state.freeControllers.truncate(count - 1)
+        discard state.controllers.take(u64.From(slot))
+        state.controllers.restore(u64.From(slot), $record)
+        return ControllerId { Slot = slot Generation = generation }
+    }
+    const added = state.controllers.add($record)
+    const slot = u32.From(added) else { panic("controller table is full") }
+    ControllerId { Slot = slot Generation = generation }
+}
+
+/// The last reference to a controller goes: it leaves its widget and its handlers end with the next pass.
+fn finishController(&state UiState, id ControllerId) void {
+    if !controllerLive(&state, id) return
+    match shortcutRecordOf(&state, id.Slot) {
+        None: {}
+        Some(shortcuts): {
+            if shortcutControllerIsRooted(&state, shortcuts) {
+                shortcutControllerUnroot(&state, shortcuts)
+            }
+            releaseShortcutControllerRecord(&state, shortcuts)
         }
-        if kindIsPinch(kind) {
-            record.nPoints = 2
+    }
+    const record = takeController(&state, id.Slot) else { return }
+    var updated = record
+    const slot = updated.widget
+    updated.live = false
+    updated.widget = noWidget()
+    restoreController(&state, id.Slot, $updated)
+    if slot != noWidget() {
+        forgetWidgetController(&state, slot, id.Slot)
+    }
+    discard state.deadControllers.add(id.Slot)
+}
+
+/// Gives the slot of a finalized controller out again; returns the timer it left running.
+fn recycleController(&state UiState, id u32) u32 {
+    var timer u32 = 0
+    if dndControllerIndex(&state, id).IsSome() {
+        timer = dndControllerOf(&state, id).dndTimer
+        if controllerKindCode(controllerKindOf(&state, id)) == controllerKindCode(.DropTarget) {
+            dropTargetEndDrop(&state, id)
         }
-        discard state.controllers.add($record)
-        ControllerId { Slot = id Generation = generation }
-    })
+        forgetDndController(&state, id)
+    }
+    if controllerKindCode(controllerKindOf(&state, id)) == controllerKindCode(.Shortcut) { forgetShortcutController(&state, id) }
+    discard state.freeControllers.add(id)
+    timer
+}
+
+/// Gives out again the slots of the controllers that ended. Only the outermost pass of the loop calls it, before
+/// it dispatches anything: whoever is in the middle of an emission or of an event still knows a controller by slot.
+fn recycleControllers() void {
+    flushDeadControllers()
+    const waiting = ui.Edit(fn(&state UiState) bool { state.endedControllers.len() > 0 })
+    if !waiting || events.Edit(fn(&table eventTable) bool { signalsRunning(&table.signals) }) return
+    var ended = ui.Edit(fn(&state UiState) own arena<u32> { replace state.endedControllers with newArena<u32>() })
+    var index u64 = 0
+    while index < ended.len() {
+        const id = visitArena<u32, u32>(&ended, index, fn(value u32) u32 { value })
+        index += 1
+        const timer = ui.Edit(fn(&state UiState) u32 capture(id) { recycleController(&state, id) })
+        removeTimeout(timer)
+    }
 }
 
 fn controllerLive(&state UiState, id ControllerId) bool {
