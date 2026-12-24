@@ -1870,6 +1870,14 @@ fn ApplicationBusInterfaces(path String) String {
     if home { applicationInterfaces() } else { "" }
 }
 
+/// Adds to nodes the child nodes the application itself exports below path: its windows and its menus, each once.
+fn ApplicationBusChildNodes(path String, nodes String) String {
+    var all = text.Copy(nodes)
+    const prefix = if path == "/" { "/" } else { path + "/" }
+    ui.Edit(fn(&state UiState) void capture(&all, prefix) { exportedChildNodes(&state, &all, prefix) })
+    all
+}
+
 /// Gives back one claim of path.
 fn ApplicationBusReleasePath(path String) void {
     applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(path) {
@@ -1899,10 +1907,11 @@ fn busChildNode(&seen String, path String, prefix String) void {
 }
 
 /// The child nodes GDBus lists under a path that leads to an exported object.
-fn applicationBusChildNodes(path String, application String) String {
+fn applicationBusChildNodes(&state UiState, path String, application String) String {
     const prefix = if path == "/" { "/" } else { path + "/" }
     var nodes = ""
     busChildNode(&nodes, application, prefix)
+    exportedChildNodes(&state, &nodes, prefix)
     applicationBusLibrary.Edit(fn(&links applicationBusLibraryLinks) void capture(prefix, &nodes) {
         var index u64 = 0
         while index < links.paths.len() {
@@ -2469,7 +2478,7 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
             }
         }
         if event.interface == "org.freedesktop.DBus.Introspectable" && event.member == "Introspect" {
-            const children = applicationBusChildNodes(event.path, path)
+            const children = applicationBusChildNodes(&state, event.path, path)
             if children != "" {
                 replyValue(&state, event, gvariant.String("<node>" + children + "</node>"))
                 return work
@@ -2479,7 +2488,8 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
         return work
     }
     if event.interface == "org.freedesktop.DBus.Introspectable" && event.member == "Introspect" {
-        replyValue(&state, event, gvariant.String(applicationIntrospection(applicationBusChildNodes(path, ""))))
+        const children = applicationBusChildNodes(&state, path, "")
+        replyValue(&state, event, gvariant.String(applicationIntrospection(children)))
         return work
     }
     if event.interface == "org.freedesktop.DBus.Properties" {

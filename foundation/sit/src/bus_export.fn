@@ -70,6 +70,28 @@ fn exportedGroupPath(&state UiState, group WidgetId) Option<String> {
     .None
 }
 
+/// Adds the next path segment of every exported window and menu below prefix.
+fn exportedChildNodes(&state UiState, &nodes String, prefix String) void {
+    if !applicationExports(&state) return
+    const base = text.Copy(state.objects.application.objectPath)
+    var index u64 = 0
+    while index < state.objects.appWindows.len() {
+        const record = visitArena<appWindowRecord, appWindowRecord>(&state.objects.appWindows, index, fn(item appWindowRecord) appWindowRecord { item })
+        index += 1
+        if !record.live || record.id == 0 continue
+        busChildNode(&nodes, base + "/window/" + lookDecimal(u64.From(record.id)), prefix)
+    }
+    menuExports.Edit(fn(&table menuExportTable) void capture(&nodes, prefix) {
+        var place u64 = 0
+        while place < table.exporters.len() {
+            editArena<menuExporter, void>(&table.exporters, place, fn(&ex menuExporter) void capture(&nodes, prefix) {
+                if ex.live { busChildNode(&nodes, ex.path, prefix) }
+            })
+            place += 1
+        }
+    })
+}
+
 /// The group exported at path, when one is.
 fn exportedGroupAt(&state UiState, path String) Option<u32> {
     if !applicationExports(&state) return .None

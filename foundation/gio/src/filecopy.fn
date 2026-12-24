@@ -96,12 +96,12 @@ fn copyMayGoOn(stop concurrent.Cancellation) Result<void, GioError> {
 fn FileMove(source String, destination String, flags u32, stop concurrent.Cancellation, report fn(i64, i64) void) Result<void, GioError> {
     copyMayGoOn(stop) else error { return .Err(error) }
     const info = Lstat(source) else errno {
-        return .Err(copyErrnoError(errno, "Error when getting information for file “" + source + "”: "))
+        return .Err(copyErrnoError(errno, "Error moving file " + source + ": "))
     }
     match Lstat(destination) {
         Ok(existing): {
             if (flags & FileCopyFlagsOverwrite()) == 0 {
-                return .Err(copyIoError(IoErrorExists(), "Error moving file " + source + ": Target file exists"))
+                return .Err(copyErrnoError(17, "Error moving file " + source + ": "))
             }
             if copyModeIs(existing.Mode, 16384) {
                 const code = if copyModeIs(info.Mode, 16384) { 29 } else { IoErrorIsDirectory() }
