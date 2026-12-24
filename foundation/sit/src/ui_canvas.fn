@@ -1057,7 +1057,9 @@ fn compositeCoverage(&store canvasStore, &context canvasContext, &state canvasGs
     const wholeMask = colorByte(alpha)
     const over = state.operator == 2
     const opaque = surface.format == 1
-    var y = box[1]
+    const painted = over && !opaque && (solid || pattern.kind == patternLinear() || pattern.kind == patternRadial())
+    if painted { colorRuns(&surface.pixels, &pattern, inverse, &cover, &clip, clipped, box, width, alpha) }
+    var y = box[3] if painted else box[1]
     while y < box[3] {
         var x = box[0]
         while x < box[2] {
@@ -2334,17 +2336,7 @@ fn surfaceTexturePixels(&store canvasStore, id u32, generation u32) own textureP
     var surface = taken
     var out = newTexturePixels(0, 0)
     if surface.live && surface.generation == generation {
-        out = newTexturePixels(surface.pixels.width, surface.pixels.height)
-        var y i32 = 0
-        while y < surface.pixels.height {
-            var x i32 = 0
-            while x < surface.pixels.width {
-                const value = texturePixelAt(&surface.pixels, x, y)
-                setTexturePixel(&out, x, y, [value[2], value[1], value[0], value[3]])
-                x += 1
-            }
-            y += 1
-        }
+        out = exchangedPixels(&surface.pixels)
     }
     store.surfaces.restore(index, $surface)
     out

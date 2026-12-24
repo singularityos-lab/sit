@@ -279,6 +279,9 @@ fn rasterTextureNodeFilter(&source texturePixels, bounds [4]f64, origin [2]i32, 
     const scaleX = realOf(source.width) / bounds[2]
     const scaleY = realOf(source.height) / bounds[3]
     const exact = scaleX == 1.0 && scaleY == 1.0 && bounds[0] == reals.Floor(bounds[0]) && bounds[1] == reals.Floor(bounds[1])
+    if exact && reals.Abs(bounds[0]) < 1000000.0 && reals.Abs(bounds[1]) < 1000000.0 {
+        return placedPixels(&source, wholeInt(bounds[0]), wholeInt(bounds[1]), origin, size)
+    }
     const matrixX = fixedRounded(scaleX)
     const matrixY = fixedRounded(scaleY)
     const offsetX = fixedRounded(0.0 - bounds[0] * scaleX)

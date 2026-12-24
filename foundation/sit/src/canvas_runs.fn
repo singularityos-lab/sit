@@ -1,0 +1,237 @@
+package sit
+
+import reals
+
+extern c fn canvasRoundNative(value f64) i64 as lrint
+
+extern c fn canvasRootNative(value f64) f64 as sqrt
+
+/// The part of a gradient around one position: its color is start + rise * (t - origin) / span for low < t <= high.
+struct gradientStretch {
+    low f64
+    high f64
+    origin f64
+    span f64
+    start [4]f64
+    rise [4]f64
+}
+
+/// Beyond every position of a gradient.
+fn farStop() f64 { 1000000000000.0 }
+
+fn flatStretch(low f64, high f64, stop [5]f64) gradientStretch {
+    gradientStretch {
+        low = low
+        high = high
+        origin = 0.0
+        span = 1.0
+        start = [stop[1], stop[2], stop[3], stop[4]]
+        rise = [0.0, 0.0, 0.0, 0.0]
+    }
+}
+
+/// The stretch stopColorAt takes the color of t from; there is at least one stop.
+fn gradientStretchAt(&stops arena<[5]f64>, t f64) gradientStretch {
+    const count = stops.len()
+    const first = gradientStop(&stops, 0)
+    if t <= first[0] return flatStretch(0.0 - farStop(), first[0], first)
+    var index u64 = 1
+    while index < count {
+        const right = gradientStop(&stops, index)
+        if t <= right[0] {
+            const left = gradientStop(&stops, index - 1)
+            const span = right[0] - left[0]
+            if span <= 0.0 return flatStretch(t, t, right)
+            return gradientStretch {
+                low = left[0]
+                high = right[0]
+                origin = left[0]
+                span = span
+                start = [left[1], left[2], left[3], left[4]]
+                rise = [right[1] - left[1], right[2] - left[2], right[3] - left[3], right[4] - left[4]]
+            }
+        }
+        index += 1
+    }
+    const last = gradientStop(&stops, count - 1)
+    flatStretch(last[0], farStop(), last)
+}
+
+/// compositeOver of a solid color or a gradient on the pixels of box: the pixels of patternColorAt, packedColor and
+/// compositeOver called one by one, in one loop. cover and clip have width cells in a row, as the pixels.
+fn colorRuns(&pixels texturePixels, &pattern canvasPattern, inverse svgMatrix, &cover nativeGrid, &clip nativeGrid, clipped bool, box [4]i32, width i32, alpha f64) void {
+    const solid = pattern.kind == patternSolid()
+    const radial = pattern.kind == patternRadial()
+    if !solid && pattern.stops.len() == 0 return
+    const whole = colorByte(alpha)
+    const plain = pattern.extend == 0 || pattern.extend > 2
+    const user = inverse
+    const space = pattern.matrix
+    const startX = pattern.geometry[0]
+    const startY = pattern.geometry[1]
+    const startRadius = pattern.geometry[2]
+    const lineX = pattern.geometry[2] - startX
+    const lineY = pattern.geometry[3] - startY
+    const length = lineX * lineX + lineY * lineY
+    const moveX = pattern.geometry[3] - startX
+    const moveY = pattern.geometry[4] - startY
+    const growth = pattern.geometry[5] - startRadius
+    const square = moveX * moveX + moveY * moveY - growth * growth
+    var color u32 = 0
+    if solid { color = packedColor(gradientColorAt(&pattern, inverse, 0, 0)) }
+    var stretch = flatStretch(farStop(), 0.0 - farStop(), [0.0, 0.0, 0.0, 0.0, 0.0])
+    var y = box[1]
+    while y < box[3] {
+        var at = cellIndex(width, box[0], y)
+        const end = at + cellIndex(1, box[2] - box[0], 0)
+        const deviceY = realOf(y) + 0.5
+        var nextX = realOf(box[0]) + 0.5
+        // SAFETY: box lies inside the grids and the pixels, which all have width cells in a row.
+        unsafe {
+            const levels = pointerFromAddress<*f32>(usize.From(cover.memory))
+            const windows = pointerFromAddress<*f32>(usize.From(clip.memory))
+            const words = pointerFromAddress<*u32>(usize.From(pixels.memory))
+            while at < end {
+                const index = at
+                const deviceX = nextX
+                at += 1
+                nextX += 1.0
+                const level = *(levels + index)
+                if level <= 0.0 continue
+                var window f32 = 255.0
+                if clipped { window = *(windows + index) }
+                var mask = whole
+                if level != 255.0 || window != 255.0 {
+                    mask = colorByte(alpha * (f64.From(level) / 255.0) * (f64.From(window) / 255.0))
+                }
+                if mask == 0 continue
+                if !solid {
+                    const userX = user.a * deviceX + user.c * deviceY + user.e
+                    const userY = user.b * deviceX + user.d * deviceY + user.f
+                    const pointX = space.a * userX + space.c * userY + space.e
+                    const pointY = space.b * userX + space.d * userY + space.f
+                    var t = 0.0
+                    if radial {
+                        const offsetX = pointX - startX
+                        const offsetY = pointY - startY
+                        const along = offsetX * moveX + offsetY * moveY + startRadius * growth
+                        const apart = offsetX * offsetX + offsetY * offsetY - startRadius * startRadius
+                        if square == 0.0 {
+                            if along == 0.0 continue
+                            t = 0.5 * apart / along
+                            if startRadius + t * growth < 0.0 continue
+                        } else {
+                            const discriminant = along * along - square * apart
+                            if discriminant < 0.0 continue
+                            const root = canvasRootNative(discriminant)
+                            const first = (along + root) / square
+                            const second = (along - root) / square
+                            var larger = first
+                            var smaller = second
+                            if second > first {
+                                larger = second
+                                smaller = first
+                            }
+                            t = larger
+                            if startRadius + larger * growth < 0.0 {
+                                if startRadius + smaller * growth < 0.0 continue
+                                t = smaller
+                            }
+                        }
+                    } else {
+                        if length > 0.0 { t = ((pointX - startX) * lineX + (pointY - startY) * lineY) / length }
+                    }
+                    if !plain || t < 0.0 || t > 1.0 {
+                        var outside = false
+                        match extendParameter(t, pattern.extend) {
+                            None: { outside = true }
+                            Some(position): { t = position }
+                        }
+                        if outside continue
+                    }
+                    if t <= stretch.low || t > stretch.high { stretch = gradientStretchAt(&pattern.stops, t) }
+                    const part = (t - stretch.origin) / stretch.span
+                    var a = stretch.start[3] + stretch.rise[3] * part
+                    var r = (stretch.start[0] + stretch.rise[0] * part) * a
+                    var g = (stretch.start[1] + stretch.rise[1] * part) * a
+                    var b = (stretch.start[2] + stretch.rise[2] * part) * a
+                    if a < 0.0 { a = 0.0 }
+                    if a > 1.0 { a = 1.0 }
+                    if r < 0.0 { r = 0.0 }
+                    if r > 1.0 { r = 1.0 }
+                    if g < 0.0 { g = 0.0 }
+                    if g > 1.0 { g = 1.0 }
+                    if b < 0.0 { b = 0.0 }
+                    if b > 1.0 { b = 1.0 }
+                    const high = ((canvasRoundNative(a * 65535.0) >> 8) << 24) | ((canvasRoundNative(r * 65535.0) >> 8) << 16)
+                    const low = ((canvasRoundNative(g * 65535.0) >> 8) << 8) | (canvasRoundNative(b * 65535.0) >> 8)
+                    const joined = u32.From(high | low) else { 0 }
+                    color = joined
+                }
+                var source = color
+                if mask != 255 { source = packedScale(color, mask) }
+                const through u32 = 255 - (source >> 24)
+                if through == 0 {
+                    *(words + index) = source
+                    continue
+                }
+                if source == 0 continue
+                const below = *(words + index)
+                if below == 0 {
+                    *(words + index) = source
+                    continue
+                }
+                const evenWide = (below & 16711935) * through + 8388736
+                const oddWide = ((below >> 8) & 16711935) * through + 8388736
+                const even = (source & 16711935) + (((evenWide + ((evenWide >> 8) & 16711935)) >> 8) & 16711935)
+                const odd = ((source >> 8) & 16711935) + (((oddWide + ((oddWide >> 8) & 16711935)) >> 8) & 16711935)
+                const lowPart = (even | (16777472 - ((even >> 8) & 16711935))) & 16711935
+                const highPart = (odd | (16777472 - ((odd >> 8) & 16711935))) & 16711935
+                *(words + index) = lowPart | (highPart << 8)
+            }
+        }
+        y += 1
+    }
+}
+
+/// The pixels with their first and third channel exchanged.
+fn exchangedPixels(&source texturePixels) own texturePixels {
+    var out = newTexturePixels(source.width, source.height)
+    var at usize = 0
+    const end = cellIndex(source.width, 0, source.height)
+    // SAFETY: both hold width * height words.
+    unsafe {
+        const from = pointerFromAddress<*u32>(usize.From(source.memory))
+        const to = pointerFromAddress<*u32>(usize.From(out.memory))
+        while at < end {
+            const word = *(from + at)
+            *(to + at) = (word & 4278255360) | ((word & 255) << 16) | ((word >> 16) & 255)
+            at += 1
+        }
+    }
+    out
+}
+
+/// The part of a texture shown unscaled at whole pixels that falls on a canvas of size at origin.
+fn placedPixels(&source texturePixels, left i32, top i32, origin [2]i32, size [2]i32) own texturePixels {
+    var out = newTexturePixels(size[0], size[1])
+    const part = intersectBox([left, top, left + source.width, top + source.height], [origin[0], origin[1], origin[0] + size[0], origin[1] + size[1]])
+    var y = part[1]
+    while y < part[3] {
+        var read = cellIndex(source.width, part[0] - left, y - top)
+        var write = cellIndex(size[0], part[0] - origin[0], y - origin[1])
+        const end = write + cellIndex(1, part[2] - part[0], 0)
+        // SAFETY: part lies inside both.
+        unsafe {
+            const from = pointerFromAddress<*u32>(usize.From(source.memory))
+            const to = pointerFromAddress<*u32>(usize.From(out.memory))
+            while write < end {
+                *(to + write) = *(from + read)
+                read += 1
+                write += 1
+            }
+        }
+        y += 1
+    }
+    out
+}

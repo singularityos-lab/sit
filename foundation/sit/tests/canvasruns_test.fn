@@ -1,0 +1,148 @@
+package sit
+
+fn testPattern(kind u8, extend u8, geometry [6]f64) own canvasPattern {
+    var stops = newArena<[5]f64>()
+    discard stops.add([0.1, 1.0, 0.2, 0.0, 1.0])
+    discard stops.add([0.4, 0.0, 0.6, 0.3, 0.5])
+    discard stops.add([0.4, 0.9, 0.9, 0.1, 0.0])
+    discard stops.add([0.8, 0.1, 0.2, 1.0, 0.8])
+    own canvasPattern {
+        generation = 1
+        live = true
+        refs = 1
+        kind = kind
+        color = [0.3, 0.7, 0.2, 0.6]
+        geometry = geometry
+        stops = stops
+        extend = extend
+        filter = 1
+        matrix = identityMatrix()
+        surface = noWidget()
+        surfaceGeneration = 0
+    }
+}
+
+fn testLevels(width i32, height i32, period i32) own nativeGrid {
+    var grid = newNativeGrid(width, height)
+    var index = 0
+    while index < width * height {
+        const step = index % period
+        const value = nearestF32(realOf(step) * 255.0 / realOf(period - 2))
+        setGridF32(&grid, cellIndex(1, index, 0), if step >= period - 2 { 255.0 } else { value })
+        index += 1
+    }
+    grid
+}
+
+fn testGround(width i32, height i32) own texturePixels {
+    var pixels = newTexturePixels(width, height)
+    var y = 0
+    while y < height {
+        var x = 0
+        while x < width {
+            const alpha = (x * 37 + y * 11) % 256
+            const byte = u8.From(alpha) else { 0 }
+            const part = u8.From(alpha / 2) else { 0 }
+            setTexturePixel(&pixels, x, y, [part, byte, 0, byte])
+            x += 1
+        }
+        y += 1
+    }
+    pixels
+}
+
+fn differentPixels(&first texturePixels, &second texturePixels) i32 {
+    var count = 0
+    var y = 0
+    while y < first.height {
+        var x = 0
+        while x < first.width {
+            const a = texturePixelAt(&first, x, y)
+            const b = texturePixelAt(&second, x, y)
+            if a[0] != b[0] || a[1] != b[1] || a[2] != b[2] || a[3] != b[3] { count += 1 }
+            x += 1
+        }
+        y += 1
+    }
+    count
+}
+
+/// Paints a pattern in one loop and pixel by pixel and returns how many pixels differ.
+fn runDifferences(kind u8, extend u8, geometry [6]f64, clipped bool, alpha f64) i32 {
+    const width = 61
+    const height = 47
+    var pattern = testPattern(kind, extend, geometry)
+    const inverse = svgMatrix { a = 0.9 b = 0.1 c = 0.0 - 0.2 d = 1.1 e = 0.3 f = 0.0 - 2.0 }
+    var cover = testLevels(width, height, 23)
+    var clip = testLevels(width, height, 17)
+    var fast = testGround(width, height)
+    var slow = testGround(width, height)
+    const box = [2, 1, width - 3, height]
+    colorRuns(&fast, &pattern, inverse, &cover, &clip, clipped, box, width, alpha)
+    var y = box[1]
+    while y < box[3] {
+        var x = box[0]
+        while x < box[2] {
+            const at = cellIndex(width, x, y)
+            const level = gridF32(&cover, at)
+            const window = if clipped { gridF32(&clip, at) } else { 255.0 }
+            const mask = colorByte(alpha * (f64.From(level) / 255.0) * (f64.From(window) / 255.0))
+            if mask > 0 { compositeOver(&slow, at, packedColor(gradientColorAt(&pattern, inverse, x, y)), mask) }
+            x += 1
+        }
+        y += 1
+    }
+    differentPixels(&fast, &slow)
+}
+
+fn part1() void {
+    const line = [5.0, 3.0, 40.0, 30.0, 0.0, 0.0]
+    const rings = [30.0, 20.0, 4.0, 33.0, 24.0, 22.0]
+    const cone = [10.0, 20.0, 12.0, 45.0, 24.0, 3.0]
+    const strip = [10.0, 20.0, 8.0, 45.0, 24.0, 8.0]
+    expect(runDifferences(patternSolid(), 3, line, false, 1.0) == 0)
+    expect(runDifferences(patternSolid(), 3, line, true, 0.7) == 0)
+    var extend u8 = 0
+    while extend < 4 {
+        expect(runDifferences(patternLinear(), extend, line, false, 1.0) == 0)
+        expect(runDifferences(patternLinear(), extend, line, true, 0.6) == 0)
+        expect(runDifferences(patternRadial(), extend, rings, false, 1.0) == 0)
+        expect(runDifferences(patternRadial(), extend, cone, true, 1.0) == 0)
+        expect(runDifferences(patternRadial(), extend, strip, true, 0.4) == 0)
+        extend += 1
+    }
+}
+
+fn part2() void {
+    var source = testGround(9, 7)
+    var part = rasterTextureNodeFilter(&source, [3.0, 0.0 - 2.0, 9.0, 7.0], [5, 0], [12, 10], 0)
+    var wrong = 0
+    var y = 0
+    while y < 10 {
+        var x = 0
+        while x < 12 {
+            const found = texturePixelAt(&part, x, y)
+            const inside = x + 2 < 9 && y + 2 < 7
+            const wanted = if inside { texturePixelAt(&source, x + 2, y + 2) } else { [0, 0, 0, 0] }
+            if found[0] != wanted[0] || found[1] != wanted[1] || found[3] != wanted[3] { wrong += 1 }
+            x += 1
+        }
+        y += 1
+    }
+    expect(wrong == 0)
+}
+
+fn part3() void {
+    var source = newTexturePixels(3, 2)
+    setTexturePixel(&source, 2, 1, [10, 20, 30, 40])
+    var out = exchangedPixels(&source)
+    const found = texturePixelAt(&out, 2, 1)
+    expect(found[0] == 30 && found[1] == 20 && found[2] == 10 && found[3] == 40)
+    expect(texturePixelAt(&out, 0, 0)[3] == 0)
+}
+
+test "runs, placed and exchanged pixels" {
+    part1()
+    part2()
+    part3()
+}
