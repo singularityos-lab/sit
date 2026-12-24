@@ -1,0 +1,33 @@
+package sit
+
+import gvariant
+import std.text
+
+
+test "every exported submenu opens its own menu" {
+    const bar = NewMenu()
+    const file = NewMenu()
+    file.Append(.Some("Open"), .Some("app.open"))
+    const change = NewMenu()
+    change.Append(.Some("Copy"), .Some("app.copy"))
+    bar.AppendSubmenu(.Some("File"), file)
+    bar.AppendSubmenu(.Some("Edit"), change)
+    const root = ui.Edit(fn(&state UiState) Option<u32> capture(bar) { liveMenu(&state, bar.handle) }) else { panic("no menu") }
+    exportMenuModel("/test/menubar", root)
+    const labels = ui.Edit(fn(&state UiState) String {
+        menuExports.Edit(fn(&table menuExportTable) String capture(&state) {
+            const last = table.exporters.len() - 1
+            editArena<menuExporter, String>(&table.exporters, last, fn(&ex menuExporter) String capture(&state) {
+                var asked = gvariant.NewArray()
+                asked.Add(gvariant.Uint32(0))
+                asked.Add(gvariant.Uint32(1))
+                asked.Add(gvariant.Uint32(2))
+                const reply = exportStart(&state, &ex, ":1.9", asked.Array("u"))
+                gvariant.Print(reply, true)
+            })
+        })
+    })
+    expect(!text.Contains(labels, "uint32 3"))
+    expect(text.Contains(labels, "'Open'"))
+    expect(text.Contains(labels, "'Copy'"))
+}

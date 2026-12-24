@@ -525,12 +525,11 @@ fn exportCreateLinks(&state UiState, &ex menuExporter, key u32, model u32, item 
     while index < found.len() {
         const entry = visitArena<menuLinkEntry, menuLinkEntry>(&found, index, fn(value menuLinkEntry) menuLinkEntry { menuLinkEntry { name = text.Copy(value.name) menu = value.menu } })
         index += 1
-        if entry.menu == 0 continue
         var target = group
         if entry.name != "section" {
             target = exportCreateGroup(&ex)
         }
-        const child = exportGroupAddMenu(&state, &ex, target, entry.menu - 1)
+        const child = exportGroupAddMenu(&state, &ex, target, entry.menu)
         discard links.names.add(":" + entry.name)
         discard links.menus.add(child)
     }
