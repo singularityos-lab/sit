@@ -364,7 +364,7 @@ fn maskShadowNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
 }
 
 /// Gives a node cairo's coverage on the arcs of its rounded outline and of its rounded clip.
-fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
+fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, &last clipMask, scale f64) void {
     maskShadowNode(&atlas, &node, scale)
     if takesShapeMask(node.Params[0]) && hasRoundCorner(node.CornerWidths, node.CornerHeights) {
         snapOutline(&node, scale)
@@ -387,25 +387,59 @@ fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
         snapClip(&node, scale)
         node.ClipWidths = quantizedQuad(node.ClipWidths)
         node.ClipHeights = quantizedQuad(node.ClipHeights)
+        if last.known && sameQuad(last.rect, node.ClipRect) && sameQuad(last.widths, node.ClipWidths) && sameQuad(last.heights, node.ClipHeights) {
+            node.Masks[2] = last.texel[0]
+            node.Masks[3] = last.texel[1]
+            return
+        }
+        last.known = false
         match shapeMaskSlot(&atlas, clipMaskShape(&node, scale), .None, false) {
             None: {}
             Some(texel): {
                 node.Masks[2] = texel[0]
                 node.Masks[3] = texel[1]
+                last = clipMask { known = true rect = node.ClipRect widths = node.ClipWidths heights = node.ClipHeights texel = texel }
             }
         }
     }
 }
 
+/// The rounded clip masked last and its texel; the nodes of a list usually share one clip.
+struct clipMask {
+    known bool
+    rect [4]f32
+    widths [4]f32
+    heights [4]f32
+    texel [2]f32
+}
+
+fn sameQuad(first [4]f32, second [4]f32) bool {
+    first[0] == second[0] && first[1] == second[1] && first[2] == second[2] && first[3] == second[3]
+}
+
+/// Whether maskShapeNode has anything to do for a node.
+fn wantsShapeMask(node GpuNode) bool {
+    if node.Params[3] > 1.5 && hasRoundCorner(node.ClipWidths, node.ClipHeights) return true
+    const kind = node.Params[0]
+    if !takesShapeMask(kind) && kind != gpuNodeKindInsetShadow() && kind != gpuNodeKindOutsetShadow() return false
+    hasRoundCorner(node.CornerWidths, node.CornerHeights)
+}
+
 fn maskShapeNodes(&atlas GlyphAtlas, &nodes arena<GpuNode>, scale f64) void {
+    const none [4]f32 = [0.0, 0.0, 0.0, 0.0]
+    var last = clipMask { known = false rect = none widths = none heights = none texel = [0.0, 0.0] }
     var index u64 = 0
     while index < nodes.len() {
+        if !readArena<GpuNode, bool>(nodes, index, fn(node GpuNode) bool { wantsShapeMask(node) }) {
+            index += 1
+            continue
+        }
         const taken = nodes.take(index) else {
             index += 1
             continue
         }
         var node = taken
-        maskShapeNode(&atlas, &node, scale)
+        maskShapeNode(&atlas, &node, &last, scale)
         nodes.restore(index, node)
         index += 1
     }

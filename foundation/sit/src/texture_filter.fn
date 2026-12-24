@@ -200,6 +200,10 @@ fn cairoUseBilinear(scale f64, offset f64) bool {
 fn filterTextureNodes(&scene snapshotScene, &tables arena<textureFilter>, &nodes arena<GpuNode>, atlasSize f64) void {
     var index u64 = 0
     while index < nodes.len() {
+        if !readArena<GpuNode, bool>(nodes, index, fn(node GpuNode) bool { node.Params[0] == gpuNodeKindTexture() }) {
+            index += 1
+            continue
+        }
         const taken = nodes.take(index) else {
             index += 1
             continue

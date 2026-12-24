@@ -1,0 +1,49 @@
+package sit
+
+fn clipMaskBox(x f32, width f32, radius f32) RoundedBox {
+    RoundedBox { X = x Y = 4.0 Width = width Height = 40.0 Widths = [radius, radius, radius, radius] Heights = [radius, radius, radius, radius] }
+}
+
+fn clipMaskNodes(color Rgba) own arena<GpuNode> {
+    var nodes = newArena<GpuNode>()
+    const first = NodeClip.Rounded(clipMaskBox(2.0, 50.0, 9.0))
+    const second = NodeClip.Rounded(clipMaskBox(2.3, 50.0, 7.0))
+    discard nodes.add(ColorNode(clipMaskBox(0.0, 30.0, 0.0), color, first))
+    discard nodes.add(ColorNode(clipMaskBox(1.0, 31.0, 0.0), color, first))
+    discard nodes.add(ColorNode(clipMaskBox(2.0, 32.0, 5.0), color, first))
+    discard nodes.add(ColorNode(clipMaskBox(3.0, 33.0, 0.0), color, second))
+    discard nodes.add(ColorNode(clipMaskBox(4.0, 34.0, 0.0), color, .Unclipped))
+    discard nodes.add(ColorNode(clipMaskBox(5.0, 35.0, 0.0), color, second))
+    discard nodes.add(ColorNode(clipMaskBox(6.0, 36.0, 0.0), color, .Rect(clipMaskBox(2.0, 50.0, 0.0))))
+    discard nodes.add(ColorNode(clipMaskBox(7.0, 37.0, 0.0), color, first))
+    nodes
+}
+
+test "nodes under one rounded clip get the mask they would get alone" {
+    const color = Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    var atlas = NewGlyphAtlas(512)
+    var together = clipMaskNodes(color)
+    var alone = clipMaskNodes(color)
+    expect(together.len() == 8)
+    var corner = newArena<GpuNode>()
+    discard corner.add(ColorNode(clipMaskBox(0.0, 20.0, 3.0), color, .Unclipped))
+    maskShapeNodes(&atlas, &corner, 1.5)
+    maskShapeNodes(&atlas, &together, 1.5)
+    var masked = 0
+    var index u64 = 0
+    while index < 8 {
+        const node = alone.take(index) else { panic("no node") }
+        var single = newArena<GpuNode>()
+        discard single.add(node)
+        maskShapeNodes(&atlas, &single, 1.5)
+        const wanted = single.take(0) else { panic("no node") }
+        const given = together.take(index) else { panic("no node") }
+        expect(sameQuad(wanted.Masks, given.Masks))
+        expect(sameQuad(wanted.ClipRect, given.ClipRect))
+        expect(sameQuad(wanted.ClipWidths, given.ClipWidths))
+        expect(sameQuad(wanted.Outline, given.Outline))
+        if given.Masks[2] != 0.0 || given.Masks[3] != 0.0 { masked += 1 }
+        index += 1
+    }
+    expect(masked >= 5)
+}
