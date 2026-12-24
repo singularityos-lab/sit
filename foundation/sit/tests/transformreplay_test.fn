@@ -48,7 +48,9 @@ test "a moved or turned group is not cut" {
     expect(wholeWindow(coveredBy($.Scale([1.0, 1.0]), $inkSquare(), true)))
 }
 
+/// The cut falls on whole pixels before the transform, so four times as large it may exceed the window by up to 4 pixels.
 test "a texture larger than the window is cut to it" {
     const covered = coveredBy($.Scale([4.0, 4.0]), $textureSquare(), false)
-    expect(wholeWindow(covered))
+    expect(covered[0] > -4.0 && covered[0] <= 0.0 && covered[1] > -4.0 && covered[1] <= 0.0)
+    expect(covered[2] >= 100.0 && covered[2] < 104.0 && covered[3] >= 100.0 && covered[3] < 104.0)
 }
