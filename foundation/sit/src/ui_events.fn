@@ -245,9 +245,16 @@ fn handlerIndexSlots(&index handlerIndex, widget WidgetId) own arena<u32> {
     copied
 }
 
+struct cancelledHandler {
+    slot u32
+    generation u32
+}
+
 struct eventTable {
     handlers own arena<eventHandler>
     free own arena<u32>
+    // The handlers cancelled while they ran, with the generation they had, 0 for any.
+    cancelled own arena<cancelledHandler>
     byWidget handlerIndex
     ticks own arena<tickHandler>
     tickSequence u32
@@ -265,6 +272,7 @@ fn newEventTable() eventTable {
     eventTable {
         handlers = newArena<eventHandler>()
         free = newArena<u32>()
+        cancelled = newArena<cancelledHandler>()
         byWidget = newHandlerIndex()
         ticks = newArena<tickHandler>()
         tickSequence = 0
@@ -298,7 +306,10 @@ fn noopHandler() void {}
 fn cancelHandler(&table eventTable, slot u32, generation u32) void {
     const index = u64.From(slot)
     if index >= table.handlers.len() return
-    const found = table.handlers.take(index) else { return }
+    const found = table.handlers.take(index) else {
+        discard table.cancelled.add(cancelledHandler { slot = slot generation = generation })
+        return
+    }
     var handler = found
     const matches = handler.live && handler.generation == generation
     const owner = handler.widget
@@ -312,6 +323,27 @@ fn cancelHandler(&table eventTable, slot u32, generation u32) void {
         handlerIndexRemove(&table.byWidget, owner, slot)
         discard table.free.add(slot)
     }
+}
+
+/// Puts a handler back after it ran, and drops it when it was cancelled meanwhile.
+fn restoreHandler(&table eventTable, slot u32, $handler eventHandler) void {
+    const generation = handler.generation
+    table.handlers.restore(u64.From(slot), $handler)
+    if table.cancelled.len() == 0 return
+    var kept = newArena<cancelledHandler>()
+    var ended = false
+    var index u64 = 0
+    while index < table.cancelled.len() {
+        const entry = visitArena<cancelledHandler, cancelledHandler>(&table.cancelled, index, fn(item cancelledHandler) cancelledHandler { item })
+        index += 1
+        if entry.slot != slot {
+            discard kept.add(entry)
+            continue
+        }
+        if entry.generation == 0 || entry.generation == generation { ended = true }
+    }
+    table.cancelled = kept
+    if ended { cancelHandler(&table, slot, generation) }
 }
 
 fn invokeHandler(callback fn() void) void {
@@ -449,7 +481,7 @@ fn emitEvent(widget WidgetId, kind u8) void {
                 events.Edit(fn(&table eventTable) void capture(slot, &back) {
                     match replace back with .None {
                         None: {}
-                        Some(restored): table.handlers.restore(u64.From(slot), $restored)
+                        Some(restored): restoreHandler(&table, slot, $restored)
                     }
                 })
             }
@@ -512,7 +544,7 @@ fn emitToggle(widget WidgetId, kind u8, value bool) bool {
                 events.Edit(fn(&table eventTable) void capture(slot, &back) {
                     match replace back with .None {
                         None: {}
-                        Some(restored): table.handlers.restore(u64.From(slot), $restored)
+                        Some(restored): restoreHandler(&table, slot, $restored)
                     }
                 })
             }
@@ -544,7 +576,7 @@ fn emitEach(widget WidgetId, kind u8, invoke fn(&eventCallback) bool) bool {
                 events.Edit(fn(&table eventTable) void capture(slot, &back) {
                     match replace back with .None {
                         None: {}
-                        Some(restored): table.handlers.restore(u64.From(slot), $restored)
+                        Some(restored): restoreHandler(&table, slot, $restored)
                     }
                 })
             }
@@ -564,6 +596,7 @@ fn dropHandlersOf(widget WidgetId) void {
             const position = u64.From(slot)
             const handler = match table.handlers.take(position) {
                 None: {
+                    discard table.cancelled.add(cancelledHandler { slot = slot generation = 0 })
                     continue
                 }
                 Some(found): found

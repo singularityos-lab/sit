@@ -128,7 +128,7 @@ struct FrameClock {
         })
     }
 
-    /// The layout phase of each frame, after the tick callbacks and before the window is drawn.
+    /// The layout phase of each frame, once the window is laid out and before it is drawn.
     fn OnLayout(self, $handler fn() void) Subscription {
         subscribe(self.window, eventClockLayout(), $handler)
     }
@@ -446,7 +446,7 @@ fn restWindowTick(window WidgetId) u64 {
     })
 }
 
-/// Starts a frame of window: stamps its clock, runs its tick callbacks, then its layout phase.
+/// Starts a frame of window: stamps its clock and runs its tick callbacks.
 fn beginWindowFrame(window WidgetId) void {
     const frameTime = nowMicroseconds()
     events.Edit(fn(&table eventTable) void capture(window, frameTime) {
@@ -506,7 +506,6 @@ fn beginWindowFrame(window WidgetId) void {
             }
         }
     }
-    emitEvent(window, eventClockLayout())
 }
 
 fn runTick(callback fn(FrameClock) bool, clock FrameClock) bool {

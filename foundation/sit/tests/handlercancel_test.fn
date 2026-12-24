@@ -1,0 +1,51 @@
+package sit
+
+struct heldSubscription {
+    subscription Option<Subscription>
+    runs i32
+}
+
+@threadlocal
+var heldForCancel heldSubscription = heldSubscription { subscription = .None runs = 0 }
+
+fn cancelHeld() void {
+    const found = heldForCancel.Edit(fn(&held heldSubscription) Option<Subscription> {
+        held.runs += 1
+        replace held.subscription with .None
+    })
+    const subscription = found else { return }
+    subscription.Cancel()
+}
+
+fn heldRuns() i32 { heldForCancel.Edit(fn(&held heldSubscription) i32 { held.runs }) }
+
+test "a handler that cancels itself runs once" {
+    const label = NewLabel("text")
+    const made = subscribe(label.Id(), eventClockLayout(), fn() void { cancelHeld() })
+    heldForCancel.Edit(fn(&held heldSubscription) void capture(made) {
+        held.runs = 0
+        held.subscription = .Some(made)
+    })
+    emitEvent(label.Id(), eventClockLayout())
+    emitEvent(label.Id(), eventClockLayout())
+    emitEvent(label.Id(), eventClockLayout())
+    expect(heldRuns() == 1)
+}
+
+test "a cancelled handler leaves its place to a new one" {
+    const label = NewLabel("text")
+    const first = subscribe(label.Id(), eventClockLayout(), fn() void { cancelHeld() })
+    heldForCancel.Edit(fn(&held heldSubscription) void capture(first) {
+        held.runs = 0
+        held.subscription = .Some(first)
+    })
+    emitEvent(label.Id(), eventClockLayout())
+    const second = subscribe(label.Id(), eventClockLayout(), fn() void { cancelHeld() })
+    first.Cancel()
+    emitEvent(label.Id(), eventClockLayout())
+    emitEvent(label.Id(), eventClockLayout())
+    expect(heldRuns() == 3)
+    second.Cancel()
+    emitEvent(label.Id(), eventClockLayout())
+    expect(heldRuns() == 3)
+}

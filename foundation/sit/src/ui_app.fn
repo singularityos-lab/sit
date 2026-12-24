@@ -856,6 +856,18 @@ fn surfaceNeedsAllocate(slot u32) bool {
     })
 }
 
+/// The layout phase of a frame: lays the window out and calls the layout handlers, again while they ask for it.
+fn layoutWindowFrame(window WidgetId, shadow windowBorder, width i32, height i32) void {
+    var rounds = 0
+    while rounds < 5 {
+        rounds += 1
+        settleListViews(window.Slot, shadow, width, height)
+        emitEvent(window, eventClockLayout())
+        if !widgetIsAlive(window) || !surfaceNeedsAllocate(window.Slot) return
+    }
+    settleListViews(window.Slot, shadow, width, height)
+}
+
 /// The size a toplevel gets when the compositor leaves the choice to the client, within the bounds it announced.
 fn initialWindowSize(slot u32, bounds [2]i32) [2]i32 {
     var size [2]i32 = [0, 0]
@@ -2125,7 +2137,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         }
         const laidShadow = surfaceShadowOf(record.slot)
         if record.slot == pointerSlot && surfaceNeedsAllocate(record.slot) { pointerRelaid = true }
-        settleListViews(record.slot, laidShadow, record.width, record.height)
+        layoutWindowFrame(clockWindow, laidShadow, record.width, record.height)
         const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
         if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
             if record.shell.raw != 0 {
