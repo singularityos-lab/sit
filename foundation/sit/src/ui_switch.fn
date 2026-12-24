@@ -28,6 +28,7 @@ struct switchState {
     tick u32
     state bool
     isActive bool
+    slides bool
     tracker progressTracker
     click u32
     pan u32
@@ -42,6 +43,7 @@ fn newSwitchState() switchState {
         tick = 0
         state = false
         isActive = false
+        slides = true
         tracker = newProgressTracker()
         click = noController()
         pan = noController()
@@ -135,7 +137,7 @@ fn switchBeginToggleAnimation(id WidgetId) void {
         const slot = liveSlot(&state, id) else { return }
         var value = switchOf(&state, slot)
         active = value.isActive
-        if !animationsEnabled(&state) return
+        if !value.slides || !animationsEnabled(&state) return
         animate = true
         progressStart(&value.tracker, 1000 * switchAnimationMilliseconds(), 0, 1.0)
         needsTick = value.tick == 0
@@ -385,6 +387,17 @@ struct Switch implements Widget, IsActionable {
 
     fn GetState(self) bool {
         switchValue(self.id).state
+    }
+
+    /// Whether a click slides the handle across before the switch flips. Turn it off when something else moves the handle.
+    fn SetHandleSlides(self, slides bool) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, slides) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = switchOf(&state, slot)
+            value.slides = slides
+            storeSwitch(&state, slot, value)
+        })
     }
 
     /// ::state-set: a handler returning true keeps the default handler from setting the state.

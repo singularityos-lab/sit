@@ -245,11 +245,14 @@ fn viewportChildRemoved(&state UiState, slot u32, child u32) void {
 }
 
 /// The focus widget of window became focus: every viewport around it scrolling to focus queues
-/// focus_change_handler, as the notify::focus-widget handler of each one does.
+/// focus_change_handler, as the notify::focus-widget handler of each one does. A focus inside a
+/// popover scrolls nothing outside it: the popover is a surface of its own, already in view.
 fn viewportsFocusChanged(&state UiState, window u32, focus u32) void {
     if focus == noWidget() return
+    const surface = nativeOf(&state, focus)
+    if surface == focus return
     var current = widgetLink(&state, focus, 0)
-    while current != noWidget() && current != window {
+    while current != noWidget() && current != window && current != surface {
         if widgetKindOf(&state, current) == .Viewport {
             var viewport = viewportOf(&state, current)
             if viewport.scrollToFocus {
@@ -279,6 +282,7 @@ fn viewportFocusChange(id WidgetId) void {
             focus = widgetLink(&state, focus, 0)
         }
         if focusRoot(&state, focus) != root return noWidgetId()
+        if nativeOf(&state, focus) != nativeOf(&state, slot) return noWidgetId()
         widgetIdOf(&state, focus)
     })
     if target.Slot == noWidget() return

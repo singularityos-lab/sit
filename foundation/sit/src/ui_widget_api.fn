@@ -808,12 +808,15 @@ fn widgetCreateBorderRegion(id WidgetId, transform Transform) Option<own Region>
         if native == noWidget() return .None
         const nativeNode = takeWidget(&state, native)
         const nativePresented = nativeNode.realized || nativeNode.presented
-        const nativeWidth = nativeNode.width
-        const nativeHeight = nativeNode.height
         const nativeX = nativeNode.x
         const nativeY = nativeNode.y
+        var nativeWidth = nativeNode.width
+        var nativeHeight = nativeNode.height
         restoreWidget(&state, native, $nativeNode)
         if !nativePresented || nativeWidth <= 0 || nativeHeight <= 0 return .None
+        const shadow = windowShadowWidth(&state, native)
+        nativeWidth += nativeX + shadow.right
+        nativeHeight += nativeY + shadow.bottom
         const toNative = widgetComputeTransformIn(&state, slot, native) else { return .None }
         const matrix = transformMultiply(transform.matrix, toNative)
         const box = widgetBorderBoxIn(&state, slot)

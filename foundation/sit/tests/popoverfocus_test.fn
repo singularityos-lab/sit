@@ -43,3 +43,35 @@ test "an open popover takes the focus even when its parent is hidden" {
     expect(!focusWithin(editor.Id()))
     popover.Popdown()
 }
+
+/// Whether the viewport scrolls when the widget takes the focus.
+fn scrollsTo(viewport WidgetId, focus WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(viewport, focus) {
+        const slot = liveSlot(&state, viewport) else { return false }
+        const target = liveSlot(&state, focus) else { return false }
+        viewportsFocusChanged(&state, noWidget(), target)
+        var found = viewportOf(&state, slot)
+        const pending = found.pendingFocus
+        found.pendingFocus = false
+        storeViewport(&state, slot, found)
+        pending
+    })
+}
+
+test "the focus inside a popover does not scroll the view the popover hangs from" {
+    const window = NewWindow()
+    const viewport = NewViewport(.None, .None)
+    const box = NewBox(.Vertical, 0)
+    const editor = NewEntry()
+    box.Append(editor)
+    viewport.SetChild(box)
+    window.SetChild(viewport)
+    const popover = NewPopover()
+    const field = NewEntry()
+    popover.SetChild(field)
+    popover.SetParent(editor)
+
+    expect(scrollsTo(viewport.Id(), editor.Id()))
+    expect(!scrollsTo(viewport.Id(), field.Id()))
+    expect(!scrollsTo(viewport.Id(), popover.Id()))
+}
