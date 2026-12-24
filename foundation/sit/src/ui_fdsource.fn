@@ -20,6 +20,21 @@ struct fdWatch {
 
 struct fdWatchTable {
     watches own arena<fdWatch>
+
+    /// A thread that ends with watches left stops their poll tasks, which would else wait for ever.
+    fn drop(&self) void {
+        var index u64 = 0
+        while index < self.watches.len() {
+            const taken = self.watches.take(index) else {
+                index += 1
+                continue
+            }
+            const stopFd = taken.stopFd
+            self.watches.restore(index, $taken)
+            signalEventFd(stopFd)
+            index += 1
+        }
+    }
 }
 
 @threadlocal

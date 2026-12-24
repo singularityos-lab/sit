@@ -1,0 +1,7 @@
+package sit
+
+test "A thread ends with a descriptor still watched" {
+    const quiet = loopStopOpenNative(0, 524288)
+    expect(quiet >= 0)
+    expect(AddFd(PriorityDefault(), quiet, 1, fn(_ready u32) bool { true }) != 0)
+}
