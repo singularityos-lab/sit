@@ -1,0 +1,32 @@
+package sit
+
+fn shadowTestBox(x f32, y f32, width f32, height f32) RoundedBox {
+    RoundedBox { X = x Y = y Width = width Height = height Widths = [6.0, 6.0, 6.0, 6.0] Heights = [6.0, 6.0, 6.0, 6.0] }
+}
+
+/// Counts the nodes whose clip is another one than the wanted.
+fn otherClips(&nodes arena<GpuNode>, mode f32, right f32) i32 {
+    var others = 0
+    var index u64 = 0
+    while index < nodes.len() {
+        match nodes.take(index) {
+            Some(node): { if node.Params[3] != mode || node.ClipRect[2] != right { others += 1 } }
+            None: { others += 1 }
+        }
+        index += 1
+    }
+    others
+}
+
+test "the parts of a blurred shadow keep the clip" {
+    var atlas = NewGlyphAtlas(512)
+    const color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.5 }
+    var outside = newArena<GpuNode>()
+    appendOutsetShadowParts(&outside, &atlas, shadowTestBox(10.0, 10.0, 80.0, 40.0), 0.0, 2.0, 0.0, 8.0, color, .Rect(shadowTestBox(0.0, 0.0, 60.0, 30.0)))
+    expect(outside.len() > 0)
+    expect(otherClips(&outside, 1.0, 60.0) == 0)
+    var inside = newArena<GpuNode>()
+    appendInsetShadowParts(&inside, &atlas, shadowTestBox(10.0, 10.0, 80.0, 40.0), 0.0, 2.0, 0.0, 8.0, color, .Rounded(shadowTestBox(0.0, 0.0, 50.0, 30.0)))
+    expect(inside.len() > 0)
+    expect(otherClips(&inside, 2.0, 50.0) == 0)
+}

@@ -569,7 +569,7 @@ fn shadowPartNode(part shadowRect, job shadowJob, uv [4]f32, sampled bool) GpuNo
     var node = nodeWithOutline(gpuNodeKindShadowMask(), job.outline, job.color, job.clip)
     node.Bounds = [gpuReal(realOf(part.x1)), gpuReal(realOf(part.y1)), gpuReal(realOf(part.x2 - part.x1)), gpuReal(realOf(part.y2 - part.y1))]
     node.Uv = uv
-    node.Params = [gpuNodeKindShadowMask(), if sampled { 1.0 } else { 0.0 }, if job.inset { 1.0 } else { 0.0 }, 0.0]
+    node.Params = [gpuNodeKindShadowMask(), if sampled { 1.0 } else { 0.0 }, if job.inset { 1.0 } else { 0.0 }, node.Params[3]]
     node
 }
 
