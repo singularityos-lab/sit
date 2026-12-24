@@ -1,0 +1,37 @@
+package sit
+
+import std.text
+
+fn offeredDrop(mimes String, drag u64) u64 {
+    ui.Edit(fn(&state UiState) u64 capture(mimes, drag) {
+        const drop = newDrop(&state, 0, 1, noWidget(), drag, ContentFormats { gtypes = "" mimeTypes = text.Copy(mimes) })
+        dropSetSourceActions(&state, drop, DragActionMove())
+        drop
+    })
+}
+
+fn acceptsDrop(target DropTarget, drop u64) bool {
+    const id = target.id.place()
+    ui.Edit(fn(&state UiState) bool capture(id, drop) { dropTargetAcceptDefault(&state, id, drop) })
+}
+
+test "a drop target for text accepts offered plain text" {
+    const target = NewDropTarget(ContentTypeString(), DragActionCopy() | DragActionMove())
+    expect(acceptsDrop(target, offeredDrop("text/plain", 0)))
+    expect(!acceptsDrop(target, offeredDrop("image/png", 0)))
+}
+
+test "a drop target for files accepts offered links to files" {
+    const target = NewDropTarget(ContentTypeFileList(), DragActionMove())
+    expect(acceptsDrop(target, offeredDrop("text/uri-list", 0)))
+    expect(!acceptsDrop(target, offeredDrop("text/plain", 0)))
+}
+
+test "a drop of this program carries the types of its drag" {
+    const provider = NewContentProviderForValue(ContentValueOfString("pin:sample"))
+    const content = provider.Id
+    const drag = ui.Edit(fn(&state UiState) u64 capture(content) { gdkDragBegin(&state, noWidget(), content, DragActionMove()) })
+    const target = NewDropTarget(ContentTypeString(), DragActionMove())
+    expect(acceptsDrop(target, offeredDrop("application/x-sit-local-dnd", drag)))
+    expect(!acceptsDrop(target, offeredDrop("application/x-sit-local-dnd", 0)))
+}

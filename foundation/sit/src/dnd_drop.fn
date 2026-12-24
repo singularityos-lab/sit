@@ -218,17 +218,27 @@ fn storeDrop(&state UiState, record dropRecord) void {
     state.dnd.drops.restore(index, $owned)
 }
 
+/// gdk_drop_add_formats for the offered formats and for the drag of this client: the types their
+/// mime types deserialize to count as offered too.
+fn dropFormatsWithDrag(&state UiState, formats ContentFormats, drag u64) ContentFormats {
+    const offered = formatsUnionDeserializeGtypes(formats)
+    if drag == 0 return offered
+    const source = dragOf(&state, drag) else { return offered }
+    formatsUnion(offered, formatsUnionDeserializeGtypes(source.formats))
+}
+
 /// gdk_wayland_drop_new.
 fn newDrop(&state UiState, offer u64, serial u32, window u32, drag u64, formats ContentFormats) u64 {
     state.dnd.sequence += 1
     const id = state.dnd.sequence
+    const known = dropFormatsWithDrag(&state, formats, drag)
     discard state.dnd.drops.add(dropRecord {
         id = id
         offer = offer
         serial = serial
         window = window
         drag = drag
-        formats = copyFormats(formats)
+        formats = known
         actions = 0
         sourceActions = 0
         chosen = 0
