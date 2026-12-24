@@ -1,0 +1,105 @@
+package sit
+
+import std.bytes
+
+/// Forgets every kept clip mask, so the next drawing makes them again.
+fn forgetClipMasks() void {
+    canvases.Edit(fn(&store canvasStore) void { store.masks.truncate(0) })
+}
+
+fn paintSquare(canvas Canvas, x f64, y f64, forget bool) void {
+    if forget { forgetClipMasks() }
+    canvas.SetSourceRgba(0.2, 0.5, 0.9, 0.7)
+    canvas.Rectangle(x, y, 9.5, 9.5)
+    canvas.Fill()
+}
+
+fn clippedPicture(forget bool) own ImageSurface {
+    const surface = NewImageSurface(40, 40)
+    const canvas = NewCanvas(surface)
+    canvas.Rectangle(2.5, 2.5, 30.0, 33.0)
+    canvas.Clip()
+    paintSquare(canvas, 0.0, 0.0, forget)
+    canvas.Save()
+    canvas.Arc(16.0, 16.0, 11.0, 0.0, 6.283185307179586)
+    canvas.Clip()
+    paintSquare(canvas, 6.0, 6.0, forget)
+    paintSquare(canvas, 12.0, 12.0, forget)
+    canvas.Save()
+    canvas.Rectangle(10.0, 4.0, 5.5, 30.0)
+    canvas.Clip()
+    paintSquare(canvas, 8.0, 20.0, forget)
+    canvas.Restore()
+    paintSquare(canvas, 19.0, 9.0, forget)
+    canvas.Restore()
+    paintSquare(canvas, 26.0, 26.0, forget)
+    canvas.ResetClip()
+    paintSquare(canvas, 30.0, 0.0, forget)
+    surface
+}
+
+/// The opacity of the pixel at x, y of a 40 pixels wide surface.
+fn opacityAt(data bytes.Bytes, x u64, y u64) u64 { byteAt(data, (y * 40 + x) * 4 + 3) }
+
+fn byteAt(data bytes.Bytes, index u64) u64 {
+    const found = data.At(index) else { return 0 }
+    found
+}
+
+test "kept clip masks draw what new ones draw" {
+    const kept = clippedPicture(false).Pixels()
+    const made = clippedPicture(true).Pixels()
+    var different = 0
+    var painted = 0
+    var index u64 = 0
+    while index < 6400 {
+        if byteAt(kept, index) != byteAt(made, index) { different += 1 }
+        if byteAt(kept, index) != 0 { painted += 1 }
+        index += 1
+    }
+    expect(different == 0)
+    expect(painted > 400)
+    expect(opacityAt(kept, 0, 0) == 0)
+    expect(opacityAt(kept, 35, 5) != 0)
+}
+
+test "clip masks go away with their surface" {
+    forgetClipMasks()
+    discard clippedPicture(false)
+    const left = canvases.Edit(fn(&store canvasStore) u64 {
+        var count u64 = 0
+        var index u64 = 0
+        while index < store.masks.len() {
+            if visitClipMaskAge(&store.masks, index) != 0 { count += 1 }
+            index += 1
+        }
+        count
+    })
+    expect(left == 0)
+}
+
+test "two boxes in one path fill their own cells only" {
+    const surface = NewImageSurface(40, 40)
+    const canvas = NewCanvas(surface)
+    canvas.Rectangle(3.0, 4.0, 5.0, 5.0)
+    canvas.Rectangle(20.0, 30.0, 12.0, 6.0)
+    canvas.Fill()
+    const data = surface.Pixels()
+    var full = 0
+    var other = 0
+    var y u64 = 0
+    while y < 40 {
+        var x u64 = 0
+        while x < 40 {
+            const level = opacityAt(data, x, y)
+            if level == 255 { full += 1 }
+            if level != 255 && level != 0 { other += 1 }
+            x += 1
+        }
+        y += 1
+    }
+    expect(full == 97)
+    expect(other == 0)
+    expect(opacityAt(data, 3, 4) == 255)
+    expect(opacityAt(data, 31, 35) == 255)
+}

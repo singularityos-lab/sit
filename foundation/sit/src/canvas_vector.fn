@@ -642,7 +642,7 @@ fn transformedPath(&path fixedPath, matrix svgMatrix) fixedPath {
     moved
 }
 
-fn transformedClips(&clips arena<canvasClip>, matrix svgMatrix) own arena<canvasClip> {
+fn transformedClips(&store canvasStore, &clips arena<canvasClip>, matrix svgMatrix) own arena<canvasClip> {
     var moved = newArena<canvasClip>()
     var index u64 = 0
     while index < clips.len() {
@@ -651,16 +651,29 @@ fn transformedClips(&clips arena<canvasClip>, matrix svgMatrix) own arena<canvas
             continue
         }
         var clip = taken
-        discard moved.add($canvasClip { path = transformedPath(&clip.path, matrix) evenOdd = clip.evenOdd antialias = clip.antialias })
+        discard moved.add($canvasClip { serial = nextCanvasSerial(&store) path = transformedPath(&clip.path, matrix) evenOdd = clip.evenOdd antialias = clip.antialias })
         clips.restore(index, $clip)
         index += 1
     }
     moved
 }
 
+/// Gives the last clip the serial of an equal one, so the coverage made for that serves again.
+fn renameClips(&clips arena<canvasClip>, serial u64) void {
+    if clips.len() == 0 return
+    const last = clips.len() - 1
+    const taken = clips.take(last) else { return }
+    var clip = taken
+    clip.serial = serial
+    clips.restore(last, $clip)
+}
+
 /// Draws the first count operations on an image surface, device space mapped through matrix.
 fn replayOps(&store canvasStore, &ops arena<vectorOp>, count u64, target [2]u32, matrix svgMatrix, bounds Option<[4]f64>) void {
     const back = inverseOrIdentity(matrix)
+    var replayed = false
+    var clippedBy u64 = 0
+    var clippedAs u64 = 0
     var index u64 = 0
     while index < count {
         const taken = ops.take(index) else {
@@ -676,11 +689,18 @@ fn replayOps(&store canvasStore, &ops arena<vectorOp>, count u64, target [2]u32,
         var state = copyGstate(&op.state)
         state.matrix = multiplyMatrix(matrix, op.state.matrix)
         state.sourceInverse = multiplyMatrix(op.state.sourceInverse, back)
-        state.clips = transformedClips(&op.state.clips, matrix)
+        state.clips = transformedClips(&store, &op.state.clips, matrix)
         match bounds {
             None: {}
-            Some(box): { discard state.clips.add($canvasClip { path = boxPath(box, matrix) evenOdd = false antialias = 0 }) }
+            Some(box): { discard state.clips.add($canvasClip { serial = nextCanvasSerial(&store) path = boxPath(box, matrix) evenOdd = false antialias = 0 }) }
         }
+        const clipping = clipsSerial(&op.state.clips)
+        if replayed && clipping == clippedBy {
+            renameClips(&state.clips, clippedAs)
+        }
+        replayed = true
+        clippedBy = clipping
+        clippedAs = clipsSerial(&state.clips)
         var context = canvasContext {
             owners = 1
             generation = 0 live = true surface = target[0] surfaceGeneration = target[1]

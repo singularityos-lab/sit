@@ -731,6 +731,27 @@ fn setMaskLevel(&mask nativeGrid, x i64, y i64, level i64) void {
     setGridF32(&mask, cellIndex(width, column, row), value)
 }
 
+/// Sets the cells from left up to but not including right to one level.
+fn setMaskRun(&mask nativeGrid, left i64, right i64, y i64, level i64) void {
+    const row = i32.From(y) else { return }
+    if row < 0 || row >= mask.height return
+    const first = i32.From(longMax(left, 0)) else { return }
+    const last = i32.From(longMin(right, i64.From(mask.width))) else { return }
+    if last <= first return
+    const value = f32.From(level) else { 0.0 }
+    var index = cellIndex(mask.width, first, row)
+    const length = usize.From(last - first) else { return }
+    const end = index + length
+    // SAFETY: the run is cut to the row, which lies below width * height.
+    unsafe {
+        const base = pointerFromAddress<*f32>(usize.From(mask.memory))
+        while index < end {
+            *(base + index) = value
+            index += 1
+        }
+    }
+}
+
 /// generate_row of cairo's rectangular scan converter: one row of the box at the given coverage out of 256.
 fn boxRow(&mask nativeGrid, box [4]i64, row i64, coverage i64) void {
     var x1 = floorDivide(box[0], 256)
@@ -740,11 +761,7 @@ fn boxRow(&mask nativeGrid, box [4]i64, row i64, coverage i64) void {
             setMaskLevel(&mask, x1, row, coverage * (256 - (box[0] - x1 * 256)) / 256)
             x1 += 1
         }
-        var column = x1
-        while column < x2 {
-            setMaskLevel(&mask, column, row, coverage - coverage / 256)
-            column += 1
-        }
+        setMaskRun(&mask, x1, x2, row, coverage - coverage / 256)
         if box[2] - x2 * 256 != 0 {
             setMaskLevel(&mask, x2, row, coverage * (box[2] - x2 * 256) / 256)
         }
@@ -866,13 +883,19 @@ fn rectilinearCoverage(&mask nativeGrid, &edges arena<fixedEdge>, evenOdd bool) 
             position += 1
         }
     }
-    var pixel i64 = 0
-    while pixel < width * height {
-        const covered = wordAt(&area, pixel) / 256
-        if covered > 0 {
-            setMaskLevel(&mask, pixel - (pixel / width) * width, pixel / width, covered - covered / 256)
+    touchFixedBox(&mask, polygonBox(&edges))
+    const touched = mask.touched
+    var row = i64.From(touched[1])
+    while row < i64.From(touched[3]) {
+        var column = i64.From(touched[0])
+        while column < i64.From(touched[2]) {
+            const covered = wordAt(&area, row * width + column) / 256
+            if covered > 0 {
+                setMaskLevel(&mask, column, row, covered - covered / 256)
+            }
+            column += 1
         }
-        pixel += 1
+        row += 1
     }
 }
 

@@ -873,8 +873,13 @@ fn compositeColorGlyphs(&store canvasStore, &context canvasContext, &state canva
     }
     if !colored return
     const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
-    var clip = match clipMaskOf(&state, size[0], size[1]) {
-        None: fullCoverage(size[0], size[1])
+    const target = [context.surface, context.surfaceGeneration]
+    var clipped = true
+    var clip = match clipMaskOf(&store, &state, target, size[0], size[1]) {
+        None: {
+            clipped = false
+            fullCoverage(size[0], size[1])
+        }
         Some(grid): grid
     }
     const slot = u64.From(context.surface)
@@ -907,4 +912,5 @@ fn compositeColorGlyphs(&store canvasStore, &context canvasContext, &state canva
         }
     }
     store.surfaces.restore(slot, $surface)
+    if clipped { keepClipMask(&store, clipsSerial(&state.clips), target, $clip) }
 }

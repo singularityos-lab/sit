@@ -154,6 +154,8 @@ struct canvasPattern {
 }
 
 struct canvasClip {
+    /// Tells apart the clips made on this thread; a copy keeps it, so it also stands for the clips before it.
+    serial u64
     path fixedPath
     evenOdd bool
     antialias u8
@@ -190,14 +192,25 @@ struct canvasContext {
     groups own arena<[2]u32>
 }
 
+/// The coverage of a clip and the ones before it, kept while the surface it was made for lives.
+struct canvasClipMask {
+    /// The serial of the last clip, or 0 for a free place.
+    serial u64
+    surface [2]u32
+    used u64
+    grid own nativeGrid
+}
+
 struct canvasStore {
     surfaces own arena<canvasSurface>
     patterns own arena<canvasPattern>
     contexts own arena<canvasContext>
+    masks own arena<canvasClipMask>
+    serial u64
 }
 
 @threadlocal
-var canvases canvasStore = canvasStore { surfaces = newArena<canvasSurface>() patterns = newArena<canvasPattern>() contexts = newArena<canvasContext>() }
+var canvases canvasStore = canvasStore { surfaces = newArena<canvasSurface>() patterns = newArena<canvasPattern>() contexts = newArena<canvasContext>() masks = newArena<canvasClipMask>() serial = 0 }
 
 fn patternSolid() u8 { 0 }
 
@@ -277,7 +290,7 @@ fn copyGstate(&state canvasGstate) canvasGstate {
             continue
         }
         var clip = taken
-        const copied = canvasClip { path = copyFixedPath(&clip.path) evenOdd = clip.evenOdd antialias = clip.antialias }
+        const copied = canvasClip { serial = clip.serial path = copyFixedPath(&clip.path) evenOdd = clip.evenOdd antialias = clip.antialias }
         state.clips.restore(index, $clip)
         discard clips.add($copied)
         index += 1
@@ -731,12 +744,115 @@ fn deviceScale(matrix svgMatrix) f64 {
     reals.Sqrt(reals.Abs(matrix.a * matrix.d - matrix.b * matrix.c))
 }
 
-/// The coverage of the current clip on a width by height surface; none when nothing clips.
-fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid> {
-    if state.clips.len() == 0 return .None
-    var mask Option<own nativeGrid> = .None
+fn nextCanvasSerial(&store canvasStore) u64 {
+    store.serial += 1
+    store.serial
+}
+
+/// The serial of the clip at index, 0 past the end.
+fn clipSerialAt(&clips arena<canvasClip>, index u64) u64 {
+    const taken = clips.take(index) else { return 0 }
+    const serial = taken.serial
+    clips.restore(index, $taken)
+    serial
+}
+
+/// The serial that stands for all the clips, 0 when there is none.
+fn clipsSerial(&clips arena<canvasClip>) u64 {
+    const count = clips.len()
+    if count == 0 return 0
+    clipSerialAt(&clips, count - 1)
+}
+
+/// The most clip masks kept at once.
+fn clipMaskPlaces() u64 { 8 }
+
+/// Lends the kept coverage of a clip on a width by height surface; it goes back with keepClipMask.
+fn takeClipMask(&store canvasStore, serial u64, width i32, height i32) Option<own nativeGrid> {
     var index u64 = 0
-    while index < state.clips.len() {
+    while index < store.masks.len() {
+        const taken = store.masks.take(index) else {
+            index += 1
+            continue
+        }
+        var kept = taken
+        if kept.serial == serial && kept.grid.width == width && kept.grid.height == height {
+            const grid = replace kept.grid with newNativeGrid(1, 1)
+            kept.serial = 0
+            store.masks.restore(index, $kept)
+            return .Some(grid)
+        }
+        store.masks.restore(index, $kept)
+        index += 1
+    }
+    .None
+}
+
+/// Keeps the coverage of a clip in a free place, or in the one used least recently.
+fn keepClipMask(&store canvasStore, serial u64, surface [2]u32, $grid own nativeGrid) void {
+    const used = nextCanvasSerial(&store)
+    var place = store.masks.len()
+    var oldest = used
+    var index u64 = 0
+    while index < store.masks.len() {
+        const age = visitClipMaskAge(&store.masks, index)
+        if age < oldest {
+            oldest = age
+            place = index
+        }
+        index += 1
+    }
+    const kept = canvasClipMask { serial = serial surface = surface used = used grid = grid }
+    if oldest > 0 && store.masks.len() < clipMaskPlaces() {
+        discard store.masks.add($kept)
+        return
+    }
+    discard store.masks.take(place)
+    store.masks.restore(place, $kept)
+}
+
+/// When a mask was last used, 0 for a free place.
+fn visitClipMaskAge(&masks arena<canvasClipMask>, index u64) u64 {
+    const taken = masks.take(index) else { return 0 }
+    var age u64 = 0
+    if taken.serial != 0 { age = taken.used }
+    masks.restore(index, $taken)
+    age
+}
+
+/// Frees the clip masks made for a surface that is gone.
+fn dropClipMasks(&store canvasStore, surface [2]u32) void {
+    var index u64 = 0
+    while index < store.masks.len() {
+        const taken = store.masks.take(index) else {
+            index += 1
+            continue
+        }
+        var kept = taken
+        if kept.serial != 0 && kept.surface[0] == surface[0] && kept.surface[1] == surface[1] {
+            kept.serial = 0
+            kept.grid = newNativeGrid(1, 1)
+        }
+        store.masks.restore(index, $kept)
+        index += 1
+    }
+}
+
+/// The coverage of the current clip on a width by height surface; none when nothing clips. The caller gives it
+/// back with keepClipMask under the serial of the clips.
+fn clipMaskOf(&store canvasStore, &state canvasGstate, surface [2]u32, width i32, height i32) Option<own nativeGrid> {
+    const count = state.clips.len()
+    if count == 0 return .None
+    var mask Option<own nativeGrid> = .None
+    var known u64 = 0
+    var index = count
+    while index > 0 && mask.IsNone() {
+        index -= 1
+        known = clipSerialAt(&state.clips, index)
+        mask = takeClipMask(&store, known, width, height)
+    }
+    if mask.IsSome() { index += 1 }
+    while index < count {
         const taken = state.clips.take(index) else {
             index += 1
             continue
@@ -744,6 +860,7 @@ fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid>
         var clip = taken
         const evenOdd = clip.evenOdd
         const aliased = clip.antialias == 1
+        const serial = clip.serial
         var coverage = fillFixedPath(&clip.path, width, height, evenOdd)
         if aliased {
             thresholdCoverage(&coverage)
@@ -751,13 +868,16 @@ fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid>
         state.clips.restore(index, $clip)
         index += 1
         match replace mask with .None {
-            None: { mask = .Some($coverage) }
+            None: {}
             Some(previous): {
-                var combined = previous
-                multiplyCoverage(&combined, &coverage)
-                mask = .Some($combined)
+                var before = previous
+                multiplyCoverage(&coverage, &before)
+                coverage.touched = intersectBox(coverage.touched, before.touched)
+                keepClipMask(&store, known, surface, $before)
             }
         }
+        mask = .Some($coverage)
+        known = serial
     }
     mask
 }
@@ -1010,7 +1130,9 @@ fn compositeCoverage(&store canvasStore, &context canvasContext, &state canvasGs
     if unbounded { box = [0, 0, width, height] }
     if box[2] <= box[0] || box[3] <= box[1] return
     var clipped = true
-    var clip = match clipMaskOf(&state, width, height) {
+    const target = [context.surface, context.surfaceGeneration]
+    const serial = clipsSerial(&state.clips)
+    var clip = match clipMaskOf(&store, &state, target, width, height) {
         None: {
             clipped = false
             newNativeGrid(1, 1)
@@ -1019,7 +1141,10 @@ fn compositeCoverage(&store canvasStore, &context canvasContext, &state canvasGs
     }
     if clipped {
         box = intersectBox(box, clip.touched)
-        if box[2] <= box[0] || box[3] <= box[1] return
+        if box[2] <= box[0] || box[3] <= box[1] {
+            keepClipMask(&store, serial, target, $clip)
+            return
+        }
     }
     const source = u64.From(state.source)
     const inspected = store.patterns.take(source) else { return }
@@ -1095,6 +1220,7 @@ fn compositeCoverage(&store canvasStore, &context canvasContext, &state canvasGs
         y += 1
     }
     store.surfaces.restore(index, $surface)
+    if clipped { keepClipMask(&store, serial, target, $clip) }
     if sampled { returnSurfacePixels(&store, pattern.surface, pattern.surfaceGeneration, $texels) }
     store.patterns.restore(u64.From(patternSlot), $pattern)
     if selfSource { releasePatternIn(&store, patternSlot) }
@@ -1192,6 +1318,7 @@ fn releaseCanvasSurface(&store canvasStore, id u32, generation u32) void {
             }
             surface.live = false
             surface.pixels = newTexturePixels(0, 0)
+            dropClipMasks(&store, [id, generation])
             const frozen = surface.frozen
             surface.frozen = [noWidget(), 0]
             const vector = replace surface.vector with newVectorSurface("", 0.0, 0.0, false)
@@ -1579,7 +1706,7 @@ struct Canvas {
 
     fn ClipPreserve(self) void {
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
-            discard state.clips.add(canvasClip { path = copyFixedPath(&context.path) evenOdd = state.evenOdd antialias = state.antialias })
+            discard state.clips.add(canvasClip { serial = nextCanvasSerial(&store) path = copyFixedPath(&context.path) evenOdd = state.evenOdd antialias = state.antialias })
         })
     }
 
