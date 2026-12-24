@@ -1,0 +1,62 @@
+package sit
+
+/// Runs work and gives what the two signals of the text sent meanwhile, in order.
+fn textSignals(widget EditableRef, work fn(EditableRef) void) String {
+    const log = NewLabel("")
+    const changed = widget.OnChanged(fn() void capture(log, widget) { log.SetLabel(log.GetLabel() + "changed=" + widget.GetText() + " ") })
+    const notified = widget.OnNotify("text", fn() void capture(log, widget) {
+        log.SetLabel(log.GetLabel() + "notify=" + widget.GetText() + " ")
+    })
+    work(widget)
+    changed.Cancel()
+    notified.Cancel()
+    log.GetLabel()
+}
+
+/// Checks the order of the signals for one kind of editable.
+fn textSignalsHold(widget Option<EditableRef>) bool {
+    const entry = widget else { return false }
+    const set = textSignals(entry, fn(target EditableRef) void { target.SetText("ab") })
+    const same = textSignals(entry, fn(target EditableRef) void { target.SetText("ab") })
+    const inserted = textSignals(entry, fn(target EditableRef) void { discard target.InsertText("XY", -1, 0) })
+    const deleted = textSignals(entry, fn(target EditableRef) void { target.DeleteText(0, 1) })
+    set == "changed=ab notify=ab " && same == "" && inserted == "notify=XYab changed=XYab " && deleted == "notify=Yab changed=Yab "
+}
+
+test "every editable notifies its text once for each change" {
+    expect(textSignalsHold(NewText().AsEditable()))
+    expect(textSignalsHold(NewEntry().AsEditable()))
+    expect(textSignalsHold(NewSearchEntry().AsEditable()))
+    expect(textSignalsHold(NewPasswordEntry().AsEditable()))
+}
+
+test "typed text notifies before the changed signal" {
+    const entry = NewText().AsEditable() else { panic("no editable") }
+    const log = textSignals(entry, fn(target EditableRef) void {
+        textEnterText(target.Id(), "k")
+        textBackspace(target.Id())
+    })
+    expect(log == "notify=k changed=k notify= changed= ")
+}
+
+test "a spin button notifies the number it shows" {
+    const spin = NewSpinButtonWithRange(0.0, 10.0, 1.0)
+    spinRealize(spin.Id())
+    const count = NewLabel("")
+    discard spin.OnNotify("text", fn() void capture(count, spin) { count.SetLabel(count.GetLabel() + spin.GetText() + " ") })
+    spin.SetValue(7.0)
+    expect(count.GetLabel() == "7 ")
+}
+
+test "a handler that sets the text again does not nest" {
+    const entry = NewEntry()
+    const log = NewLabel("")
+    discard entry.OnNotify("text", fn() void capture(log, entry) { log.SetLabel(log.GetLabel() + entry.GetText() + " ") })
+    discard entry.OnNotify("text", fn() void capture(log, entry) {
+        log.SetLabel(log.GetLabel() + "in ")
+        if entry.GetText() == "n" { entry.SetText("again") }
+        log.SetLabel(log.GetLabel() + "out ")
+    })
+    entry.SetText("n")
+    expect(log.GetLabel() == "n in out again in out ")
+}

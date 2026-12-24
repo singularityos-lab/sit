@@ -36,9 +36,16 @@ fn textBeginChange(id WidgetId) void {
     })
 }
 
-/// end_change: the last nested change emits the changed signal held back meanwhile.
+/// end_change: the last nested change notifies the text, then emits the changed signal held back meanwhile.
 fn textEndChange(id WidgetId) void {
-    const emit = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+    if !textReleaseChange(id) return
+    textNotifyText(id)
+    textEmitChangedSignal(id)
+}
+
+/// Ends one nested change; true when it was the last one and the text changed meanwhile.
+fn textReleaseChange(id WidgetId) bool {
+    textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
         var value = textOf(&state, slot)
         if value.changeCount > 0 {
             value.changeCount -= 1
@@ -51,8 +58,33 @@ fn textEndChange(id WidgetId) void {
         storeTextState(&state, slot, value)
         release
     })
-    if emit {
-        textEmitChangedSignal(id)
+}
+
+/// notify::text on the editable that owns the text, then on the text. A handler that changes the text
+/// again does not nest: the notification starts over once every handler has run.
+fn textNotifyText(id WidgetId) void {
+    const start = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+        var value = textOf(&state, slot)
+        const first = !value.notifying
+        value.notifying = true
+        value.notifyAgain = !first
+        storeTextState(&state, slot, value)
+        first
+    })
+    if !start return
+    var again = true
+    while again {
+        const owner = textWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { textOf(&state, slot).owner })
+        if owner.Slot != noWidget() { notifyProperty(owner, "text") }
+        notifyProperty(id, "text")
+        again = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+            var value = textOf(&state, slot)
+            const more = value.notifyAgain
+            value.notifyAgain = false
+            value.notifying = more
+            storeTextState(&state, slot, value)
+            more
+        })
     }
 }
 
@@ -71,8 +103,8 @@ fn textEmitChangedSignal(id WidgetId) void {
     }
 }
 
-/// emit_changed.
-fn textEmitChanged(id WidgetId) void {
+/// emit_changed: false when the signal waits for the end of the change.
+fn textEmitChanged(id WidgetId) bool {
     const now = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
         var value = textOf(&state, slot)
         if value.changeCount == 0 return true
@@ -83,6 +115,7 @@ fn textEmitChanged(id WidgetId) void {
     if now {
         textEmitChangedSignal(id)
     }
+    now
 }
 
 fn textChangeCount(id WidgetId) u32 {
@@ -326,8 +359,9 @@ fn textBufferDeletedText(id WidgetId, position u32, count u32) void {
 
 /// buffer_notify_text.
 fn textBufferNotifyText(id WidgetId) void {
-    textEmitChanged(id)
+    const now = textEmitChanged(id)
     textWithVoid(id, fn(&state UiState, slot u32) void { textUpdatePlaceholderVisibility(&state, slot) })
+    if now { textNotifyText(id) }
 }
 
 /// gtk_text_move_cursor.
@@ -1660,7 +1694,10 @@ fn textSetText(id WidgetId, chars String) void {
     textAccessibleContents(id, false, 0, atspiUnsignedMax())
     const position = textInsertText(id, chars, -1, 0)
     textAccessibleContents(id, true, i64.From(position), i64.From(position + utf8Length(chars)))
-    textEndChange(id)
+    if textReleaseChange(id) {
+        textEmitChangedSignal(id)
+        textNotifyText(id)
+    }
     textHistoryIrreversible(id, false)
 }
 

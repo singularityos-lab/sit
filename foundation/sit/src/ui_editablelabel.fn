@@ -49,7 +49,6 @@ struct EditableLabel implements Widget {
     fn SetText(self, value String) void {
         self.entry.SetText(value)
         self.label.SetLabel(value)
-        notifyProperty(self.root.id, "text")
     }
 
     fn GetEditable(self) bool {
@@ -117,6 +116,7 @@ fn NewEditableLabel(value String) EditableLabel {
     installEditableLabelFocus(made)
     discard root.OnDestroy(fn() void capture(menu) { menu.Unparent() })
     made.SetText(value)
+    discard entry.OnNotify("text", fn() void capture(root) { notifyProperty(root.Id(), "text") })
     made
 }
 

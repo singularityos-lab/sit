@@ -93,6 +93,8 @@ struct textState {
     blinkDataEnd i64
     changeCount u32
     realChanged bool
+    notifying bool
+    notifyAgain bool
     inDrag bool
     dndDrag u64
     inClick bool
@@ -157,6 +159,8 @@ fn newTextState() textState {
         blinkDataEnd = 0
         changeCount = 0
         realChanged = false
+        notifying = false
+        notifyAgain = false
         inDrag = false
         dndDrag = 0
         inClick = false
