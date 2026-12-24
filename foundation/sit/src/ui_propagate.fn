@@ -1001,6 +1001,8 @@ fn flushDeadControllers() void {
         state.deadControllers.truncate(0)
         taken
     })
+    if dead.len() == 0 && !signalsLate.Edit(fn(&late lateSignals) bool { late.any }) return
+    var ended = newSignalTable()
     var index u64 = 0
     while index < dead.len() {
         const id = visitArena<u32, u32>(&dead, index, fn(value u32) u32 { value })
@@ -1019,6 +1021,7 @@ fn flushDeadControllers() void {
         removeTimeout(timers[0])
         removeTimeout(timers[1])
         removeTimeout(timers[2])
-        dropSignalsOf(id)
+        dropSignalsOf(id, &ended)
     }
+    sweepSignals(&ended)
 }

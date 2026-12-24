@@ -1,0 +1,60 @@
+package sit
+
+import sit.gio as gio
+import std.format
+
+fn connectMany(first u32, count u32) void {
+    var index u32 = 0
+    while index < count {
+        const id = first + index
+        discard connectVoid(id, 1, fn() void {})
+        discard connectPoint(id, 1, fn(x f64, y f64) void {
+            discard x
+            discard y
+        })
+        discard connectVoid(id, 2, fn() void {})
+        index += 1
+    }
+}
+
+fn endMany(first u32, count u32) i64 {
+    ui.Edit(fn(&state UiState) void capture(first, count) {
+        var index u32 = 0
+        while index < count {
+            discard state.deadControllers.add(first + index)
+            index += 1
+        }
+    })
+    const start = gio.GetMonotonicTime()
+    flushDeadControllers()
+    gio.GetMonotonicTime() - start
+}
+
+fn emitTime(id u32) i64 {
+    const start = gio.GetMonotonicTime()
+    var index i32 = 0
+    while index < 1000 {
+        emitVoid(id, 1)
+        index += 1
+    }
+    gio.GetMonotonicTime() - start
+}
+
+fn heldPlaces() u64 {
+    events.Edit(fn(&table eventTable) u64 { table.signals.voids.items.len() })
+}
+
+test "ten thousand controllers leave no handler behind" {
+    connectMany(1, 1)
+    const alone = emitTime(1)
+    connectMany(2, 10000)
+    const crowded = emitTime(1)
+    const ended = endMany(2, 10000)
+    const places = heldPlaces()
+    gio.Warning("", "1000 emissions: " + format.I64(alone) + " us alone, " + format.I64(crowded) + " us among 10000; end of 10000: " + format.I64(ended) + " us; places " + format.U64(places))
+    connectMany(2, 10000)
+    discard endMany(2, 10000)
+    expect(heldPlaces() == places)
+    expect(events.Edit(fn(&table eventTable) u64 { table.signals.voids.items.len() - table.signals.voids.free.len() }) == 2)
+    expect(crowded < alone * 4 + 2000)
+}

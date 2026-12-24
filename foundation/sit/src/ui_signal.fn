@@ -22,6 +22,108 @@ struct signalSlot<F> {
     callback F
 }
 
+/// The handlers of one signature. Those of a controller are chained in connection order, so an emission, a
+/// disconnection and the end of a controller touch only its own. A slot is used again under another generation; a
+/// handle is a slot with the generation it was given.
+struct signalSlots<F> {
+    items own arena<signalSlot<F>>
+    generations own arena<u64>
+    following own arena<u64>
+    first own arena<u64>
+    last own arena<u64>
+    free own arena<u64>
+    late own arena<signalSlot<F>>
+
+    fn current(&self, handle u64) bool {
+        signalLink(&self.generations, handle % signalHandleBase()) == handle / signalHandleBase()
+    }
+
+    /// Lends the handler of handle; none when it is running, ended or the slot belongs to another one.
+    fn take(&self, handle u64) Option<signalSlot<F>> {
+        if !self.current(handle) return .None
+        self.items.take(handle % signalHandleBase())
+    }
+
+    /// Gives back a lent handler; one that ended while it ran waits in late to be dropped outside the table.
+    fn restore(&self, handle u64, $handler signalSlot<F>) void {
+        const slot = handle % signalHandleBase()
+        if handler.live && !self.released(slot) {
+            self.items.restore(slot, $handler)
+            return
+        }
+        if !self.released(slot) { self.unlink(handler.controller, slot) }
+        discard self.late.add($handler)
+        discard self.free.add(slot)
+        signalsLate.Edit(fn(&late lateSignals) void { late.any = true })
+    }
+
+    fn released(&self, slot u64) bool {
+        signalLink(&self.following, slot) == releasedSlot()
+    }
+
+    /// Takes slot out of the chain of controller.
+    fn unlink(&self, controller u32, slot u64) void {
+        const owner = u64.From(controller)
+        var before u64 = 0
+        var link = signalLink(&self.first, owner)
+        while link != 0 && link != slot + 1 {
+            before = link
+            link = signalLink(&self.following, link - 1)
+        }
+        if link == 0 return
+        const next = signalLink(&self.following, slot)
+        if before == 0 { setSignalLink(&self.first, owner, next) } else { setSignalLink(&self.following, before - 1, next) }
+        if signalLink(&self.last, owner) == slot + 1 { setSignalLink(&self.last, owner, before) }
+        setSignalLink(&self.following, slot, releasedSlot())
+    }
+}
+
+/// Whether a handler ended while it ran and still has to be dropped.
+struct lateSignals {
+    any bool
+}
+
+@threadlocal
+var signalsLate lateSignals = lateSignals { any = false }
+
+fn newSignalSlots<F>() signalSlots<F> {
+    signalSlots<F> {
+        items = newArena<signalSlot<F>>()
+        generations = newArena<u64>()
+        following = newArena<u64>()
+        first = newArena<u64>()
+        last = newArena<u64>()
+        free = newArena<u64>()
+        late = newArena<signalSlot<F>>()
+    }
+}
+
+fn signalHandleBase() u64 { 4294967296 }
+
+fn signalHandle(slot u64, generation u32) u64 {
+    u64.From(generation) * signalHandleBase() + slot
+}
+
+/// What follows a slot that is in no chain.
+fn releasedSlot() u64 { 18446744073709551615 }
+
+/// A link of a chain: a slot plus one, zero for none.
+fn signalLink(&links arena<u64>, index u64) u64 {
+    if index >= links.len() return 0
+    visitArena<u64, u64>(&links, index, fn(value u64) u64 { value })
+}
+
+fn setSignalLink(&links arena<u64>, index u64, value u64) void {
+    while links.len() <= index { discard links.add(0) }
+    setArenaValue<u64>(&links, index, $value)
+}
+
+/// A handler disconnected while it ran.
+struct disconnectedSignal {
+    family u8
+    handle u64
+}
+
 fn signalArenaVoid() u8 { 1 }
 fn signalArenaSequence() u8 { 2 }
 fn signalArenaState() u8 { 3 }
@@ -37,43 +139,43 @@ fn signalArenaModifiers() u8 { 12 }
 
 /// The handlers of every controller signal, grouped by signature.
 struct signalTable {
-    voids own arena<signalSlot<fn() void>>
-    sequences own arena<signalSlot<fn(EventSequence) void>>
-    states own arena<signalSlot<fn(EventSequence, EventSequenceState) void>>
-    presses own arena<signalSlot<fn(i32, f64, f64) void>>
-    points own arena<signalSlot<fn(f64, f64) void>>
-    unpaired own arena<signalSlot<fn(f64, f64, u32, EventSequence) void>>
-    pans own arena<signalSlot<fn(PanDirection, f64) void>>
-    scrolls own arena<signalSlot<fn(f64, f64) bool>>
-    keys own arena<signalSlot<fn(u32, u32, u32) bool>>
-    crossings own arena<signalSlot<fn(CrossingData) void>>
-    keyReleases own arena<signalSlot<fn(u32, u32, u32) void>>
-    modifiers own arena<signalSlot<fn(u32) bool>>
-    legacy own arena<signalSlot<fn(InputEvent) bool>>
-    scales own arena<signalSlot<fn(f64) void>>
+    voids signalSlots<fn() void>
+    sequences signalSlots<fn(EventSequence) void>
+    states signalSlots<fn(EventSequence, EventSequenceState) void>
+    presses signalSlots<fn(i32, f64, f64) void>
+    points signalSlots<fn(f64, f64) void>
+    unpaired signalSlots<fn(f64, f64, u32, EventSequence) void>
+    pans signalSlots<fn(PanDirection, f64) void>
+    scrolls signalSlots<fn(f64, f64) bool>
+    keys signalSlots<fn(u32, u32, u32) bool>
+    crossings signalSlots<fn(CrossingData) void>
+    keyReleases signalSlots<fn(u32, u32, u32) void>
+    modifiers signalSlots<fn(u32) bool>
+    legacy signalSlots<fn(InputEvent) bool>
+    scales signalSlots<fn(f64) void>
     dnd own dndSignalTable
-    disconnected own arena<u64>
+    disconnected own arena<disconnectedSignal>
     generation u32
 }
 
 fn newSignalTable() signalTable {
     signalTable {
-        voids = newArena<signalSlot<fn() void>>()
-        sequences = newArena<signalSlot<fn(EventSequence) void>>()
-        states = newArena<signalSlot<fn(EventSequence, EventSequenceState) void>>()
-        presses = newArena<signalSlot<fn(i32, f64, f64) void>>()
-        points = newArena<signalSlot<fn(f64, f64) void>>()
-        unpaired = newArena<signalSlot<fn(f64, f64, u32, EventSequence) void>>()
-        pans = newArena<signalSlot<fn(PanDirection, f64) void>>()
-        scrolls = newArena<signalSlot<fn(f64, f64) bool>>()
-        keys = newArena<signalSlot<fn(u32, u32, u32) bool>>()
-        crossings = newArena<signalSlot<fn(CrossingData) void>>()
-        keyReleases = newArena<signalSlot<fn(u32, u32, u32) void>>()
-        modifiers = newArena<signalSlot<fn(u32) bool>>()
-        legacy = newArena<signalSlot<fn(InputEvent) bool>>()
-        scales = newArena<signalSlot<fn(f64) void>>()
+        voids = newSignalSlots<fn() void>()
+        sequences = newSignalSlots<fn(EventSequence) void>()
+        states = newSignalSlots<fn(EventSequence, EventSequenceState) void>()
+        presses = newSignalSlots<fn(i32, f64, f64) void>()
+        points = newSignalSlots<fn(f64, f64) void>()
+        unpaired = newSignalSlots<fn(f64, f64, u32, EventSequence) void>()
+        pans = newSignalSlots<fn(PanDirection, f64) void>()
+        scrolls = newSignalSlots<fn(f64, f64) bool>()
+        keys = newSignalSlots<fn(u32, u32, u32) bool>()
+        crossings = newSignalSlots<fn(CrossingData) void>()
+        keyReleases = newSignalSlots<fn(u32, u32, u32) void>()
+        modifiers = newSignalSlots<fn(u32) bool>()
+        legacy = newSignalSlots<fn(InputEvent) bool>()
+        scales = newSignalSlots<fn(f64) void>()
         dnd = newDndSignalTable()
-        disconnected = newArena<u64>()
+        disconnected = newArena<disconnectedSignal>()
         generation = 0
     }
 }
@@ -89,61 +191,56 @@ struct SignalHandler {
         const family = self.family
         const slot = self.slot
         const generation = self.generation
-        events.Edit(fn(&table eventTable) void capture(family, slot, generation) {
-            disconnectSignal(&table.signals, family, slot, generation)
+        var dead = newSignalTable()
+        events.Edit(fn(&table eventTable) void capture(family, slot, generation, &dead) {
+            disconnectSignal(&table.signals, family, slot, generation, &dead)
         })
     }
 }
 
-fn signalKey(family u8, slot u64) u64 {
-    u64.From(family) * 4294967296 + slot
+/// Ends a handler, now or when the emission that runs it gives it back.
+fn disconnectSignal(&signals signalTable, family u8, slot u64, generation u32, &dead signalTable) void {
+    if killFamilySlot(&signals, family, slot, generation, &dead) return
+    discard signals.disconnected.add(disconnectedSignal { family = family handle = signalHandle(slot, generation) })
 }
 
-fn disconnectSignal(&signals signalTable, family u8, slot u64, generation u32) void {
-    const done = killFamilySlot(&signals, family, slot, generation)
-    if !done {
-        discard signals.disconnected.add(signalKey(family, slot))
-    }
+fn killFamilySlot(&signals signalTable, family u8, slot u64, generation u32, &dead signalTable) bool {
+    if family == signalArenaVoid() return killSlot<fn() void>(&signals.voids, slot, generation, &dead.voids.items)
+    if family == signalArenaSequence() return killSlot<fn(EventSequence) void>(&signals.sequences, slot, generation, &dead.sequences.items)
+    if family == signalArenaState() return killSlot<fn(EventSequence, EventSequenceState) void>(&signals.states, slot, generation, &dead.states.items)
+    if family == signalArenaPress() return killSlot<fn(i32, f64, f64) void>(&signals.presses, slot, generation, &dead.presses.items)
+    if family == signalArenaPoint() return killSlot<fn(f64, f64) void>(&signals.points, slot, generation, &dead.points.items)
+    if family == signalArenaUnpaired() return killSlot<fn(f64, f64, u32, EventSequence) void>(&signals.unpaired, slot, generation, &dead.unpaired.items)
+    if family == signalArenaPan() return killSlot<fn(PanDirection, f64) void>(&signals.pans, slot, generation, &dead.pans.items)
+    if family == signalArenaScroll() return killSlot<fn(f64, f64) bool>(&signals.scrolls, slot, generation, &dead.scrolls.items)
+    if family == signalArenaKey() return killSlot<fn(u32, u32, u32) bool>(&signals.keys, slot, generation, &dead.keys.items)
+    if family == signalArenaKeyRelease() return killSlot<fn(u32, u32, u32) void>(&signals.keyReleases, slot, generation, &dead.keyReleases.items)
+    if family == signalArenaModifiers() return killSlot<fn(u32) bool>(&signals.modifiers, slot, generation, &dead.modifiers.items)
+    if family == signalArenaCrossing() return killSlot<fn(CrossingData) void>(&signals.crossings, slot, generation, &dead.crossings.items)
+    if family == signalArenaLegacy() return killSlot<fn(InputEvent) bool>(&signals.legacy, slot, generation, &dead.legacy.items)
+    if family == signalArenaScale() return killSlot<fn(f64) void>(&signals.scales, slot, generation, &dead.scales.items)
+    killDndFamilySlot(&signals, family, slot, generation, &dead)
 }
 
-fn killFamilySlot(&signals signalTable, family u8, slot u64, generation u32) bool {
-    if family == signalArenaVoid() return killSlot<fn() void>(&signals.voids, slot, generation)
-    if family == signalArenaSequence() return killSlot<fn(EventSequence) void>(&signals.sequences, slot, generation)
-    if family == signalArenaState() return killSlot<fn(EventSequence, EventSequenceState) void>(&signals.states, slot, generation)
-    if family == signalArenaPress() return killSlot<fn(i32, f64, f64) void>(&signals.presses, slot, generation)
-    if family == signalArenaPoint() return killSlot<fn(f64, f64) void>(&signals.points, slot, generation)
-    if family == signalArenaUnpaired() return killSlot<fn(f64, f64, u32, EventSequence) void>(&signals.unpaired, slot, generation)
-    if family == signalArenaPan() return killSlot<fn(PanDirection, f64) void>(&signals.pans, slot, generation)
-    if family == signalArenaScroll() return killSlot<fn(f64, f64) bool>(&signals.scrolls, slot, generation)
-    if family == signalArenaKey() return killSlot<fn(u32, u32, u32) bool>(&signals.keys, slot, generation)
-    if family == signalArenaKeyRelease() return killSlot<fn(u32, u32, u32) void>(&signals.keyReleases, slot, generation)
-    if family == signalArenaModifiers() return killSlot<fn(u32) bool>(&signals.modifiers, slot, generation)
-    if family == signalArenaCrossing() return killSlot<fn(CrossingData) void>(&signals.crossings, slot, generation)
-    if family == signalArenaLegacy() return killSlot<fn(InputEvent) bool>(&signals.legacy, slot, generation)
-    if family == signalArenaScale() return killSlot<fn(f64) void>(&signals.scales, slot, generation)
-    killDndFamilySlot(&signals, family, slot, generation)
-}
-
-/// Marks a handler dead; false when it is out running, so the caller defers the request.
-fn killSlot<F>(&slots arena<signalSlot<F>>, slot u64, generation u32) bool {
-    const found = slots.take(slot) else { return false }
-    var handler = found
-    if handler.generation == generation {
-        handler.live = false
-    }
-    slots.restore(slot, $handler)
+/// Moves a handler to dead; false when it is out running, so the caller defers the request.
+fn killSlot<F>(&slots signalSlots<F>, slot u64, generation u32, &dead arena<signalSlot<F>>) bool {
+    if !slots.current(signalHandle(slot, generation)) return true
+    const handler = slots.items.take(slot) else { return slots.released(slot) }
+    slots.unlink(handler.controller, slot)
+    discard dead.add($handler)
+    discard slots.free.add(slot)
     true
 }
 
 /// Whether a running handler was disconnected while it ran; forgets the request.
-fn takeDisconnected(&signals signalTable, family u8, slot u64) bool {
-    const key = signalKey(family, slot)
+fn takeDisconnected(&signals signalTable, family u8, handle u64) bool {
+    if signals.disconnected.len() == 0 return false
     var found = false
-    var kept = newArena<u64>()
+    var kept = newArena<disconnectedSignal>()
     var index u64 = 0
     while index < signals.disconnected.len() {
-        const value = visitArena<u64, u64>(&signals.disconnected, index, fn(item u64) u64 { item })
-        if value == key {
+        const value = visitArena<disconnectedSignal, disconnectedSignal>(&signals.disconnected, index, fn(item disconnectedSignal) disconnectedSignal { item })
+        if value.family == family && value.handle == handle {
             found = true
         } else {
             discard kept.add(value)
@@ -154,67 +251,119 @@ fn takeDisconnected(&signals signalTable, family u8, slot u64) bool {
     found
 }
 
-fn addSlot<F>(&slots arena<signalSlot<F>>, generation u32, controller u32, signal u8, $callback F) u64 {
-    slots.add(signalSlot<F> {
+fn addSlot<F>(&slots signalSlots<F>, generation u32, controller u32, signal u8, $callback F) u64 {
+    const handler = signalSlot<F> {
         controller = controller
         signal = signal
         live = true
         generation = generation
         callback = callback
-    })
+    }
+    const count = slots.free.len()
+    var slot = slots.items.len()
+    if count > 0 {
+        slot = signalLink(&slots.free, count - 1)
+        slots.free.truncate(count - 1)
+        slots.items.restore(slot, $handler)
+    } else {
+        discard slots.items.add($handler)
+    }
+    const owner = u64.From(controller)
+    setSignalLink(&slots.generations, slot, u64.From(generation))
+    setSignalLink(&slots.following, slot, 0)
+    const last = signalLink(&slots.last, owner)
+    if last == 0 { setSignalLink(&slots.first, owner, slot + 1) } else { setSignalLink(&slots.following, last - 1, slot + 1) }
+    setSignalLink(&slots.last, owner, slot + 1)
+    slot
 }
 
-/// The live handlers of signal on controller, in connection order.
-fn slotsFor<F>(&slots arena<signalSlot<F>>, controller u32, signal u8) own arena<u64> {
+/// The handles of the handlers of signal on controller, in connection order; one that is running is left out.
+fn slotsFor<F>(&slots signalSlots<F>, controller u32, signal u8) own arena<u64> {
     var found = newArena<u64>()
-    var index u64 = 0
-    while index < slots.len() {
-        const handler = slots.take(index) else {
-            index += 1
-            continue
-        }
-        const matches = handler.live && handler.controller == controller && handler.signal == signal
-        slots.restore(index, $handler)
+    var link = signalLink(&slots.first, u64.From(controller))
+    while link != 0 {
+        const slot = link - 1
+        link = signalLink(&slots.following, slot)
+        const handler = slots.items.take(slot) else { continue }
+        const matches = handler.live && handler.signal == signal
+        const handle = signalHandle(slot, handler.generation)
+        slots.items.restore(slot, $handler)
         if matches {
-            discard found.add(index)
+            discard found.add(handle)
         }
-        index += 1
     }
     found
 }
 
-/// Drops every handler of a finalized controller.
-fn dropSlotsOf<F>(&slots arena<signalSlot<F>>, controller u32) void {
-    var index u64 = 0
-    while index < slots.len() {
-        const handler = slots.take(index) else {
-            index += 1
-            continue
-        }
-        var updated = handler
-        if updated.controller == controller {
-            updated.live = false
-        }
-        slots.restore(index, $updated)
-        index += 1
+/// Moves every handler of a finalized controller to dead, to be dropped once the table is free.
+fn dropSlotsOf<F>(&slots signalSlots<F>, controller u32, &dead arena<signalSlot<F>>) void {
+    const owner = u64.From(controller)
+    var link = signalLink(&slots.first, owner)
+    if link == 0 return
+    while link != 0 {
+        const slot = link - 1
+        link = signalLink(&slots.following, slot)
+        setSignalLink(&slots.following, slot, releasedSlot())
+        const handler = slots.items.take(slot) else { continue }
+        discard dead.add($handler)
+        discard slots.free.add(slot)
     }
+    setSignalLink(&slots.first, owner, 0)
+    setSignalLink(&slots.last, owner, 0)
 }
 
-fn dropSignalsOf(controller u32) void {
-    events.Edit(fn(&table eventTable) void capture(controller) {
-        dropSlotsOf<fn() void>(&table.signals.voids, controller)
-        dropSlotsOf<fn(EventSequence) void>(&table.signals.sequences, controller)
-        dropSlotsOf<fn(EventSequence, EventSequenceState) void>(&table.signals.states, controller)
-        dropSlotsOf<fn(i32, f64, f64) void>(&table.signals.presses, controller)
-        dropSlotsOf<fn(f64, f64) void>(&table.signals.points, controller)
-        dropSlotsOf<fn(f64, f64, u32, EventSequence) void>(&table.signals.unpaired, controller)
-        dropSlotsOf<fn(PanDirection, f64) void>(&table.signals.pans, controller)
-        dropSlotsOf<fn(f64, f64) bool>(&table.signals.scrolls, controller)
-        dropSlotsOf<fn(u32, u32, u32) bool>(&table.signals.keys, controller)
-        dropSlotsOf<fn(u32, u32, u32) void>(&table.signals.keyReleases, controller)
-        dropSlotsOf<fn(u32) bool>(&table.signals.modifiers, controller)
-        dropSlotsOf<fn(CrossingData) void>(&table.signals.crossings, controller)
-        dropDndSignalsOf(&table, controller)
+/// Moves the handlers that ended while they ran to dead.
+fn sweepSlots<F>(&slots signalSlots<F>, &dead arena<signalSlot<F>>) void {
+    var index u64 = 0
+    while index < slots.late.len() {
+        const handler = slots.late.take(index) else { panic("an ended handler is missing") }
+        discard dead.add($handler)
+        index += 1
+    }
+    slots.late.truncate(0)
+}
+
+/// Moves the handlers of a finalized controller to dead.
+fn dropSignalsOf(controller u32, &dead signalTable) void {
+    events.Edit(fn(&table eventTable) void capture(controller, &dead) {
+        dropSlotsOf<fn() void>(&table.signals.voids, controller, &dead.voids.items)
+        dropSlotsOf<fn(EventSequence) void>(&table.signals.sequences, controller, &dead.sequences.items)
+        dropSlotsOf<fn(EventSequence, EventSequenceState) void>(&table.signals.states, controller, &dead.states.items)
+        dropSlotsOf<fn(i32, f64, f64) void>(&table.signals.presses, controller, &dead.presses.items)
+        dropSlotsOf<fn(f64, f64) void>(&table.signals.points, controller, &dead.points.items)
+        dropSlotsOf<fn(f64, f64, u32, EventSequence) void>(&table.signals.unpaired, controller, &dead.unpaired.items)
+        dropSlotsOf<fn(PanDirection, f64) void>(&table.signals.pans, controller, &dead.pans.items)
+        dropSlotsOf<fn(f64, f64) bool>(&table.signals.scrolls, controller, &dead.scrolls.items)
+        dropSlotsOf<fn(u32, u32, u32) bool>(&table.signals.keys, controller, &dead.keys.items)
+        dropSlotsOf<fn(CrossingData) void>(&table.signals.crossings, controller, &dead.crossings.items)
+        dropSlotsOf<fn(u32, u32, u32) void>(&table.signals.keyReleases, controller, &dead.keyReleases.items)
+        dropSlotsOf<fn(u32) bool>(&table.signals.modifiers, controller, &dead.modifiers.items)
+        dropSlotsOf<fn(InputEvent) bool>(&table.signals.legacy, controller, &dead.legacy.items)
+        dropSlotsOf<fn(f64) void>(&table.signals.scales, controller, &dead.scales.items)
+        dropDndSignalsOf(&table, controller, &dead)
+    })
+}
+
+/// Moves the handlers that ended while they ran to dead, when there are any.
+fn sweepSignals(&dead signalTable) void {
+    const any = signalsLate.Edit(fn(&late lateSignals) bool { replace late.any with false })
+    if !any return
+    events.Edit(fn(&table eventTable) void capture(&dead) {
+        sweepSlots<fn() void>(&table.signals.voids, &dead.voids.items)
+        sweepSlots<fn(EventSequence) void>(&table.signals.sequences, &dead.sequences.items)
+        sweepSlots<fn(EventSequence, EventSequenceState) void>(&table.signals.states, &dead.states.items)
+        sweepSlots<fn(i32, f64, f64) void>(&table.signals.presses, &dead.presses.items)
+        sweepSlots<fn(f64, f64) void>(&table.signals.points, &dead.points.items)
+        sweepSlots<fn(f64, f64, u32, EventSequence) void>(&table.signals.unpaired, &dead.unpaired.items)
+        sweepSlots<fn(PanDirection, f64) void>(&table.signals.pans, &dead.pans.items)
+        sweepSlots<fn(f64, f64) bool>(&table.signals.scrolls, &dead.scrolls.items)
+        sweepSlots<fn(u32, u32, u32) bool>(&table.signals.keys, &dead.keys.items)
+        sweepSlots<fn(CrossingData) void>(&table.signals.crossings, &dead.crossings.items)
+        sweepSlots<fn(u32, u32, u32) void>(&table.signals.keyReleases, &dead.keyReleases.items)
+        sweepSlots<fn(u32) bool>(&table.signals.modifiers, &dead.modifiers.items)
+        sweepSlots<fn(InputEvent) bool>(&table.signals.legacy, &dead.legacy.items)
+        sweepSlots<fn(f64) void>(&table.signals.scales, &dead.scales.items)
+        sweepDndSignals(&table, &dead)
     })
 }
 

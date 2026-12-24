@@ -13,58 +13,71 @@ fn signalArenaDragCancel() u8 { 22 }
 
 /// The handlers of the drag and drop controller signals, grouped by signature.
 struct dndSignalTable {
-    dropAccepts own arena<signalSlot<fn(Drop) bool>>
-    dropActions own arena<signalSlot<fn(Drop, f64, f64) u32>>
-    pointActions own arena<signalSlot<fn(f64, f64) u32>>
-    dropVoids own arena<signalSlot<fn(Drop) void>>
-    dropDrops own arena<signalSlot<fn(Drop, f64, f64) bool>>
-    valueDrops own arena<signalSlot<fn(ContentValue, f64, f64) bool>>
-    prepares own arena<signalSlot<fn(f64, f64) Option<ContentProvider>>>
-    dragVoids own arena<signalSlot<fn(Drag) void>>
-    dragEnds own arena<signalSlot<fn(Drag, bool) void>>
-    dragCancels own arena<signalSlot<fn(Drag, u32) bool>>
+    dropAccepts signalSlots<fn(Drop) bool>
+    dropActions signalSlots<fn(Drop, f64, f64) u32>
+    pointActions signalSlots<fn(f64, f64) u32>
+    dropVoids signalSlots<fn(Drop) void>
+    dropDrops signalSlots<fn(Drop, f64, f64) bool>
+    valueDrops signalSlots<fn(ContentValue, f64, f64) bool>
+    prepares signalSlots<fn(f64, f64) Option<ContentProvider>>
+    dragVoids signalSlots<fn(Drag) void>
+    dragEnds signalSlots<fn(Drag, bool) void>
+    dragCancels signalSlots<fn(Drag, u32) bool>
 }
 
 fn newDndSignalTable() own dndSignalTable {
     own dndSignalTable {
-        dropAccepts = newArena<signalSlot<fn(Drop) bool>>()
-        dropActions = newArena<signalSlot<fn(Drop, f64, f64) u32>>()
-        pointActions = newArena<signalSlot<fn(f64, f64) u32>>()
-        dropVoids = newArena<signalSlot<fn(Drop) void>>()
-        dropDrops = newArena<signalSlot<fn(Drop, f64, f64) bool>>()
-        valueDrops = newArena<signalSlot<fn(ContentValue, f64, f64) bool>>()
-        prepares = newArena<signalSlot<fn(f64, f64) Option<ContentProvider>>>()
-        dragVoids = newArena<signalSlot<fn(Drag) void>>()
-        dragEnds = newArena<signalSlot<fn(Drag, bool) void>>()
-        dragCancels = newArena<signalSlot<fn(Drag, u32) bool>>()
+        dropAccepts = newSignalSlots<fn(Drop) bool>()
+        dropActions = newSignalSlots<fn(Drop, f64, f64) u32>()
+        pointActions = newSignalSlots<fn(f64, f64) u32>()
+        dropVoids = newSignalSlots<fn(Drop) void>()
+        dropDrops = newSignalSlots<fn(Drop, f64, f64) bool>()
+        valueDrops = newSignalSlots<fn(ContentValue, f64, f64) bool>()
+        prepares = newSignalSlots<fn(f64, f64) Option<ContentProvider>>()
+        dragVoids = newSignalSlots<fn(Drag) void>()
+        dragEnds = newSignalSlots<fn(Drag, bool) void>()
+        dragCancels = newSignalSlots<fn(Drag, u32) bool>()
     }
 }
 
-fn killDndFamilySlot(&signals signalTable, family u8, slot u64, generation u32) bool {
-    if family == signalArenaDropAccept() return killSlot<fn(Drop) bool>(&signals.dnd.dropAccepts, slot, generation)
-    if family == signalArenaDropAction() return killSlot<fn(Drop, f64, f64) u32>(&signals.dnd.dropActions, slot, generation)
-    if family == signalArenaPointAction() return killSlot<fn(f64, f64) u32>(&signals.dnd.pointActions, slot, generation)
-    if family == signalArenaDropVoid() return killSlot<fn(Drop) void>(&signals.dnd.dropVoids, slot, generation)
-    if family == signalArenaDropDrop() return killSlot<fn(Drop, f64, f64) bool>(&signals.dnd.dropDrops, slot, generation)
-    if family == signalArenaValueDrop() return killSlot<fn(ContentValue, f64, f64) bool>(&signals.dnd.valueDrops, slot, generation)
-    if family == signalArenaPrepare() return killSlot<fn(f64, f64) Option<ContentProvider>>(&signals.dnd.prepares, slot, generation)
-    if family == signalArenaDragVoid() return killSlot<fn(Drag) void>(&signals.dnd.dragVoids, slot, generation)
-    if family == signalArenaDragEnd() return killSlot<fn(Drag, bool) void>(&signals.dnd.dragEnds, slot, generation)
-    if family == signalArenaDragCancel() return killSlot<fn(Drag, u32) bool>(&signals.dnd.dragCancels, slot, generation)
+fn killDndFamilySlot(&signals signalTable, family u8, slot u64, generation u32, &dead signalTable) bool {
+    if family == signalArenaDropAccept() return killSlot<fn(Drop) bool>(&signals.dnd.dropAccepts, slot, generation, &dead.dnd.dropAccepts.items)
+    if family == signalArenaDropAction() return killSlot<fn(Drop, f64, f64) u32>(&signals.dnd.dropActions, slot, generation, &dead.dnd.dropActions.items)
+    if family == signalArenaPointAction() return killSlot<fn(f64, f64) u32>(&signals.dnd.pointActions, slot, generation, &dead.dnd.pointActions.items)
+    if family == signalArenaDropVoid() return killSlot<fn(Drop) void>(&signals.dnd.dropVoids, slot, generation, &dead.dnd.dropVoids.items)
+    if family == signalArenaDropDrop() return killSlot<fn(Drop, f64, f64) bool>(&signals.dnd.dropDrops, slot, generation, &dead.dnd.dropDrops.items)
+    if family == signalArenaValueDrop() return killSlot<fn(ContentValue, f64, f64) bool>(&signals.dnd.valueDrops, slot, generation, &dead.dnd.valueDrops.items)
+    if family == signalArenaPrepare() return killSlot<fn(f64, f64) Option<ContentProvider>>(&signals.dnd.prepares, slot, generation, &dead.dnd.prepares.items)
+    if family == signalArenaDragVoid() return killSlot<fn(Drag) void>(&signals.dnd.dragVoids, slot, generation, &dead.dnd.dragVoids.items)
+    if family == signalArenaDragEnd() return killSlot<fn(Drag, bool) void>(&signals.dnd.dragEnds, slot, generation, &dead.dnd.dragEnds.items)
+    if family == signalArenaDragCancel() return killSlot<fn(Drag, u32) bool>(&signals.dnd.dragCancels, slot, generation, &dead.dnd.dragCancels.items)
     true
 }
 
-fn dropDndSignalsOf(&table eventTable, controller u32) void {
-    dropSlotsOf<fn(Drop) bool>(&table.signals.dnd.dropAccepts, controller)
-    dropSlotsOf<fn(Drop, f64, f64) u32>(&table.signals.dnd.dropActions, controller)
-    dropSlotsOf<fn(f64, f64) u32>(&table.signals.dnd.pointActions, controller)
-    dropSlotsOf<fn(Drop) void>(&table.signals.dnd.dropVoids, controller)
-    dropSlotsOf<fn(Drop, f64, f64) bool>(&table.signals.dnd.dropDrops, controller)
-    dropSlotsOf<fn(ContentValue, f64, f64) bool>(&table.signals.dnd.valueDrops, controller)
-    dropSlotsOf<fn(f64, f64) Option<ContentProvider>>(&table.signals.dnd.prepares, controller)
-    dropSlotsOf<fn(Drag) void>(&table.signals.dnd.dragVoids, controller)
-    dropSlotsOf<fn(Drag, bool) void>(&table.signals.dnd.dragEnds, controller)
-    dropSlotsOf<fn(Drag, u32) bool>(&table.signals.dnd.dragCancels, controller)
+fn dropDndSignalsOf(&table eventTable, controller u32, &dead signalTable) void {
+    dropSlotsOf<fn(Drop) bool>(&table.signals.dnd.dropAccepts, controller, &dead.dnd.dropAccepts.items)
+    dropSlotsOf<fn(Drop, f64, f64) u32>(&table.signals.dnd.dropActions, controller, &dead.dnd.dropActions.items)
+    dropSlotsOf<fn(f64, f64) u32>(&table.signals.dnd.pointActions, controller, &dead.dnd.pointActions.items)
+    dropSlotsOf<fn(Drop) void>(&table.signals.dnd.dropVoids, controller, &dead.dnd.dropVoids.items)
+    dropSlotsOf<fn(Drop, f64, f64) bool>(&table.signals.dnd.dropDrops, controller, &dead.dnd.dropDrops.items)
+    dropSlotsOf<fn(ContentValue, f64, f64) bool>(&table.signals.dnd.valueDrops, controller, &dead.dnd.valueDrops.items)
+    dropSlotsOf<fn(f64, f64) Option<ContentProvider>>(&table.signals.dnd.prepares, controller, &dead.dnd.prepares.items)
+    dropSlotsOf<fn(Drag) void>(&table.signals.dnd.dragVoids, controller, &dead.dnd.dragVoids.items)
+    dropSlotsOf<fn(Drag, bool) void>(&table.signals.dnd.dragEnds, controller, &dead.dnd.dragEnds.items)
+    dropSlotsOf<fn(Drag, u32) bool>(&table.signals.dnd.dragCancels, controller, &dead.dnd.dragCancels.items)
+}
+
+fn sweepDndSignals(&table eventTable, &dead signalTable) void {
+    sweepSlots<fn(Drop) bool>(&table.signals.dnd.dropAccepts, &dead.dnd.dropAccepts.items)
+    sweepSlots<fn(Drop, f64, f64) u32>(&table.signals.dnd.dropActions, &dead.dnd.dropActions.items)
+    sweepSlots<fn(f64, f64) u32>(&table.signals.dnd.pointActions, &dead.dnd.pointActions.items)
+    sweepSlots<fn(Drop) void>(&table.signals.dnd.dropVoids, &dead.dnd.dropVoids.items)
+    sweepSlots<fn(Drop, f64, f64) bool>(&table.signals.dnd.dropDrops, &dead.dnd.dropDrops.items)
+    sweepSlots<fn(ContentValue, f64, f64) bool>(&table.signals.dnd.valueDrops, &dead.dnd.valueDrops.items)
+    sweepSlots<fn(f64, f64) Option<ContentProvider>>(&table.signals.dnd.prepares, &dead.dnd.prepares.items)
+    sweepSlots<fn(Drag) void>(&table.signals.dnd.dragVoids, &dead.dnd.dragVoids.items)
+    sweepSlots<fn(Drag, bool) void>(&table.signals.dnd.dragEnds, &dead.dnd.dragEnds.items)
+    sweepSlots<fn(Drag, u32) bool>(&table.signals.dnd.dragCancels, &dead.dnd.dragCancels.items)
 }
 
 fn connectDropAccept(controller u32, signal u8, $callback fn(Drop) bool) SignalHandler {

@@ -1,0 +1,180 @@
+package sit
+
+import std.text
+
+struct chainNotes {
+    calls String
+    drops i32
+    handler Option<SignalHandler>
+}
+
+@threadlocal
+var chain chainNotes = chainNotes { calls = "" drops = 0 handler = .None }
+
+/// Counts its end, which reads the table of the handlers: it fails when that is still borrowed.
+struct endToken {
+    tag i32
+
+    fn drop(&self) void {
+        discard liveSignals()
+        chain.Edit(fn(&notes chainNotes) void { notes.drops += 1 })
+    }
+}
+
+fn liveSignals() u64 {
+    events.Edit(fn(&table eventTable) u64 { table.signals.voids.items.len() - table.signals.voids.free.len() })
+}
+
+fn noteChain(name String) void {
+    chain.Edit(fn(&notes chainNotes) void capture(name) { notes.calls = notes.calls + text.Copy(name) })
+}
+
+fn takeChain() String {
+    chain.Edit(fn(&notes chainNotes) String { replace notes.calls with "" })
+}
+
+fn chainDropCount() i32 { chain.Edit(fn(&notes chainNotes) i32 { notes.drops }) }
+
+fn keepHandler(handler SignalHandler) void {
+    chain.Edit(fn(&notes chainNotes) void capture(handler) { notes.handler = .Some(handler) })
+}
+
+fn endKept() void {
+    const kept = chain.Edit(fn(&notes chainNotes) Option<SignalHandler> { replace notes.handler with .None })
+    const handler = kept else { return }
+    handler.Disconnect()
+}
+
+fn endController(id u32) void {
+    ui.Edit(fn(&state UiState) void capture(id) { discard state.deadControllers.add(id) })
+    flushDeadControllers()
+}
+
+fn holdToken($token endToken, $name String) SignalHandler {
+    connectVoid(41, 1, fn() void capture($token, $name) {
+        if token.tag == 0 return
+        noteChain(name)
+    })
+}
+
+test "handlers run in the order they were connected" {
+    discard connectVoid(1, 1, fn() void { noteChain("a") })
+    discard connectVoid(2, 1, fn() void { noteChain("x") })
+    discard connectVoid(1, 2, fn() void { noteChain("y") })
+    const middle = connectVoid(1, 1, fn() void { noteChain("b") })
+    discard connectVoid(1, 1, fn() void { noteChain("c") })
+    emitVoid(1, 1)
+    expect(takeChain() == "abc")
+    middle.Disconnect()
+    discard connectVoid(1, 1, fn() void { noteChain("d") })
+    emitVoid(1, 1)
+    expect(takeChain() == "acd")
+    emitVoid(1, 2)
+    emitVoid(2, 1)
+    expect(takeChain() == "yx")
+}
+
+test "a handler disconnects itself while it runs" {
+    const before = liveSignals()
+    keepHandler(connectVoid(3, 1, fn() void {
+        noteChain("a")
+        endKept()
+    }))
+    discard connectVoid(3, 1, fn() void { noteChain("b") })
+    emitVoid(3, 1)
+    emitVoid(3, 1)
+    expect(takeChain() == "abb")
+    expect(liveSignals() == before + 1)
+}
+
+test "a handler ends its controller and that of the next one" {
+    const before = liveSignals()
+    discard connectVoid(4, 1, fn() void {
+        noteChain("a")
+        endController(4)
+        noteChain("b")
+    })
+    discard connectVoid(4, 1, fn() void { noteChain("c") })
+    emitVoid(4, 1)
+    emitVoid(4, 1)
+    expect(takeChain() == "ab")
+    discard connectVoid(5, 1, fn() void {
+        noteChain("d")
+        endController(6)
+        emitVoid(6, 1)
+    })
+    discard connectVoid(6, 1, fn() void { noteChain("e") })
+    emitVoid(5, 1)
+    expect(takeChain() == "d")
+    expect(liveSignals() == before + 1)
+}
+
+test "a handler connected during an emission waits for the next one" {
+    discard connectVoid(7, 1, fn() void {
+        noteChain("a")
+        discard connectVoid(7, 1, fn() void { noteChain("b") })
+    })
+    emitVoid(7, 1)
+    expect(takeChain() == "a")
+    emitVoid(7, 1)
+    expect(takeChain() == "ab")
+}
+
+test "a place taken again during an emission is not called by it" {
+    discard connectVoid(8, 1, fn() void {
+        noteChain("a")
+        endKept()
+        discard connectVoid(9, 1, fn() void { noteChain("new") })
+    })
+    keepHandler(connectVoid(8, 1, fn() void { noteChain("old") }))
+    emitVoid(8, 1)
+    expect(takeChain() == "a")
+    emitVoid(9, 1)
+    expect(takeChain() == "new")
+}
+
+test "an emission inside a handler leaves out the running one" {
+    discard connectVoid(10, 1, fn() void {
+        noteChain("a")
+        emitVoid(10, 1)
+    })
+    discard connectVoid(10, 1, fn() void { noteChain("b") })
+    emitVoid(10, 1)
+    expect(takeChain() == "abb")
+}
+
+test "an old handler never ends the one that took its place" {
+    const old = connectVoid(11, 1, fn() void { noteChain("old") })
+    old.Disconnect()
+    const fresh = connectVoid(12, 1, fn() void { noteChain("new") })
+    expect(fresh.slot == old.slot)
+    old.Disconnect()
+    emitVoid(12, 1)
+    expect(takeChain() == "new")
+    endController(12)
+    fresh.Disconnect()
+    const last = connectVoid(13, 1, fn() void { noteChain("last") })
+    expect(last.slot == old.slot)
+    old.Disconnect()
+    fresh.Disconnect()
+    emitVoid(13, 1)
+    expect(takeChain() == "last")
+    expect(events.Edit(fn(&table eventTable) u64 { table.signals.disconnected.len() }) == 0)
+}
+
+test "what a handler holds ends once, outside the table" {
+    const first = holdToken(endToken { tag = 1 }, "a")
+    discard holdToken(endToken { tag = 1 }, "b")
+    first.Disconnect()
+    expect(chainDropCount() == 1)
+    first.Disconnect()
+    expect(chainDropCount() == 1)
+    endController(41)
+    expect(chainDropCount() == 2)
+    keepHandler(holdToken(endToken { tag = 1 }, "c"))
+    discard connectVoid(41, 2, fn() void { endKept() })
+    emitVoid(41, 2)
+    expect(chainDropCount() == 3)
+    endController(41)
+    expect(chainDropCount() == 3)
+}
