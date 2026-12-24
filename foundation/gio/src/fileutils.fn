@@ -343,10 +343,22 @@ fn fileByteAt(value String, index u64) u64 {
 
 /// The path a read opens: the end of the chain when path is a symbolic link, as fopen follows it.
 fn FollowPath(path String) String {
-    const kind = fs.Kind(path) else { return text.Copy(path) }
-    if kind != .SymbolicLink return text.Copy(path)
-    const target = fs.Canonicalize(path) else { return text.Copy(path) }
-    target
+    var current = text.Copy(path)
+    var steps = 0
+    while steps < 40 {
+        steps += 1
+        const kind = fs.Kind(current) else { return current }
+        if kind != .SymbolicLink return current
+        const target = fs.ReadLink(current) else { return current }
+        current = if fileByteAt(target, 0) == 47 { text.Copy(target) } else { PathDirname(current) + "/" + target }
+    }
+    current
+}
+
+/// realpath: the absolute path without links of an existing file.
+fn RealPath(path String) Option<String> {
+    const found = fs.Canonicalize(FollowPath(path)) else { return .None }
+    .Some(found)
 }
 
 /// g_file_get_contents for text: at most limit bytes of the file at path, following symbolic links.

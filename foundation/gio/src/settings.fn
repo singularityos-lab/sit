@@ -171,6 +171,13 @@ fn parsedIn(key SettingsSchemaKey, written String) Option<gvariant.Variant> {
     .Some(parsed)
 }
 
+fn userValueOf(looked keyLookup) Option<gvariant.Variant> {
+    if looked.pending == "" return .None
+    if looked.pending != "-" return parsedIn(looked.key, looked.pending)
+    const written = userTextOf(looked.path) else { return .None }
+    parsedIn(looked.key, written)
+}
+
 fn userTextOf(path String) Option<String> {
     hub.Edit(fn(&state settingsHub) Option<String> capture(path) { state.backend.userText(path) })
 }
@@ -195,7 +202,7 @@ struct Settings {
     fn GetValue(self, key String) gvariant.Variant {
         const looked = lookupKey(self.handle, key)
         if !looked.found return gvariant.Unit()
-        match self.GetUserValue(key) {
+        match userValueOf(looked) {
             Some(found): { return found }
             None: {}
         }
@@ -216,10 +223,7 @@ struct Settings {
     fn GetUserValue(self, key String) Option<gvariant.Variant> {
         const looked = lookupKey(self.handle, key)
         if !looked.found return .None
-        if looked.pending == "" return .None
-        if looked.pending != "-" return parsedIn(looked.key, looked.pending)
-        const written = userTextOf(looked.path) else { return .None }
-        parsedIn(looked.key, written)
+        userValueOf(looked)
     }
 
     /// Reports whether the user set a value for the key.

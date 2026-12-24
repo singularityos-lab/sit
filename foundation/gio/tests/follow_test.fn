@@ -1,0 +1,22 @@
+package sit.gio
+
+import std.bytes
+import std.fs
+
+test "a file is read through a chain of links" {
+    const folder = BuildFilename(GetTmpDir(), "gio-follow")
+    discard fs.RemoveTree(folder, 8, 2)
+    expect(MkdirWithParents(BuildFilename(folder, "deep"), 448) == 0)
+    discard FileSetContents(BuildFilename(folder, "deep/real"), bytes.FromText("content"))
+    expect(linkForTest("deep/real", BuildFilename(folder, "second")))
+    expect(linkForTest(BuildFilename(folder, "second"), BuildFilename(folder, "deep/first")))
+    const read = ReadTextFile(BuildFilename(folder, "deep/first"), 64) else { "" }
+    expect(read == "content")
+    const real = RealPath(BuildFilename(folder, "deep/first")) else { "" }
+    expect(PathBasename(real) == "real")
+    expect(linkForTest("loop", BuildFilename(folder, "loop")))
+    const looped = ReadTextFile(BuildFilename(folder, "loop"), 64) else { "failed" }
+    expect(looped == "failed")
+    expect(RealPath(BuildFilename(folder, "missing")).IsNone())
+    discard fs.RemoveTree(folder, 8, 2)
+}

@@ -1009,35 +1009,20 @@ fn timeZoneChomp(value String) String {
     timeZoneText(codes)
 }
 
+/// The file a link leads to, through any further links, as g_file_test sees it: None when it is not a link to a
+/// regular file.
+fn timeZoneLinkedFile(link String) Option<String> {
+    const target = fs.ReadLink(link) else { return .None }
+    const canonical = timeZoneCanonicalize(target, PathDirname(link))
+    if !FileTest(canonical, FileTestIsRegular()) return .None
+    .Some(canonical)
+}
+
 /// zone_identifier_unix: the zone /etc/localtime links to, relative to the zoneinfo directory, or the
 /// name in /var/db/zoneinfo or /etc/timezone when /etc/localtime is a plain file.
 fn timeZoneIdentifierUnix() Option<String> {
-    var resolved Option<String> = .None
-    var notSymlink = false
-    match fs.ReadLink("/etc/localtime") {
-        Ok(target): {
-            var absolute = text.Copy(target)
-            if !timeZoneIsAbsolute(target) {
-                absolute = "/etc/" + target
-            }
-            match fs.Kind(absolute) {
-                Ok(kind): {
-                    if kind == .File {
-                        resolved = .Some(timeZoneCanonicalize(absolute, "/etc"))
-                    }
-                    if kind != .File {
-                        notSymlink = true
-                    }
-                }
-                Err(failure): {
-                    discard failure
-                }
-            }
-        }
-        Err(failure): {
-            notSymlink = failure == .InvalidPath
-        }
-    }
+    const resolved = timeZoneLinkedFile("/etc/localtime")
+    const notSymlink = resolved.IsNone() && FileTest("/etc/localtime", FileTestExists())
     const found = resolved else {
         if !notSymlink return .None
         const database = ReadTextFile("/var/db/zoneinfo", 4096) else {

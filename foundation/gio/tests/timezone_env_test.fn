@@ -1,0 +1,13 @@
+package gio
+
+import sit.gio as gio
+
+test "a zone named with a leading colon in TZ is the local zone" {
+    discard gio.Setenv("TZ", ":Europe/Rome", true)
+    const winter = gio.NewDateTimeFromUnixLocal(1798097764) else { panic("no date") }
+    const shown = winter.Format("%Y-%m-%d %H-%M-%S") else { panic("no text") }
+    expect(shown == "2026-12-24 08-36-04")
+    const now = gio.NewDateTimeNowLocal() else { panic("no date") }
+    const zone = now.Format("%Z") else { panic("no text") }
+    expect(zone == "CET" || zone == "CEST")
+}

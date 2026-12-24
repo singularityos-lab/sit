@@ -1,5 +1,8 @@
 package sit.gio
 
+import std.bytes
+import std.fs
+
 test "Rome from its TZif file is CEST in July and CET in January" {
     const zone = NewTimeZone(.Some("Europe/Rome"))
     const summer = zone.FindInterval(.Universal, 1782907200)
@@ -49,4 +52,17 @@ test "an unknown identifier fails and NewTimeZone falls back to UTC" {
     const zone = NewTimeZone(.Some("Not/AZone"))
     expect(zone.GetOffset(0) == 0)
     expect(NewTimeZoneUtc().GetAbbreviation(0) == "UTC")
+}
+
+test "a zone file is found through a chain of relative links" {
+    const folder = BuildFilename(GetTmpDir(), "gio-zone-links")
+    discard fs.RemoveTree(folder, 8, 2)
+    expect(MkdirWithParents(folder, 448) == 0)
+    discard FileSetContents(BuildFilename(folder, "Rome"), bytes.FromText("TZif"))
+    expect(linkForTest("Rome", BuildFilename(folder, "middle")))
+    expect(linkForTest("../gio-zone-links/middle", BuildFilename(folder, "localtime")))
+    const found = timeZoneLinkedFile(BuildFilename(folder, "localtime")) else { "" }
+    expect(found == BuildFilename(folder, "middle"))
+    expect(timeZoneLinkedFile(BuildFilename(folder, "Rome")).IsNone())
+    discard fs.RemoveTree(folder, 8, 2)
 }
