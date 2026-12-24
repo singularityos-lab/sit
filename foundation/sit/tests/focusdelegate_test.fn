@@ -1,0 +1,18 @@
+package sit
+
+test "a row hands the focus it is asked to take to the widget it names" {
+    const window = NewWindow()
+    const box = NewListBox()
+    const row = NewListBoxRow()
+    const entry = NewEntry()
+    row.SetChild(entry)
+    box.Append(row)
+    window.SetChild(box)
+    expect(row.GrabFocus())
+    expect(row.AsWidget().IsFocus())
+    row.AsWidget().SetFocusDelegate(entry)
+    expect(row.GrabFocus())
+    expect(!row.AsWidget().IsFocus())
+    const focus = window.GetFocus() else { panic("the window has no focus") }
+    expect(focus.AsText().IsSome())
+}

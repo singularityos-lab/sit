@@ -800,6 +800,16 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.focusable })
     }
 
+    /// Overrides grab_focus: the focus this widget is asked to take goes to target, a widget inside it; no widget ends it.
+    fn SetFocusDelegate(self, target Widget) void {
+        const wanted = target.Id()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(wanted) {
+            var node = takeWidget(&state, slot)
+            node.focusDelegate = wanted
+            restoreWidget(&state, slot, $node)
+        })
+    }
+
     /// Makes the widget the focus of its window; false when it cannot take focus.
     fn GrabFocus(self) bool {
         focusQuery(self.Id(), fn(&state UiState, slot u32) bool { grabFocus(&state, slot) })

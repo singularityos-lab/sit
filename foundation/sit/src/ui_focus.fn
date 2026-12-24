@@ -688,6 +688,13 @@ fn windowFocusHandler(&state UiState, window u32, direction DirectionType) bool 
 
 /// gtk_widget_grab_focus: the grab_focus vfunc of the widget's class, else gtk_widget_grab_focus_self.
 fn grabFocus(&state UiState, slot u32) bool {
+    const handed = readWidget<WidgetId>(&state, slot, fn(node widgetNode) WidgetId { node.focusDelegate })
+    const target = liveSlot(&state, handed) else { return grabFocusOwn(&state, slot) }
+    grabFocus(&state, target)
+}
+
+/// The grab_focus vfunc of the widget itself.
+fn grabFocusOwn(&state UiState, slot u32) bool {
     if widgetKindOf(&state, slot) == .ColorEditor return colorEditorGrabFocusIn(&state, slot)
     if widgetKindOf(&state, slot) == .TreeExpander return treeExpanderGrabFocus(&state, slot)
     match listGrabFocusOverride(&state, slot) {
