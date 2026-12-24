@@ -1,16 +1,18 @@
 package sit
 
+import std.text
+
 /// Shapes one line of a text view with the font of the interface and gives its display.
 fn fallbackLine(value String, fallback bool, wrapAt i32) tvDisplay {
     ui.Edit(fn(&state UiState) tvDisplay capture(value, fallback, wrapAt) {
         const spec = layoutSpec {
-            value = value markup = false font = ParseFontDescription("Inter 12") width = -1 wrap = .WordChar
+            value = text.Copy(value) markup = false font = ParseFontDescription("Inter 12") width = -1 wrap = .WordChar
             ellipsize = .None alignment = .Left attributes = NewAttrList()
         }
         var attrs = canvasBaseAttrs(spec)
         attrs.fallback = fallback
         var display = newParagraphDisplay(0, 0, 0)
-        display.layoutText = value
+        display.layoutText = text.Copy(value)
         const face = faceIndexForFont(&state, "Inter", attrs.weight, attrs.fontStyle, attrs.size, "")
         discard display.styles.add(textRunStyle(&state, attrs, face, true))
         var fonts = newArena<layoutFont>()

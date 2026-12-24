@@ -5,7 +5,8 @@ fn testCanvas(&state UiState, key u64) void {
 }
 
 fn testPlace(&state UiState, key u64) u64 {
-    canvasIndexOf(&state, key) ?? noIndex()
+    const at = canvasIndexOf(&state, key) else { return noIndex() }
+    at
 }
 
 test "a canvas is found where it stands after others came, moved and went" {
@@ -15,17 +16,17 @@ test "a canvas is found where it stands after others came, moved and went" {
         const far = near + canvasPlaceSlots()
         testCanvas(&state, near)
         testCanvas(&state, far)
-        assert testPlace(&state, near) == first
-        assert testPlace(&state, far) == first + 1
-        assert testPlace(&state, near) == first
-        assert testPlace(&state, 5) == noIndex()
+        expect(testPlace(&state, near) == first)
+        expect(testPlace(&state, far) == first + 1)
+        expect(testPlace(&state, near) == first)
+        expect(testPlace(&state, 5) == noIndex())
         discard state.paint.canvases.take(first)
         state.paint.canvases.restore(first, own textureCanvas { key = far + 1 pixels = emptyTexturePixels() })
-        assert testPlace(&state, near) == noIndex()
-        assert testPlace(&state, far + 1) == first
-        assert testPlace(&state, far) == first + 1
+        expect(testPlace(&state, near) == noIndex())
+        expect(testPlace(&state, far + 1) == first)
+        expect(testPlace(&state, far) == first + 1)
         state.paint.canvases.truncate(first + 1)
-        assert testPlace(&state, far) == noIndex()
+        expect(testPlace(&state, far) == noIndex())
         state.paint.canvases.truncate(first)
     })
 }
