@@ -2,7 +2,9 @@ package sit.gio
 
 import dirwatch
 import keyfile
+import linux
 import std.fs
+import std.io
 import std.text
 import texts
 
@@ -41,6 +43,30 @@ fn placeOf(path String) keyPlace {
     keyPlace { valid = true group = texts.Slice(path, 1, slash) name = texts.Slice(path, slash + 1, length) }
 }
 
+/// The text of the user's keyfile, nothing when there is none, or the problem when it is there and cannot be read.
+fn settingsText() Result<Option<String>, fs.HostError> {
+    const found = ReadTextFile(settingsFile(), 16777216) else problem {
+        if problem != .NotFound return .Err(problem)
+        return .Ok(.None)
+    }
+    .Ok(.Some(found))
+}
+
+/// Takes the lock that GLib takes beside the keyfile while it reads and writes it again, or -1.
+fn lockSettings() i32 {
+    makeDirectories(settingsDirectory())
+    const held = linux.OpenFile(settingsFile() + ".lock", linux.ReadWriteFlag() | linux.CreateFlag(), 384) else { return -1 }
+    match linux.LockDescriptor(held) {
+        Ok: {}
+        Err(problem): { discard problem }
+    }
+    held
+}
+
+fn unlockSettings(held i32) void {
+    if held >= 0 { linux.CloseDescriptor(held) }
+}
+
 fn readKeyFile(path String) keyfile.KeyFile {
     const source = ReadTextFile(path, 16777216) else { return keyfile.New() }
     const parsed = keyfile.Parse(source, keyfile.NoFlags()) else { return keyfile.New() }
@@ -69,15 +95,47 @@ struct keyfileBackend {
     defaults keyfile.KeyFile
     locks texts.List
     written String
+    late texts.List
+    damaged bool
     watch own dirwatch.Watch
     watching bool
 
     fn load(&self) void {
         if self.loaded return
         self.loaded = true
-        self.user = readKeyFile(settingsFile())
+        self.takeFile(self.lookFile())
         self.defaults = readKeyFile(joinPath(defaultsDirectory(), "defaults"))
         self.locks = readLocks()
+    }
+
+    /// Reads the keyfile: its text, or nothing when it is missing or holds nothing that can be read. A keyfile that is
+    /// there and cannot be read is marked, so that no write replaces it.
+    fn lookFile(&self) Option<String> {
+        const before = self.damaged
+        self.damaged = true
+        const found = settingsText() else {
+            if !before { discard io.WriteStderrText("sit: the settings file cannot be read, so it is left as it is\n") }
+            return .None
+        }
+        const source = found else {
+            self.damaged = false
+            self.written = ""
+            return .None
+        }
+        const readable = keyfile.Parse(source, keyfile.NoFlags()) else {
+            if !before { discard io.WriteStderrText("sit: the settings file is damaged, so it is left as it is\n") }
+            return .None
+        }
+        discard readable
+        self.damaged = false
+        .Some(source)
+    }
+
+    fn takeFile(&self, $found Option<String>) void {
+        const source = found else { return }
+        const kept = keyfile.Parse(source, keyfile.NoFlags()) else { return }
+        self.user = kept
+        self.written = source
     }
 
     /// The user value of path, as written in the keyfile, or nothing.
@@ -106,7 +164,7 @@ struct keyfileBackend {
     /// set_to_keyfile: printed is the value as g_variant_print(value, FALSE) writes it, or empty to
     /// remove the key, and the group goes once it holds no key.
     fn storeText(&self, path String, printed String) bool {
-        if !self.writable(path) return false
+        if !self.writable(path) || self.damaged return false
         const place = placeOf(path)
         if printed != "" {
             match self.user.Set(place.group, place.name, printed) {
@@ -131,10 +189,19 @@ struct keyfileBackend {
         true
     }
 
-    /// keyfile_to_file: the whole keyfile replaced atomically.
+    /// Takes what other processes wrote since the last look, so that the write that follows keeps it; the next reload
+    /// announces those keys.
+    fn refresh(&self) void {
+        self.load()
+        self.late = self.reload()
+    }
+
+    /// keyfile_to_file: the whole keyfile replaced atomically, unless the file already holds it.
     fn flush(&self) bool {
-        makeDirectories(settingsDirectory())
+        if self.damaged return false
         const contents = self.user.Text()
+        if contents == self.written return true
+        makeDirectories(settingsDirectory())
         match fs.WriteTextAtomic(settingsFile(), contents, 16777216) {
             Ok: {
                 self.written = contents
@@ -147,11 +214,12 @@ struct keyfileBackend {
         }
     }
 
-    /// Reads the keyfile again after a change on disk; the paths whose value changed, or none when the
-    /// file holds what this process last wrote.
+    /// Reads the keyfile again after a change on disk; the paths whose value changed since the last reload that another
+    /// process wrote, or none when the file holds what this process last wrote. While the file is missing or damaged the
+    /// values stay as they were.
     fn reload(&self) texts.List {
-        var changed = texts.NewList()
-        const source = ReadTextFile(settingsFile(), 16777216) else { "" }
+        var changed = replace self.late with texts.NewList()
+        const source = self.lookFile() else { return changed }
         if source == self.written return changed
         const fresh = keyfile.Parse(source, keyfile.NoFlags()) else { keyfile.New() }
         collectDifferences(&changed, self.user, fresh)
@@ -220,6 +288,8 @@ fn newKeyfileBackend() own keyfileBackend {
         defaults = keyfile.New()
         locks = texts.NewList()
         written = ""
+        late = texts.NewList()
+        damaged = false
         watch = dirwatch.Files(settingsDirectory(), "keyfile")
         watching = false
     }

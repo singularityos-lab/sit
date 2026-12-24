@@ -1,6 +1,7 @@
 package sit.gio
 
 import gvariant
+import linux
 import std.env
 import std.fs
 import std.text
@@ -96,5 +97,148 @@ test "delay, children, relocatable schemas and key order match GLib" {
     expect(order == "list big flag mode name choice colors parts ratio size ")
     s.Close()
     t.Close()
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a write keeps what another process wrote and its keys are announced" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    discard s.OnChanged("choice", fn(key String) void {
+        discard key
+        heard.Edit(fn(&count i64) void { count += 1 })
+    })
+    expect(s.SetInt("size", 30))
+    discard SettingsWatchDescriptor()
+    fs.WriteTextAtomic(dir + "/glib-2.0/settings/keyfile", "[org/sit/test]\nsize=30\nchoice='two'\n\n[another/program]\nkey=5\n", 4096) else {
+        panic("cannot write as another process")
+    }
+    expect(s.SetInt("size", 31))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=31\nchoice='two'\n\n[another/program]\nkey=5\n")
+    expect(s.GetString("choice") == "two")
+    expect(heardCount() == 0)
+    SettingsDispatch()
+    expect(heardCount() == 1)
+    fs.WriteTextAtomic(dir + "/glib-2.0/settings/keyfile", "[org/sit/test]\nsize=32\n", 4096) else { panic("cannot write as another process") }
+    SettingsSync()
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=32\n")
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+extern c fn otherProgramFork() i32 as fork
+
+extern c fn otherProgramWait(process i32, status *i32, options i32) i32 as waitpid
+
+extern c fn otherProgramLeave(status i32) void as _exit
+
+/// Starts another program that uses the same settings.
+fn startOther($work fn() void) i32 {
+    const child = otherProgramFork()
+    if child == 0 {
+        work()
+        otherProgramLeave(0)
+    }
+    child
+}
+
+fn endOther(child i32) void {
+    var status = 1
+    // SAFETY: waitpid writes one i32 that outlives the call.
+    unsafe { expect(otherProgramWait(child, addressOf(status), 0) == child) }
+    expect(status == 0)
+}
+
+fn writeOutside(dir String, contents String) void {
+    fs.WriteTextAtomic(dir + "/glib-2.0/settings/keyfile", contents, 4096) else { panic("cannot write the settings file") }
+}
+
+test "two programs that write at the same time keep each other's keys" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30))
+    const child = startOther(fn() void {
+        const other = NewSettings("org.sit.test")
+        var round = 0
+        while round < 100 {
+            expect(other.SetInt("size", 20 + round % 10))
+            round += 1
+        }
+        expect(other.SetInt("size", 41))
+    })
+    var round = 0
+    while round < 100 {
+        expect(s.SetString("name", if round % 2 == 0 { "even" } else { "odd" }))
+        expect(s.SetBoolean("flag", round % 2 == 0))
+        round += 1
+    }
+    endOther(child)
+    expect(s.SetString("name", "last"))
+    const kept = keyfileText(dir)
+    expect(text.Contains(kept, "size=41\n") && text.Contains(kept, "name='last'\n") && text.Contains(kept, "flag=false\n"))
+    expect(s.GetInt("size") == 41)
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "the last of two programs that write the same key wins" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30))
+    endOther(startOther(fn() void { expect(NewSettings("org.sit.test").SetInt("size", 41)) }))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=41\n")
+    expect(s.SetString("choice", "two"))
+    expect(s.GetInt("size") == 41)
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=41\nchoice='two'\n")
+    expect(s.SetInt("size", 22))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=22\nchoice='two'\n")
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a missing settings file loses nothing" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30) && s.SetString("choice", "two"))
+    fs.RemoveFile(dir + "/glib-2.0/settings/keyfile") else { panic("cannot delete") }
+    discard SettingsWatchDescriptor()
+    SettingsDispatch()
+    expect(s.GetInt("size") == 30 && s.GetString("choice") == "two")
+    expect(s.SetInt("size", 31))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=31\nchoice='two'\n")
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a settings file that cannot be read is left as it is" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30))
+    const damaged = "[org/sit/test]\nsize=31\nthis line is no setting\n"
+    writeOutside(dir, damaged)
+    expect(!s.SetInt("size", 32))
+    s.Reset("size")
+    SettingsSync()
+    s.Delay()
+    discard s.SetInt("size", 33)
+    s.Apply()
+    expect(keyfileText(dir) == damaged)
+    expect(s.GetInt("size") == 30)
+    const late = startOther(fn() void { expect(!NewSettings("org.sit.test").SetInt("size", 34)) })
+    endOther(late)
+    expect(keyfileText(dir) == damaged)
+    writeOutside(dir, "[org/sit/test]\nsize=35\nchoice='two'\n")
+    const t = NewSettings("org.sit.test")
+    expect(t.SetBoolean("flag", false))
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=35\nchoice='two'\nflag=false\n")
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a write replaces the settings file and never changes it in place" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    expect(s.SetInt("size", 30))
+    const before = linux.OpenToRead(dir + "/glib-2.0/settings/keyfile") else { panic("cannot open") }
+    expect(s.SetInt("size", 31))
+    const old = linux.ReadSome(before, 4096) else { panic("cannot read") }
+    const held = old.Text() else { panic("no text") }
+    expect(held == "[org/sit/test]\nsize=30\n")
+    linux.CloseDescriptor(before)
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=31\n")
     fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
 }

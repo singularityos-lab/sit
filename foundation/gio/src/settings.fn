@@ -287,6 +287,9 @@ struct Settings {
                 })
             var written = texts.NewList()
             const ordered = keys.Sorted()
+            if ordered.Len() == 0 return texts.NewList()
+            const lock = lockSettings()
+            state.backend.refresh()
             var index = 0
             while index < ordered.Len() {
                 const path = base + ordered.At(index)
@@ -294,9 +297,8 @@ struct Settings {
                 written.Append(text.Copy(path))
                 index += 1
             }
-            if written.Len() > 0 {
-                discard state.backend.flush()
-            }
+            discard state.backend.flush()
+            unlockSettings(lock)
             written
         })
         var index = 0
@@ -665,9 +667,12 @@ fn writeKey(handle u64, key String, path String, printed String) bool {
                 record.pendingValues.Append(text.Copy(printed))
             })
         if held return 1
-        if !state.backend.storeText(path, printed) return 0
-        discard state.backend.flush()
-        2
+        const lock = lockSettings()
+        state.backend.refresh()
+        const stored = state.backend.storeText(path, printed)
+        if stored { discard state.backend.flush() }
+        unlockSettings(lock)
+        if stored { 2 } else { 0 }
     })
     if outcome == 1 {
         emitChanged(handle, key)
