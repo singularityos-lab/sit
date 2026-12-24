@@ -396,9 +396,11 @@ fn pdfPaintOf(&store canvasStore, &writer pdfWriter, &stream pdfStream, slot u32
         const placed = multiplyMatrix(stream.flip, map)
         const box = matrixBounds(inverseOrIdentity(map), stream.box)
         paint.kind = pdfPaintPattern()
-        paint.object = pdfAdd(&writer, "<< /Type /Pattern /PatternType 2 /Matrix [" + pdfMatrixText(placed) + "] /Shading " + pdfShadingText(&pattern, box, map, false) + " >>")
+        const shading = pdfAdd(&writer, pdfShadingText(&pattern, box, map, false))
+        paint.object = pdfAdd(&writer, "<< /Type /Pattern /PatternType 2 /Matrix [" + pdfMatrixText(placed) + "] /Shading " + pdfReference(shading) + " >>")
         if pdfHasAlpha(&pattern.stops) {
-            const gray = pdfAdd(&writer, "<< /Type /Pattern /PatternType 2 /Matrix [" + pdfMatrixText(map) + "] /Shading " + pdfShadingText(&pattern, box, map, true) + " >>")
+            const opacity = pdfAdd(&writer, pdfShadingText(&pattern, box, map, true))
+            const gray = pdfAdd(&writer, "<< /Type /Pattern /PatternType 2 /Matrix [" + pdfMatrixText(map) + "] /Shading " + pdfReference(opacity) + " >>")
             const form = pdfReserve(&writer)
             const drawn = "/Pattern cs /p" + format.U64(gray) + " scn " + pdfBoxText(stream.box) + " re f\n"
             pdfSetStream(&writer, form, "/Type /XObject /Subtype /Form /BBox [" + pdfCornersText(stream.box) + "] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Pattern << /p" + format.U64(gray) + " " + pdfReference(gray) + " >> >>", bytes.FromText(drawn))
