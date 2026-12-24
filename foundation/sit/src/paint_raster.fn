@@ -454,6 +454,7 @@ fn rememberCanvasPlace(&state UiState, key u64, index u64) void {
 
 /// The index of key in the frame's texture list, adding it on first use.
 fn sceneTextureIndex(&scene snapshotScene, key u64) u64 {
+    scene.textureUses += 1
     var index u64 = 0
     while index < scene.textures.len() {
         if visitArena<u64, u64>(&scene.textures, index, fn(item u64) u64 { item }) == key return index

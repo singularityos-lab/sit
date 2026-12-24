@@ -53,6 +53,8 @@ struct snapshotScene {
     bounds [4]f64
     scale f64
     raster [4]f64
+    /// How often a node of this scene has named a texture by its place in textures.
+    textureUses u64 = 0
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
@@ -67,13 +69,14 @@ fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 }
 
 /// gtk_widget_create_render_node: the CSS opacity times the widget opacity decides between drawing in place and a group.
-fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn snapshotWidgetAnew(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
     if !readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.visible && node.childVisible }) return
     const opacity = widgetOpacity(&state, slot)
     if opacity <= 0.0 return
     var backdrop = newArena<GpuNode>()
     var hasBackdrop = false
     if widgetOwnBackdrop(&state, slot) {
+        state.drawSpoiled = true
         backdrop = copyNodes(&nodes)
         hasBackdrop = true
     }

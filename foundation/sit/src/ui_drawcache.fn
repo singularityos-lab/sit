@@ -1,0 +1,222 @@
+package sit
+
+import std.format
+import std.io
+
+/// The nodes a widget and everything under it drew last, kept while none of them asks to be drawn again.
+struct drawCache {
+    epoch u64
+    geometry [5]i32
+    clip NodeClip
+    scale f64
+    raster [4]f64
+    bounds [4]f64
+    nodes own arena<GpuNode>
+}
+
+/// What a widget has shown since it last asked to be drawn: nothing, one frame, frames that cannot be kept, or kept nodes.
+fn drawnNever() u8 { 0 }
+fn drawnOnce() u8 { 1 }
+fn drawnUnkept() u8 { 2 }
+fn drawnKept() u8 { 3 }
+
+/// The largest number of nodes kept for one widget.
+fn drawCacheLimit() u64 { 4096 }
+
+fn drawStageOf(&state UiState, slot u32) u8 {
+    const at = u64.From(slot)
+    if at >= state.drawStages.len() return drawnNever()
+    readArena<u8, u8>(state.drawStages, at, fn(stage u8) u8 { stage })
+}
+
+fn setDrawStage(&state UiState, slot u32, stage u8) void {
+    const at = u64.From(slot)
+    while state.drawStages.len() <= at {
+        discard state.drawStages.add(drawnNever())
+        discard state.drawCaches.add(.None)
+    }
+    discard state.drawStages.take(at)
+    state.drawStages.restore(at, stage)
+}
+
+/// Forgets what slot drew; its next frame snapshots it again.
+fn forgetDrawing(&state UiState, slot u32) void {
+    const stage = drawStageOf(&state, slot)
+    if stage == drawnNever() return
+    setDrawStage(&state, slot, drawnNever())
+    if stage != drawnKept() return
+    discard state.drawCaches.take(u64.From(slot))
+    state.drawCaches.restore(u64.From(slot), .None)
+}
+
+/// Forgets what slot and the widgets around it drew, up to its surface.
+fn forgetDrawingUp(&state UiState, slot u32) void {
+    var at = slot
+    while at != noWidget() {
+        forgetDrawing(&state, at)
+        if kindIsNative(widgetKindOf(&state, at)) return
+        at = widgetLink(&state, at, 0)
+    }
+}
+
+fn forgetDrawingBelow(&state UiState, slot u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if drawStageOf(&state, child) == drawnKept() { forgetDrawing(&state, child) }
+        forgetDrawingBelow(&state, child)
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+fn sameNodeClip(first NodeClip, second NodeClip) bool {
+    match first {
+        Unclipped: match second {
+            Unclipped: true
+            _: false
+        }
+        Rect(box): match second {
+            Rect(other): sameRoundedBox(box, other)
+            _: false
+        }
+        Rounded(box): match second {
+            Rounded(other): sameRoundedBox(box, other)
+            _: false
+        }
+        RoundedCut(held): match second {
+            RoundedCut(other): sameRoundedBox(held.Shape, other.Shape) && sameRoundedBox(held.Cut, other.Cut)
+            _: false
+        }
+    }
+}
+
+fn sameNode(first GpuNode, second GpuNode) bool {
+    sameQuad(first.Bounds, second.Bounds) && sameQuad(first.Outline, second.Outline) &&
+        sameQuad(first.CornerWidths, second.CornerWidths) && sameQuad(first.CornerHeights, second.CornerHeights) &&
+        sameQuad(first.Edge, second.Edge) && sameQuad(first.Color, second.Color) && sameQuad(first.Uv, second.Uv) &&
+        sameQuad(first.Params, second.Params) && sameQuad(first.ClipRect, second.ClipRect) &&
+        sameQuad(first.ClipWidths, second.ClipWidths) && sameQuad(first.ClipHeights, second.ClipHeights) &&
+        sameQuad(first.ClipCut, second.ClipCut)
+}
+
+/// Adds the kept nodes of slot when they still fit this place; false when there are none.
+fn appendKeptDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, scene snapshotScene, clip NodeClip) bool {
+    const geometry = widgetGeometry(&state, slot)
+    const taken = state.drawCaches.take(u64.From(slot)) else { return false }
+    var held = taken
+    const found = replace held with .None
+    const kept = found else {
+        state.drawCaches.restore(u64.From(slot), .None)
+        return false
+    }
+    var cache = kept
+    const fits = cache.epoch == state.drawEpoch && cache.scale == scene.scale && samePlace(cache.geometry, geometry) &&
+        sameRaster(cache.raster, scene.raster) && sameRaster(cache.bounds, scene.bounds) && sameNodeClip(cache.clip, clip)
+    if !fits {
+        state.drawCaches.restore(u64.From(slot), .None)
+        setDrawStage(&state, slot, drawnOnce())
+        return false
+    }
+    var index u64 = 0
+    while index < cache.nodes.len() {
+        discard nodes.add(readArena<GpuNode, GpuNode>(cache.nodes, index, fn(node GpuNode) GpuNode { node }))
+        index += 1
+    }
+    state.drawCaches.restore(u64.From(slot), .Some($cache))
+    true
+}
+
+/// gtk_widget_snapshot: the render node of a widget nothing has changed since is used again.
+fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    if state.drawKeeping || !state.drawCaching {
+        snapshotWidgetAnew(&state, slot, &nodes, &scene, clip)
+        return
+    }
+    const stage = drawStageOf(&state, slot)
+    if stage == drawnKept() {
+        const start = nodes.len()
+        if appendKeptDrawing(&state, slot, &nodes, scene, clip) {
+            if state.drawChecking { checkKeptDrawing(&state, slot, &nodes, start, &scene, clip) }
+            return
+        }
+    }
+    if stage == drawnNever() || stage == drawnUnkept() {
+        if stage == drawnNever() { setDrawStage(&state, slot, drawnOnce()) }
+        snapshotWidgetAnew(&state, slot, &nodes, &scene, clip)
+        return
+    }
+    keepDrawing(&state, slot, &nodes, &scene, clip)
+}
+
+/// Snapshots slot into nodes of its own and keeps them, unless they reach outside themselves: offscreens, gradient
+/// stops, textures of the scene, or a backdrop.
+fn keepDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const groups = scene.groups.len()
+    const stops = scene.stops.len()
+    const textures = scene.textures.len()
+    const uses = scene.textureUses
+    var drawn = newArena<GpuNode>()
+    state.drawKeeping = true
+    state.drawSpoiled = false
+    snapshotWidgetAnew(&state, slot, &drawn, &scene, clip)
+    state.drawKeeping = false
+    const spoiled = state.drawSpoiled
+    if spoiled {
+        scene.groups.truncate(groups)
+        scene.stops.truncate(stops)
+        scene.textures.truncate(textures)
+        setDrawStage(&state, slot, drawnUnkept())
+        snapshotWidgetAnew(&state, slot, &nodes, &scene, clip)
+        return
+    }
+    if scene.groups.len() != groups || scene.stops.len() != stops || scene.textureUses != uses || drawn.len() > drawCacheLimit() {
+        setDrawStage(&state, slot, drawnUnkept())
+        appendNodes(&nodes, $drawn)
+        return
+    }
+    var index u64 = 0
+    while index < drawn.len() {
+        discard nodes.add(readArena<GpuNode, GpuNode>(drawn, index, fn(node GpuNode) GpuNode { node }))
+        index += 1
+    }
+    forgetDrawingBelow(&state, slot)
+    setDrawStage(&state, slot, drawnKept())
+    discard state.drawCaches.take(u64.From(slot))
+    state.drawCaches.restore(u64.From(slot), .Some(own drawCache {
+        epoch = state.drawEpoch
+        geometry = widgetGeometry(&state, slot)
+        clip = clip
+        scale = scene.scale
+        raster = scene.raster
+        bounds = scene.bounds
+        nodes = drawn
+    }))
+}
+
+/// SIT_DEBUG naming "drawcache": snapshots a widget whose nodes were kept once more and reports a difference.
+fn checkKeptDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, start u64, &scene snapshotScene, clip NodeClip) void {
+    var fresh = newArena<GpuNode>()
+    state.drawKeeping = true
+    snapshotWidgetAnew(&state, slot, &fresh, &scene, clip)
+    state.drawKeeping = false
+    var same = fresh.len() == nodes.len() - start
+    var index u64 = 0
+    while same && index < fresh.len() {
+        const wanted = readArena<GpuNode, GpuNode>(fresh, index, fn(node GpuNode) GpuNode { node })
+        same = readArena<GpuNode, bool>(nodes, start + index, fn(node GpuNode) bool capture(wanted) { sameNode(node, wanted) })
+        if same { index += 1 }
+    }
+    if same return
+    state.drawMistakes += 1
+    discard io.WriteStderrText("sit-drawcache " + widgetPathText(&state, slot) + " kept " + format.U64(nodes.len() - start) + " nodes, now " +
+        format.U64(fresh.len()) + ", first other " + format.U64(index) + "\n")
+}
+
+fn widgetPathText(&state UiState, slot u32) String {
+    var words = ""
+    var at = slot
+    while at != noWidget() {
+        words = widgetCssName(widgetKindOf(&state, at)) + " " + words
+        at = widgetLink(&state, at, 0)
+    }
+    words
+}

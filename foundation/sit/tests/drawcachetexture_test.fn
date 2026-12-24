@@ -1,0 +1,29 @@
+package sit
+
+import std.bytes
+
+/// A picture is named by its place in the scene, so its nodes are not kept: the place can differ in the next frame.
+test "a widget whose texture another widget already brought is not kept" {
+    const texture = NewMemoryTexture(1, 1, .R8G8B8, bytes.FromText("abc"), 3)
+    const box = NewBox(.Horizontal, 0)
+    const first = NewPictureForPaintable(texture)
+    const second = NewPictureForPaintable(texture)
+    box.Append(first)
+    box.Append(second)
+    placeIn(box, 100, 50)
+    const id = second.Id()
+    const uses = ui.Edit(fn(&state UiState) u64 capture(id) {
+        const slot = liveSlot(&state, id) else { panic("no widget") }
+        var turn = 0
+        var scene = newSnapshotScene(400, 400, 1.0)
+        discard sceneTextureIndex(&scene, 7)
+        while turn < 3 {
+            var nodes = newArena<GpuNode>()
+            snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+            turn += 1
+        }
+        scene.textureUses
+    })
+    expect(uses > 1)
+    expect(stageOf(second) == drawnUnkept())
+}

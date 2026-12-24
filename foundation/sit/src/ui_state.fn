@@ -41,6 +41,15 @@ struct UiState {
     /// Popovers and tooltip windows ever created, the only widgets that can want a popup surface.
     popupCandidates own arena<u32>
     measures own arena<own arena<measureEntry>>
+    /// What each widget has drawn since its last change, see drawCache.
+    drawStages own arena<u8>
+    drawCaches own arena<Option<own drawCache>>
+    drawEpoch u64 = 0
+    drawCaching bool = true
+    drawChecking bool = false
+    drawKeeping bool = false
+    drawSpoiled bool = false
+    drawMistakes u64 = 0
     faces own arena<own textFace>
     faceKeys nameIndex
     /// The fontconfig sets of fallback fonts by font description.
@@ -174,6 +183,10 @@ fn newUiState() UiState {
         windows = newArena<u32>()
         popupCandidates = newArena<u32>()
         measures = measures
+        drawStages = newArena<u8>()
+        drawCaches = newArena<Option<own drawCache>>()
+        drawCaching = !text.Contains(environmentValue("SIT_DEBUG"), "freshdraw")
+        drawChecking = text.Contains(environmentValue("SIT_DEBUG"), "drawcache")
         faces = newArena<own textFace>()
         faceKeys = newNameIndex()
         sortedFonts = newNameIndex()
@@ -347,6 +360,7 @@ fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
         setCssStates(&state.css, css, cssStatesFromFlags(startFlags))
         discard state.measures.take(u64.From(slot))
         state.measures.restore(u64.From(slot), $newArena<measureEntry>())
+        forgetDrawing(&state, slot)
         notePopupCandidate(&state, kind, slot)
         return WidgetId { Slot = slot Generation = generation }
     }
@@ -729,6 +743,7 @@ fn ensureStyle(&state UiState, slot u32) void {
     var bumped = takeWidget(&state, slot)
     bumped.styleGeneration += 1
     restoreWidget(&state, slot, $bumped)
+    forgetDrawingUp(&state, slot)
     if !first && change.inherited {
         var child = widgetLink(&state, slot, 3)
         while child != noWidget() {
@@ -1123,6 +1138,7 @@ fn clearResizeQueued(&state UiState, slot u32) void {
 /// Queues a redraw and wakes the UI loop when the change comes from a task while it waits.
 fn markDrawPending(&state UiState) void {
     state.drawPending = true
+    state.drawEpoch += 1
     wakeParkedLoop(&state)
 }
 
@@ -1130,6 +1146,7 @@ fn markDrawPending(&state UiState) void {
 fn queueDrawOf(&state UiState, slot u32) void {
     var at = slot
     while at != noWidget() {
+        forgetDrawing(&state, at)
         if kindIsNative(widgetKindOf(&state, at)) {
             var index u64 = 0
             while index < state.drawNatives.len() {

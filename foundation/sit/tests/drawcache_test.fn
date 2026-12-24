@@ -1,0 +1,92 @@
+package sit
+
+fn sameDrawing(&first arena<GpuNode>, &second arena<GpuNode>) bool {
+    if first.len() != second.len() return false
+    var index u64 = 0
+    while index < first.len() {
+        const wanted = readArena<GpuNode, GpuNode>(first, index, fn(node GpuNode) GpuNode { node })
+        if !readArena<GpuNode, bool>(second, index, fn(node GpuNode) bool capture(wanted) { sameNode(node, wanted) }) return false
+        index += 1
+    }
+    true
+}
+
+/// Snapshots a widget as its window would and once more without kept nodes; both must give the same nodes.
+fn drawsAsNew(widget Widget) u64 {
+    const id = widget.Id()
+    ui.Edit(fn(&state UiState) u64 capture(id) {
+        const slot = liveSlot(&state, id) else { panic("no widget") }
+        var kept = newArena<GpuNode>()
+        var scene = newSnapshotScene(400, 400, 1.0)
+        snapshotWidget(&state, slot, &kept, &scene, .Unclipped)
+        const caching = state.drawCaching
+        state.drawCaching = false
+        var fresh = newArena<GpuNode>()
+        var other = newSnapshotScene(400, 400, 1.0)
+        snapshotWidget(&state, slot, &fresh, &other, .Unclipped)
+        state.drawCaching = caching
+        expect(sameDrawing(&kept, &fresh))
+        kept.len()
+    })
+}
+
+fn stageOf(widget Widget) u8 {
+    const id = widget.Id()
+    ui.Edit(fn(&state UiState) u8 capture(id) {
+        const slot = liveSlot(&state, id) else { return 9 }
+        drawStageOf(&state, slot)
+    })
+}
+
+fn placeIn(widget Widget, width i32, height i32) void {
+    discard widget.Measure(.Horizontal, -1)
+    widget.Allocate(width, height, -1, NewTransform())
+}
+
+test "a widget that stays the same is drawn from the nodes kept of it" {
+    const box = NewBox(.Vertical, 4)
+    const first = NewLabel("first")
+    const second = NewLabel("second")
+    box.Append(first)
+    box.Append(second)
+    placeIn(box, 300, 200)
+    expect(drawsAsNew(box) > 0)
+    expect(stageOf(box) == drawnOnce())
+    discard drawsAsNew(box)
+    expect(stageOf(box) == drawnKept())
+    discard drawsAsNew(box)
+    expect(stageOf(box) == drawnKept())
+}
+
+test "a change below a kept widget draws it again and leaves its neighbours" {
+    const box = NewBox(.Vertical, 4)
+    const first = NewLabel("first")
+    const second = NewLabel("second")
+    const inner = NewBox(.Vertical, 0)
+    inner.Append(second)
+    box.Append(first)
+    box.Append(inner)
+    placeIn(box, 300, 200)
+    discard drawsAsNew(box)
+    discard drawsAsNew(box)
+    const before = drawsAsNew(box)
+    second.SetLabel("another longer text")
+    expect(stageOf(box) == drawnNever() && stageOf(inner) == drawnNever())
+    placeIn(box, 300, 200)
+    expect(drawsAsNew(box) != before)
+    second.AddCssClass("title-1")
+    placeIn(box, 300, 200)
+    discard drawsAsNew(box)
+    discard drawsAsNew(box)
+    first.SetOpacity(0.5)
+    discard drawsAsNew(box)
+    first.SetVisible(false)
+    placeIn(box, 300, 200)
+    discard drawsAsNew(box)
+    placeIn(box, 200, 300)
+    discard drawsAsNew(box)
+    discard drawsAsNew(box)
+    box.Remove(inner)
+    placeIn(box, 200, 300)
+    discard drawsAsNew(box)
+}

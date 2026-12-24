@@ -708,6 +708,7 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
         if timed { snapped = monotonicNanoseconds() }
         if state.atlas.Overflowed() {
             state.atlas.Reset()
+            state.drawEpoch += 1
             nodes = newArena<GpuNode>()
             scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
             snapshotWindow(&state, slot, &nodes, &scene)

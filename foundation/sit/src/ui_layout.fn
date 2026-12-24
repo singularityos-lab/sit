@@ -1899,6 +1899,7 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     }
     composeVisualTransform(&stored, contentX, contentY)
     restoreWidget(&state, slot, $stored)
+    if sizeChanged || baselineChanged || shiftX != 0 || shiftY != 0 { forgetDrawingUp(&state, slot) }
     if shiftX != 0 || shiftY != 0 {
         translateChildren(&state, slot, shiftX, shiftY)
     }
