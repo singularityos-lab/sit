@@ -1,6 +1,7 @@
 package sit
 
 import std.bytes
+import std.io
 
 fn MaxNodes() i32 { 16384 }
 
@@ -127,8 +128,9 @@ fn realFromWide(value u64) f64 {
     result
 }
 
+/// Writes a line for the log, away from the standard output that belongs to the program.
 fn LogLine(message String) void {
-    print(message)
+    discard io.WriteStderrText(message + "\n")
 }
 
 fn gpuReal(value f64) f32 {
