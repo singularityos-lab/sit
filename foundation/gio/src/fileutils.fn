@@ -116,6 +116,19 @@ fn fileError(code i32, message String) GioError {
     GioError { Domain = .File Code = code Message = text.Copy(message) }
 }
 
+// Writes bytes of any size, since one write takes at most linux.MaxRange of them.
+fn writeInPieces(descriptor i32, data bytes.Bytes) Result<void, linux.Error> {
+    const size = data.Len() else { return .Err(.Invalid) }
+    var from u64 = 0
+    while from < size {
+        const end = if size - from > linux.MaxRange() { from + linux.MaxRange() } else { size }
+        const piece = data.Slice(from, end) else { return .Err(.Invalid) }
+        linux.WriteAll(descriptor, piece) else error { return .Err(error) }
+        from = end
+    }
+    .Ok
+}
+
 /// g_file_set_contents: an atomic replace that keeps an existing file's owner and mode, 0666 otherwise.
 fn FileSetContents(path String, data bytes.Bytes) Result<void, GioError> {
     FileSetContentsFull(path, data, FileSetContentsFlagsConsistent() | FileSetContentsFlagsOnlyExisting(), 438)
@@ -130,7 +143,7 @@ fn FileSetContentsFull(path String, data bytes.Bytes, flags u32, mode i32) Resul
         const descriptor = linux.OpenFile(path, 577, permissions) else error {
             return .Err(fileError(24, "Failed to open file “" + path + "”: " + linux.Describe(error)))
         }
-        const written = linux.WriteAll(descriptor, data)
+        const written = writeInPieces(descriptor, data)
         linux.CloseDescriptor(descriptor)
         written else error { return .Err(fileError(24, "Failed to write file “" + path + "”: " + linux.Describe(error))) }
         return .Ok
@@ -145,7 +158,7 @@ fn FileSetContentsFull(path String, data bytes.Bytes, flags u32, mode i32) Resul
     const descriptor = linux.OpenFile(temporary, 193, permissions) else error {
         return .Err(fileError(24, "Failed to create file “" + temporary + "”: " + linux.Describe(error)))
     }
-    const written = linux.WriteAll(descriptor, data)
+    const written = writeInPieces(descriptor, data)
     var syncProblem Option<String> = .None
     if (flags & FileSetContentsFlagsDurable()) != 0 || existed {
         match linux.SyncData(descriptor) {

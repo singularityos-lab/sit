@@ -1,0 +1,22 @@
+package sit.gio
+
+import std.bytes
+import std.text
+
+test "A file larger than one write is saved whole" {
+    var content = "0123456789abcdef"
+    var doublings = 0
+    while doublings < 21 {
+        content = content + content
+        doublings += 1
+    }
+    const path = text.Copy(GetTmpDir() + "/sit-gio-largefile")
+    discard Unlink(path)
+    expect(FileSetContents(path, bytes.FromText(content)).IsOk())
+    const fresh = Stat(path) else { expect(false) return }
+    expect(fresh.Size == 33554432)
+    expect(FileSetContents(path, bytes.FromText(content + "end")).IsOk())
+    const replaced = Stat(path) else { expect(false) return }
+    expect(replaced.Size == 33554435)
+    expect(Unlink(path) == 0)
+}
