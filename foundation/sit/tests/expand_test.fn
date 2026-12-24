@@ -25,3 +25,22 @@ test "a box follows the expand of the children shown and hidden" {
     child.SetVisible(false)
     expect(!outer.ComputeExpand(.Horizontal))
 }
+
+test "a button does not expand with the popover set on it" {
+    const button = NewButton()
+    const label = NewLabel("text")
+    button.SetChild(label)
+    const popover = NewPopover()
+    const content = NewBox(.Horizontal, 0)
+    content.SetHexpand(true)
+    popover.SetChild(content)
+    popover.SetParent(button)
+    popover.SetVisible(true)
+    expect(!button.ComputeExpand(.Horizontal))
+    label.SetHexpand(true)
+    expect(button.ComputeExpand(.Horizontal))
+    label.SetHexpand(false)
+    expect(!button.ComputeExpand(.Horizontal))
+    popover.Unparent()
+    expect(!button.ComputeExpand(.Horizontal))
+}

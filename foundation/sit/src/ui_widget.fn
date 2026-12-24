@@ -1816,6 +1816,15 @@ fn computeExpand(&state UiState, slot u32, orientation Orientation) bool {
     }
 }
 
+/// Whether the compute_expand of a kind walks all its children; the others look only at their content, not at a popover set on them.
+fn kindExpandsWithPopovers(kind widgetKind) bool {
+    match kind {
+        Box: true
+        Grid: true
+        _: false
+    }
+}
+
 fn refreshExpand(&state UiState, slot u32) void {
     var horizontal = false
     var vertical = false
@@ -1839,8 +1848,10 @@ fn refreshExpand(&state UiState, slot u32) void {
             child = noWidget()
         }
     }
+    const everyChild = kindExpandsWithPopovers(widgetKindOf(&state, slot))
     while child != noWidget() {
-        const shown = readWidget<bool>(&state, child, fn(node widgetNode) bool { node.visible })
+        var shown = readWidget<bool>(&state, child, fn(node widgetNode) bool { node.visible })
+        if !everyChild && kindIsPopover(widgetKindOf(&state, child)) { shown = false }
         if shown {
             horizontal = horizontal || computeExpand(&state, child, .Horizontal)
             vertical = vertical || computeExpand(&state, child, .Vertical)
