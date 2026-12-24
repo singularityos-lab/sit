@@ -446,13 +446,30 @@ fn labelPlaceLayout(&state UiState, slot u32, geometry [5]i32, cells bool) label
     labelPlaced { layout = layout x = x y = y alignWidth = alignWidth justify = effective }
 }
 
+/// Whether a box and a margin around it leave nothing inside clip, as for the rows a list has scrolled away.
+fn outsideClip(clip NodeClip, x f64, y f64, width f64, height f64, margin f64) bool {
+    const limits = match clip {
+        Unclipped: { return false }
+        Rect(box): box
+        Rounded(box): box
+        RoundedCut(held): held.Cut
+    }
+    const left = f64.From(limits.X)
+    const top = f64.From(limits.Y)
+    x - margin > left + f64.From(limits.Width) || y - margin > top + f64.From(limits.Height) ||
+        x + width + margin < left || y + height + margin < top
+}
+
 /// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
 fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
+    const shadowed = withStyle<bool>(&state, slot, fn(&css cssStyle) bool { css.textShadows.len() != 0 })
+    if !shadowed && outsideClip(clip, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]), 512.0) return
     const value = labelTextOf(&state, slot)
     if value == "" return
     var placed = labelPlacement(&state, slot, geometry)
     const x = realOf(geometry[0]) + placed.x
     const y = realOf(geometry[1]) + placed.y
+    if !shadowed && outsideClip(clip, x, y, reals.Of(placed.layout.width) / 1024.0, reals.Of(placed.layout.height) / 1024.0, 64.0) return
     const raster = scene.raster
     var index u64 = 0
     var runs = newArena<labelRun>()
