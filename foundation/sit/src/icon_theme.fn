@@ -406,6 +406,8 @@ fn ensureIconThemes(&state iconThemeState) void {
     state.lastStat = monotonicNanoseconds()
 }
 
+/// The times of the directories are whole seconds: one that changed a moment ago can change again
+/// without a new time, so it is recorded with none and loaded once more.
 fn recordDirMtime(&state iconThemeState, directory String, exists bool) void {
     var mtime u64 = 0
     if exists {
@@ -413,6 +415,8 @@ fn recordDirMtime(&state iconThemeState, directory String, exists bool) void {
             Ok(value): { mtime = value }
             Err(failure): { discard failure }
         }
+        const now = u64.From(gio.GetRealTime() / 1000000) else { 0 }
+        if mtime + 1 >= now { mtime = 0 }
     }
     discard state.dirMtimes.add(dirMtime { dir = text.Copy(directory) mtime = mtime exists = exists })
 }
@@ -463,6 +467,13 @@ fn iconThemesStale(&state iconThemeState) bool {
     if !state.valid return false
     const now = monotonicNanoseconds()
     if (now - state.lastStat) / 1000000000 <= 5 return false
+    iconThemesChanged(&state)
+}
+
+/// Whether a recorded directory changed since the themes were loaded, whenever the last stat was;
+/// when one did, the themes are blown.
+fn iconThemesChanged(&state iconThemeState) bool {
+    if !state.valid return false
     if !rescanIconThemes(&state) return false
     blowIconThemes(&state)
     true
@@ -589,7 +600,9 @@ fn loadIconSubdir(&state iconThemeState, &theme iconThemeData, &keys keyFile, su
     while base < state.baseDirs.len() {
         const path = joinPath(arenaString(&state.baseDirs, base), subdir)
         base += 1
-        if !isDirectoryPath(path) continue
+        const exists = isDirectoryPath(path)
+        if exists || text.EndsWith(subdir, "/apps") { recordDirMtime(&state, path, exists) }
+        if !exists continue
         addDirWithIcons(&state, &theme, sizeIndex, path)
     }
     if theme.name == fallbackIconTheme() {

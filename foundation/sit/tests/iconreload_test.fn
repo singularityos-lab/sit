@@ -1,0 +1,28 @@
+package sit
+
+import std.env
+import std.fs
+import std.text
+
+fn iconsFolder() String {
+    const parent = env.Get("TMPDIR") else { panic("cannot read TMPDIR") }
+    const base = parent else { "." }
+    const folder = fs.CreateTempDirectory(base, "sit-icons-") else { panic("cannot create a folder") }
+    for path in ["/hicolor", "/hicolor/scalable", "/hicolor/scalable/apps"] {
+        fs.CreateDirectory(folder + path) else { panic("cannot create a folder") }
+    }
+    folder
+}
+
+test "an icon added to a folder of the theme is found at once" {
+    const folder = iconsFolder()
+    var theme = newIconThemeState("hicolor")
+    theme.searchPath = stringsFrom([text.Copy(folder)])
+    ensureIconThemes(&theme)
+    expect(findName(&theme.names, "dev.example.app") == 0)
+    fs.WriteTextAtomic(folder + "/hicolor/scalable/apps/dev.example.app.svg", "<svg/>", 4096) else { panic("cannot write the icon") }
+    expect(iconThemesChanged(&theme))
+    ensureIconThemes(&theme)
+    expect(findName(&theme.names, "dev.example.app") != 0)
+    discard fs.RemoveTree(folder, 100, 5)
+}

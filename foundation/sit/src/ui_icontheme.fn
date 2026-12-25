@@ -91,6 +91,11 @@ fn iconThemeChangedIdle(index u32) bool {
 /// ensure_valid_themes for the display theme, before its lookup cache is read.
 fn ensureDisplayIconThemesIn(&state UiState) void {
     if !iconThemesStale(&state.icons) return
+    reloadDisplayIconThemesIn(&state)
+}
+
+/// Loads the display theme again after its directories changed.
+fn reloadDisplayIconThemesIn(&state UiState) void {
     forgetResolvedIcons(&state)
     ensureIconThemes(&state.icons)
     queueIconThemeChangedIn(&state, 0)
@@ -127,6 +132,26 @@ fn updateDisplayIconThemeIn(&state UiState, dark bool, accent u32, themeName Str
     if themeName == state.icons.themeName return
     state.icons.themeName = text.Copy(themeName)
     iconThemeChangeIn(&state, 0)
+}
+
+/// Loads a theme again when one of its directories changed; whether it did.
+fn reloadChangedIconThemes(index u32) bool {
+    if index == 0 {
+        return ui.Edit(fn(&state UiState) bool {
+            if !iconThemesChanged(&state.icons) return false
+            reloadDisplayIconThemesIn(&state)
+            true
+        })
+    }
+    const changed = iconThemeEdit<bool>(index, fn() bool { false }, fn(&theme iconThemeState) bool {
+        const blown = iconThemesChanged(&theme)
+        ensureIconThemes(&theme)
+        blown
+    })
+    if changed {
+        ui.Edit(fn(&state UiState) void capture(index) { queueIconThemeChangedIn(&state, index) })
+    }
+    changed
 }
 
 fn copyStrings(&values arena<String>) own arena<String> {
@@ -326,10 +351,17 @@ contract IsIconTheme {
         })
     }
 
-    /// gtk_icon_theme_has_icon.
+    /// gtk_icon_theme_has_icon. An absent name is looked for again when a directory of the
+    /// theme changed, so an application installed a moment ago has its icon.
     fn HasIcon(self, iconName String) bool {
         const index = self.IconThemeIndex()
         ensureValidIconThemes(index)
+        if self.loadedIcon(index, iconName) return true
+        if !reloadChangedIconThemes(index) return false
+        self.loadedIcon(index, iconName)
+    }
+
+    fn loadedIcon(self, index u32, iconName String) bool {
         iconThemeEdit<bool>(index, fn() bool { false }, fn(&theme iconThemeState) bool capture(iconName) { findName(&theme.names, iconName) != 0 })
     }
 
