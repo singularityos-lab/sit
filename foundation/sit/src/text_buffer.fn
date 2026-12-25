@@ -6,13 +6,6 @@ import gvariant
 import reals
 import std.text
 
-/// A run of a tag over the characters [start, end) of a buffer, as the toggle segments of the B-tree bound it.
-struct tagSpan {
-    tag u32
-    start i32
-    end i32
-}
-
 /// A child anchor or paintable placed at one character of a buffer.
 struct textAnchorSlot {
     offset i32
@@ -33,10 +26,11 @@ struct textBufferRecord {
     generation u32
     live bool
     lines own arena<String>
+    starts own arena<i32>
     chars i32
     table u32
     tableGeneration u32
-    spans own arena<tagSpan>
+    spans own tagRuns
     marks own arena<u32>
     anchors own arena<textAnchorSlot>
     insertMark u32
@@ -444,32 +438,63 @@ fn recordLineCount(&record textBufferRecord) i32 {
 }
 
 /// The line holding offset and the offset its line starts at.
-fn recordLocate(&record textBufferRecord, offset i32) [2]i32 {
+fn recordLineLength(&record textBufferRecord, line u64) i32 {
+    readArena<String, i32>(record.lines, line, fn(value String) i32 { utf8Length(value) })
+}
+
+fn recordKnownStart(&record textBufferRecord, line u64) i32 {
+    readArena<i32, i32>(record.starts, line, fn(value i32) i32 { value })
+}
+
+/// Finds where the next line starts; false when every line is known.
+fn recordLearnStart(&record textBufferRecord) bool {
+    const known = record.starts.len()
+    if known >= record.lines.len() return false
     var start = 0
-    var line u64 = 0
-    const last = record.lines.len() - 1
-    while line < last {
-        const length = utf8Length(recordLine(&record, line))
-        if offset < start + length {
-            const lineNumber = i32.From(line) else { 0 }
-            return [lineNumber, start]
-        }
-        start += length
-        line += 1
+    if known > 0 {
+        start = recordKnownStart(&record, known - 1) + recordLineLength(&record, known - 1)
     }
-    const lastNumber = i32.From(last) else { 0 }
-    [lastNumber, start]
+    discard record.starts.add(start)
+    true
+}
+
+/// Forgets where the lines after line start.
+fn recordForgetStarts(&record textBufferRecord, line u64) void {
+    if record.starts.len() > line + 1 {
+        record.starts.truncate(line + 1)
+    }
+}
+
+fn recordLocate(&record textBufferRecord, offset i32) [2]i32 {
+    if record.starts.len() == 0 {
+        discard recordLearnStart(&record)
+    }
+    while true {
+        const newest = record.starts.len() - 1
+        if recordKnownStart(&record, newest) > offset break
+        if !recordLearnStart(&record) break
+    }
+    var low u64 = 0
+    var high = record.starts.len()
+    while high - low > 1 {
+        const middle = low + (high - low) / 2
+        if recordKnownStart(&record, middle) <= offset {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+    const line = i32.From(low) else { 0 }
+    [line, recordKnownStart(&record, low)]
 }
 
 fn recordLineStart(&record textBufferRecord, line i32) i32 {
-    var start = 0
-    var index u64 = 0
     const wanted = u64.From(line) else { 0 }
-    while index < wanted && index < record.lines.len() {
-        start += utf8Length(recordLine(&record, index))
-        index += 1
+    if wanted >= record.lines.len() return record.chars
+    while record.starts.len() <= wanted {
+        if !recordLearnStart(&record) break
     }
-    start
+    recordKnownStart(&record, wanted)
 }
 
 /// gtk_text_buffer_get_slice over the record: every character between two offsets.
@@ -511,6 +536,7 @@ fn recordCharAt(&record textBufferRecord, offset i32) u32 {
 fn recordInsertLines(&record textBufferRecord, offset i32, value String) i32 {
     const located = recordLocate(&record, offset)
     const line = u64.From(located[0]) else { 0 }
+    recordForgetStarts(&record, line)
     const content = recordLine(&record, line)
     const at = offset - located[1]
     const prefix = utf8Prefix(content, at)
@@ -559,6 +585,7 @@ fn recordDeleteLines(&record textBufferRecord, first i32, last i32) void {
     const endAt = recordLocate(&record, last)
     const startLine = u64.From(startAt[0]) else { 0 }
     const endLine = u64.From(endAt[0]) else { 0 }
+    recordForgetStarts(&record, startLine)
     const startContent = recordLine(&record, startLine)
     const endContent = recordLine(&record, endLine)
     const joined = utf8Prefix(startContent, first - startAt[1]) + utf8Substring(endContent, last - endAt[1], utf8Length(endContent))
@@ -584,28 +611,10 @@ fn recordDeleteLines(&record textBufferRecord, first i32, last i32) void {
     record.chars -= last - first
 }
 
-fn spanAt(&spans arena<tagSpan>, index u64) tagSpan {
-    visitArena<tagSpan, tagSpan>(&spans, index, fn(item tagSpan) tagSpan { item })
-}
-
 /// The toggles of an insertion: a tag run grows only when the text goes strictly inside it.
 fn recordShiftForInsert(&record textBufferRecord, &state UiState, offset i32, count i32) void {
+    record.spans.inserted(offset, count)
     var index u64 = 0
-    while index < record.spans.len() {
-        var span = spanAt(&record.spans, index)
-        if span.start >= offset {
-            span.start += count
-            span.end += count
-        } else {
-            if span.end > offset {
-                span.end += count
-            }
-        }
-        discard record.spans.take(index)
-        record.spans.restore(index, $span)
-        index += 1
-    }
-    index = 0
     while index < record.marks.len() {
         const mark = u32Of(&record.marks, index)
         index += 1
@@ -629,20 +638,8 @@ fn recordShiftForInsert(&record textBufferRecord, &state UiState, offset i32, co
 
 /// The marks, runs and anchors of a deletion: everything inside collapses to its start.
 fn recordShiftForDelete(&record textBufferRecord, &state UiState, first i32, last i32) void {
-    const removed = last - first
-    var kept = newArena<tagSpan>()
+    record.spans.deleted(first, last)
     var index u64 = 0
-    while index < record.spans.len() {
-        var span = spanAt(&record.spans, index)
-        index += 1
-        span.start = collapseOffset(span.start, first, last)
-        span.end = collapseOffset(span.end, first, last)
-        if span.end > span.start {
-            discard kept.add(span)
-        }
-    }
-    record.spans = kept
-    index = 0
     while index < record.marks.len() {
         const mark = u32Of(&record.marks, index)
         index += 1
@@ -661,8 +658,6 @@ fn recordShiftForDelete(&record textBufferRecord, &state UiState, first i32, las
         record.anchors.restore(index, $anchor)
         index += 1
     }
-    discard removed
-    recordNormalizeSpans(&record)
 }
 
 fn collapseOffset(offset i32, first i32, last i32) i32 {
@@ -671,101 +666,25 @@ fn collapseOffset(offset i32, first i32, last i32) i32 {
     first
 }
 
-/// Merges the runs of each tag that touch or overlap, ordered by start.
-fn recordNormalizeSpans(&record textBufferRecord) void {
-    var sorted = newArena<tagSpan>()
-    var used = newArena<bool>()
-    var index u64 = 0
-    while index < record.spans.len() {
-        discard used.add(false)
-        index += 1
-    }
-    var remaining = record.spans.len()
-    while remaining > 0 {
-        var best u64 = 0
-        var found = false
-        var bestSpan = tagSpan { tag = 0 start = 0 end = 0 }
-        index = 0
-        while index < record.spans.len() {
-            const taken = visitArena<bool, bool>(&used, index, fn(flag bool) bool { flag })
-            if !taken {
-                const span = spanAt(&record.spans, index)
-                if !found || span.tag < bestSpan.tag || (span.tag == bestSpan.tag && span.start < bestSpan.start) {
-                    best = index
-                    bestSpan = span
-                    found = true
-                }
-            }
-            index += 1
-        }
-        setArenaValue<bool>(&used, best, true)
-        remaining -= 1
-        const count = sorted.len()
-        if count > 0 {
-            var previous = spanAt(&sorted, count - 1)
-            if previous.tag == bestSpan.tag && bestSpan.start <= previous.end {
-                previous.end = largerInt(previous.end, bestSpan.end)
-                discard sorted.take(count - 1)
-                sorted.restore(count - 1, $previous)
-                continue
-            }
-        }
-        discard sorted.add(bestSpan)
-    }
-    record.spans = sorted
-}
-
 /// _gtk_text_btree_tag over [first, last) for one tag.
 fn recordTag(&record textBufferRecord, tag u32, first i32, last i32, add bool) void {
     if last <= first return
     if add {
-        discard record.spans.add(tagSpan { tag = tag start = first end = last })
-        recordNormalizeSpans(&record)
-        record.stamp += 1
-        return
+        record.spans.add(tag, first, last)
+    } else {
+        record.spans.remove(tag, first, last)
     }
-    var kept = newArena<tagSpan>()
-    var index u64 = 0
-    while index < record.spans.len() {
-        const span = spanAt(&record.spans, index)
-        index += 1
-        if span.tag != tag || span.end <= first || span.start >= last {
-            discard kept.add(span)
-            continue
-        }
-        if span.start < first {
-            discard kept.add(tagSpan { tag = tag start = span.start end = first })
-        }
-        if span.end > last {
-            discard kept.add(tagSpan { tag = tag start = last end = span.end })
-        }
-    }
-    record.spans = kept
     record.stamp += 1
 }
 
 /// Whether tag covers the character at offset.
 fn recordHasTag(&record textBufferRecord, tag u32, offset i32) bool {
-    var index u64 = 0
-    while index < record.spans.len() {
-        const span = spanAt(&record.spans, index)
-        index += 1
-        if span.tag == tag && span.start <= offset && offset < span.end return true
-    }
-    false
+    record.spans.has(tag, offset)
 }
 
 /// The tags on the character at offset, in priority order, lowest first, as gtk_text_iter_get_tags sorts them.
 fn recordTagsAt(&state UiState, &record textBufferRecord, offset i32) own arena<u32> {
-    var found = newArena<u32>()
-    var index u64 = 0
-    while index < record.spans.len() {
-        const span = spanAt(&record.spans, index)
-        index += 1
-        if span.start <= offset && offset < span.end {
-            discard found.add(span.tag)
-        }
-    }
+    var found = record.spans.tagsAt(offset)
     sortTagsByPriority(&state, &found)
     found
 }
@@ -799,38 +718,12 @@ fn tagPriorityOf(&state UiState, tag u32) i32 {
 
 /// The next offset after offset where tag, or any tag when tag is none, starts or ends.
 fn recordNextToggle(&record textBufferRecord, offset i32, tag u32, anyTag bool) i32 {
-    var best = -1
-    var index u64 = 0
-    while index < record.spans.len() {
-        const span = spanAt(&record.spans, index)
-        index += 1
-        if !anyTag && span.tag != tag continue
-        if span.start > offset && (best < 0 || span.start < best) {
-            best = span.start
-        }
-        if span.end > offset && (best < 0 || span.end < best) {
-            best = span.end
-        }
-    }
-    best
+    record.spans.nextToggle(offset, tag, anyTag)
 }
 
 /// The previous offset before offset where tag, or any tag, starts or ends.
 fn recordPreviousToggle(&record textBufferRecord, offset i32, tag u32, anyTag bool) i32 {
-    var best = -1
-    var index u64 = 0
-    while index < record.spans.len() {
-        const span = spanAt(&record.spans, index)
-        index += 1
-        if !anyTag && span.tag != tag continue
-        if span.start < offset && span.start > best {
-            best = span.start
-        }
-        if span.end < offset && span.end > best {
-            best = span.end
-        }
-    }
-    best
+    record.spans.previousToggle(offset, tag, anyTag)
 }
 
 fn markOffsetIn(&state UiState, mark u32) i32 {
@@ -870,10 +763,11 @@ fn createTextBufferIn(&state UiState, table u32, tableGeneration u32) TextBuffer
         generation = generation
         live = true
         lines = lines
+        starts = newArena<i32>()
         chars = 0
         table = table
         tableGeneration = tableGeneration
-        spans = newArena<tagSpan>()
+        spans = newTagRuns()
         marks = newArena<u32>()
         anchors = newArena<textAnchorSlot>()
         insertMark = 0
@@ -1887,26 +1781,7 @@ fn bufferRemoveAllTags(buffer TextBuffer, start i32, end i32) void {
     const last = largerInt(start, end)
     var tags = newArena<u32>()
     discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(first, last, &tags) {
-        var index u64 = 0
-        while index < record.spans.len() {
-            const span = spanAt(&record.spans, index)
-            index += 1
-            const onFirst = span.start <= first && first < span.end
-            const toggledOn = span.start > first && span.start < last
-            if !onFirst && !toggledOn continue
-            var seen = false
-            var check u64 = 0
-            while check < tags.len() {
-                if u32Of(&tags, check) == span.tag {
-                    seen = true
-                    break
-                }
-                check += 1
-            }
-            if !seen {
-                discard tags.add(span.tag)
-            }
-        }
+        tags = record.spans.tagsIn(first, last)
         true
     })
     var index u64 = 0
@@ -3522,13 +3397,16 @@ fn iterLineInfo(iter TextIter) [3]i32 {
 
 /// find_paragraph_delimiter_for_line: pango_find_paragraph_boundary over the text of a line.
 fn lineDelimiterOffset(line String) i32 {
-    const total = utf8Length(line)
+    const total = text.ByteLen(line)
+    var at u64 = 0
     var index = 0
-    while index < total {
-        if paragraphSeparator(utf8CharAt(line, index)) return index
+    while at < total {
+        if paragraphSeparator(utf8DecodeAt(line, at)) return index
+        const size = utf8SequenceLength(utf8Byte(line, at))
+        at += size
         index += 1
     }
-    total
+    index
 }
 
 fn TextIterLine(iter TextIter) i32 {
@@ -3771,13 +3649,7 @@ fn TextIterBackwardWordStart(iter TextIter) TextIterStep {
 /// gtk_text_iter_starts_tag: the tag, or any tag when there is none, is toggled on at the iterator.
 fn iterStartsTag(iter TextIter, tag u32, anyTag bool) bool {
     bufferWith<bool>(bufferOfIter(iter), false, fn(&state UiState, &record textBufferRecord) bool capture(iter, tag, anyTag) {
-        var index u64 = 0
-        while index < record.spans.len() {
-            const span = spanAt(&record.spans, index)
-            index += 1
-            if (anyTag || span.tag == tag) && span.start == iter.offset return true
-        }
-        false
+        record.spans.startsAt(iter.offset, tag, anyTag)
     })
 }
 
@@ -3997,7 +3869,8 @@ fn finalizeTextBufferIn(&state UiState, buffer TextBuffer) void {
     const tableGeneration = record.tableGeneration
     record.live = false
     record.lines = newArena<String>()
-    record.spans = newArena<tagSpan>()
+    record.starts = newArena<i32>()
+    record.spans = newTagRuns()
     record.marks = newArena<u32>()
     record.anchors = newArena<textAnchorSlot>()
     record.views = newArena<WidgetId>()
@@ -4028,14 +3901,8 @@ fn bufferCopyRangeIn(&state UiState, target TextBuffer, source TextBuffer, start
     const first = largerInt(0, smallerInt(smallerInt(start, end), from.chars))
     const last = largerInt(0, smallerInt(largerInt(start, end), from.chars))
     const slice = recordSlice(&from, first, last)
-    var spans = newArena<tagSpan>()
+    const spans = from.spans.slice(first, last)
     var index u64 = 0
-    while index < from.spans.len() {
-        const span = spanAt(&from.spans, index)
-        index += 1
-        if span.end <= first || span.start >= last continue
-        discard spans.add(tagSpan { tag = span.tag start = largerInt(span.start, first) - first end = smallerInt(span.end, last) - first })
-    }
     var anchors = newArena<textAnchorSlot>()
     index = 0
     while index < from.anchors.len() {
@@ -4052,11 +3919,7 @@ fn bufferCopyRangeIn(&state UiState, target TextBuffer, source TextBuffer, start
     var to = takeTextBuffer(&state, target.index)
     const added = recordInsertLines(&to, 0, slice)
     recordShiftForInsert(&to, &state, 0, added)
-    index = 0
-    while index < spans.len() {
-        discard to.spans.add(spanAt(&spans, index))
-        index += 1
-    }
+    to.spans = spans
     to.anchors = anchors
     restoreTextBuffer(&state, target.index, $to)
 }

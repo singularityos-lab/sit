@@ -1,0 +1,47 @@
+package sit
+
+import std.text
+
+/// The start of a line counted from the text itself.
+fn countedStart(value String, line i32) i32 {
+    var start = 0
+    var found = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) && found < line {
+        if utf8Byte(value, index) == 10 {
+            found += 1
+        }
+        index += 1
+        start += 1
+    }
+    start
+}
+
+fn expectStarts(buffer TextBuffer) void {
+    const value = TextBufferText(buffer)
+    const lines = buffer.GetLineCount()
+    var line = 0
+    while line < lines {
+        const start = countedStart(value, line)
+        const found = TextBufferIterAtLine(buffer, line) else { panic("a line is missing") }
+        expect(TextIterOffset(found) == start)
+        expect(TextIterLine(TextBufferIterAtOffset(buffer, start)) == line)
+        line += 1
+    }
+}
+
+test "lines are found again after every change" {
+    const buffer = NewTextBuffer(.None)
+    buffer.SetText("one\ntwo\n\nfour\nfive", -1)
+    expectStarts(buffer)
+    TextBufferInsertAt(buffer, TextBufferIterAtOffset(buffer, 5), "x\nyy\nz")
+    expectStarts(buffer)
+    TextBufferInsertAt(buffer, TextBufferIterAtOffset(buffer, 0), "\n")
+    expectStarts(buffer)
+    TextBufferDeleteRange(buffer, TextBufferIterAtOffset(buffer, 2), TextBufferIterAtOffset(buffer, 9))
+    expectStarts(buffer)
+    TextBufferDeleteRange(buffer, TextBufferIterAtOffset(buffer, 4), TextBufferIterAtOffset(buffer, 6))
+    expectStarts(buffer)
+    buffer.SetText("", -1)
+    expectStarts(buffer)
+}

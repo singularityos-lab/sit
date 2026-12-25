@@ -1,0 +1,342 @@
+package sit
+
+/// The characters [start, end) a tag covers.
+struct tagRun {
+    start i32
+    end i32
+}
+
+/// The runs of one tag, ordered, apart from each other.
+struct tagRunList {
+    tag u32
+    runs own arena<tagRun>
+}
+
+/// The runs of the tags of a buffer, with a list for each tag, ordered by tag.
+struct tagRuns {
+    lists own arena<tagRunList>
+
+    fn add(&self, tag u32, first i32, last i32) void {
+        if last <= first return
+        const at = self.listOf(tag)
+        editArena<tagRunList, bool>(&self.lists, at, fn(&list tagRunList) bool capture(first, last) {
+            runsAdd(&list.runs, first, last)
+            true
+        })
+    }
+
+    fn remove(&self, tag u32, first i32, last i32) void {
+        if last <= first return
+        const at = self.find(tag)
+        if at >= self.lists.len() || self.tagAt(at) != tag return
+        editArena<tagRunList, bool>(&self.lists, at, fn(&list tagRunList) bool capture(first, last) {
+            runsRemove(&list.runs, first, last)
+            true
+        })
+    }
+
+    fn has(self, tag u32, offset i32) bool {
+        const at = self.find(tag)
+        if at >= self.lists.len() || self.tagAt(at) != tag return false
+        self.covers(at, offset)
+    }
+
+    /// The tags on the character at offset, ordered by tag.
+    fn tagsAt(self, offset i32) own arena<u32> {
+        var found = newArena<u32>()
+        var index u64 = 0
+        while index < self.lists.len() {
+            if self.covers(index, offset) {
+                discard found.add(self.tagAt(index))
+            }
+            index += 1
+        }
+        found
+    }
+
+    /// The tags with a run that covers first or starts before last, ordered by tag.
+    fn tagsIn(self, first i32, last i32) own arena<u32> {
+        var found = newArena<u32>()
+        var index u64 = 0
+        while index < self.lists.len() {
+            const meets = readArena<tagRunList, bool>(self.lists, index, fn(list tagRunList) bool capture(first, last) {
+                const at = runsReaching(list.runs, first + 1)
+                if at >= list.runs.len() return false
+                const run = runAt(list.runs, at)
+                run.start <= first || run.start < last
+            })
+            if meets {
+                discard found.add(self.tagAt(index))
+            }
+            index += 1
+        }
+        found
+    }
+
+    /// Whether a run of tag, or of any tag, starts at offset.
+    fn startsAt(self, offset i32, tag u32, anyTag bool) bool {
+        var index u64 = 0
+        while index < self.lists.len() {
+            if anyTag || self.tagAt(index) == tag {
+                const starts = readArena<tagRunList, bool>(self.lists, index, fn(list tagRunList) bool capture(offset) {
+                    const at = runsReaching(list.runs, offset + 1)
+                    at < list.runs.len() && runAt(list.runs, at).start == offset
+                })
+                if starts return true
+            }
+            index += 1
+        }
+        false
+    }
+
+    /// The first offset after offset where a run of tag, or of any tag, starts or ends; -1 without one.
+    fn nextToggle(self, offset i32, tag u32, anyTag bool) i32 {
+        var best = -1
+        var index u64 = 0
+        while index < self.lists.len() {
+            if anyTag || self.tagAt(index) == tag {
+                const next = readArena<tagRunList, i32>(self.lists, index, fn(list tagRunList) i32 capture(offset) {
+                    const at = runsReaching(list.runs, offset + 1)
+                    if at >= list.runs.len() return -1
+                    const run = runAt(list.runs, at)
+                    if run.start > offset return run.start
+                    run.end
+                })
+                if next >= 0 && (best < 0 || next < best) {
+                    best = next
+                }
+            }
+            index += 1
+        }
+        best
+    }
+
+    /// The last offset before offset where a run of tag, or of any tag, starts or ends; -1 without one.
+    fn previousToggle(self, offset i32, tag u32, anyTag bool) i32 {
+        var best = -1
+        var index u64 = 0
+        while index < self.lists.len() {
+            if anyTag || self.tagAt(index) == tag {
+                const previous = readArena<tagRunList, i32>(self.lists, index, fn(list tagRunList) i32 capture(offset) {
+                    const at = runsReaching(list.runs, offset)
+                    if at < list.runs.len() {
+                        const run = runAt(list.runs, at)
+                        if run.start < offset return run.start
+                    }
+                    if at == 0 return -1
+                    runAt(list.runs, at - 1).end
+                })
+                best = largerInt(best, previous)
+            }
+            index += 1
+        }
+        best
+    }
+
+    /// Follows an insertion: a run grows only when the text goes strictly inside it.
+    fn inserted(&self, offset i32, count i32) void {
+        var index u64 = 0
+        while index < self.lists.len() {
+            editArena<tagRunList, bool>(&self.lists, index, fn(&list tagRunList) bool capture(offset, count) {
+                var at = runsReaching(list.runs, offset + 1)
+                while at < list.runs.len() {
+                    var run = runAt(list.runs, at)
+                    if run.start >= offset {
+                        run.start += count
+                    }
+                    run.end += count
+                    setArenaValue<tagRun>(&list.runs, at, run)
+                    at += 1
+                }
+                true
+            })
+            index += 1
+        }
+    }
+
+    /// Follows a deletion: what is inside collapses to its start.
+    fn deleted(&self, first i32, last i32) void {
+        var index u64 = 0
+        while index < self.lists.len() {
+            editArena<tagRunList, bool>(&self.lists, index, fn(&list tagRunList) bool capture(first, last) {
+                runsDeleted(&list.runs, first, last)
+                true
+            })
+            index += 1
+        }
+    }
+
+    /// The parts of the runs inside [first, last), moved to start at 0.
+    fn slice(self, first i32, last i32) own tagRuns {
+        var cut = newTagRuns()
+        var index u64 = 0
+        while index < self.lists.len() {
+            const tag = self.tagAt(index)
+            readArena<tagRunList, bool>(self.lists, index, fn(list tagRunList) bool capture(tag, first, last, &cut) {
+                var at = runsReaching(list.runs, first + 1)
+                while at < list.runs.len() {
+                    const run = runAt(list.runs, at)
+                    at += 1
+                    if run.start >= last break
+                    cut.add(tag, largerInt(run.start, first) - first, smallerInt(run.end, last) - first)
+                }
+                true
+            })
+            index += 1
+        }
+        cut
+    }
+
+    fn covers(self, index u64, offset i32) bool {
+        readArena<tagRunList, bool>(self.lists, index, fn(list tagRunList) bool capture(offset) {
+            const at = runsReaching(list.runs, offset + 1)
+            at < list.runs.len() && runAt(list.runs, at).start <= offset
+        })
+    }
+
+    fn tagAt(self, index u64) u32 {
+        readArena<tagRunList, u32>(self.lists, index, fn(list tagRunList) u32 { list.tag })
+    }
+
+    /// The place of the first list whose tag is not below tag.
+    fn find(self, tag u32) u64 {
+        var low u64 = 0
+        var high = self.lists.len()
+        while low < high {
+            const middle = low + (high - low) / 2
+            if self.tagAt(middle) < tag {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        low
+    }
+
+    /// The place of the list of tag, made when it is missing.
+    fn listOf(&self, tag u32) u64 {
+        const at = self.find(tag)
+        if at < self.lists.len() && self.tagAt(at) == tag return at
+        var index = self.lists.add(tagRunList { tag = tag runs = newArena<tagRun>() })
+        while index > at {
+            const before = self.lists.take(index - 1) else { panic("a tag list is missing") }
+            const moved = self.lists.take(index) else { panic("a tag list is missing") }
+            self.lists.restore(index, $before)
+            self.lists.restore(index - 1, $moved)
+            index -= 1
+        }
+        at
+    }
+}
+
+fn newTagRuns() own tagRuns { own tagRuns { lists = newArena<tagRunList>() } }
+
+fn runAt(runs arena<tagRun>, index u64) tagRun {
+    readArena<tagRun, tagRun>(runs, index, fn(run tagRun) tagRun { run })
+}
+
+/// The place of the first run that ends at offset or after it.
+fn runsReaching(runs arena<tagRun>, offset i32) u64 {
+    var low u64 = 0
+    var high = runs.len()
+    while low < high {
+        const middle = low + (high - low) / 2
+        if runAt(runs, middle).end < offset {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    low
+}
+
+/// Puts one run at a place, before the ones already there.
+fn runsInsert(&runs arena<tagRun>, at u64, run tagRun) void {
+    var index = runs.add(run)
+    while index > at {
+        const before = runAt(runs, index - 1)
+        setArenaValue<tagRun>(&runs, index, before)
+        index -= 1
+    }
+    setArenaValue<tagRun>(&runs, at, run)
+}
+
+/// Takes away the runs [from, to).
+fn runsCut(&runs arena<tagRun>, from u64, to u64) void {
+    if from >= to return
+    var target = from
+    var source = to
+    while source < runs.len() {
+        const kept = runAt(runs, source)
+        setArenaValue<tagRun>(&runs, target, kept)
+        target += 1
+        source += 1
+    }
+    runs.truncate(target)
+}
+
+fn runsAdd(&runs arena<tagRun>, first i32, last i32) void {
+    const at = runsReaching(runs, first)
+    var merged = tagRun { start = first end = last }
+    var stop = at
+    while stop < runs.len() {
+        const run = runAt(runs, stop)
+        if run.start > last break
+        merged.start = smallerInt(merged.start, run.start)
+        merged.end = largerInt(merged.end, run.end)
+        stop += 1
+    }
+    if stop == at {
+        runsInsert(&runs, at, merged)
+        return
+    }
+    setArenaValue<tagRun>(&runs, at, merged)
+    runsCut(&runs, at + 1, stop)
+}
+
+fn runsRemove(&runs arena<tagRun>, first i32, last i32) void {
+    var at = runsReaching(runs, first + 1)
+    if at >= runs.len() return
+    const head = runAt(runs, at)
+    if head.start < first {
+        setArenaValue<tagRun>(&runs, at, tagRun { start = head.start end = first })
+        at += 1
+        if head.end > last {
+            runsInsert(&runs, at, tagRun { start = last end = head.end })
+            return
+        }
+    }
+    var stop = at
+    while stop < runs.len() {
+        const run = runAt(runs, stop)
+        if run.start >= last break
+        if run.end > last {
+            setArenaValue<tagRun>(&runs, stop, tagRun { start = last end = run.end })
+            break
+        }
+        stop += 1
+    }
+    runsCut(&runs, at, stop)
+}
+
+fn runsDeleted(&runs arena<tagRun>, first i32, last i32) void {
+    var source = runsReaching(runs, first)
+    var target = source
+    while source < runs.len() {
+        const run = runAt(runs, source)
+        source += 1
+        const start = collapseOffset(run.start, first, last)
+        const end = collapseOffset(run.end, first, last)
+        if end <= start continue
+        if target > 0 {
+            const before = runAt(runs, target - 1)
+            if before.end >= start {
+                setArenaValue<tagRun>(&runs, target - 1, tagRun { start = before.start end = largerInt(before.end, end) })
+                continue
+            }
+        }
+        setArenaValue<tagRun>(&runs, target, tagRun { start = start end = end })
+        target += 1
+    }
+    runs.truncate(target)
+}

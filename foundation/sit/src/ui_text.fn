@@ -944,12 +944,16 @@ fn textRemoveBlinkTimeout(&state UiState, slot u32) void {
     storeTextState(&state, slot, value)
 }
 
-/// blink_alpha.
+/// blink_alpha, in eighths: every new value draws the window again.
 fn textBlinkAlpha(phase f64) f64 {
     if phase < 0.25 return 1.0
-    if phase < 0.5 return 1.0 - 4.0 * (phase - 0.25)
+    if phase < 0.5 return 1.0 - blinkEighths(4.0 * (phase - 0.25))
     if phase < 0.75 return 0.0
-    4.0 * (phase - 0.75)
+    blinkEighths(4.0 * (phase - 0.75))
+}
+
+fn blinkEighths(value f64) f64 {
+    reals.Floor(value * 8.0) / 8.0
 }
 
 /// blink_cb.

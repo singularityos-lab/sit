@@ -1,0 +1,102 @@
+package sit
+
+fn marked(cells arena<bool>, tag u64, offset u64) bool {
+    readArena<bool, bool>(cells, tag * 80 + offset, fn(cell bool) bool { cell })
+}
+
+fn mark(&cells arena<bool>, tag u64, offset u64, value bool) void {
+    setArenaValue<bool>(&cells, tag * 80 + offset, value)
+}
+
+test "the runs of the tags match a map of every character" {
+    var seed u64 = 7
+    var round = 0
+    var runs = newTagRuns()
+    var cells = newArena<bool>()
+    while cells.len() < 240 {
+        discard cells.add(false)
+    }
+    while round < 3000 {
+        round += 1
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        const step = seed / 65536 % 5
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        const tag = seed / 65536 % 3
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        const first = seed / 65536 % 60
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        const last = first + seed / 65536 % 20
+        const from = i32.From(first) else { 0 }
+        const to = i32.From(last) else { 0 }
+        const name = u32.From(tag) else { 0 }
+        if step < 3 {
+            if step < 2 {
+                runs.add(name, from, to)
+            } else {
+                runs.remove(name, from, to)
+            }
+            var offset = first
+            while offset < last {
+                mark(&cells, tag, offset, step < 2)
+                offset += 1
+            }
+        }
+        if step == 3 {
+            runs.deleted(from, to)
+            var row u64 = 0
+            while row < 3 {
+                var offset = first
+                while offset < 80 {
+                    const source = offset + last - first
+                    const value = source < 80 && marked(cells, row, source)
+                    mark(&cells, row, offset, value)
+                    offset += 1
+                }
+                row += 1
+            }
+        }
+        var row u64 = 0
+        while row < 3 {
+            const checked = u32.From(row) else { 0 }
+            var offset u64 = 0
+            while offset < 80 {
+                const place = i32.From(offset) else { 0 }
+                expect(runs.has(checked, place) == marked(cells, row, offset))
+                const starts = marked(cells, row, offset) && (offset == 0 || !marked(cells, row, offset - 1))
+                expect(runs.startsAt(place, checked, false) == starts)
+                offset += 1
+            }
+            row += 1
+        }
+    }
+}
+
+test "toggles are found on both sides of an offset" {
+    var runs = newTagRuns()
+    runs.add(4, 10, 20)
+    runs.add(4, 30, 40)
+    runs.add(2, 15, 35)
+    expect(runs.nextToggle(0, 4, false) == 10)
+    expect(runs.nextToggle(10, 4, false) == 20)
+    expect(runs.nextToggle(10, 0, true) == 15)
+    expect(runs.nextToggle(40, 0, true) == -1)
+    expect(runs.previousToggle(40, 4, false) == 30)
+    expect(runs.previousToggle(30, 4, false) == 20)
+    expect(runs.previousToggle(30, 0, true) == 20)
+    expect(runs.previousToggle(10, 0, true) == -1)
+    const both = runs.tagsAt(17)
+    expect(both.len() == 2)
+}
+
+test "text grows a run only from strictly inside" {
+    var runs = newTagRuns()
+    runs.add(1, 10, 20)
+    runs.inserted(10, 5)
+    expect(!runs.has(1, 14) && runs.has(1, 15) && runs.has(1, 24) && !runs.has(1, 25))
+    runs.inserted(25, 5)
+    expect(!runs.has(1, 25))
+    runs.inserted(20, 5)
+    expect(runs.has(1, 29) && !runs.has(1, 30))
+    const part = runs.slice(20, 26)
+    expect(part.has(1, 0) && part.has(1, 5) && !part.has(1, 6))
+}
