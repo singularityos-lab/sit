@@ -1084,7 +1084,9 @@ fn drainWindowRequests(&records arena<own windowRecord>, &globals platformGlobal
             continue
         }
         if request.kind == windowRequestSetParent() {
-            sendParentRequest(&records, position, request.parent)
+            if !sendParentRequest(&records, position, request.parent) {
+                ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
+            }
             continue
         }
         if request.kind == windowRequestImportParent() {

@@ -40,23 +40,22 @@ fn queueTransientParent(window WidgetId, parent WidgetId) void {
     })
 }
 
-/// The set_parent request of a window record: the parent's toplevel when it has one, else none.
-fn sendParentRequest(&records arena<own windowRecord>, position u64, parent u32) void {
+/// The set_parent request of a window record: the parent's toplevel when it has one, else none. False
+/// while the parent has shown no frame yet: the compositor takes a parent that is not mapped for none.
+fn sendParentRequest(&records arena<own windowRecord>, position u64, parent u32) bool {
     var parentToplevel Option<xdgToplevel> = .None
     if parent != noWidget() {
-        match recordIndexOfSlot(&records, parent) {
-            None: {}
-            Some(found): {
-                const parentRecord = records.take(found) else { return }
-                parentToplevel = .Some(parentRecord.toplevel)
-                records.restore(found, $parentRecord)
-            }
-        }
-        if parentToplevel.IsNone() return
+        const found = recordIndexOfSlot(&records, parent) else { return true }
+        const parentRecord = records.take(found) else { return true }
+        const shown = parentRecord.sequence > 1 || (parentRecord.sequence == 1 && parentRecord.renderReady)
+        parentToplevel = .Some(parentRecord.toplevel)
+        records.restore(found, $parentRecord)
+        if !shown return false
     }
-    const record = records.take(position) else { return }
+    const record = records.take(position) else { return true }
     record.toplevel.SetParent(parentToplevel)
     records.restore(position, $record)
+    true
 }
 
 /// gtk_window_transient_parent_realized.
