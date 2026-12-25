@@ -55,6 +55,8 @@ struct snapshotScene {
     raster [4]f64
     /// How often a node of this scene has named a texture by its place in textures.
     textureUses u64 = 0
+    /// The window the scene belongs to.
+    window u32 = 0
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
@@ -63,6 +65,7 @@ fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
 
 /// Snapshots a toplevel and everything under it into nodes, in window coordinates.
 fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
+    scene.window = slot
     snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
     filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
     state.atlas.moving = state.unsettled.len() > 0

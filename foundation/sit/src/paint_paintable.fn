@@ -230,6 +230,7 @@ struct paintState {
     rawCanvases own arena<own rawTextureCanvas>
     canvasPlaces own arena<u64>
     canvasUses own arena<canvasUse>
+    drawnTextures own arena<drawnTexture>
     urlImages own arena<urlImage>
     widgetSources own arena<widgetSource>
 }
@@ -255,6 +256,7 @@ fn newPaintState() own paintState {
         urlImages = newArena<urlImage>()
         canvasPlaces = newArena<u64>()
         canvasUses = newArena<canvasUse>()
+        drawnTextures = newArena<drawnTexture>()
         widgetSources = newArena<widgetSource>()
     }
 }

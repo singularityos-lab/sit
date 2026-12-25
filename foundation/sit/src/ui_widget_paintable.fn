@@ -47,10 +47,11 @@ fn captureWidgetImage(&state UiState, slot u32, bounds [4]f64) own capturedImage
 /// The render nodes drawn into scene, kept with the canvases they sample so they draw again
 /// anywhere.
 fn capturedImageOf(&state UiState, $nodes own arena<GpuNode>, $scene snapshotScene) own capturedImage {
-    const snapshotScene { groups stops textures bounds scale raster textureUses } = scene
+    const snapshotScene { groups stops textures bounds scale raster textureUses window } = scene
     discard bounds
     discard raster
     discard textureUses
+    discard window
     var textureKeys = textures
     var canvases = newArena<own textureCanvas>()
     var keys = newArena<u64>()

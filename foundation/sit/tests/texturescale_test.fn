@@ -1,0 +1,85 @@
+package sit
+
+/// A picture of invented pixels.
+fn scaleSource(width i32, height i32) own texturePixels {
+    var pixels = newTexturePixels(width, height)
+    var state u32 = 17
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            state = (state * 73 + 41) % 65521
+            const level = byteOf(state % 256)
+            setTexturePixel(&pixels, x, y, [level, byteOf((state / 7) % 256), byteOf((state / 31) % 256), 255])
+            x += 1
+        }
+        y += 1
+    }
+    pixels
+}
+
+/// A number made of every byte of a picture in order.
+fn scaleDigest(&pixels texturePixels) u64 {
+    var digest u64 = 7
+    var y i32 = 0
+    while y < pixels.height {
+        var x i32 = 0
+        while x < pixels.width {
+            for level in texturePixelAt(&pixels, x, y) {
+                digest = (digest * 131 + u64.From(level) + 1) % 281474976710597
+            }
+            x += 1
+        }
+        y += 1
+    }
+    digest
+}
+
+fn scaledDigest(source [2]i32, bounds [4]f64, origin [2]i32, size [2]i32) u64 {
+    var from = scaleSource(source[0], source[1])
+    var to = rasterTextureNode(&from, bounds, origin, size)
+    scaleDigest(&to)
+}
+
+test "a picture keeps its pixels when it is made smaller or larger" {
+    expect(scaledDigest([64, 48], [3.25, 5.5, 20.0, 15.0], [3, 5], [21, 16]) == 109116424760240)
+    expect(scaledDigest([256, 256], [10.0, 7.3, 31.7, 31.7], [10, 7], [32, 32]) == 95573068507544)
+    expect(scaledDigest([40, 40], [-4.5, -3.0, 63.0, 59.0], [0, 0], [50, 40]) == 140629769462652)
+    expect(scaledDigest([17, 90], [2.0, 2.0, 90.0, 11.0], [1, 1], [92, 13]) == 121861763991632)
+}
+
+/// Draws a picture at a place in one frame of window 7 and tells how many canvases there are.
+fn movedPicture(&state UiState, id PaintableId, pixels u64, x f64, y f64) u64 {
+    var nodes = newArena<GpuNode>()
+    var scene = newSnapshotScene(200, 200, 1.0)
+    scene.window = 7
+    drawTexture(&state, pixels, id, &nodes, &scene, .Unclipped, [x, y, 20.0, 20.0], 1)
+    expect(nodes.len() == 1)
+    discard frameTextureTables(&state, 7, false, &scene)
+    state.paint.canvases.len()
+}
+
+fn canvasKeyAt(&state UiState, index u64) u64 {
+    const found = state.paint.canvases.take(index) else { return 0 }
+    const key = found.key
+    state.paint.canvases.restore(index, $found)
+    key
+}
+
+test "a picture on its way keeps one canvas and comes to rest on its own" {
+    ui.Edit(fn(&state UiState) void {
+        const id = createTexture(&state, scaleSource(64, 64), false)
+        const pixels = state.paint.pixels.len() - 1
+        const rest = movedPicture(&state, id, pixels, 10.0, 10.3)
+        const start = canvasKeyAt(&state, rest - 1)
+        expect(movedPicture(&state, id, pixels, 10.0, 30.3) == rest)
+        expect(canvasKeyAt(&state, rest - 1) == start)
+        const moving = movedPicture(&state, id, pixels, 10.0, 30.7)
+        const moved = canvasKeyAt(&state, moving - 1)
+        expect(moved != start)
+        expect(movedPicture(&state, id, pixels, 10.0, 31.1) == moving)
+        expect(canvasKeyAt(&state, moving - 1) == moved)
+        const still = movedPicture(&state, id, pixels, 10.0, 31.1)
+        expect(canvasKeyAt(&state, still - 1) != moved)
+    })
+}
