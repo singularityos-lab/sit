@@ -563,7 +563,11 @@ fn scaleAllocateMarks(&state UiState, marks u32, x i32, y i32, width i32, height
             orientation = .Horizontal
         }
         const markSize = measureWidget(&state, widget, orientation, -1).minimum
-        scaleStoreStopPosition(&state, value.lists, at, stop)
+        var shift = 0
+        if horizontal {
+            shift = scaleLabelShift(stop - markSize / 2, markSize, width)
+        }
+        scaleStoreStopPosition(&state, value.lists, at, stop, shift)
         if horizontal {
             allocateWidget(&state, widget, x, y, stop - markSize / 2, 0, markSize, height, baseline)
         } else {
@@ -572,10 +576,20 @@ fn scaleAllocateMarks(&state UiState, marks u32, x i32, y i32, width i32, height
     }
 }
 
-fn scaleStoreStopPosition(&state UiState, listsIndex u32, at u64, stop i32) void {
+/// How far the label of a mark moves from the centre of its value to stay between the ends of the scale.
+fn scaleLabelShift(start i32, size i32, width i32) i32 {
+    if start < 0 return -start
+    if start + size > width return largerInt(width - size - start, -start)
+    0
+}
+
+fn scaleStoreStopPosition(&state UiState, listsIndex u32, at u64, stop i32, shift i32) void {
     var lists = takeRangeLists(&state, listsIndex)
     if at < lists.scaleMarks.len() {
-        editArena<scaleMark, void>(&lists.scaleMarks, at, fn(&mark scaleMark) void capture(stop) { mark.stopPosition = stop })
+        editArena<scaleMark, void>(&lists.scaleMarks, at, fn(&mark scaleMark) void capture(stop, shift) {
+            mark.stopPosition = stop
+            mark.labelShift = shift
+        })
     }
     restoreRangeLists(&state, listsIndex, $lists)
 }
@@ -586,10 +600,11 @@ struct markParts {
     top bool
     indicator u32
     label u32
+    shift i32
 }
 
 fn markPartsOf(&state UiState, mark u32) markParts {
-    var parts = markParts { found = false top = true indicator = noWidget() label = noWidget() }
+    var parts = markParts { found = false top = true indicator = noWidget() label = noWidget() shift = 0 }
     const marks = widgetLink(&state, mark, 0)
     if marks == noWidget() return parts
     const scale = widgetLink(&state, marks, 0)
@@ -600,7 +615,7 @@ fn markPartsOf(&state UiState, mark u32) markParts {
     var index u64 = 0
     while index < lists.scaleMarks.len() {
         const item = visitArena<scaleMark, markParts>(&lists.scaleMarks, index, fn(entry scaleMark) markParts capture(mark) {
-            markParts { found = entry.widget == mark top = positionIsTop(entry.position) indicator = entry.indicatorWidget label = entry.labelWidget }
+            markParts { found = entry.widget == mark top = positionIsTop(entry.position) indicator = entry.indicatorWidget label = entry.labelWidget shift = entry.labelShift }
         })
         index += 1
         if item.found {
@@ -660,6 +675,7 @@ fn scaleAllocateMark(&state UiState, mark u32, x i32, y i32, width i32, height i
     var labelWidth = width
     var labelHeight = height
     if horizontal {
+        labelX = parts.shift
         labelHeight = height - indicatorHeight
         if !parts.top {
             labelY = indicatorY + indicatorHeight
@@ -1064,6 +1080,7 @@ fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option
                 discard rebuilt.add(scaleMark {
                     value = markValue
                     stopPosition = 0
+                    labelShift = 0
                     position = side
                     markup = text.Copy(markupText)
                     labelWidget = label
