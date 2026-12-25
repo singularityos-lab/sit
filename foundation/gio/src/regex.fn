@@ -106,6 +106,8 @@ struct regexProgram {
     lookStarts collections.Vec<i32>
     lookLengths collections.Vec<i32>
     lookMemo collections.Vec<bool>
+    filtered bool
+    firstBytes [4]u64
     flags i32
     pendingLooks collections.Vec<i32>
 }
@@ -369,6 +371,8 @@ fn regexNewProgram(pattern String) regexProgram {
         lookStarts = collections.NewVec<i32>()
         lookLengths = collections.NewVec<i32>()
         lookMemo = collections.NewVec<bool>()
+        filtered = false
+        firstBytes = [0, 0, 0, 0]
         flags = 0
         pendingLooks = collections.NewVec<i32>()
     }

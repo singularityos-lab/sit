@@ -537,6 +537,12 @@ fn regexSearch(p regexProgram, value String, from u64) Option<regexMatchResult> 
     const valueLen = text.ByteLen(value)
     var start = from
     while start <= valueLen {
+        if p.filtered {
+            while start < valueLen && !regexMayStart(p, value, start) {
+                start += 1
+            }
+            if start >= valueLen break
+        }
         const found = regexMatchAt(p, value, start, from)
         match found {
             Some(result): { return .Some(result) }

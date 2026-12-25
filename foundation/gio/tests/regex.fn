@@ -413,3 +413,27 @@ test "GRegex GLib and PCRE2 semantics" {
     }
     expect(whole.IsMatch("aaa"))
 }
+
+fn firstMatch(pattern String, subject String) i32 {
+    var regex = match CompileRegex(pattern) {
+        Ok(found): found
+        Err(_): panic("the pattern does not compile")
+    }
+    const hit = regex.MatchAt(NewRegexSubject(subject), 0) else { return -1 }
+    hit.Start()
+}
+
+test "a search finds the first match past the characters that begin none" {
+    expect(firstMatch("\\b(if|else)\\b", "elf iffy if") == 9)
+    expect(firstMatch("x?\"", "ab x\"") == 3)
+    expect(firstMatch("(?i)STRASSE|k", "die straKe") == 8)
+    expect(firstMatch("(?i)k", "èK") == 2)
+    expect(firstMatch("[^a-z]", "abcè") == 3)
+    expect(firstMatch("è", "caffè") == 4)
+    expect(firstMatch("(?<=a)b", "bb ab") == 4)
+    expect(firstMatch("a*", "bbb") == 0)
+    expect(firstMatch("$", "abc") == 3)
+    expect(firstMatch("(?:|z)y", "xxzy") == 2)
+    expect(firstMatch("\\R", "ab\r\nc") == 2)
+    expect(firstMatch("q", "abc") == -1)
+}

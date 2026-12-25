@@ -1,0 +1,115 @@
+package sit.gio
+
+import sinty.collections
+
+/// The bytes a match can begin with, one bit each.
+struct regexFirst {
+    any bool
+    bytes [4]u64
+
+    fn add(&self, byte u32) void {
+        const value = u64.From(byte)
+        const word = usize.From(value / 64 % 4)
+        const bit u64 = 1 << (value % 64)
+        self.bytes[word] = self.bytes[word] | bit
+    }
+
+    /// The bytes that begin a character out of ASCII.
+    fn addWide(&self) void {
+        self.bytes[2] = 18446744073709551615
+        self.bytes[3] = 18446744073709551615
+    }
+
+    fn addChar(&self, codepoint u32, caseless bool) void {
+        if codepoint >= 128 {
+            self.addWide()
+            if !caseless return
+        }
+        if !caseless {
+            self.add(codepoint)
+            return
+        }
+        self.addWide()
+        var other u32 = 0
+        while other < 128 {
+            if regexCaseEqual(other, codepoint, true) {
+                self.add(other)
+            }
+            other += 1
+        }
+    }
+}
+
+/// Finds the bytes a match can begin with, so a search passes over the others.
+fn regexFindFirst(&p regexProgram) void {
+    var first = regexFirst { any = false bytes = [0, 0, 0, 0] }
+    var pending = collections.NewVec<i32>()
+    var seen = collections.NewVec<bool>()
+    while seen.Len() < p.instructions.Len() {
+        seen.Push(false)
+    }
+    pending.Push(0)
+    while pending.Len() > 0 && !first.any {
+        const taken = pending.Pop() else { break }
+        if taken < 0 || taken >= seen.Len() {
+            first.any = true
+            break
+        }
+        var known = false
+        seen.Visit(taken, fn(item bool) void capture(&known) { known = item })
+        if known continue
+        seen.Put(taken, true)
+        const inst = regexInstAt(p.instructions, taken)
+        match inst.Op {
+            RiChar: { first.addChar(regexI32ToU32(inst.A), (inst.Flags & 1) != 0) }
+            RiClass: {
+                first.addWide()
+                var codepoint u32 = 0
+                while codepoint < 128 {
+                    if regexClassMatches(p, inst.A, inst.B, inst.Flag, inst.Flags, codepoint) {
+                        first.add(codepoint)
+                    }
+                    codepoint += 1
+                }
+            }
+            RiNewlineSeq: {
+                first.addWide()
+                first.add(10)
+                first.add(11)
+                first.add(12)
+                first.add(13)
+            }
+            RiSplit: {
+                pending.Push(inst.A)
+                pending.Push(inst.B)
+            }
+            RiJump: { pending.Push(inst.A) }
+            RiRepeatTail: {
+                pending.Push(inst.B)
+                pending.Push(inst.C)
+            }
+            RiSave: { pending.Push(taken + 1) }
+            RiMark: { pending.Push(taken + 1) }
+            RiKeep: { pending.Push(taken + 1) }
+            RiAnchor: { pending.Push(taken + 1) }
+            RiLook: { pending.Push(taken + 1) }
+            RiAtomicBegin: { pending.Push(taken + 1) }
+            RiAtomicEnd: { pending.Push(taken + 1) }
+            RiDot: { first.any = true }
+            RiNotNewline: { first.any = true }
+            RiBackref: { first.any = true }
+            RiCall: { first.any = true }
+            RiMatch: { first.any = true }
+            RiSubEnd: { first.any = true }
+        }
+    }
+    p.filtered = !first.any
+    p.firstBytes = first.bytes
+}
+
+/// Whether a match can begin with the byte at `at`.
+fn regexMayStart(p regexProgram, value String, at u64) bool {
+    const byte = u64.From(regexByte(value, at))
+    const word = usize.From(byte / 64 % 4)
+    ((p.firstBytes[word] >> (byte % 64)) & 1) == 1
+}
