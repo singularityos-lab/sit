@@ -47,7 +47,7 @@ fn sendParentRequest(&records arena<own windowRecord>, position u64, parent u32)
     if parent != noWidget() {
         const found = recordIndexOfSlot(&records, parent) else { return true }
         const parentRecord = records.take(found) else { return true }
-        const shown = parentRecord.sequence > 1 || (parentRecord.sequence == 1 && parentRecord.renderReady)
+        const shown = parentRecord.onScreen
         parentToplevel = .Some(parentRecord.toplevel)
         records.restore(found, $parentRecord)
         if !shown return false

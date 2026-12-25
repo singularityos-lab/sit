@@ -91,6 +91,8 @@ struct windowRecord {
     renderReady bool
     // A frame is on its way: the next one waits for its frame callback.
     presenting bool
+    // The compositor drew a frame of the window: other windows can name it as their parent.
+    onScreen bool
     dirty bool
     sentAtlas u32
     sequence u64
@@ -576,6 +578,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
                     height = 0
                     renderReady = false
                     presenting = false
+                    onScreen = false
                     dirty = true
                     sentAtlas = 0
                     sequence = 0
@@ -648,6 +651,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         height = 0
         renderReady = false
         presenting = false
+        onScreen = false
         dirty = true
         sentAtlas = 0
         sequence = 0
@@ -2253,7 +2257,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
         }
         const expectsPresentation = frame.presentationTag != 0
         const atlasVersion = frame.AtlasVersion
-        const windowRecord { slot generation key gate surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+        const windowRecord { slot generation key gate surface shell toplevel configured width height renderReady presenting onScreen dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
         discard renderReady
         discard presenting
         discard dirty
@@ -2279,6 +2283,7 @@ task serviceLoopDisplay($pending loopDisplay, $identifier String, applicationRea
             height = height
             renderReady = false
             presenting = true
+            onScreen = onScreen
             dirty = false
             sentAtlas = atlasVersion
             sequence = sequence + 1
@@ -3183,6 +3188,7 @@ fn loopOnWlCallbackDone(&records arena<own windowRecord>, &buttonMask u32, &keyb
         const taken = records.take(index) else { return }
         var record = taken
         record.presenting = false
+        record.onScreen = true
         records.restore(index, $record)
         return
     }
@@ -3678,7 +3684,7 @@ fn closeWindowRecord($record own windowRecord) void {
 }
 
 fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
-    const windowRecord { slot generation key gate surface shell toplevel configured width height renderReady presenting dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
+    const windowRecord { slot generation key gate surface shell toplevel configured width height renderReady presenting onScreen dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
     closeSurfaceGate(vulkanSharedAddress(), gate)
     forgetWaylandTouchSurface(nativeDisplayHandle(WidgetId { Slot = slot Generation = generation }), surface.raw)
     discard bounds
@@ -3696,6 +3702,7 @@ fn retireWindowRecord($record own windowRecord, retainSurface bool) void {
     discard height
     discard renderReady
     discard presenting
+    discard onScreen
     discard dirty
     discard sentAtlas
     discard sequence
