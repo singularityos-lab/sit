@@ -3,7 +3,7 @@ package sit.gio
 /// g_settings_sync: flushes every pending write of the backend.
 fn SettingsSync() void {
     hub.Edit(fn(&state settingsHub) void {
-        const lock = lockSettings()
+        const lock = lockSettings(state.backend)
         state.backend.refresh()
         discard state.backend.flush()
         unlockSettings(lock)

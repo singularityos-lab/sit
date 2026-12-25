@@ -292,11 +292,12 @@ struct Settings {
             var written = texts.NewList()
             const ordered = keys.Sorted()
             if ordered.Len() == 0 return texts.NewList()
-            const lock = lockSettings()
+            const lock = lockSettings(state.backend)
             state.backend.refresh()
             var index = 0
             while index < ordered.Len() {
                 const path = base + ordered.At(index)
+                state.backend.describe(path, kindOf(&state, handle, ordered.At(index)))
                 discard state.backend.storeText(path, values.At(keys.Find(ordered.At(index))))
                 written.Append(text.Copy(path))
                 index += 1
@@ -654,6 +655,16 @@ fn NewSettingsFromDirectory(schemaId String, directory String) Option<Settings> 
     .Some(Settings { handle = handle })
 }
 
+/// The type of the value of a key of a settings object.
+fn kindOf(&state settingsHub, handle u64, key String) String {
+    var kind = ""
+    discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(key, &kind) {
+        const found = record.schema.GetKey(key) else { return }
+        kind = found.GetValueType()
+    })
+    kind
+}
+
 /// Writes printed (empty to reset) at path, or holds it back for a delay-mode object.
 fn writeKey(handle u64, key String, path String, printed String) bool {
     const outcome = hub.Edit(fn(&state settingsHub) u32 capture(handle, key, path, printed) {
@@ -671,8 +682,9 @@ fn writeKey(handle u64, key String, path String, printed String) bool {
                 record.pendingValues.Append(text.Copy(printed))
             })
         if held return 1
-        const lock = lockSettings()
+        const lock = lockSettings(state.backend)
         state.backend.refresh()
+        state.backend.describe(path, kindOf(&state, handle, key))
         const stored = state.backend.storeText(path, printed)
         if stored { discard state.backend.flush() }
         unlockSettings(lock)

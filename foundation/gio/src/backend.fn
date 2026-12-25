@@ -143,7 +143,8 @@ fn addReadable(&keys keyfile.KeyFile, source String) void {
 }
 
 /// Takes the lock that GLib takes beside the keyfile while it reads and writes it again, or -1.
-fn lockSettings() i32 {
+fn lockSettings(backend keyfileBackend) i32 {
+    if backend.dconf.active return -1
     makeDirectories(settingsDirectory())
     const held = linux.OpenFile(settingsFile() + ".lock", linux.ReadWriteFlag() | linux.CreateFlag(), 384) else { return -1 }
     match linux.LockDescriptor(held) {
@@ -181,6 +182,7 @@ fn readLocks() texts.List {
 /// GKeyfileSettingsBackend: the user's keyfile, the system defaults keyfile and the locked keys.
 struct keyfileBackend {
     loaded bool
+    dconf dconfStore
     user keyfile.KeyFile
     defaults keyfile.KeyFile
     locks texts.List
@@ -194,6 +196,14 @@ struct keyfileBackend {
     fn load(&self) void {
         if self.loaded return
         self.loaded = true
+        self.dconf = openDconfStore()
+        if self.dconf.active {
+            self.user = self.dconf.read()
+            self.defaults = self.dconf.defaults()
+            self.locks = self.dconf.locks()
+            self.watch = dconfWatch(self.dconf)
+            return
+        }
         discard self.reload()
         self.defaults = readKeyFile(joinPath(defaultsDirectory(), "defaults"))
         self.locks = readLocks()
@@ -216,6 +226,11 @@ struct keyfileBackend {
         .Some(found)
     }
 
+    /// Remembers the type of the value kept at path, which dconf stores beside it.
+    fn describe(&self, path String, kind String) void {
+        if self.dconf.active { discard self.dconf.types.Set(path, text.Copy(kind)) }
+    }
+
     /// keyfile_settings_backend_get_writable.
     fn writable(&self, path String) bool {
         self.load()
@@ -227,6 +242,7 @@ struct keyfileBackend {
     fn storeText(&self, path String, printed String) bool {
         if !self.writable(path) || self.refused return false
         const place = placeOf(path)
+        self.dconf.note(path, printed)
         if printed != "" {
             match self.user.Set(place.group, place.name, printed) {
                 Ok: { return true }
@@ -254,12 +270,14 @@ struct keyfileBackend {
     /// announces those keys.
     fn refresh(&self) void {
         self.load()
+        if self.dconf.active return
         self.late = self.reload()
     }
 
     /// keyfile_to_file: the whole keyfile replaced atomically, unless the file already holds it. A damaged keyfile is kept
     /// beside the new one, and one that the disk or its permissions refuse is never written.
     fn flush(&self) bool {
+        if self.dconf.active return self.dconf.flush()
         if self.refused return false
         if self.damaged {
             const aside = settingsFile() + ".damaged"
@@ -288,6 +306,13 @@ struct keyfileBackend {
     /// values stay as they were; what a damaged file still holds is added to them.
     fn reload(&self) texts.List {
         var changed = replace self.late with texts.NewList()
+        if self.dconf.active {
+            const stored = self.dconf.read()
+            collectDifferences(&changed, self.user, stored)
+            collectDifferences(&changed, stored, self.user)
+            self.user = stored
+            return changed
+        }
         const looked = settingsText() else {
             if !self.refused { discard io.WriteStderrText("sit: the settings file cannot be read, so it is left as it is\n") }
             self.refused = true
@@ -373,6 +398,7 @@ fn makeDirectories(path String) void {
 fn newKeyfileBackend() own keyfileBackend {
     own keyfileBackend {
         loaded = false
+        dconf = newDconfStore()
         user = keyfile.New()
         defaults = keyfile.New()
         locks = texts.NewList()

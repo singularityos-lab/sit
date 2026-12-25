@@ -425,6 +425,8 @@ switch {
                 border-color var(--motion-duration-small) var(--motion-curve-standard);
 }
 switch:checked { background-color: @accent_color; border-color: @accent_color; }
+switch > image { margin: 0; color: @text_color; }
+switch:checked > image { color: @accent_fg; }
 switch slider {
     background-color: @text_color;
     border-radius: 9999px;
@@ -6238,7 +6240,6 @@ button.disk-card.selected {
 .singularity combobox:focus:focus-visible,
 .singularity dropdown:focus:focus-visible,
 .singularity modelbutton:focus:focus-visible,
-.singularity listbox > row:focus:focus-visible,
 .singularity gridview > child:focus:focus-visible,
 .singularity columnview row:focus:focus-visible,
 .singularity flowbox > flowboxchild:focus:focus-visible {
@@ -6248,6 +6249,14 @@ button.disk-card.selected {
 
 /* The cells of the grid clip their contents. */
 .singularity .app-grid flowboxchild:focus:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Rows touch each other and are clipped by the card around them. */
+.singularity list > row:focus:focus-visible,
+.singularity listview > row:focus:focus-visible,
+.singularity row.expander row.header:focus:focus-visible {
+    outline: 2px solid @accent_color;
     outline-offset: -2px;
 }
 

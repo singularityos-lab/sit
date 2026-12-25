@@ -1,0 +1,203 @@
+package sit.gio
+
+import dbus
+import dirwatch
+import gvariant
+import gvdb
+import keyfile
+import std.text
+import sinty.collections
+import texts
+
+/// The profile dconf reads the settings through: the database of the user and those of the system, first wins.
+struct dconfProfile {
+    user String
+    system texts.List
+}
+
+fn dconfDirectory() String {
+    joinPath(userConfigDirectory(), "dconf")
+}
+
+/// Whether the settings live in dconf: what GSETTINGS_BACKEND says, or else whether its service is installed.
+fn dconfChosen() bool {
+    const asked = Getenv("GSETTINGS_BACKEND")
+    if asked != "" return asked == "dconf"
+    const directories = systemDataDirectories()
+    var index = 0
+    while index < directories.Len() {
+        if FileTest(joinPath(directories.At(index), "dbus-1/services/ca.desrt.dconf.service"), FileTestExists()) {
+            return dbus.SessionBusPath().IsSome()
+        }
+        index += 1
+    }
+    false
+}
+
+/// The profile of the session, as dconf_engine_profile_open finds it.
+fn readDconfProfile() dconfProfile {
+    var profile = dconfProfile { user = "" system = texts.NewList() }
+    var name = Getenv("DCONF_PROFILE")
+    if name == "" { name = "user" }
+    const path = if text.StartsWith(name, "/") { name } else { "/etc/dconf/profile/" + name }
+    const source = ReadTextFile(path, 1048576) else {
+        profile.user = "user"
+        return profile
+    }
+    const lines = texts.Lines(source)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.Trim(texts.Cut(lines.At(index), "#").Before)
+        index += 1
+        if text.StartsWith(line, "user-db:") && profile.user == "" {
+            profile.user = texts.Slice(line, 8, text.ByteLen(line))
+        }
+        if text.StartsWith(line, "system-db:") {
+            profile.system.Append(texts.Slice(line, 10, text.ByteLen(line)))
+        }
+    }
+    if profile.user == "" { profile.user = "user" }
+    profile
+}
+
+/// Adds to keys the values of a dconf database that keys does not hold yet, printed as a keyfile holds them.
+fn addDconfKeys(&keys keyfile.KeyFile, path String) void {
+    const opened = gvdb.Open(path) else { return }
+    const root = opened.Root()
+    const names = opened.Names(root)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const place = placeOf(name)
+        if !place.valid || text.EndsWith(name, "/") || keys.HasKey(place.group, place.name) continue
+        const value = opened.Value(root, name) else { continue }
+        match keys.Set(place.group, place.name, gvariant.Print(value, false)) {
+            Ok: {}
+            Err(problem): { discard problem }
+        }
+    }
+}
+
+/// Adds to locks the keys a system database locks.
+fn addDconfLocks(&locks texts.List, path String) void {
+    const opened = gvdb.Open(path) else { return }
+    const table = opened.Table(opened.Root(), ".locks") else { return }
+    const names = opened.Names(table)
+    var index = 0
+    while index < names.Len() {
+        if !locks.Contains(names.At(index)) { locks.Append(names.At(index)) }
+        index += 1
+    }
+}
+
+/// The store of the settings on a system that keeps them in dconf.
+struct dconfStore {
+    active bool
+    user String
+    system texts.List
+    /// The paths written since the last flush, and what each now holds, empty for a reset.
+    paths texts.List
+    values texts.List
+    /// The type of the value of every path written so far.
+    types collections.Map<String>
+
+    fn file(self) String { joinPath(dconfDirectory(), self.user) }
+
+    fn read(self) keyfile.KeyFile {
+        var keys = keyfile.New()
+        addDconfKeys(&keys, self.file())
+        keys
+    }
+
+    fn defaults(self) keyfile.KeyFile {
+        var keys = keyfile.New()
+        var index = 0
+        while index < self.system.Len() {
+            addDconfKeys(&keys, "/etc/dconf/db/" + self.system.At(index))
+            index += 1
+        }
+        keys
+    }
+
+    fn locks(self) texts.List {
+        var locks = texts.NewList()
+        var index = 0
+        while index < self.system.Len() {
+            addDconfLocks(&locks, "/etc/dconf/db/" + self.system.At(index))
+            index += 1
+        }
+        locks
+    }
+
+    fn note(&self, path String, printed String) void {
+        if !self.active return
+        const at = self.paths.Find(path)
+        if at >= 0 {
+            self.values.Set(at, text.Copy(printed))
+            return
+        }
+        self.paths.Append(text.Copy(path))
+        self.values.Append(text.Copy(printed))
+    }
+
+    /// The writes since the last flush as the a{smv} the service takes, and forgets them.
+    fn changes(&self) gvariant.Variant {
+        const paths = replace self.paths with texts.NewList()
+        const values = replace self.values with texts.NewList()
+        var entries = gvariant.NewArray()
+        var index = 0
+        while index < paths.Len() {
+            const path = paths.At(index)
+            const printed = values.At(index)
+            index += 1
+            if printed == "" {
+                entries.Add(gvariant.Entry(gvariant.String(path), gvariant.Nothing("v")))
+                continue
+            }
+            var kind = ""
+            discard self.types.Visit(path, fn(found String) void capture(&kind) { kind = text.Copy(found) })
+            const value = gvariant.Parse(kind, printed) else { continue }
+            entries.Add(gvariant.Entry(gvariant.String(path), gvariant.Just(gvariant.Wrap(value))))
+        }
+        entries.Array("{smv}")
+    }
+
+    /// Hands the writes to the dconf service and waits until it stored them.
+    fn flush(&self) bool {
+        if self.paths.Len() == 0 return true
+        const blob = self.changes().Bytes()
+        const carried = gvariant.FromBytes("ay", blob) else { return false }
+        var arguments = gvariant.NewTuple()
+        arguments.Add(carried)
+        const call = dbus.NewMethodCall("ca.desrt.dconf", "/ca/desrt/dconf/Writer/" + self.user, "ca.desrt.dconf.Writer", "Change")
+        const connection = connectSessionBus() else { return false }
+        const outcome = callMessageSync($connection, messageWithArguments($call, arguments.Tuple()))
+        outcome.replied && !outcome.failed
+    }
+}
+
+fn newDconfStore() dconfStore {
+    dconfStore {
+        active = false
+        user = "user"
+        system = texts.NewList()
+        paths = texts.NewList()
+        values = texts.NewList()
+        types = collections.NewMap<String>()
+    }
+}
+
+fn openDconfStore() dconfStore {
+    var store = newDconfStore()
+    if !dconfChosen() return store
+    const profile = readDconfProfile()
+    store.active = true
+    store.user = text.Copy(profile.user)
+    store.system = profile.system.Copy()
+    store
+}
+
+fn dconfWatch(store dconfStore) own dirwatch.Watch {
+    dirwatch.Files(dconfDirectory(), store.user)
+}
