@@ -796,12 +796,12 @@ struct MarkupParseContext<T> {
     fn stepAfterAttributeName(&self) void {
         self.skipSpaces()
         if self.atEnd() return
-        if !self.nameValidate(self.partial) return
-        if !self.addAttribute(self.partial) {
+        const name = self.takePartial()
+        if !self.nameValidate(name) return
+        if !self.addAttribute(name) {
             self.setErrorLiteral(MarkupErrorParse(), markupFormat1(glibGettext("Too many attributes in element “%s”"), self.currentElement()))
             return
         }
-        discard self.takePartial()
         if self.currentByte() == 61 {
             discard self.advanceChar()
             self.state = mAfterAttributeEqualsSign()
@@ -862,12 +862,14 @@ struct MarkupParseContext<T> {
         self.addToPartial(self.start, self.iter)
         if self.atEnd() return
         var isAscii = false
-        if self.unescapePartial(&isAscii) && (isAscii || self.textValidate(self.partial)) {
+        if self.unescapePartial(&isAscii) {
             const value = self.takePartial()
-            const last = self.attrValues.Len() - 1
-            if last >= 0 { self.attrValues.Put(last, $value) }
-            discard self.advanceChar()
-            self.state = mBetweenAttributes()
+            if isAscii || self.textValidate(value) {
+                const last = self.attrValues.Len() - 1
+                if last >= 0 { self.attrValues.Put(last, $value) }
+                discard self.advanceChar()
+                self.state = mBetweenAttributes()
+            }
         }
         self.truncatePartial()
     }
@@ -880,14 +882,17 @@ struct MarkupParseContext<T> {
         self.addToPartial(self.start, self.iter)
         if self.atEnd() return
         var isAscii = false
-        if self.unescapePartial(&isAscii) && (isAscii || self.textValidate(self.partial)) {
-            match self.callText(self.partial) {
-                Ok: {
-                    discard self.advanceChar()
-                    self.state = mAfterOpenAngle()
-                    self.start = self.iter
+        if self.unescapePartial(&isAscii) {
+            const value = replace self.partial with ""
+            if isAscii || self.textValidate(value) {
+                match self.callText(value) {
+                    Ok: {
+                        discard self.advanceChar()
+                        self.state = mAfterOpenAngle()
+                        self.start = self.iter
+                    }
+                    Err(problem): self.propagate(problem)
                 }
-                Err(problem): self.propagate(problem)
             }
         }
         self.truncatePartial()
