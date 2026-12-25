@@ -12,15 +12,21 @@ Singularity desktop and its applications.
 Parts of SIT are written in Foundation. The Foundation packages live in
 `foundation/` and are published in the Foundation registry:
 
-  - `sit`, `sit.display` and `sit.render`: bindings for the toolkit, the
-    display layer and the render layer;
-  - `sit.glib`, `sit.gobject`, `sit.gio`, `sit.pango` and `sit.cairo`:
-    bindings for the libraries `libsit-1` builds on;
+  - `sit` and `sit.gio` 1.0: the toolkit written in Foundation, without
+    GObject and rendered with Vulkan, and its files, settings, D-Bus and main
+    loop. Foundation applications use these;
   - `sit.layout` and `sit.input`: layout and input code compiled into
-    `libsit-1`.
+    `libsit-1` too;
+  - `sit.peas`: plugin loading.
 
-The `foundation-sit` branch holds the next SIT: written in Foundation,
-without GObject, rendered with Vulkan.
+The earlier bindings over `libsit-1` (`sit` 0.1, `sit.display`, `sit.render`,
+`sit.glib`, `sit.gobject`, `sit.pango` and `sit.cairo`) stay in the registry.
+
+An application declares the packages it uses in `foundation.package`:
+
+```text
+dependency sit ^1.0.0 registry foundation
+```
 
 Building and installing
 -----------------------
