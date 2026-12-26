@@ -1778,6 +1778,7 @@ fn renderSvgBox(source String, width i32, height i32, box [4]f64, symbolic bool,
     const parsed = parseXml(source) else { return .None }
     var document = parsed
     if document.Name(0) != "svg" return .None
+    applySvgSheets(&document)
     var ids = collectSvgIds(&document)
     var viewBox = [0.0, 0.0, attributeNumber(&document, 0, "width", box[2]), attributeNumber(&document, 0, "height", box[3])]
     match document.Attribute(0, "viewBox") {

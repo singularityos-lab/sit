@@ -1587,17 +1587,36 @@ fn iterateSources(block bool) bool {
     if dispatchTimeouts() return true
     const input = borrowUiPostReceiver() else { return waitForTimeouts(block) }
     joinDeferredTasks()
-    var wait u64 = 0
-    if block { wait = headlessWait() }
-    const receiving = spawn receiveHeadlessPost($input, wait)
-    const received = $receiving.wait()
-    const headlessPost { input as restored post } = received
+    const received = pollHeadlessPost($input) if !block else waitHeadlessPost($input)
+    const headlessPost { input as restored post watched } = received
     restoreUiPostReceiver($restored)
-    const arrived = post else { return dispatchTimeouts() }
+    if watched || !block { gio.ContextDispatch() }
+    const arrived = post else {
+        const due = dispatchTimeouts()
+        return watched || due
+    }
     runUiPost(arrived)
     joinDeferredTasks()
     discard dispatchTimeouts()
     true
+}
+
+fn pollHeadlessPost($input Receiver<uiPost>) headlessPost {
+    const receiving = spawn receiveHeadlessPost($input, 0)
+    $receiving.wait()
+}
+
+/// Waits for a post, a due timeout or the system context; the task that polls the context ends with the wait.
+fn waitHeadlessPost($input Receiver<uiPost>) headlessPost {
+    const stop = openLoopStop()
+    const Channel { sender receiver } = channel<i32>(1)
+    const watching = spawn watchHeadlessContext(currentSettingsWatchStep(), stop.fd, $sender)
+    const receiving = spawn receiveHeadlessWake($input, $receiver, headlessWait())
+    const received = $receiving.wait()
+    stop.Signal()
+    $watching.wait()
+    stop.Close()
+    received
 }
 
 fn waitForTimeouts(block bool) bool {
@@ -1616,6 +1635,7 @@ fn waitForTimeouts(block bool) bool {
 struct headlessPost {
     input Receiver<uiPost>
     post Option<uiPost>
+    watched bool
 }
 
 fn headlessWait() u64 {
@@ -1633,7 +1653,22 @@ task receiveHeadlessPost($input Receiver<uiPost>, wait u64) headlessPost {
         timeout wait: {}
         else error: { discard error }
     }
-    headlessPost { input = $input post = $post }
+    headlessPost { input = $input post = $post watched = false }
+}
+
+task receiveHeadlessWake($input Receiver<uiPost>, $wake Receiver<i32>, wait u64) headlessPost {
+    var post Option<uiPost> = .None
+    var watched = false
+    select {
+        const got = input.receive(): { post = .Some($got) }
+        const woken = wake.receive(): {
+            discard woken
+            watched = true
+        }
+        timeout wait: {}
+        else error: { discard error }
+    }
+    headlessPost { input = $input post = $post watched = watched }
 }
 
 /// The post receiver when no display session holds it: the loop then runs without a display.

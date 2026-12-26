@@ -40,46 +40,60 @@ fn currentSettingsWatchStep() settingsWatchStep {
     settingsWatchStep { Fd = descriptors[0] MonitorFd = descriptors[1] WakeFd = descriptors[2] Wait = gio.ContextWait() }
 }
 
+/// Polls the descriptors of one step beside a stop descriptor; true when the stop was raised.
+task pollSettingsWatch(step settingsWatchStep, stopFd i32) bool {
+    const entry = nativeZeroed(32)
+    var stopped = false
+    // SAFETY: entry holds four pollfds for the whole wait.
+    unsafe {
+        const first = pointerCast<*LoopPollPair>(entry)
+        const second = pointerFromAddress<*LoopPollPair>(usize.From(u64.From(pointerAddress(entry)) + 16))
+        (*first).WatchedFd = step.Fd
+        (*first).WatchedEvents = 1
+        (*first).WatchedRevents = 0
+        (*first).StopFd = step.MonitorFd
+        (*first).StopEvents = 1
+        (*first).StopRevents = 0
+        (*second).WatchedFd = step.WakeFd
+        (*second).WatchedEvents = 1
+        (*second).WatchedRevents = 0
+        (*second).StopFd = stopFd
+        (*second).StopEvents = 1
+        (*second).StopRevents = 0
+        const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 4, step.Wait)
+        const waited = $polling.wait()
+        discard waited
+        stopped = (*second).StopRevents != 0
+    }
+    nativeRelease(entry)
+    stopped
+}
+
+/// Tells a loop without a display that the system context is ready, unless its wait ended first.
+task watchHeadlessContext(step settingsWatchStep, stopFd i32, $wake Sender<i32>) void {
+    const polling = spawn pollSettingsWatch(step, stopFd)
+    const stopped = $polling.wait()
+    if stopped { return }
+    wake.send(1) else error {
+        discard error
+        return
+    }
+}
+
 /// Waits off the UI task for the keyfile watch to become readable or its retry to fall due, wakes
 /// the UI task, and waits for the next step it hands back after dispatching.
 task settingsWatchLoop(first settingsWatchStep, stopFd i32, $wake Sender<i32>, $steps Receiver<settingsWatchStep>) void {
-    const entry = nativeZeroed(32)
     var step = first
     while true {
-        var stopped = false
-        // SAFETY: entry holds four pollfds for the whole wait.
-        unsafe {
-            const first = pointerCast<*LoopPollPair>(entry)
-            const second = pointerFromAddress<*LoopPollPair>(usize.From(u64.From(pointerAddress(entry)) + 16))
-            (*first).WatchedFd = step.Fd
-            (*first).WatchedEvents = 1
-            (*first).WatchedRevents = 0
-            (*first).StopFd = step.MonitorFd
-            (*first).StopEvents = 1
-            (*first).StopRevents = 0
-            (*second).WatchedFd = step.WakeFd
-            (*second).WatchedEvents = 1
-            (*second).WatchedRevents = 0
-            (*second).StopFd = stopFd
-            (*second).StopEvents = 1
-            (*second).StopRevents = 0
-            const polling = spawn gio.PollFdsAsync(pointerCast<*u8>(entry), 4, step.Wait)
-            const waited = $polling.wait()
-            discard waited
-            stopped = (*second).StopRevents != 0
-        }
-        if stopped {
-            nativeRelease(entry)
-            return
-        }
+        const polling = spawn pollSettingsWatch(step, stopFd)
+        const stopped = $polling.wait()
+        if stopped { return }
         wake.send(1) else error {
             discard error
-            nativeRelease(entry)
             return
         }
         const next = steps.receive() else error {
             discard error
-            nativeRelease(entry)
             return
         }
         step = next

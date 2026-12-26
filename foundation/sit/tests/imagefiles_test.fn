@@ -65,3 +65,10 @@ test "a PNG of 16 bits that names no gamma keeps its colours" {
     expect(pixelIs(&pixels, 0, 0, 200, 100, 50))
     expect(pixelIs(&pixels, 1, 0, 128, 0, 255))
 }
+
+test "an SVG icon takes its colours from a style element" {
+    const read = svgTexturePixels("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><defs><style>.a{fill:#e95420;}.b{fill:#fff;}</style></defs><rect class=\"a\" width=\"8\" height=\"8\"/><rect class=\"b\" width=\"4\" height=\"4\"/></svg>", 8, 8) else { panic("not read") }
+    var pixels = read
+    expect(pixelIs(&pixels, 6, 6, 233, 84, 32))
+    expect(pixelIs(&pixels, 1, 1, 255, 255, 255))
+}
