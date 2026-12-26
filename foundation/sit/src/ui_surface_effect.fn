@@ -613,7 +613,7 @@ fn snapLayoutEnter(widget Widget) void {
         zsingularitySnapManagerV1 { raw = peer.snapManager }.ButtonEnter(wlSurface { raw = surface }, x, y, width, height)
         dropSnapEntries(&table, id.Slot, window)
         discard table.entered.add(snapEntered { widget = id surface = surface })
-        discard wlConnection { display = peer.display registry = wlRegistry { raw = 0 } }.Flush()
+        launchWaylandFlush(peer.display)
     })
 }
 
@@ -638,6 +638,6 @@ fn snapLayoutLeave(widget Widget) void {
         const peer = surfacePeerForWindow(&table, found) else { return }
         if peer.snapManager == 0 return
         zsingularitySnapManagerV1 { raw = peer.snapManager }.ButtonLeave(wlSurface { raw = entered })
-        discard wlConnection { display = peer.display registry = wlRegistry { raw = 0 } }.Flush()
+        launchWaylandFlush(peer.display)
     })
 }
