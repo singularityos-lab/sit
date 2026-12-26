@@ -1,8 +1,8 @@
 SIT
 ===
 
-SIT is the Singularity Interface Toolkit: the UI toolkit of Sinty and of the
-Singularity desktop and its applications.
+SIT is the Sinty Interface Toolkit: the UI toolkit of Sinty and of the
+Sinty desktop and its applications.
 
   - the library is `libsit-1` and the pkg-config module is `sit-1`;
   - C symbols use the `sit_` prefix and types the `Sit` prefix;
