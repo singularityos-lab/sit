@@ -331,6 +331,7 @@ fn paintGlyphRange(canvas Canvas, spot canvasTextSpot, &glyphs canvasLayoutGlyph
                 const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
                 if size[0] <= 0 || size[1] <= 0 return
                 var mask = newNativeGrid(size[0], size[1])
+                mask.touched = [0, 0, 0, 0]
                 addGlyphCoverage(&mask, &images, size[0], size[1])
                 if alpha < 1.0 { scaleCoverage(&mask, alpha) }
                 coverCanvas(&store, &context, &state, &mask)
@@ -437,7 +438,8 @@ fn layoutDrawing(&layout Layout, only Option<u64>) textDrawing {
         const moved = replace pending with .None
         const taken = moved else { return textDrawing { glyphs = canvasLayoutGlyphs { glyphs = newArena<canvasGlyph>() fonts = newArena<layoutFont>() } pieces = newArena<textPiece>() } }
         var spec = taken
-        var built = buildCanvasLayout(&state, &spec)
+        const stretched = spec.justify
+        var built = buildCanvasLayoutWith(&state, &spec, stretched)
         textDrawingOf(&state, &built, only)
     })
 }

@@ -550,7 +550,10 @@ fn canvasBaseAttrs(spec layoutSpec) tvAttrs {
 
 /// pango_layout_check_lines for a canvas layout: the markup or text with the layout's attributes over the font
 /// description, wrapped to the width, a single ellipsized line per paragraph when ellipsizing.
-fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout {
+fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout { buildCanvasLayoutWith(&state, &spec, false) }
+
+/// Builds the layout; the places of its characters are recorded only when asked for.
+fn buildCanvasLayoutWith(&state UiState, &spec layoutSpec, places bool) builtLayout {
     var content = if spec.markup { ParseMarkup(spec.value, false) } else {
         ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(spec.value) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
     }
@@ -564,7 +567,7 @@ fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout {
         Right: 1
         Center: 2
     }
-    var base = layoutBase { attrs = canvasBaseAttrs(spec) fontPath = text.Copy(spec.fontPath) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() indent = i64.From(spec.indent) }
+    var base = layoutBase { attrs = canvasBaseAttrs(spec) fontPath = text.Copy(spec.fontPath) family = primaryFamily(spec.font.family) features = "" interactive = places tabs = newArena<labelTab>() indent = i64.From(spec.indent) }
     if spec.justify { base.attrs.justification = .Fill }
     const ellipsize = ellipsizeCode(spec.ellipsize)
     const width = i64.From(spec.width)
@@ -833,6 +836,7 @@ fn addGlyphCoverage(&mask nativeGrid, &images arena<placedBitmap>, width i32, he
         }
         const rows = i32.From(image.bitmap.rows) else { 0 }
         const columns = i32.From(image.bitmap.width) else { 0 }
+        mask.touched = uniteBox(mask.touched, intersectBox([image.x, image.y, image.x + columns, image.y + rows], [0, 0, width, height]))
         var row i32 = 0
         while row < rows {
             const y = image.y + row

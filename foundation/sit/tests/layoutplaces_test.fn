@@ -1,0 +1,41 @@
+package sit
+
+test "a layout tells where each of its characters stands" {
+    const surface = NewImageSurfaceOf(SurfaceFormat.A8, 8, 8)
+    const canvas = NewCanvas(surface)
+    var layout = CreateLayout(canvas)
+    layout.SetText("mill")
+    const first = layout.IndexToPos(0)
+    const second = layout.IndexToPos(1)
+    const past = layout.IndexToPos(4)
+    expect(first.X == 0)
+    expect(first.Width > 0)
+    expect(second.X == first.X + first.Width)
+    expect(second.Width > 0 && second.Width < first.Width)
+    expect(past.X > second.X && past.Width == 0)
+}
+
+fn lastGlyphOfFirstLine(justified bool) f64 {
+    const surface = NewImageSurfaceOf(SurfaceFormat.A8, 8, 8)
+    const canvas = NewCanvas(surface)
+    var layout = CreateLayout(canvas)
+    layout.SetText("one two three four five six seven eight nine ten")
+    layout.SetWidth(122880)
+    layout.SetJustify(justified)
+    var drawing = layoutDrawing(&layout, .Some(0))
+    var place = 0.0
+    var index u64 = 0
+    while index < drawing.glyphs.glyphs.len() {
+        const x = visitArena<canvasGlyph, f64>(&drawing.glyphs.glyphs, index, fn(glyph canvasGlyph) f64 { glyph.x })
+        if x > place { place = x }
+        index += 1
+    }
+    place
+}
+
+test "justified text drawn on a canvas reaches the margin" {
+    const plain = lastGlyphOfFirstLine(false)
+    const wide = lastGlyphOfFirstLine(true)
+    expect(plain > 0.0)
+    expect(wide > plain + 0.5)
+}

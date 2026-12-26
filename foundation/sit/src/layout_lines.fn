@@ -71,7 +71,7 @@ methods Layout {
             const empty = LayoutCharacterPlace { X = 0 Y = 0 Width = 0 Height = 0 }
             const taken = replace pending with .None else { return empty }
             var spec = taken
-            var built = buildCanvasLayout(&state, &spec)
+            var built = buildCanvasLayoutWith(&state, &spec, true)
             placeOfByte(&built.layout, byte)
         })
     }
