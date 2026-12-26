@@ -213,6 +213,7 @@ fn decodePngData(data bytes.Bytes) Option<own texturePixels> {
         return .None
     }
     image.Format = pngFormatRgba()
+    image.Flags = pngAssumesSrgb()
     var pixels = newTexturePixels(width, height)
     var finished = false
     // SAFETY: pixels holds width * height * 4 bytes for the RGBA rows libpng writes.

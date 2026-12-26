@@ -212,6 +212,11 @@ struct canvasStore {
 @threadlocal
 var canvases canvasStore = canvasStore { surfaces = newArena<canvasSurface>() patterns = newArena<canvasPattern>() contexts = newArena<canvasContext>() masks = newArena<canvasClipMask>() serial = 0 }
 
+/// Creates the store of the surfaces before the values of an app, so that it outlives the surfaces they hold.
+fn keepCanvases() void {
+    canvases.With(fn(store canvasStore) void { discard store.serial })
+}
+
 fn patternSolid() u8 { 0 }
 
 fn patternLinear() u8 { 1 }

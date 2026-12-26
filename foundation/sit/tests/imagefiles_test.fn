@@ -57,3 +57,11 @@ test "a TIFF file is read" {
 test "a broken TIFF file is refused" {
     expect(decodeTextureData(fileOf([73, 73, 42, 0, 200, 0, 0, 0])).IsNone())
 }
+
+test "a PNG of 16 bits that names no gamma keeps its colours" {
+    const read = decodeTextureData(fileOf([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 1, 16, 2, 0, 0, 0, 43, 208, 52, 158, 0, 0, 0, 21, 73, 68, 65, 84, 120, 218, 99, 56, 113, 34, 37, 197, 200, 168, 161, 129, 129, 225, 255, 127, 0, 36, 220, 5, 187, 47, 15, 148, 10, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130])) else { panic("not read") }
+    var pixels = read
+    expect(pixels.width == 2 && pixels.height == 1)
+    expect(pixelIs(&pixels, 0, 0, 200, 100, 50))
+    expect(pixelIs(&pixels, 1, 0, 128, 0, 255))
+}

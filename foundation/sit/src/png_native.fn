@@ -22,6 +22,9 @@ fn pngFormatRgba() u32 {
     3
 }
 
+/// PNG_IMAGE_FLAG_16BIT_sRGB: files with 16 bits a channel that name no gamma are sRGB, not linear.
+fn pngAssumesSrgb() u32 { 4 }
+
 /// Decodes a PNG file into a premultiplied layer, as straight RGBA scaled by its alpha.
 fn loadPngLayer(path String) Option<own rgbaLayer> {
     var image = PngImage { Opaque = 0 Version = 1 Width = 0 Height = 0 Format = 0 Flags = 0 ColormapEntries = 0 WarningOrError = 0 Message = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
@@ -42,6 +45,7 @@ fn loadPngLayer(path String) Option<own rgbaLayer> {
         return .None
     }
     image.Format = pngFormatRgba()
+    image.Flags = pngAssumesSrgb()
     const count = usize.From(width * height * 4) else {
         releasePng(&image)
         return .None

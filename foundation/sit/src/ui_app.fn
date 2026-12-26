@@ -1675,6 +1675,7 @@ fn takeLoopSession() Option<loopSession> {
 }
 
 fn hostLoopSession($session loopSession) void {
+    keepCanvases()
     var hosted = session
     attachPendingDisplaySources(&hosted.displays)
     const ended = hosted.stopped || hosted.broken
