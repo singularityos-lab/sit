@@ -314,7 +314,7 @@ fn viewportScrollTo(id WidgetId, descendant WidgetId) void {
     adjustments[1].AnimateToValue(targets[1])
 }
 
-/// gtk_scroll_info_compute_for_orientation with scrolling enabled.
+/// gtk_scroll_info_compute_for_orientation with scrolling enabled. An area longer than the viewport shows its start.
 fn scrollInfoCompute(areaOrigin i32, areaSize i32, viewportOrigin f64, viewportSize f64) i32 {
     const origin = viewportOrigin
     const start = wholeInt(viewportOrigin)
@@ -323,7 +323,9 @@ fn scrollInfoCompute(areaOrigin i32, areaSize i32, viewportOrigin f64, viewportS
         delta = areaOrigin - wholeInt(reals.Ceil(origin))
     } else {
         if realOf(areaOrigin + areaSize) > origin + viewportSize {
-            delta = areaOrigin + areaSize - wholeInt(reals.Floor(origin + viewportSize))
+            const toEnd = areaOrigin + areaSize - wholeInt(reals.Floor(origin + viewportSize))
+            const toStart = areaOrigin - wholeInt(reals.Floor(origin))
+            delta = if toEnd > toStart { toStart } else { toEnd }
         }
     }
     start + delta
