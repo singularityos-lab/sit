@@ -165,8 +165,7 @@ fn openDeviceLocked(&renderer VulkanRenderer, displayAddress u64, surfaceAddress
         renderer.instance = createInstance()
         if isNull(renderer.instance) return false
         if !createWaylandSurface(&renderer, displayAddress, surfaceAddress) return false
-        if !pickDevice(&renderer) return false
-        if !createDevice(&renderer) return false
+        if !openBestDevice(&renderer) return false
         if !surfaceTakesMailbox(&renderer) {
             renderer.ownsDevice = true
             return true

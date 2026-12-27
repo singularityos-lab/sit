@@ -193,19 +193,29 @@ fn graphicsFamily(physical *void, surface u64) i32 {
     }
 }
 
-fn physicalDeviceType(physical *void) u32 {
+/// What decides whether a device can draw the interface.
+struct deviceKind {
+    api u32
+    software bool
+}
+
+fn deviceKindOf(physical *void) deviceKind {
     // SAFETY: the properties block is sized for VkPhysicalDeviceProperties and released after reading.
     unsafe {
         const memory = nativeZeroed(sizeOf<VkPhysicalDeviceProperties>())
         const props = pointerCast<*VkPhysicalDeviceProperties>(memory)
         vkGetPhysicalDeviceProperties(physical, props)
-        const kind = (*props).DeviceType
+        const kind = deviceKind { api = (*props).ApiVersion software = (*props).DeviceType == 4 }
         nativeRelease(memory)
         return kind
     }
 }
 
-fn pickDevice(&renderer VulkanRenderer) bool {
+/// The first Vulkan version with dynamic rendering in its core.
+fn neededVulkanVersion() u32 { 4206592 }
+
+/// Opens the first graphics card that can present to the surface, and draws with the processor only when none can.
+fn openBestDevice(&renderer VulkanRenderer) bool {
     // SAFETY: the device list is a local array of eight slots and count limits the enumeration.
     unsafe {
         var count u32 = 8
@@ -215,17 +225,22 @@ fn pickDevice(&renderer VulkanRenderer) bool {
             discard vkOk(listed, "enumerate devices")
             return false
         }
-        var index u32 = 0
-        while index < count {
-            const slot = sizeFromWord(index)
-            const family = graphicsFamily(devices[slot], renderer.surface)
-            if family >= 0 {
+        var pass = 0
+        while pass < 2 {
+            var index u32 = 0
+            while index < count {
+                const slot = sizeFromWord(index)
+                index += 1
+                const kind = deviceKindOf(devices[slot])
+                if kind.software != (pass == 1) || kind.api < neededVulkanVersion() continue
+                const family = graphicsFamily(devices[slot], renderer.surface)
+                if family < 0 continue
                 renderer.physical = devices[slot]
                 renderer.family = wordFromInt(family)
-                renderer.accelerated = physicalDeviceType(devices[slot]) != 4
-                return true
+                renderer.accelerated = !kind.software
+                if createDevice(&renderer) return true
             }
-            index += 1
+            pass += 1
         }
         LogLine("vulkan: no device presents to this Wayland surface")
         return false

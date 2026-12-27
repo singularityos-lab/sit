@@ -158,6 +158,10 @@ fn SetWidgetGlass(widget Widget, glass Option<Glass>) bool {
     widget.SetGlass(glass)
 }
 
+/// Whether a graphics card draws the windows of this program. False until the first window is drawn, and when the
+/// processor draws them because no Vulkan driver was found for the card.
+fn GraphicsAccelerated() bool { ui.With(fn(state UiState) bool { state.glassAccelerated }) }
+
 fn GlassAccelerated(widget Widget) bool {
     widget.GetGlassAccelerated()
 }
