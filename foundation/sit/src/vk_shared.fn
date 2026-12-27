@@ -152,6 +152,7 @@ fn openDeviceLocked(&renderer VulkanRenderer, displayAddress u64, surfaceAddress
             renderer.queue = (*record).Queue
             renderer.family = (*record).Family
             renderer.accelerated = (*record).Accelerated != 0
+            renderer.extendedRendering = needsExtendedRendering(renderer.physical)
             if !createWaylandSurface(&renderer, displayAddress, surfaceAddress) return false
             var presents u32 = 0
             discard vkGetPhysicalDeviceSurfaceSupportKHR(renderer.physical, renderer.family, renderer.surface, addressOf(presents))

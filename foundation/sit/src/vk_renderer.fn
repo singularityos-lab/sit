@@ -95,6 +95,8 @@ struct VulkanRenderer {
     kept keptFrames
     // Whether presents can name the part that changed.
     presentsRegions bool
+    // Whether the device has dynamic rendering as an extension, before Vulkan 1.3.
+    extendedRendering bool
 }
 
 /// An offscreen a group renders into, kept across frames and grown in steps of 64 pixels.
@@ -211,8 +213,41 @@ fn deviceKindOf(physical *void) deviceKind {
     }
 }
 
-/// The first Vulkan version with dynamic rendering in its core.
-fn neededVulkanVersion() u32 { 4206592 }
+/// Whether the device has dynamic rendering only as an extension, as Vulkan 1.2 drivers do.
+fn needsExtendedRendering(physical *void) bool { deviceKindOf(physical).api < 4206592 }
+
+/// Whether the device can render without render passes: in its core from Vulkan 1.3, with an extension on 1.2.
+fn deviceCanRender(physical *void) bool {
+    const api = deviceKindOf(physical).api
+    if api >= 4206592 return true
+    if api < 4202496 return false
+    // SAFETY: the name is a literal that ends with zero.
+    unsafe { return deviceHasExtension(physical, cString("VK_KHR_dynamic_rendering")) }
+}
+
+fn beginRendering(&renderer VulkanRenderer, rendering *const VkRenderingInfo) void {
+    // SAFETY: the driver has the function, because the extension was enabled when the device was opened.
+    unsafe {
+        if renderer.extendedRendering {
+            const begin = pointerCast<extern c fn(*void, *const VkRenderingInfo) void>(vkGetDeviceProcAddr(renderer.device, cString("vkCmdBeginRenderingKHR")))
+            begin(renderer.command, rendering)
+            return
+        }
+        vkCmdBeginRendering(renderer.command, rendering)
+    }
+}
+
+fn endRendering(&renderer VulkanRenderer) void {
+    // SAFETY: the driver has the function, because the extension was enabled when the device was opened.
+    unsafe {
+        if renderer.extendedRendering {
+            const end = pointerCast<extern c fn(*void) void>(vkGetDeviceProcAddr(renderer.device, cString("vkCmdEndRenderingKHR")))
+            end(renderer.command)
+            return
+        }
+        vkCmdEndRendering(renderer.command)
+    }
+}
 
 /// Opens the first graphics card that can present to the surface, and draws with the processor only when none can.
 fn openBestDevice(&renderer VulkanRenderer) bool {
@@ -232,7 +267,7 @@ fn openBestDevice(&renderer VulkanRenderer) bool {
                 const slot = sizeFromWord(index)
                 index += 1
                 const kind = deviceKindOf(devices[slot])
-                if kind.software != (pass == 1) || kind.api < neededVulkanVersion() continue
+                if kind.software != (pass == 1) || !deviceCanRender(devices[slot]) continue
                 const family = graphicsFamily(devices[slot], renderer.surface)
                 if family < 0 continue
                 renderer.physical = devices[slot]
@@ -249,6 +284,12 @@ fn openBestDevice(&renderer VulkanRenderer) bool {
 
 /// Whether presents on the device can name the part of the surface that changed.
 fn devicePresentsRegions(physical *void) bool {
+    // SAFETY: the name is a literal that ends with zero.
+    unsafe { return deviceHasExtension(physical, cString("VK_KHR_incremental_present")) }
+}
+
+/// Whether the device has an extension, whose name ends with zero.
+fn deviceHasExtension(physical *void, wanted *const u8) bool {
     var count u32 = 0
     var found = false
     // SAFETY: memory holds count records of 260 bytes, whose names end inside their first 256.
@@ -257,7 +298,6 @@ fn devicePresentsRegions(physical *void) bool {
         if count == 0 return false
         const memory = nativeZeroed(sizeFromWord(count) * 260)
         discard vkEnumerateDeviceExtensionProperties(physical, null<*const u8>(), addressOf(count), memory)
-        const wanted = cString("VK_KHR_incremental_present")
         var index usize = 0
         while index < sizeFromWord(count) && !found {
             found = sameExtensionName(pointerCast<*const u8>(pointerCast<*u8>(memory) + index * 260), wanted) == 0
@@ -281,8 +321,18 @@ fn createDevice(&renderer VulkanRenderer) bool {
             PQueuePriorities = addressOf(priority)
         }
         var dynamic = VkPhysicalDeviceDynamicRenderingFeatures { SType = 1000044003 PNext = null<*void>() DynamicRendering = 1 }
-        var extensions [2] *const u8 = [cString("VK_KHR_swapchain"), cString("VK_KHR_incremental_present")]
+        var extensions [3] *const u8 = [cString("VK_KHR_swapchain"), null<*const u8>(), null<*const u8>()]
+        var enabled u32 = 1
         renderer.presentsRegions = devicePresentsRegions(renderer.physical)
+        if renderer.presentsRegions {
+            extensions[1] = cString("VK_KHR_incremental_present")
+            enabled = 2
+        }
+        renderer.extendedRendering = needsExtendedRendering(renderer.physical)
+        if renderer.extendedRendering {
+            extensions[sizeFromWord(enabled)] = cString("VK_KHR_dynamic_rendering")
+            enabled += 1
+        }
         const info = VkDeviceCreateInfo {
             SType = 3
             PNext = pointerCast<*const void>(addressOf(dynamic))
@@ -291,7 +341,7 @@ fn createDevice(&renderer VulkanRenderer) bool {
             PQueueCreateInfos = addressOf(queue)
             EnabledLayerCount = 0
             PpEnabledLayerNames = null<*const *const u8>()
-            EnabledExtensionCount = if renderer.presentsRegions { 2 } else { 1 }
+            EnabledExtensionCount = enabled
             PpEnabledExtensionNames = addressOf(extensions[0])
             PEnabledFeatures = null<*const VkPhysicalDeviceFeatures>()
         }
@@ -1054,7 +1104,7 @@ fn recordShadowBlur(&renderer VulkanRenderer, target u64, area GpuGroup) void {
                 PDepthAttachment = null<*const VkRenderingAttachmentInfo>()
                 PStencilAttachment = null<*const VkRenderingAttachmentInfo>()
             }
-            vkCmdBeginRendering(renderer.command, addressOf(rendering))
+            beginRendering(&renderer, addressOf(rendering))
             const viewport = VkViewport { X = 0.0 Y = 0.0 Width = realFrom(width) Height = realFrom(height) MinDepth = 0.0 MaxDepth = 1.0 }
             vkCmdSetViewport(renderer.command, 0, 1, addressOf(viewport))
             const scissor = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
@@ -1075,7 +1125,7 @@ fn recordShadowBlur(&renderer VulkanRenderer, target u64, area GpuGroup) void {
             var constants = postPushBase(mode, passSize, passOffset, length, area.Alpha)
             vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 100, pointerCast<*const void>(addressOf(constants)))
             vkCmdDraw(renderer.command, 3, 1, 0, 0)
-            vkCmdEndRendering(renderer.command)
+            endRendering(&renderer)
             imageBarrier(renderer.command, writeImage, 2, 5, 256, 32, 1024, 128)
             const nextReads = if reads == mainSet { scratchSet } else { mainSet }
             const nextReadImage = writeImage
@@ -1293,6 +1343,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32, sha
         textures = newRendererTextures()
         kept = newKeptFrames()
         presentsRegions = false
+        extendedRendering = false
     }
     if !openDevice(&renderer, displayAddress, surfaceAddress) return .None
     openStep(timed, &last, &steps, "device")
@@ -1698,7 +1749,7 @@ fn recordPostQuad(&renderer VulkanRenderer, passView u64, image u64, width u32, 
             PDepthAttachment = null<*const VkRenderingAttachmentInfo>()
             PStencilAttachment = null<*const VkRenderingAttachmentInfo>()
         }
-        vkCmdBeginRendering(renderer.command, addressOf(rendering))
+        beginRendering(&renderer, addressOf(rendering))
         const viewport = VkViewport { X = 0.0 Y = 0.0 Width = realFrom(width) Height = realFrom(height) MinDepth = 0.0 MaxDepth = 1.0 }
         vkCmdSetViewport(renderer.command, 0, 1, addressOf(viewport))
         const scissor = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
@@ -1707,7 +1758,7 @@ fn recordPostQuad(&renderer VulkanRenderer, passView u64, image u64, width u32, 
         vkCmdBindDescriptorSets(renderer.command, 0, renderer.postLayout, 0, 1, addressOf(passSet), 0, null<*const u32>())
         vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 100, pointerCast<*const void>(addressOf(constants)))
         vkCmdDraw(renderer.command, 3, 1, 0, 0)
-        vkCmdEndRendering(renderer.command)
+        endRendering(&renderer)
     }
     imageBarrier(renderer.command, image, 2, 5, 256, 32, 1024, 128)
 }
@@ -1853,7 +1904,7 @@ fn startPassRender(&renderer VulkanRenderer, attachmentView u64, width u32, heig
             PDepthAttachment = null<*const VkRenderingAttachmentInfo>()
             PStencilAttachment = null<*const VkRenderingAttachmentInfo>()
         }
-        vkCmdBeginRendering(renderer.command, addressOf(rendering))
+        beginRendering(&renderer, addressOf(rendering))
         const viewport = VkViewport { X = 0.0 Y = 0.0 Width = realFrom(width) Height = realFrom(height) MinDepth = 0.0 MaxDepth = 1.0 }
         vkCmdSetViewport(renderer.command, 0, 1, addressOf(viewport))
         vkCmdSetScissor(renderer.command, 0, 1, addressOf(area))
@@ -2012,7 +2063,7 @@ fn recordPass(&renderer VulkanRenderer, attachmentView u64, attachmentImage u64,
             const draw = *(draws + index)
             if draw.Pass != pass break
             if draw.Blend >= 2 {
-                vkCmdEndRendering(renderer.command)
+                endRendering(&renderer)
                 if draw.Blend == 2 {
                     const slot = u64.From(draw.Group) else { noIndex() }
                     recordCapture(&renderer, attachmentImage, originX, originY, width, height, slot, groups, groupCount)
@@ -2038,7 +2089,7 @@ fn recordPass(&renderer VulkanRenderer, attachmentView u64, attachmentImage u64,
             vkCmdDraw(renderer.command, 6, draw.Count, 0, draw.First)
             index += 1
         }
-        vkCmdEndRendering(renderer.command)
+        endRendering(&renderer)
         return index
     }
 }
