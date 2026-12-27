@@ -585,7 +585,7 @@ fn releaseWindowInhibitors(&state UiState, window WidgetId) void {
         discard kept.add($item)
     }
     state.objects.application.inhibitors = kept
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// The zwp_idle_inhibitor_v1 a toplevel surface holds, as gdk_wayland_toplevel_inhibit_idle keeps one.
@@ -730,7 +730,7 @@ fn applicationInhibitIn(&state UiState, window WidgetId, flags u32, reason Strin
     }
     const cookie = inhibitor.cookie
     discard state.objects.application.inhibitors.add($inhibitor)
-    markDrawPending(&state)
+    markTurnPending(&state)
     cookie
 }
 
@@ -750,7 +750,7 @@ fn applicationUninhibitIn(&state UiState, cookie u32) void {
         }
     }
     state.objects.application.inhibitors = kept
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// The D-Bus messages the application queued, for the bus task to number and send.
@@ -2654,8 +2654,23 @@ fn decodeActionsCall(&state UiState, event busEvent, arguments gvariant.Variant,
     false
 }
 
+task deliverLibraryBusEvent($inbox Sender<ApplicationBusEvent>, $event ApplicationBusEvent) void {
+    discard inbox.send(event)
+}
+
+/// A call that came before the application exported its objects, such as the one that started it, goes to the
+/// library that owns the path by now.
+fn forwardLateBusCall(event busEvent) bool {
+    if event.kind != busEventCall() return false
+    if !applicationBusLibraryOwnsPath(event.path) || applicationBusForApplication(event) return false
+    const inbox = applicationBusLibraryInbox() else { return false }
+    deferTask(spawn deliverLibraryBusEvent($inbox, libraryBusEvent(event)))
+    true
+}
+
 /// One message the bus task handed over: decoded in the borrow, its signal emitted after.
 fn handleApplicationBusMessage(event busEvent) void {
+    if forwardLateBusCall(event) return
     const work = ui.Edit(fn(&state UiState) busWork capture(event) { decodeBusRequest(&state, event) })
     if work.kind == busWorkNone() return
     if work.kind == busWorkNameLost() {

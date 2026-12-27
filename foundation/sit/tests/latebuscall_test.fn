@@ -1,0 +1,45 @@
+package sit
+
+import gvariant
+import std.text
+
+@threadlocal
+var lateArrival String = ""
+
+fn lateCall(path String) busEvent {
+    busEvent {
+        kind = busEventCall() serial = 7 replySerial = 0 path = text.Copy(path) interface = "org.example.Search" member = "Find"
+        errorName = "" sender = ":1.9" signature = "" noReply = true arguments = gvariant.Unit()
+    }
+}
+
+task lateReader($arrivals Receiver<ApplicationBusEvent>) void {
+    const arrived = arrivals.receive() else error {
+        discard error
+        return
+    }
+    lateArrival.Edit(fn(&kept String) void capture(arrived) { kept = text.Copy(arrived.Member) })
+}
+
+fn lateMember() String { lateArrival.With(fn(kept String) String { text.Copy(kept) }) }
+
+test "a call that came before its object was exported reaches the library" {
+    discard Init()
+    const Channel { sender as inbox receiver as arrivals } = channel<ApplicationBusEvent>(4)
+    ApplicationBusSetInbox($inbox)
+    deferTask(spawn lateReader($arrivals))
+    const before = forwardLateBusCall(lateCall("/org/example/Search"))
+    ApplicationBusClaimPath("/org/example/Search")
+    const after = forwardLateBusCall(lateCall("/org/example/Search"))
+    discard AddTimeout(PriorityDefault(), 20, fn() bool { lateMember() == "" })
+    var turns = 0
+    while turns < 100 && lateMember() == "" {
+        discard Iterate(true)
+        turns += 1
+    }
+    ApplicationBusReleasePath("/org/example/Search")
+    expect(!before)
+    expect(after)
+    expect(lateMember() == "Find")
+    CloseLoop()
+}
