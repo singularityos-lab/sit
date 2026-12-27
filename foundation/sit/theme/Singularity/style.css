@@ -1854,6 +1854,21 @@ popover.dock-window-previews > contents {
     margin-top: 0;
 }
 
+/* The wallpaper behind the overview is dimmed whatever the theme, while an
+   overview-box has the colour of the theme. */
+.singularity .app-grid-item label {
+    color: white;
+}
+
+.overview-box .search-result-title,
+.overview-box .search-result-description,
+.overview-box .search-result-provider,
+.overview-box .search-category-header,
+.overview-box .folder-button-label,
+.singularity .overview-box .app-grid-item label {
+    color: @text_color;
+}
+
 .app-grid {
     padding: 12px;
     padding-bottom: 80px;
@@ -1907,7 +1922,7 @@ popover.dock-window-previews > contents {
     background: transparent;
     border: none;
     box-shadow: none;
-    color: white;
+    color: @text_color;
     font-size: 17px;
     font-weight: bold;
     padding: 4px 8px;
@@ -1920,8 +1935,8 @@ popover.dock-window-previews > contents {
 .folder-inner-grid {
     padding: 8px 0;
 }
-.folder-inner-grid .app-grid-item label {
-    color: white;
+.singularity .folder-inner-grid .app-grid-item label {
+    color: @text_color;
 }
 
 /* Drag placeholder in overview grid - just empty space, no visual noise */
