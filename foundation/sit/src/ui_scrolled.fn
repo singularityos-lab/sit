@@ -979,6 +979,9 @@ fn indicatorSetFade(id WidgetId, vertical bool, pos f64) void {
     })
 }
 
+/// Opacity in sixteenths, so a fade draws the window sixteen times and not at every frame.
+fn indicatorFadeStep(value f64) f64 { reals.Floor(value * 16.0 + 0.5) / 16.0 }
+
 /// indicator_fade_cb.
 fn indicatorFadeTick(id WidgetId, vertical bool, clock FrameClock) bool {
     const frameTime = clock.GetFrameTime()
@@ -991,8 +994,8 @@ fn indicatorFadeTick(id WidgetId, vertical bool, clock FrameClock) bool {
         const time = u64.From(frameTime) else { 0 }
         progressAdvanceFrame(&indicator.tracker, time)
         const t = progressEaseOutCubic(indicator.tracker, false)
-        pos = indicator.sourcePos + t * (indicator.targetPos - indicator.sourcePos)
         finished = progressState(indicator.tracker) == .After
+        pos = if finished { indicator.targetPos } else { indicatorFadeStep(indicator.sourcePos + t * (indicator.targetPos - indicator.sourcePos)) }
         if finished {
             indicator.tickId = 0
         }
