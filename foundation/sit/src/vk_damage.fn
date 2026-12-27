@@ -1,0 +1,320 @@
+package sit
+
+import reals
+
+/// The nodes of the window in order and, for each, a mark of what it samples and how it blends.
+struct nodeList {
+    nodes u64
+    marks u64
+    count u64
+}
+
+/// The nodes one frame draws, in native memory, and a mark of everything it draws offscreen.
+struct frameRecord {
+    list nodeList
+    scale f32
+    offscreen u64
+    // Whether the frame samples its own backdrop, so no part of it stands alone.
+    whole bool
+}
+
+/// What each image of the swapchain holds, which one was presented last, and what the offscreens hold.
+struct keptFrames {
+    lists [8]nodeList
+    scales [8]f32
+    last i32
+    offscreen u64
+}
+
+fn newKeptFrames() keptFrames {
+    const none = nodeList { nodes = 0 marks = 0 count = 0 }
+    keptFrames { lists = [none, none, none, none, none, none, none, none] scales = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] last = -1 offscreen = 0 }
+}
+
+/// Forgets what the images hold: the next frame of each is drawn whole.
+fn forgetFrames(&kept keptFrames) void {
+    var index usize = 0
+    while index < 8 {
+        forgetFrame(&kept, index)
+        index += 1
+    }
+    kept.last = -1
+    kept.offscreen = 0
+}
+
+fn forgetFrame(&kept keptFrames, slot usize) void {
+    releaseNodeList(kept.lists[slot])
+    kept.lists[slot] = nodeList { nodes = 0 marks = 0 count = 0 }
+}
+
+fn releaseNodeList(list nodeList) void {
+    if list.nodes == 0 return
+    // SAFETY: recordOfFrame allocated both blocks and each list is released once.
+    unsafe {
+        nativeRelease(pointerFromAddress<*void>(usize.From(list.nodes)))
+        nativeRelease(pointerFromAddress<*void>(usize.From(list.marks)))
+    }
+}
+
+/// Keeps record as what image slot holds.
+fn keepFrame(&kept keptFrames, slot usize, record frameRecord) void {
+    forgetFrame(&kept, slot)
+    if record.whole {
+        releaseNodeList(record.list)
+        return
+    }
+    kept.lists[slot] = record.list
+    kept.scales[slot] = record.scale
+}
+
+fn mixMark(mark u64, value u64) u64 {
+    var low = mark & 4294967295
+    var high = mark >> 32
+    low = ((low ^ (value & 4294967295)) * 2654435761) & 4294967295
+    low = low ^ (low >> 15)
+    high = ((high ^ (value >> 32) ^ low) * 2246822519) & 4294967295
+    high = high ^ (high >> 13)
+    low | (high << 32)
+}
+
+/// Mixes length bytes, a multiple of eight or rounded down to one with the rest read as words of four.
+fn mixMemory(mark u64, memory *void, length u64) u64 {
+    var mixed = mixMark(mark, length)
+    const words = usize.From(length / 4)
+    var index usize = 0
+    // SAFETY: memory holds length bytes, and words of four stay inside them.
+    unsafe {
+        const start = pointerCast<*u32>(memory)
+        while index < words {
+            mixed = mixMark(mixed, u64.From(*(start + index)))
+            index += 1
+        }
+    }
+    mixed
+}
+
+/// The node at index of list; index is below its count.
+fn listedNode(list nodeList, index usize) GpuNode {
+    // SAFETY: the list holds more than index nodes.
+    unsafe { return *(pointerFromAddress<*GpuNode>(usize.From(list.nodes)) + index) }
+}
+
+fn sameListedNode(first nodeList, firstIndex usize, second nodeList, secondIndex usize) bool {
+    // SAFETY: both lists hold more nodes than the index given, each 26 words of eight bytes with one mark.
+    unsafe {
+        const firstMarks = pointerFromAddress<*u64>(usize.From(first.marks))
+        const secondMarks = pointerFromAddress<*u64>(usize.From(second.marks))
+        if *(firstMarks + firstIndex) != *(secondMarks + secondIndex) return false
+        const left = pointerFromAddress<*u64>(usize.From(first.nodes)) + firstIndex * 26
+        const right = pointerFromAddress<*u64>(usize.From(second.nodes)) + secondIndex * 26
+        var index usize = 0
+        while index < 26 {
+            if *(left + index) != *(right + index) return false
+            index += 1
+        }
+    }
+    true
+}
+
+fn nodeIsGradient(node GpuNode) bool {
+    const kind = node.Params[0]
+    kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() || kind == gpuNodeKindConicGradient()
+}
+
+/// The device pixels node can touch, as left, top, right and bottom.
+fn nodeReach(node GpuNode, scale f32) [4]f32 {
+    var left = node.Bounds[0]
+    var top = node.Bounds[1]
+    var right = left + node.Bounds[2]
+    var bottom = top + node.Bounds[3]
+    if node.Params[3] > 0.5 {
+        if node.ClipRect[0] > left { left = node.ClipRect[0] }
+        if node.ClipRect[1] > top { top = node.ClipRect[1] }
+        if node.ClipRect[2] < right { right = node.ClipRect[2] }
+        if node.ClipRect[3] < bottom { bottom = node.ClipRect[3] }
+    }
+    if right <= left || bottom <= top return [0.0, 0.0, 0.0, 0.0]
+    [left * scale - 2.0, top * scale - 2.0, right * scale + 2.0, bottom * scale + 2.0]
+}
+
+fn joinReach(first [4]f32, second [4]f32) [4]f32 {
+    if second[2] <= second[0] || second[3] <= second[1] return first
+    if first[2] <= first[0] || first[3] <= first[1] return second
+    var joined = first
+    if second[0] < joined[0] { joined[0] = second[0] }
+    if second[1] < joined[1] { joined[1] = second[1] }
+    if second[2] > joined[2] { joined[2] = second[2] }
+    if second[3] > joined[3] { joined[3] = second[3] }
+    joined
+}
+
+/// What differs between two lists of nodes, in device pixels.
+fn nodesDamage(old nodeList, fresh nodeList, scale f32) [4]f32 {
+    var damage [4]f32 = [0.0, 0.0, 0.0, 0.0]
+    const oldCount = usize.From(old.count)
+    const freshCount = usize.From(fresh.count)
+    if oldCount == freshCount {
+        var index usize = 0
+        while index < oldCount {
+            if !sameListedNode(old, index, fresh, index) {
+                damage = joinReach(damage, nodeReach(listedNode(old, index), scale))
+                damage = joinReach(damage, nodeReach(listedNode(fresh, index), scale))
+            }
+            index += 1
+        }
+        return damage
+    }
+    var first usize = 0
+    while first < oldCount && first < freshCount && sameListedNode(old, first, fresh, first) { first += 1 }
+    var oldEnd = oldCount
+    var freshEnd = freshCount
+    while oldEnd > first && freshEnd > first && sameListedNode(old, oldEnd - 1, fresh, freshEnd - 1) {
+        oldEnd -= 1
+        freshEnd -= 1
+    }
+    var at = first
+    while at < oldEnd {
+        damage = joinReach(damage, nodeReach(listedNode(old, at), scale))
+        at += 1
+    }
+    at = first
+    while at < freshEnd {
+        damage = joinReach(damage, nodeReach(listedNode(fresh, at), scale))
+        at += 1
+    }
+    damage
+}
+
+/// Damage as a rectangle inside a surface of width by height, one pixel when nothing changed.
+fn damageArea(damage [4]f32, width u32, height u32) VkRect2D {
+    const wide = realFrom(width)
+    const tall = realFrom(height)
+    var left = damage[0]
+    var top = damage[1]
+    var right = damage[2]
+    var bottom = damage[3]
+    if left < 0.0 { left = 0.0 }
+    if top < 0.0 { top = 0.0 }
+    if right > wide { right = wide }
+    if bottom > tall { bottom = tall }
+    if right <= left || bottom <= top {
+        left = 0.0
+        top = 0.0
+        right = 1.0
+        bottom = 1.0
+    }
+    const x = i32.From(reals.Whole(reals.Floor(f64.From(left)))) else { 0 }
+    const y = i32.From(reals.Whole(reals.Floor(f64.From(top)))) else { 0 }
+    const farX = i32.From(reals.Whole(reals.Ceil(f64.From(right)))) else { 1 }
+    const farY = i32.From(reals.Whole(reals.Ceil(f64.From(bottom)))) else { 1 }
+    VkRect2D { Offset = VkOffset2D { X = x Y = y } Extent = VkExtent2D { Width = wordFromInt(farX - x) Height = wordFromInt(farY - y) } }
+}
+
+fn wholeArea(width u32, height u32) VkRect2D {
+    VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = VkExtent2D { Width = width Height = height } }
+}
+
+/// The part of the surface where record differs from what image slot holds.
+fn frameDamage(kept keptFrames, slot usize, record frameRecord, width u32, height u32) VkRect2D {
+    if record.whole || kept.lists[slot].nodes == 0 || kept.scales[slot] != record.scale return wholeArea(width, height)
+    damageArea(nodesDamage(kept.lists[slot], record.list, record.scale), width, height)
+}
+
+/// Whether area leaves some of the surface as it is.
+fn areaIsPartial(area VkRect2D, width u32, height u32) bool {
+    area.Extent.Width < width || area.Extent.Height < height
+}
+
+/// Records the nodes a frame draws; marks holds a mark for each entry of its texture table.
+fn recordOfFrame(frame RenderFrame, groups *GpuGroup, groupCount usize, draws *GpuDraw, drawCount usize, &marks arena<u64>) frameRecord {
+    const total = wideFromInt(frame.Count)
+    const quads = tableMemory(frame.Quads)
+    const quadLength = frame.Quads.Len() else { 0 }
+    const stopLength = frame.Stops.Len() else { 0 }
+    const groupLength = frame.Groups.Len() else { 0 }
+    const quadCount = quadLength / u64.From(sizeOf<GpuNode>())
+    const stops = tableMemory(frame.Stops)
+    const stopsMark = mixMemory(1, stops, stopLength)
+    nativeRelease(stops)
+    var offscreen = stopsMark
+    // SAFETY: groups holds the bytes of the group table.
+    unsafe { offscreen = mixMemory(stopsMark, pointerCast<*void>(groups), groupLength) }
+    var markIndex u64 = 0
+    var texturesMark u64 = 1
+    while markIndex < marks.len() {
+        texturesMark = mixMark(texturesMark, visitArena<u64, u64>(&marks, markIndex, fn(item u64) u64 { item }))
+        markIndex += 1
+    }
+    if groupCount > 0 { offscreen = mixMark(offscreen, texturesMark) }
+    const memory = nativeZeroed(usize.From(total + 1) * sizeOf<GpuNode>())
+    const markMemory = nativeZeroed(usize.From(total + 1) * 8)
+    const groupMemory = nativeZeroed((groupCount + 1) * 8)
+    var count usize = 0
+    var whole = false
+    // SAFETY: draws, groups and quads hold the counts given, every index is checked against them, and memory has
+    // room for every node of the frame.
+    unsafe {
+        const into = pointerCast<*GpuNode>(memory)
+        const intoMarks = pointerCast<*u64>(markMemory)
+        const groupMarks = pointerCast<*u64>(groupMemory)
+        const nodes = pointerCast<*GpuNode>(quads)
+        const groupWords = sizeOf<GpuGroup>() / 4
+        var index usize = 0
+        while index < groupCount {
+            const area = *(groups + index)
+            if area.Late != 0 { whole = true }
+            var mark = mixMark(1, u64.From(groupWords))
+            var word usize = 0
+            while word < groupWords {
+                mark = mixMark(mark, u64.From(*(pointerCast<*u32>(groups + index) + word)))
+                word += 1
+            }
+            *(groupMarks + index) = mark
+            index += 1
+        }
+        index = 0
+        while index < drawCount && !whole {
+            const draw = *(draws + index)
+            index += 1
+            if draw.Blend >= 2 {
+                whole = true
+                break
+            }
+            var sampled u64 = 0
+            if draw.Group <= -2 {
+                const entry = u64.From(-2 - draw.Group) else { 0 }
+                if entry < marks.len() { sampled = visitArena<u64, u64>(&marks, entry, fn(item u64) u64 { item }) }
+            }
+            if draw.Group >= 0 && sizeFromInt(draw.Group) < groupCount {
+                const slot = sizeFromInt(draw.Group)
+                sampled = *(groupMarks + slot)
+                if (*(groups + slot)).Effect > groupEffectBlurNode() { sampled = mixMark(sampled, offscreen) }
+            }
+            var at = u64.From(draw.First)
+            const end = at + u64.From(draw.Count)
+            while at < end && at < quadCount {
+                const node = *(nodes + usize.From(at))
+                at += 1
+                var mark = sampled
+                if nodeIsGradient(node) { mark = mixMark(mark, stopsMark) }
+                if draw.Pass < 0 {
+                    if count < usize.From(total) {
+                        *(into + count) = node
+                        *(intoMarks + count) = mixMark(mark, wideFromInt(draw.Blend))
+                        count += 1
+                    }
+                    continue
+                }
+                const pass = sizeFromInt(draw.Pass)
+                if pass >= groupCount continue
+                const one = nodes + usize.From(at - 1)
+                const nodeMark = mixMemory(mark, pointerCast<*void>(one), u64.From(sizeOf<GpuNode>()))
+                *(groupMarks + pass) = mixMark(*(groupMarks + pass), mixMark(nodeMark, wideFromInt(draw.Blend)))
+                offscreen = mixMark(offscreen, nodeMark)
+            }
+        }
+    }
+    nativeRelease(quads)
+    nativeRelease(groupMemory)
+    frameRecord { list = nodeList { nodes = u64.From(pointerAddress(memory)) marks = u64.From(pointerAddress(markMemory)) count = u64.From(count) } scale = frame.Scale offscreen = if whole { 0 } else { offscreen } whole = whole }
+}

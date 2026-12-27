@@ -14,6 +14,8 @@ struct rendererTexture {
     set u64
     width u32
     height u32
+    // The upload its pixels came from.
+    uploaded u64
     used bool
 }
 
@@ -23,6 +25,8 @@ struct rendererTextures {
     freeSets own arena<u64>
     frameSets own arena<u64>
     frameViews own arena<u64>
+    frameMarks own arena<u64>
+    uploads u64
     staging u64
     stagingMemory u64
     stagingMap u64
@@ -30,7 +34,7 @@ struct rendererTextures {
 }
 
 fn newRendererTextures() own rendererTextures {
-    own rendererTextures { images = newArena<rendererTexture>() freeSets = newArena<u64>() frameSets = newArena<u64>() frameViews = newArena<u64>() staging = 0 stagingMemory = 0 stagingMap = 0 stagingSize = 0 }
+    own rendererTextures { images = newArena<rendererTexture>() freeSets = newArena<u64>() frameSets = newArena<u64>() frameViews = newArena<u64>() frameMarks = newArena<u64>() uploads = 0 staging = 0 stagingMemory = 0 stagingMap = 0 stagingSize = 0 }
 }
 
 /// The descriptor set a draw with group index samples: a frame texture for indices from -2 down.
@@ -129,11 +133,11 @@ fn createRendererTexture(&renderer VulkanRenderer, key u64, width u32, height u3
         set = allocateSet(&renderer)
     }
     if set == 0 {
-        releaseRendererTexture(renderer.device, rendererTexture { key = key image = image memory = memory imageView = sampled set = 0 width = width height = height used = false })
+        releaseRendererTexture(renderer.device, rendererTexture { key = key image = image memory = memory imageView = sampled set = 0 width = width height = height uploaded = 0 used = false })
         return .None
     }
     writeSet(renderer.device, set, renderer.sampler, renderer.atlasView, renderer.groupSampler, sampled, renderer.stops)
-    .Some(rendererTexture { key = key image = image memory = memory imageView = sampled set = set width = width height = height used = true })
+    .Some(rendererTexture { key = key image = image memory = memory imageView = sampled set = set width = width height = height uploaded = 0 used = true })
 }
 
 /// The renderer image that holds the canvas of key.
@@ -170,6 +174,7 @@ fn recordTextureUpload(&renderer VulkanRenderer, image u64, offset u64, width u3
 fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels bytes.Bytes) void {
     renderer.textures.frameSets.truncate(0)
     renderer.textures.frameViews.truncate(0)
+    renderer.textures.frameMarks.truncate(0)
     const tableLength = table.Len() else { 0 }
     const stride = u64.From(sizeOf<GpuTexture>())
     const count = tableLength / stride
@@ -232,6 +237,7 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
         if width == 0 || height == 0 {
             discard renderer.textures.frameSets.add(renderer.descriptorSet)
             discard renderer.textures.frameViews.add(0)
+            discard renderer.textures.frameMarks.add(0)
             continue
         }
         var slot = rendererTextureIndex(&renderer, item.Key)
@@ -257,14 +263,22 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
         const at = slot else {
             discard renderer.textures.frameSets.add(renderer.descriptorSet)
             discard renderer.textures.frameViews.add(0)
+            discard renderer.textures.frameMarks.add(0)
             continue
         }
-        const texture = visitArena<rendererTexture, rendererTexture>(&renderer.textures.images, at, fn(value rendererTexture) rendererTexture { value })
+        var texture = visitArena<rendererTexture, rendererTexture>(&renderer.textures.images, at, fn(value rendererTexture) rendererTexture { value })
         if item.Length > 0 && staged {
             recordTextureUpload(&renderer, texture.image, item.Offset, texture.width, texture.height)
+            renderer.textures.uploads += 1
+            const refreshed = renderer.textures.images.take(at) else { continue }
+            var stamped = refreshed
+            stamped.uploaded = renderer.textures.uploads
+            renderer.textures.images.restore(at, stamped)
+            texture.uploaded = stamped.uploaded
         }
         discard renderer.textures.frameSets.add(texture.set)
         discard renderer.textures.frameViews.add(texture.imageView)
+        discard renderer.textures.frameMarks.add(mixMark(texture.key, texture.uploaded))
     }
     nativeRelease(memory)
 }

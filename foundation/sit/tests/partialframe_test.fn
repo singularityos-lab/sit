@@ -1,0 +1,103 @@
+package sit
+
+import std.bytes
+
+fn partialFrame(&nodes arena<GpuNode>, $groups own bytes.Bytes, $draws own bytes.Bytes) RenderFrame {
+    const count = i32.From(nodes.len()) else { 0 }
+    var stops = newArena<GpuStop>()
+    RenderFrame {
+        Width = 400
+        Height = 300
+        Count = count
+        Scale = 1.0
+        Quads = gpuNodeBytes(&nodes)
+        Stops = gpuStopBytes(&stops)
+        Groups = groups
+        Draws = draws
+        AtlasVersion = 1
+        AtlasRow = 0
+        Atlas = bytes.FromText("")
+        BuiltAt = 0
+        Sequence = 0
+        Opaque = [0, 0, 0, 0]
+        Textures = bytes.FromText("")
+        TexturePixels = bytes.FromText("")
+    }
+}
+
+fn partialRecord(frame RenderFrame, &marks arena<u64>) frameRecord {
+    const groupLength = frame.Groups.Len() else { 0 }
+    const drawLength = frame.Draws.Len() else { 0 }
+    const groupTable = tableMemory(frame.Groups)
+    const drawTable = tableMemory(frame.Draws)
+    const groupCount = usize.From(groupLength / u64.From(sizeOf<GpuGroup>()))
+    const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
+    // SAFETY: both tables hold the bytes of the records counted above and are released once after the reading.
+    unsafe {
+        const record = recordOfFrame(frame, pointerCast<*GpuGroup>(groupTable), groupCount, pointerCast<*GpuDraw>(drawTable), drawCount, &marks)
+        nativeRelease(groupTable)
+        nativeRelease(drawTable)
+        return record
+    }
+}
+
+fn partialBox(x f32, shade f64) GpuNode {
+    ColorNode(SquareBox(x, 10.0, 20.0, 20.0), Rgba { Red = shade Green = 0.0 Blue = 0.0 Alpha = 1.0 }, .Unclipped)
+}
+
+fn partialArea($first own arena<GpuNode>, $second own arena<GpuNode>) VkRect2D {
+    var before = first
+    var after = second
+    var marks = newArena<u64>()
+    const beforeCount = i32.From(before.len()) else { 0 }
+    const afterCount = i32.From(after.len()) else { 0 }
+    var noGroups = newArena<GpuGroup>()
+    const held = partialRecord(partialFrame(&before, $gpuGroupBytes(&noGroups), $windowDraws(beforeCount)), &marks)
+    const fresh = partialRecord(partialFrame(&after, $gpuGroupBytes(&noGroups), $windowDraws(afterCount)), &marks)
+    var kept = newKeptFrames()
+    keepFrame(&kept, 0, held)
+    const area = frameDamage(kept, 0, fresh, 400, 300)
+    keepFrame(&kept, 1, fresh)
+    forgetFrames(&kept)
+    area
+}
+
+fn partialRow(changed i32, count i32) own arena<GpuNode> {
+    var nodes = newArena<GpuNode>()
+    var index = 0
+    while index < count {
+        const shade f64 = if index == changed { 0.9 } else { 0.5 }
+        discard nodes.add(partialBox(gpuReal(realOf(index * 50)), shade))
+        index += 1
+    }
+    nodes
+}
+
+test "a frame that changes one node redraws its place alone" {
+    const area = partialArea($partialRow(-1, 4), $partialRow(2, 4))
+    expect(area.Offset.X == 98 && area.Offset.Y == 8)
+    expect(area.Extent.Width == 24 && area.Extent.Height == 24)
+}
+
+test "a frame with one more node redraws the place of the new one" {
+    const area = partialArea($partialRow(-1, 3), $partialRow(-1, 4))
+    expect(area.Offset.X == 148)
+    expect(area.Extent.Width == 24)
+}
+
+test "a frame like the one before redraws a single pixel" {
+    const area = partialArea($partialRow(-1, 4), $partialRow(-1, 4))
+    expect(area.Extent.Width == 1 && area.Extent.Height == 1)
+}
+
+test "an image nobody drew yet is drawn whole" {
+    var nodes = partialRow(-1, 4)
+    var marks = newArena<u64>()
+    var noGroups = newArena<GpuGroup>()
+    const record = partialRecord(partialFrame(&nodes, $gpuGroupBytes(&noGroups), $windowDraws(4)), &marks)
+    var kept = newKeptFrames()
+    const area = frameDamage(kept, 0, record, 400, 300)
+    expect(!areaIsPartial(area, 400, 300))
+    keepFrame(&kept, 0, record)
+    forgetFrames(&kept)
+}

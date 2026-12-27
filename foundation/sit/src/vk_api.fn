@@ -359,6 +359,27 @@ struct VkSwapchainCreateInfoKHR {
 }
 
 @layout(c)
+struct VkRectLayerKHR {
+    Offset VkOffset2D
+    Extent VkExtent2D
+    Layer u32
+}
+
+@layout(c)
+struct VkPresentRegionKHR {
+    RectangleCount u32
+    PRectangles *const VkRectLayerKHR
+}
+
+@layout(c)
+struct VkPresentRegionsKHR {
+    SType u32
+    PNext *const void
+    SwapchainCount u32
+    PRegions *const VkPresentRegionKHR
+}
+
+@layout(c)
 struct VkPresentInfoKHR {
     SType u32
     PNext *const void
@@ -970,6 +991,8 @@ extern c fn vkEnumeratePhysicalDevices(p0 *void, p1 *u32, p2 **void) i32 as vkEn
 extern c fn vkGetPhysicalDeviceQueueFamilyProperties(p0 *void, p1 *u32, p2 *VkQueueFamilyProperties) void as vkGetPhysicalDeviceQueueFamilyProperties
 extern c fn vkGetPhysicalDeviceMemoryProperties(p0 *void, p1 *VkPhysicalDeviceMemoryProperties) void as vkGetPhysicalDeviceMemoryProperties
 extern c fn vkGetPhysicalDeviceProperties(p0 *void, p1 *VkPhysicalDeviceProperties) void as vkGetPhysicalDeviceProperties
+extern c fn vkEnumerateDeviceExtensionProperties(p0 *void, p1 *const u8, p2 *u32, p3 *void) i32 as vkEnumerateDeviceExtensionProperties
+extern c fn sameExtensionName(p0 *const u8, p1 *const u8) i32 as strcmp
 extern c fn vkCreateDevice(p0 *void, p1 *const VkDeviceCreateInfo, p2 *const VkAllocationCallbacks, p3 **void) i32 as vkCreateDevice
 extern c fn vkDestroyDevice(p0 *void, p1 *const VkAllocationCallbacks) void as vkDestroyDevice
 extern c fn vkGetDeviceQueue(p0 *void, p1 u32, p2 u32, p3 **void) void as vkGetDeviceQueue

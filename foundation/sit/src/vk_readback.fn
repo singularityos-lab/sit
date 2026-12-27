@@ -169,6 +169,7 @@ fn rejectReadback(request ReadbackRequest) void {
 fn handleReadback(&renderer VulkanRenderer, request ReadbackRequest) void {
     const reply = request.Reply.clone()
     const result = ReadbackVulkan(&renderer, request)
+    renderer.kept.offscreen = 0
     const sending = spawn sendReadbackReply($reply, $result)
     $sending.wait()
 }
@@ -418,7 +419,7 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
                 const originX = area.X
                 const originY = area.Y
                 const offscreenView = targetView(&renderer, target)
-                cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, request.Scale, draws, drawCount, cursor, pass, groups, groupCount)
+                cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, request.Scale, wholeArea(areaWidth, areaHeight), draws, drawCount, cursor, pass, groups, groupCount)
                 imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
                 if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
                     recordShadowBlur(&renderer, target, area)
@@ -430,7 +431,7 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
                 group += 1
             }
             imageBarrier(renderer.command, out.image, 0, 2, 0, 256, 1024, 1024)
-            discard recordPass(&renderer, out.imageView, out.image, width, height, request.OriginX, request.OriginY, request.RootScale, draws, drawCount, cursor, -1, groups, groupCount)
+            discard recordPass(&renderer, out.imageView, out.image, width, height, request.OriginX, request.OriginY, request.RootScale, wholeArea(width, height), draws, drawCount, cursor, -1, groups, groupCount)
             nativeRelease(groupTable)
             nativeRelease(drawTable)
             imageBarrier(renderer.command, out.image, 2, 6, 256, 2048, 1024, 4096)

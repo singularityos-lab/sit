@@ -92,6 +92,9 @@ struct VulkanRenderer {
     targets own arena<groupTarget>
     setPools own arena<u64>
     textures own rendererTextures
+    kept keptFrames
+    // Whether presents can name the part that changed.
+    presentsRegions bool
 }
 
 /// An offscreen a group renders into, kept across frames and grown in steps of 64 pixels.
@@ -229,6 +232,27 @@ fn pickDevice(&renderer VulkanRenderer) bool {
     }
 }
 
+/// Whether presents on the device can name the part of the surface that changed.
+fn devicePresentsRegions(physical *void) bool {
+    var count u32 = 0
+    var found = false
+    // SAFETY: memory holds count records of 260 bytes, whose names end inside their first 256.
+    unsafe {
+        discard vkEnumerateDeviceExtensionProperties(physical, null<*const u8>(), addressOf(count), null<*void>())
+        if count == 0 return false
+        const memory = nativeZeroed(sizeFromWord(count) * 260)
+        discard vkEnumerateDeviceExtensionProperties(physical, null<*const u8>(), addressOf(count), memory)
+        const wanted = cString("VK_KHR_incremental_present")
+        var index usize = 0
+        while index < sizeFromWord(count) && !found {
+            found = sameExtensionName(pointerCast<*const u8>(pointerCast<*u8>(memory) + index * 260), wanted) == 0
+            index += 1
+        }
+        nativeRelease(memory)
+    }
+    found
+}
+
 fn createDevice(&renderer VulkanRenderer) bool {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
@@ -242,7 +266,8 @@ fn createDevice(&renderer VulkanRenderer) bool {
             PQueuePriorities = addressOf(priority)
         }
         var dynamic = VkPhysicalDeviceDynamicRenderingFeatures { SType = 1000044003 PNext = null<*void>() DynamicRendering = 1 }
-        var extensions [1] *const u8 = [cString("VK_KHR_swapchain")]
+        var extensions [2] *const u8 = [cString("VK_KHR_swapchain"), cString("VK_KHR_incremental_present")]
+        renderer.presentsRegions = devicePresentsRegions(renderer.physical)
         const info = VkDeviceCreateInfo {
             SType = 3
             PNext = pointerCast<*const void>(addressOf(dynamic))
@@ -251,7 +276,7 @@ fn createDevice(&renderer VulkanRenderer) bool {
             PQueueCreateInfos = addressOf(queue)
             EnabledLayerCount = 0
             PpEnabledLayerNames = null<*const *const u8>()
-            EnabledExtensionCount = 1
+            EnabledExtensionCount = if renderer.presentsRegions { 2 } else { 1 }
             PpEnabledExtensionNames = addressOf(extensions[0])
             PEnabledFeatures = null<*const VkPhysicalDeviceFeatures>()
         }
@@ -343,7 +368,7 @@ fn createSwapchain(&renderer VulkanRenderer, width u32, height u32) bool {
             PreTransform = 1
             CompositeAlpha = renderer.compositeAlpha
             PresentMode = renderer.presentMode
-            Clipped = 1
+            Clipped = 0
             OldSwapchain = old
         }
         var swapchain u64 = 0
@@ -363,6 +388,7 @@ fn createSwapchain(&renderer VulkanRenderer, width u32, height u32) bool {
             vkDestroySwapchainKHR(renderer.device, old, null<*const VkAllocationCallbacks>())
         }
         renderer.swapchain = swapchain
+        forgetFrames(&renderer.kept)
         renderer.width = width
         renderer.height = height
         var count u32 = 8
@@ -1100,6 +1126,7 @@ fn CloseVulkan(&renderer VulkanRenderer) void {
         const device = renderer.device
         const none = null<*const VkAllocationCallbacks>()
         waitVulkan(&renderer)
+        forgetFrames(&renderer.kept)
         var targetIndex u64 = 0
         while targetIndex < renderer.targets.len() {
             match renderer.targets.take(targetIndex) {
@@ -1249,6 +1276,8 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32, sha
         targets = newArena<groupTarget>()
         setPools = newArena<u64>()
         textures = newRendererTextures()
+        kept = newKeptFrames()
+        presentsRegions = false
     }
     if !openDevice(&renderer, displayAddress, surfaceAddress) return .None
     openStep(timed, &last, &steps, "device")
@@ -1778,7 +1807,7 @@ fn recordDisplacementEffect(&renderer VulkanRenderer, target u64, area GpuGroup)
     recordPostQuad(&renderer, mainView, mainImage, width, height, effectSet, constants)
 }
 
-fn startPassRender(&renderer VulkanRenderer, attachmentView u64, width u32, height u32, originX f32, originY f32, scale f32, load bool) void {
+fn startPassRender(&renderer VulkanRenderer, attachmentView u64, width u32, height u32, originX f32, originY f32, scale f32, area VkRect2D, load bool) void {
     // SAFETY: every Vulkan argument names a live local and the renderer command buffer is recording.
     unsafe {
         var loadOp u32 = 1
@@ -1797,12 +1826,11 @@ fn startPassRender(&renderer VulkanRenderer, attachmentView u64, width u32, heig
             StoreOp = 0
             ClearValue = PanelClear()
         }
-        const extent = VkExtent2D { Width = width Height = height }
         const rendering = VkRenderingInfo {
             SType = 1000044000
             PNext = null<*const void>()
             Flags = 0
-            RenderArea = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
+            RenderArea = area
             LayerCount = 1
             ViewMask = 0
             ColorAttachmentCount = 1
@@ -1813,8 +1841,7 @@ fn startPassRender(&renderer VulkanRenderer, attachmentView u64, width u32, heig
         vkCmdBeginRendering(renderer.command, addressOf(rendering))
         const viewport = VkViewport { X = 0.0 Y = 0.0 Width = realFrom(width) Height = realFrom(height) MinDepth = 0.0 MaxDepth = 1.0 }
         vkCmdSetViewport(renderer.command, 0, 1, addressOf(viewport))
-        const scissor = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
-        vkCmdSetScissor(renderer.command, 0, 1, addressOf(scissor))
+        vkCmdSetScissor(renderer.command, 0, 1, addressOf(area))
         vkCmdBindPipeline(renderer.command, 0, renderer.graphics)
         var vertexOffset u64 = 0
         vkCmdBindVertexBuffers(renderer.command, 0, 1, addressOf(renderer.instances), addressOf(vertexOffset))
@@ -1959,8 +1986,8 @@ fn recordTrigger(&renderer VulkanRenderer, slot u64, groups *GpuGroup, groupCoun
 }
 
 /// One rendering instance: clears target, then records every draw of pass from cursor on.
-fn recordPass(&renderer VulkanRenderer, attachmentView u64, attachmentImage u64, width u32, height u32, originX f32, originY f32, scale f32, draws *GpuDraw, drawCount usize, cursor usize, pass i32, groups *GpuGroup, groupCount usize) usize {
-    startPassRender(&renderer, attachmentView, width, height, originX, originY, scale, false)
+fn recordPass(&renderer VulkanRenderer, attachmentView u64, attachmentImage u64, width u32, height u32, originX f32, originY f32, scale f32, area VkRect2D, draws *GpuDraw, drawCount usize, cursor usize, pass i32, groups *GpuGroup, groupCount usize) usize {
+    startPassRender(&renderer, attachmentView, width, height, originX, originY, scale, area, false)
     var index = cursor
     var bound u64 = 0
     var blend i32 = 0
@@ -1978,7 +2005,7 @@ fn recordPass(&renderer VulkanRenderer, attachmentView u64, attachmentImage u64,
                     const slot = u64.From(draw.Group) else { noIndex() }
                     recordTrigger(&renderer, slot, groups, groupCount)
                 }
-                startPassRender(&renderer, attachmentView, width, height, originX, originY, scale, true)
+                startPassRender(&renderer, attachmentView, width, height, originX, originY, scale, area, true)
                 bound = 0
                 blend = 0
                 index += 1
@@ -2025,6 +2052,8 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
     // SAFETY: the fence, semaphores and mapped buffers belong to this renderer; the frame bytes fit the buffers.
     unsafe {
         const waitStart = monotonicNanoseconds()
+        const atlasLength = frame.Atlas.Len() else { 0 }
+        if atlasLength > 0 && frame.AtlasRow == 0 { forgetFrames(&renderer.kept) }
         discard vkWaitForFences(renderer.device, 1, addressOf(renderer.fence), 1, 18446744073709551615)
         var index u32 = 0
         stageAtlas(&renderer, frame.Atlas, frame.AtlasRow)
@@ -2057,8 +2086,18 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         const drawTable = tableMemory(frame.Draws)
         const groups = pointerCast<*GpuGroup>(groupTable)
         const draws = pointerCast<*GpuDraw>(drawTable)
+        const record = recordOfFrame(frame, groups, groupCount, draws, drawCount, &renderer.textures.frameMarks)
+        const changed = frameDamage(renderer.kept, slot, record, width, height)
+        const partial = areaIsPartial(changed, width, height)
+        var shown = wholeArea(width, height)
+        if renderer.kept.last >= 0 { shown = frameDamage(renderer.kept, sizeFromInt(renderer.kept.last), record, width, height) }
         var cursor usize = 0
         var group usize = 0
+        if record.offscreen != 0 && record.offscreen == renderer.kept.offscreen {
+            while cursor < drawCount && (*(draws + cursor)).Pass >= 0 { cursor += 1 }
+            group = groupCount
+        }
+        renderer.kept.offscreen = record.offscreen
         while group < groupCount {
             const area = *(groups + group)
             const target = u64.From(group)
@@ -2094,7 +2133,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             const originX = area.X
             const originY = area.Y
             const offscreenView = targetView(&renderer, target)
-            cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, frame.Scale, draws, drawCount, cursor, pass, groups, groupCount)
+            cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, frame.Scale, wholeArea(areaWidth, areaHeight), draws, drawCount, cursor, pass, groups, groupCount)
             imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
             if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
                 recordShadowBlur(&renderer, target, area)
@@ -2105,9 +2144,10 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             }
             group += 1
         }
-        imageBarrier(renderer.command, image, 0, 2, 0, 256, 1024, 1024)
+        const held u32 = if partial { 1000001002 } else { 0 }
+        imageBarrier(renderer.command, image, held, 2, 0, 384, 1024, 1024)
         const windowView = renderer.views[slot]
-        discard recordPass(&renderer, windowView, image, width, height, 0.0, 0.0, frame.Scale, draws, drawCount, cursor, -1, groups, groupCount)
+        discard recordPass(&renderer, windowView, image, width, height, 0.0, 0.0, frame.Scale, changed, draws, drawCount, cursor, -1, groups, groupCount)
         nativeRelease(groupTable)
         nativeRelease(drawTable)
         imageBarrier(renderer.command, image, 2, 1000001002, 256, 0, 1024, 8192)
@@ -2129,9 +2169,14 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         unlockVulkan(renderer.shared)
         noteVulkanResult(&renderer, submitted)
         discard vkOk(submitted, "submit")
+        const region = VkRectLayerKHR { Offset = shown.Offset Extent = shown.Extent Layer = 0 }
+        const regions = VkPresentRegionKHR { RectangleCount = 1 PRectangles = addressOf(region) }
+        const named = VkPresentRegionsKHR { SType = 1000084000 PNext = null<*const void>() SwapchainCount = 1 PRegions = addressOf(regions) }
+        var next = null<*const void>()
+        if renderer.presentsRegions && areaIsPartial(shown, width, height) { next = pointerCast<*const void>(addressOf(named)) }
         const present = VkPresentInfoKHR {
             SType = 1000001001
-            PNext = null<*const void>()
+            PNext = next
             WaitSemaphoreCount = 1
             PWaitSemaphores = addressOf(renderer.renderDone[slot])
             SwapchainCount = 1
@@ -2154,12 +2199,17 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             unlockVulkan(renderer.shared)
             if feedback.raw != 0 { feedback.Release() }
             if callback.raw != 0 { callback.Release() }
+            keepFrame(&renderer.kept, slot, record)
+            forgetFrames(&renderer.kept)
             return waited
         }
         const presented = vkQueuePresentKHR(renderer.queue, addressOf(present))
         unlockVulkan(renderer.shared)
         renderer.committed = presented == 0 || presented == 1000001003
         const presentWait = (monotonicNanoseconds() - presentStart) / 1000
+        keepFrame(&renderer.kept, slot, record)
+        renderer.kept.last = if record.whole { -1 } else { intFromWord(index) }
+        if !renderer.committed { forgetFrames(&renderer.kept) }
         if feedback.raw != 0 && !renderer.committed { feedback.Release() }
         if callback.raw != 0 && !renderer.committed { callback.Release() }
         if presented == -1000001004 {
