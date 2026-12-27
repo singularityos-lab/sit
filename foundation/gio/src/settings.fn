@@ -796,17 +796,17 @@ fn followedPaths(state settingsHub) texts.List {
     var seen = collections.NewMap<bool>()
     state.handlers.Each(fn(_id String, handler changedHandler) void capture(state, &seen) {
         discard state.records.Visit(idText(handler.owner), fn(record settingsRecord) void capture(handler, &seen) {
-            if handler.detail != "" {
-                discard seen.Set(record.path + handler.detail, true)
-                return
-            }
-            const keys = record.schema.ListKeys()
-            var index = 0
-            while index < keys.Len() {
-                discard seen.Set(record.path + keys.At(index), true)
-                index += 1
-            }
-        })
+                if handler.detail != "" {
+                    discard seen.Set(record.path + handler.detail, true)
+                    return
+                }
+                const keys = record.schema.ListKeys()
+                var index = 0
+                while index < keys.Len() {
+                    discard seen.Set(record.path + keys.At(index), true)
+                    index += 1
+                }
+            })
     })
     var paths = texts.NewList()
     seen.Each(fn(path String, _present bool) void capture(&paths) { paths.Append(text.Copy(path)) })
