@@ -65,7 +65,7 @@ fn DragIconForDrag(drag Drag) DragIcon {
         if slot == noWidget() return noWidgetId()
         found.icon = widgetIdOf(&state, slot)
         storeDrag(&state, found)
-        markDrawPending(&state)
+        markTurnPending(&state)
         found.icon
     })
     DragIcon { id = icon thread = currentUiThread() }

@@ -307,7 +307,7 @@ fn addTickCallbackIn(&state UiState, widget WidgetId, $callback fn(FrameClock) b
     // gtk_widget_add_tick_callback starts the frame clock of the widget's own surface only.
     match liveSlot(&state, widget) {
         Some(slot): queueDrawOf(&state, slot)
-        None: markDrawPending(&state)
+        None: markTurnPending(&state)
     }
     id
 }

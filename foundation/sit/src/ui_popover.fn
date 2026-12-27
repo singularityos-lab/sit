@@ -1357,7 +1357,7 @@ fn popoverUnmapIn(&state UiState, slot u32) void {
     var node = takeWidget(&state, slot)
     node.presented = false
     restoreWidget(&state, slot, $node)
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// Called after the visible flag of a widget changed: runs the show and hide vfuncs of a popover.

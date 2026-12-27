@@ -21,7 +21,7 @@ fn windowSetFullscreen(id WidgetId, fullscreen bool, monitor Option<Monitor>) vo
             discard state.windowRequests.add(windowRequest {
                 window = slot kind = kind serial = 0 x = 0.0 y = 0.0 edge = 0 parent = noWidget() monitor = monitor
             })
-            markDrawPending(&state)
+            markTurnPending(&state)
             return
         }
         const changed = node.fullscreen != fullscreen

@@ -28,7 +28,7 @@ fn widgetErrorBellIn(&state UiState, slot u32) void {
     if !widgetIsRealizedIn(&state, native) return
     const id = widgetIdOf(&state, native)
     queueWindowRequest(&state, id.Slot, windowRequestBell(), id.Generation, 0.0, 0.0)
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gtk_widget_real_keynav_failed.

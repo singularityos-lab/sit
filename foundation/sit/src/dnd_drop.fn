@@ -464,7 +464,7 @@ fn queueDropRead(&state UiState, drop u64, formats ContentFormats, typeName Stri
         valueHandler = valueHandler
     })
     holdDrop(&state, drop)
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gdk_drop_read_async.
@@ -533,7 +533,7 @@ fn finishDropRead(&state UiState, read u64, $data Option<own bytes.Bytes>) void 
         state.dnd.reads.restore(index, $record)
         index += 1
     }
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gdk_drop_read_internal for the reads queued since the last sync: a local drag is written by its

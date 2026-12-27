@@ -25,6 +25,8 @@ struct UiState {
     initial Option<own cssStyle>
     layoutValid bool
     drawPending bool
+    /// The loop owes a turn that draws nothing: a surface to retire, a request to send, a read to deliver.
+    turnPending bool = false
     // Natives with a pending redraw (gtk_widget_queue_draw reaches only the widget's own surface);
     // drawPending stays for changes that cannot name a widget and redraw every surface.
     drawNatives own arena<u32>
@@ -1146,6 +1148,12 @@ fn clearResizeQueued(&state UiState, slot u32) void {
 fn markDrawPending(&state UiState) void {
     state.drawPending = true
     state.drawEpoch += 1
+    wakeParkedLoop(&state)
+}
+
+/// Asks the loop for another turn without drawing any surface again.
+fn markTurnPending(&state UiState) void {
+    state.turnPending = true
     wakeParkedLoop(&state)
 }
 

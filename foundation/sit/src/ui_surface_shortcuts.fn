@@ -92,7 +92,7 @@ fn inhibitSurfaceShortcuts(window WidgetId) void {
         const inhibitor = zwpKeyboardShortcutsInhibitManagerV1 { raw = peer.manager }.InhibitShortcuts(wlSurface { raw = surface }, wlSeat { raw = peer.seat })
         discard table.inhibitors.add(shortcutsInhibitor { window = window proxy = inhibitor.raw active = false })
     })
-    requestSurfaceUpdate()
+    requestWindowUpdate(window)
 }
 
 /// Destroys the inhibitor of a toplevel, also before its surface goes; true when the compositor honoured it.
@@ -121,7 +121,7 @@ fn dropSurfaceShortcuts(window WidgetId) bool {
 /// gdk_wayland_toplevel_restore_system_shortcuts.
 fn restoreSurfaceShortcuts(window WidgetId) void {
     if dropSurfaceShortcuts(window) { notifyShortcutsInhibited(window) }
-    requestSurfaceUpdate()
+    requestWindowUpdate(window)
 }
 
 fn surfaceShortcutsInhibited(window WidgetId) bool {

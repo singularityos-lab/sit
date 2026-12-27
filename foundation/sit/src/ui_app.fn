@@ -917,9 +917,14 @@ fn takeDrawRequest() bool {
     })
 }
 
+/// The turn that starts answers every request made before it.
+fn beginLoopTurn() void {
+    ui.Edit(fn(&state UiState) void { state.turnPending = false })
+}
+
 /// Whether a source changed something the turn that is ending has not taken up yet.
 fn drawQueued() bool {
-    ui.Edit(fn(&state UiState) bool { state.drawPending || state.mapDirty || state.drawNatives.len() > 0 })
+    ui.Edit(fn(&state UiState) bool { state.turnPending || state.drawPending || state.mapDirty || state.drawNatives.len() > 0 })
 }
 
 /// Whether the surface at slot has a redraw waiting.
@@ -2633,6 +2638,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
         if displayClosePending() break
         attachPendingDisplaySources(&displays)
         setLoopParked(false)
+        beginLoopTurn()
         const servicing = spawn serviceDisplaySources($displays, text.Copy(identifier))
         const pass = $servicing.wait()
         const displaySourcesPass { displays as updatedDisplays dispatched as displayDispatched resetting tickWait } = pass

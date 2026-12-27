@@ -186,7 +186,7 @@ fn gdkDragBegin(&state UiState, origin u32, content u64, actions u32) u64 {
     })
     state.dnd.seatDrag = id
     dragUpdateCursor(&state, id)
-    markDrawPending(&state)
+    markTurnPending(&state)
     id
 }
 
@@ -230,11 +230,11 @@ fn unholdDrag(&state UiState, id u64) void {
     }
     providerUnref(&state, content)
     const slot = liveSlot(&state, icon) else {
-        markDrawPending(&state)
+        markTurnPending(&state)
         return
     }
     destroyWidget(&state, slot)
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gdk_drag_get_cursor: the cursor names of the drag actions; an action not in the table falls to
@@ -254,7 +254,7 @@ fn dragUpdateCursor(&state UiState, id u64) void {
     var found = existing
     found.cursor = dragCursorName(found.selectedAction)
     storeDrag(&state, found)
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gdk_wayland_drag_set_cursor (drag, NULL).
@@ -263,7 +263,7 @@ fn dragClearCursor(&state UiState, id u64) void {
     var found = existing
     found.cursor = ""
     storeDrag(&state, found)
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gdk_drag_set_selected_action.
@@ -284,7 +284,10 @@ fn dragSetHotspot(&state UiState, id u64, x i32, y i32) void {
     found.hotX = x
     found.hotY = y
     storeDrag(&state, found)
-    markDrawPending(&state)
+    match liveSlot(&state, found.icon) {
+        Some(slot): { queueDrawOf(&state, slot) }
+        None: { markTurnPending(&state) }
+    }
 }
 
 /// gdk_drag_drop_done with gdk_wayland_drag_drop_done: the seat lets go of the drag, and a drag that
@@ -302,7 +305,7 @@ fn dragDropDone(&state UiState, id u64, success bool) void {
         state.dnd.seatDrag = 0
         unholdDrag(&state, id)
     }
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// The data source a wl_data_source event belongs to.

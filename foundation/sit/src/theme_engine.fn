@@ -441,9 +441,7 @@ fn earlierDeadline(left u64, right u64) u64 {
 /// Hides the focus rings whose deadline passed and tells their windows.
 fn expireFocusRings() void {
     const expired = ui.Edit(fn(&state UiState) bool {
-        const hidden = expireFocusVisible(&state)
-        if hidden { markDrawPending(&state) }
-        hidden
+        expireFocusVisible(&state)
     })
     if expired { flushStateChanges() }
 }

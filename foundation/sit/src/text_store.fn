@@ -817,7 +817,7 @@ fn replaceClipboardProvider(primary bool, id u64) bool {
             state.texts.clipboardLocal = true
             state.texts.clipboardClaims += 1
         }
-        markDrawPending(&state)
+        markTurnPending(&state)
         true
     })
     if changed { emitClipboardChanged(primary) }
@@ -877,7 +877,7 @@ fn clipboardClaimPrimary(&state UiState, widget WidgetId) void {
     state.texts.primaryLocal = true
     state.texts.primaryClaims += 1
     state.texts.primaryChanged = true
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 /// gdk_clipboard_set_content (primary, NULL) when widget still provides it.
@@ -889,7 +889,7 @@ fn clipboardReleasePrimary(&state UiState, widget WidgetId) void {
     state.texts.primaryLocal = true
     state.texts.primaryClaims += 1
     state.texts.primaryChanged = true
-    markDrawPending(&state)
+    markTurnPending(&state)
 }
 
 fn callReadText(callback fn(String) void, value String) void {

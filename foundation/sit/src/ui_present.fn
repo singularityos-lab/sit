@@ -23,7 +23,7 @@ fn releaseWindowSurface(id WidgetId) void {
         var node = takeWidget(&state, slot)
         node.presented = false
         restoreWidget(&state, slot, $node)
-        markDrawPending(&state)
+        markTurnPending(&state)
     })
 }
 

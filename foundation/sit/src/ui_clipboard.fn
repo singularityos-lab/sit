@@ -585,7 +585,7 @@ fn finishClipboardRead(id u64, value String, problem Option<ClipboardReadError>)
             state.texts.clipboardReads.restore(index, $record)
             index += 1
         }
-        markDrawPending(&state)
+        markTurnPending(&state)
     })
 }
 
@@ -608,7 +608,7 @@ fn finishClipboardBytes(id u64, mime String, $data own bytes.Bytes) void {
             state.texts.clipboardReads.restore(index, $record)
             index += 1
         }
-        markDrawPending(&state)
+        markTurnPending(&state)
     })
 }
 
@@ -636,7 +636,7 @@ fn finishClipboardTexturePixels(id u64, $pixels own texturePixels) void {
             state.texts.clipboardReads.restore(index, $record)
             index += 1
         }
-        markDrawPending(&state)
+        markTurnPending(&state)
     })
 }
 
@@ -719,7 +719,7 @@ fn addClipboardRead($entry clipboardRead) void {
         state.texts.clipboardReadSequence += 1
         request.id = state.texts.clipboardReadSequence
         discard state.texts.clipboardReads.add($request)
-        markDrawPending(&state)
+        markTurnPending(&state)
     })
 }
 

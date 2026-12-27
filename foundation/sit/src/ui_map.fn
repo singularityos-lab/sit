@@ -426,7 +426,7 @@ fn widgetMap(id WidgetId) void {
             var node = takeWidget(&state, slot)
             node.mapInhibited = false
             restoreWidget(&state, slot, $node)
-            markDrawPending(&state)
+            queueDrawOf(&state, slot)
         })
     }
     flushMapChanges()
@@ -449,7 +449,11 @@ fn widgetUnmap(id WidgetId) void {
                 windowSetIsActive(&state, slot, false)
                 layerSetFocus(&state, slot, false)
             }
-            markDrawPending(&state)
+            if kindIsNative(widgetKindOf(&state, slot)) {
+                markTurnPending(&state)
+                return true
+            }
+            queueDrawOf(&state, slot)
         }
         mapped
     })
@@ -472,7 +476,11 @@ fn widgetUnrealize(id WidgetId) void {
         }
         restoreWidget(&state, slot, $node)
         unrealizeSubtree(&state, slot)
-        markDrawPending(&state)
+        if kindIsNative(widgetKindOf(&state, slot)) {
+            markTurnPending(&state)
+            return true
+        }
+        queueDrawOf(&state, slot)
         true
     })
     if changed {
