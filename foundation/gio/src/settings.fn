@@ -791,6 +791,28 @@ fn SettingsWatchDeadline() i64 {
     hub.Edit(fn(&state settingsHub) i64 { state.backend.watch.Deadline() })
 }
 
+/// The paths some changed handler waits for, each once.
+fn followedPaths(state settingsHub) texts.List {
+    var seen = collections.NewMap<bool>()
+    state.handlers.Each(fn(_id String, handler changedHandler) void capture(state, &seen) {
+        discard state.records.Visit(idText(handler.owner), fn(record settingsRecord) void capture(handler, &seen) {
+            if handler.detail != "" {
+                discard seen.Set(record.path + handler.detail, true)
+                return
+            }
+            const keys = record.schema.ListKeys()
+            var index = 0
+            while index < keys.Len() {
+                discard seen.Set(record.path + keys.At(index), true)
+                index += 1
+            }
+        })
+    })
+    var paths = texts.NewList()
+    seen.Each(fn(path String, _present bool) void capture(&paths) { paths.Append(text.Copy(path)) })
+    paths
+}
+
 /// Reads what the watch descriptor holds or retries a watch that could not start, then announces
 /// every key whose value another process changed.
 fn SettingsDispatch() void {
@@ -800,6 +822,10 @@ fn SettingsDispatch() void {
             look = true
         }
         if !look return texts.NewList()
+        if state.backend.dconf.active {
+            const followed = followedPaths(state)
+            return state.backend.dconf.reload(followed)
+        }
         state.backend.reload()
     })
     var index = 0

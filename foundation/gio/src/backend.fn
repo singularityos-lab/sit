@@ -198,8 +198,7 @@ struct keyfileBackend {
         self.loaded = true
         self.dconf = openDconfStore()
         if self.dconf.active {
-            self.user = self.dconf.read()
-            self.defaults = self.dconf.defaults()
+            self.dconf.open()
             self.locks = self.dconf.locks()
             self.watch = dconfWatch(self.dconf)
             return
@@ -214,6 +213,7 @@ struct keyfileBackend {
         self.load()
         const place = placeOf(path)
         if !place.valid return .None
+        if self.dconf.active return self.dconf.userText(path)
         const found = self.user.Value(place.group, place.name) else { return .None }
         .Some(found)
     }
@@ -222,6 +222,7 @@ struct keyfileBackend {
         self.load()
         const place = placeOf(path)
         if !place.valid return .None
+        if self.dconf.active return self.dconf.defaultText(path)
         const found = self.defaults.Value(place.group, place.name) else { return .None }
         .Some(found)
     }
@@ -241,8 +242,11 @@ struct keyfileBackend {
     /// remove the key, and the group goes once it holds no key.
     fn storeText(&self, path String, printed String) bool {
         if !self.writable(path) || self.refused return false
+        if self.dconf.active {
+            self.dconf.note(path, printed)
+            return true
+        }
         const place = placeOf(path)
-        self.dconf.note(path, printed)
         if printed != "" {
             match self.user.Set(place.group, place.name, printed) {
                 Ok: { return true }
@@ -306,13 +310,6 @@ struct keyfileBackend {
     /// values stay as they were; what a damaged file still holds is added to them.
     fn reload(&self) texts.List {
         var changed = replace self.late with texts.NewList()
-        if self.dconf.active {
-            const stored = self.dconf.read()
-            collectDifferences(&changed, self.user, stored)
-            collectDifferences(&changed, stored, self.user)
-            self.user = stored
-            return changed
-        }
         const looked = settingsText() else {
             if !self.refused { discard io.WriteStderrText("sit: the settings file cannot be read, so it is left as it is\n") }
             self.refused = true

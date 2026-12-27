@@ -23,6 +23,7 @@ fn prepare() String {
     const dir = fs.CreateTempDirectory(base, "gio-") else { panic("no scratch directory") }
     env.Set("GSETTINGS_SCHEMA_DIR", "tests/schemas") else { panic("cannot set") }
     env.Set("XDG_CONFIG_HOME", dir) else { panic("cannot set") }
+    env.Set("GSETTINGS_BACKEND", "keyfile") else { panic("cannot set") }
     env.Set("XDG_CURRENT_DESKTOP", "Sinty") else { panic("cannot set") }
     dir
 }

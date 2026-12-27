@@ -4,7 +4,6 @@ import dbus
 import dirwatch
 import gvariant
 import gvdb
-import keyfile
 import std.text
 import sinty.collections
 import texts
@@ -60,23 +59,31 @@ fn readDconfProfile() dconfProfile {
     profile
 }
 
-/// Adds to keys the values of a dconf database that keys does not hold yet, printed as a keyfile holds them.
-fn addDconfKeys(&keys keyfile.KeyFile, path String) void {
-    const opened = gvdb.Open(path) else { return }
-    const root = opened.Root()
-    const names = opened.Names(root)
+/// One open database.
+struct dconfDatabase {
+    file own gvdb.File
+}
+
+/// The value a dconf database keeps at path, printed as a keyfile holds it, or nothing.
+fn databaseText(database gvdb.File, path String) Option<String> {
+    const value = database.Value(database.Root(), path) else { return .None }
+    .Some(gvariant.Print(value, false))
+}
+
+/// The value the first of some databases that holds path keeps there, or nothing.
+fn firstDatabaseText(databases collections.Vec<dconfDatabase>, path String) Option<String> {
+    var found Option<String> = .None
     var index = 0
-    while index < names.Len() {
-        const name = names.At(index)
+    while index < databases.Len() && found.IsNone() {
+        databases.Visit(index, fn(database dconfDatabase) void capture(path, &found) { found = databaseText(database.file, path) })
         index += 1
-        const place = placeOf(name)
-        if !place.valid || text.EndsWith(name, "/") || keys.HasKey(place.group, place.name) continue
-        const value = opened.Value(root, name) else { continue }
-        match keys.Set(place.group, place.name, gvariant.Print(value, false)) {
-            Ok: {}
-            Err(problem): { discard problem }
-        }
     }
+    found
+}
+
+fn openDatabase(&databases collections.Vec<dconfDatabase>, path String) void {
+    const opened = gvdb.Open(path) else { return }
+    databases.Push(dconfDatabase { file = opened })
 }
 
 /// Adds to locks the keys a system database locks.
@@ -91,11 +98,16 @@ fn addDconfLocks(&locks texts.List, path String) void {
     }
 }
 
-/// The store of the settings on a system that keeps them in dconf.
+/// The store of the settings on a system that keeps them in dconf. Its databases hold the settings of every program of
+/// the user, so values are looked up by path and never read all together.
 struct dconfStore {
     active bool
     user String
     system texts.List
+    stored collections.Vec<dconfDatabase>
+    bases collections.Vec<dconfDatabase>
+    /// What this process wrote since stored was opened, by path, empty for a reset.
+    held collections.Map<String>
     /// The paths written since the last flush, and what each now holds, empty for a reset.
     paths texts.List
     values texts.List
@@ -104,20 +116,44 @@ struct dconfStore {
 
     fn file(self) String { joinPath(dconfDirectory(), self.user) }
 
-    fn read(self) keyfile.KeyFile {
-        var keys = keyfile.New()
-        addDconfKeys(&keys, self.file())
-        keys
-    }
-
-    fn defaults(self) keyfile.KeyFile {
-        var keys = keyfile.New()
+    fn open(&self) void {
+        const place = self.file()
+        openDatabase(&self.stored, place)
         var index = 0
         while index < self.system.Len() {
-            addDconfKeys(&keys, "/etc/dconf/db/" + self.system.At(index))
+            const base = "/etc/dconf/db/" + self.system.At(index)
+            openDatabase(&self.bases, base)
             index += 1
         }
-        keys
+    }
+
+    fn userText(self, path String) Option<String> {
+        var found Option<String> = .None
+        const written = self.held.Visit(path, fn(printed String) void capture(&found) {
+            if printed != "" { found = .Some(text.Copy(printed)) }
+        })
+        if written return found
+        firstDatabaseText(self.stored, path)
+    }
+
+    fn defaultText(self, path String) Option<String> { firstDatabaseText(self.bases, path) }
+
+    /// Opens the database again after a change on disk; which of the followed paths changed in value.
+    fn reload(&self, followed texts.List) texts.List {
+        var fresh = collections.NewVec<dconfDatabase>()
+        openDatabase(&fresh, self.file())
+        var changed = texts.NewList()
+        var index = 0
+        while index < followed.Len() {
+            const path = followed.At(index)
+            const before = self.userText(path)
+            const after = firstDatabaseText(fresh, path)
+            if !sameText(before, after) { changed.Append(text.Copy(path)) }
+            index += 1
+        }
+        self.stored = fresh
+        self.held = collections.NewMap<String>()
+        changed
     }
 
     fn locks(self) texts.List {
@@ -131,7 +167,7 @@ struct dconfStore {
     }
 
     fn note(&self, path String, printed String) void {
-        if !self.active return
+        discard self.held.Set(path, text.Copy(printed))
         const at = self.paths.Find(path)
         if at >= 0 {
             self.values.Set(at, text.Copy(printed))
@@ -182,6 +218,9 @@ fn newDconfStore() dconfStore {
         active = false
         user = "user"
         system = texts.NewList()
+        stored = collections.NewVec<dconfDatabase>()
+        bases = collections.NewVec<dconfDatabase>()
+        held = collections.NewMap<String>()
         paths = texts.NewList()
         values = texts.NewList()
         types = collections.NewMap<String>()
@@ -196,6 +235,19 @@ fn openDconfStore() dconfStore {
     store.user = text.Copy(profile.user)
     store.system = profile.system.Copy()
     store
+}
+
+/// Whether two answers for a path hold the same value or are both missing.
+fn sameText(first Option<String>, second Option<String>) bool {
+    match first {
+        None: second.IsNone()
+        Some(value): {
+            match second {
+                None: false
+                Some(other): text.Equal(value, other)
+            }
+        }
+    }
 }
 
 fn dconfWatch(store dconfStore) own dirwatch.Watch {

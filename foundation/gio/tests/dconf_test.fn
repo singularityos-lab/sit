@@ -1,0 +1,202 @@
+package sit.gio
+
+import sinty.collections
+import std.bytes
+import std.env
+import std.fs
+import std.text
+import texts
+
+@threadlocal
+var told texts.List = texts.NewList()
+
+fn numberText(value i64) String {
+    const count = u64.From(value) else { 0 }
+    texts.FormatUnsigned(count, 10)
+}
+
+fn countText(value i32) String {
+    numberText(i64.From(value))
+}
+
+fn tell(name String) void {
+    told.Edit(fn(&names texts.List) void capture(name) { names.Append(text.Copy(name)) })
+}
+
+fn takeTold() String {
+    told.Edit(fn(&names texts.List) String {
+        const all = texts.Join(names, " ")
+        names = texts.NewList()
+        all
+    })
+}
+
+fn plainHash(key String) u64 {
+    var hash u64 = 5381
+    var at u64 = 0
+    while at < text.ByteLen(key) {
+        hash = (hash * 33 + texts.ByteAt(key, at)) % 4294967296
+        at += 1
+    }
+    hash
+}
+
+fn putByte(&out bytes.Builder, code u64) void {
+    out.WriteByte(code) else { panic("the database is too large") }
+}
+
+fn putWord(&out bytes.Builder, value u64) void {
+    putByte(&out, value % 256)
+    putByte(&out, (value >> 8) % 256)
+    putByte(&out, (value >> 16) % 256)
+    putByte(&out, (value >> 24) % 256)
+}
+
+fn putText(&out bytes.Builder, value String) void {
+    var at u64 = 0
+    while at < text.ByteLen(value) {
+        putByte(&out, texts.ByteAt(value, at))
+        at += 1
+    }
+}
+
+/// A dconf database that keeps every name with its text, as gvdb lays it out.
+fn databaseOf(names texts.List, values texts.List) own bytes.Bytes {
+    const buckets = 256
+    const count = u64.From(names.Len()) else { 0 }
+    var order = collections.NewVec<i32>()
+    var starts = collections.NewVec<i32>()
+    var bucket u64 = 0
+    while bucket < 256 {
+        starts.Push(order.Len())
+        var index = 0
+        while index < names.Len() {
+            if plainHash(names.At(index)) % 256 == bucket { order.Push(index) }
+            index += 1
+        }
+        bucket += 1
+    }
+    const table u64 = 8 + 256 * 4 + count * 24
+    const made = bytes.NewBuilder(4194304) else { panic("no memory") }
+    var out = made
+    putText(&out, "GVariant")
+    putWord(&out, 0)
+    putWord(&out, 0)
+    putWord(&out, 24)
+    putWord(&out, 24 + table)
+    putWord(&out, 0)
+    putWord(&out, 256)
+    var place = 0
+    while place < buckets {
+        const start = u64.From(collections.IntAt(starts, place)) else { 0 }
+        putWord(&out, start)
+        place += 1
+    }
+    var heap u64 = 24 + table
+    place = 0
+    while place < order.Len() {
+        const name = names.At(collections.IntAt(order, place))
+        const value = values.At(collections.IntAt(order, place))
+        const nameEnd = heap + text.ByteLen(name)
+        const valueEnd = nameEnd + text.ByteLen(value) + 3
+        putWord(&out, plainHash(name))
+        putWord(&out, 4294967295)
+        putWord(&out, heap)
+        putByte(&out, text.ByteLen(name) % 256)
+        putByte(&out, text.ByteLen(name) >> 8)
+        putByte(&out, 118)
+        putByte(&out, 0)
+        putWord(&out, nameEnd)
+        putWord(&out, valueEnd)
+        heap = valueEnd
+        place += 1
+    }
+    place = 0
+    while place < order.Len() {
+        putText(&out, names.At(collections.IntAt(order, place)))
+        putText(&out, values.At(collections.IntAt(order, place)))
+        putByte(&out, 0)
+        putByte(&out, 0)
+        putText(&out, "s")
+        place += 1
+    }
+    const finished = out.Finish() else { panic("no memory") }
+    finished
+}
+
+fn storeDatabase(dir String, others i32, choice String, name String) void {
+    var names = texts.NewList()
+    var values = texts.NewList()
+    var index = 0
+    while index < others {
+        names.Append("/org/gnome/program" + countText(index / 8) + "/key" + countText(index))
+        values.Append("value " + countText(index))
+        index += 1
+    }
+    if choice != "" {
+        names.Append("/org/sit/test/choice")
+        values.Append(text.Copy(choice))
+    }
+    if name != "" {
+        names.Append("/org/sit/test/name")
+        values.Append(text.Copy(name))
+    }
+    FileSetContents(dir + "/dconf/user", databaseOf(names, values)) else { panic("cannot write the database") }
+}
+
+fn openedDatabase(others i32) String {
+    const dir = prepare()
+    env.Set("GSETTINGS_BACKEND", "dconf") else { panic("cannot set") }
+    makeDirectories(dir + "/dconf")
+    storeDatabase(dir, others, "tv", "")
+    dir
+}
+
+fn leaveDatabase(dir String) void {
+    env.Set("GSETTINGS_BACKEND", "") else { panic("cannot set") }
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "a dconf database gives its values and announces what other programs change" {
+    const dir = openedDatabase(20)
+    const s = NewSettings("org.sit.test")
+    discard s.OnChanged("choice", fn(key String) void { tell(key) })
+    discard s.OnChanged("name", fn(key String) void { tell(key) })
+    discard SettingsWatchDescriptor()
+    expect(s.GetString("choice") == "tv")
+    storeDatabase(dir, 20, "watch", "")
+    SettingsDispatch()
+    expect(takeTold() == "choice")
+    expect(s.GetString("choice") == "watch")
+    storeDatabase(dir, 21, "watch", "")
+    SettingsDispatch()
+    expect(takeTold() == "")
+    storeDatabase(dir, 21, "watch", "here")
+    SettingsDispatch()
+    expect(takeTold() == "name")
+    expect(s.GetString("name") == "here")
+    storeDatabase(dir, 21, "", "here")
+    SettingsDispatch()
+    expect(takeTold() == "choice")
+    expect(s.GetString("choice") == "one")
+    leaveDatabase(dir)
+}
+
+test "a large dconf database stays cheap to open and to follow" {
+    const dir = openedDatabase(1500)
+    const started = GetMonotonicTime()
+    const s = NewSettings("org.sit.test")
+    discard s.OnChanged("choice", fn(key String) void { tell(key) })
+    discard SettingsWatchDescriptor()
+    expect(s.GetString("choice") == "tv")
+    const opened = GetMonotonicTime()
+    storeDatabase(dir, 1500, "watch", "")
+    const stored = GetMonotonicTime()
+    SettingsDispatch()
+    const followed = GetMonotonicTime()
+    print("dconf 1500 keys: open " + numberText(opened - started) + " us, follow " + numberText(followed - stored) + " us")
+    expect(takeTold() == "choice")
+    expect(opened - started < 200000)
+    expect(followed - stored < 200000)
+    leaveDatabase(dir)
+}
