@@ -395,7 +395,7 @@ fn mediaCurrentImage(&state UiState, record paintableRecord) PaintableId {
 }
 
 /// gtk_media_stream_paintable_snapshot draws nothing; a stream with a frame draws the frame.
-fn mediaSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+fn mediaSnapshot(&state UiState, record paintableRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
     const index = record.media
     if index >= state.paint.streams.len() return
     const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })

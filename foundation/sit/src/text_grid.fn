@@ -26,10 +26,41 @@ struct gridRun {
     stamp u64
     pieces own arena<gridPiece>
     boxes own arena<gridBox>
+    drawn own nodeStore
+    drawnAs gridPlace
+}
+
+/// Where, in which color and from which atlas the nodes of a run were made.
+struct gridPlace {
+    x f64
+    baseline f64
+    color Rgba
+    raster [4]f64
+    epoch u64
+}
+
+/// How far the nodes made at the first place are from the second one, or none when they cannot stand there.
+fn gridShift(first gridPlace, second gridPlace) Option<[2]f64> {
+    if first.epoch != second.epoch || !sameRaster(first.raster, second.raster) return .None
+    const across = second.x - first.x
+    const down = second.baseline - first.baseline
+    if across == 0.0 && down == 0.0 return .Some([across, down])
+    if first.raster[0] != 1.0 || first.raster[1] != 1.0 || reals.Floor(across) != across || reals.Floor(down) != down return .None
+    .Some([across, down])
+}
+
+/// A font and an advance runs were shaped with lately, and the mark that starts their names.
+struct gridFont {
+    font FontDescription
+    advance f64
+    generation u64
+    mark String
 }
 
 /// The shaped grid runs by their text, font and advance.
 struct gridStore {
+    fonts own arena<gridFont>
+    marks u64
     runs own arena<gridRun>
     names collections.Map<u64>
     vacant own arena<u64>
@@ -46,7 +77,11 @@ struct gridOp {
 }
 
 fn newGridStore() own gridStore {
-    own gridStore { runs = newArena<gridRun>() names = collections.NewMap<u64>() vacant = newArena<u64>() stamp = 0 live = 0 }
+    own gridStore { fonts = newArena<gridFont>() marks = 0 runs = newArena<gridRun>() names = collections.NewMap<u64>() vacant = newArena<u64>() stamp = 0 live = 0 }
+}
+
+fn noGridPlace() gridPlace {
+    gridPlace { x = 0.0 baseline = 0.0 color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } raster = [0.0, 0.0, 0.0, 0.0] epoch = 0 }
 }
 
 fn gridLimit() u64 { 4096 }
@@ -139,10 +174,38 @@ fn trimGridRuns(&state UiState) void {
     }
 }
 
+fn sameFont(first FontDescription, second FontDescription) bool {
+    first.size == second.size && first.weight == second.weight && first.style == second.style && first.stretch == second.stretch &&
+        first.absolute == second.absolute && first.smallCaps == second.smallCaps && first.family == second.family &&
+        first.variations == second.variations
+}
+
+fn gridFontLimit() u64 { 16 }
+
+/// The mark of a font and an advance: a new one for each pair and each change of the text settings.
+fn gridFontMark(&state UiState, font FontDescription, advance f64) String {
+    const generation = state.textGeneration
+    var known = ""
+    var index u64 = 0
+    while index < state.gridRuns.fonts.len() && known == "" {
+        known = readArena<gridFont, String>(state.gridRuns.fonts, index, fn(held gridFont) String capture(font, advance, generation) {
+            if held.generation == generation && held.advance == advance && sameFont(held.font, font) return text.Copy(held.mark)
+            ""
+        })
+        index += 1
+    }
+    if known != "" return known
+    if state.gridRuns.fonts.len() >= gridFontLimit() { state.gridRuns.fonts.clear() }
+    state.gridRuns.marks += 1
+    const mark = format.U64(state.gridRuns.marks) + "|"
+    discard state.gridRuns.fonts.add(gridFont { font = font.Copy() advance = advance generation = generation mark = text.Copy(mark) })
+    mark
+}
+
 /// The run for value, shaped now or before, with one more use.
 fn holdGridRun(&state UiState, value String, font FontDescription, advance f64) u64 {
     state.gridRuns.stamp += 1
-    const key = format.U64(state.textGeneration) + "|" + font.ToString() + "|" + format.U64(reals.Bits(advance)) + "|" + value
+    const key = gridFontMark(&state, font, advance) + value
     var known Option<u64> = .None
     discard state.gridRuns.names.Visit(key, fn(index u64) void capture(&known) { known = .Some(index) })
     match known {
@@ -164,7 +227,7 @@ fn holdGridRun(&state UiState, value String, font FontDescription, advance f64) 
     trimGridRuns(&state)
     var boxes = newArena<gridBox>()
     var pieces = buildGridPieces(&state, value, font, advance, &boxes)
-    var made = gridRun { key = text.Copy(key) uses = 1 stamp = state.gridRuns.stamp pieces = $pieces boxes = $boxes }
+    var made = gridRun { key = text.Copy(key) uses = 1 stamp = state.gridRuns.stamp pieces = $pieces boxes = $boxes drawn = newNodeStore() drawnAs = noGridPlace() }
     state.gridRuns.live += 1
     const free = state.gridRuns.vacant.len()
     if free > 0 {
@@ -187,19 +250,28 @@ fn releaseGridRun(&state UiState, index u64) void {
 }
 
 /// The glyph nodes of a grid run, under the raster map of the scene.
-fn gridRunNodes(&state UiState, &nodes arena<GpuNode>, op gridOp, x f64, baseline f64, raster [4]f64) void {
+fn gridRunNodes(&state UiState, &nodes nodeStore, op gridOp, x f64, baseline f64, raster [4]f64) void {
     const taken = state.gridRuns.runs.take(op.run) else { return }
     var run = taken
+    const place = gridPlace { x = x baseline = baseline color = op.color raster = raster epoch = state.drawEpoch }
+    if run.drawn.len() > 0 {
+        match gridShift(run.drawnAs, place) {
+            Some(shift): {
+                const start = nodes.len()
+                nodes.append(run.drawn)
+                if shift[0] != 0.0 || shift[1] != 0.0 { nodes.shiftFrom(start, gpuReal(shift[0]), gpuReal(shift[1])) }
+                if !sameRgba(run.drawnAs.color, place.color) { nodes.tintFrom(start, place.color) }
+                state.gridRuns.runs.restore(op.run, $run)
+                return
+            }
+            None: {}
+        }
+    }
+    const start = nodes.len()
     var index u64 = 0
     while index < run.pieces.len() {
         const found = run.pieces.take(index) else { break }
-        var piece = found
-        var glyphs = newArena<shapedGlyph>()
-        var glyph u64 = 0
-        while glyph < piece.glyphs.len() {
-            discard glyphs.add(visitArena<shapedGlyph, shapedGlyph>(&piece.glyphs, glyph, fn(entry shapedGlyph) shapedGlyph { entry }))
-            glyph += 1
-        }
+        const piece = found
         var faceIndex = piece.face
         if !isIdentityRaster(raster) {
             const scaled = cachedTextFaceIn(&state, piece.font.family, piece.font.weight, piece.font.fontStyle, piece.font.size, piece.font.features, raster[0], raster[1], true, piece.font.stretch, piece.font.language, piece.font.gravity, piece.font.fontPath, piece.font.fontGlyph)
@@ -208,7 +280,7 @@ fn gridRunNodes(&state UiState, &nodes arena<GpuNode>, op gridOp, x f64, baselin
         }
         var face = takeFace(&state, faceIndex)
         const faceId = u32.From(faceIndex) else { 0 }
-        discard TextRunNodesMapped(&nodes, &state.atlas, $glyphs, &face, faceId, x, baseline, op.color, .Unclipped, raster)
+        discard TextRunNodesMapped(&nodes, &state.atlas, piece.glyphs, &face, faceId, x, baseline, op.color, .Unclipped, raster)
         state.faces.restore(faceIndex, $face)
         run.pieces.restore(index, $piece)
         index += 1
@@ -225,6 +297,11 @@ fn gridRunNodes(&state UiState, &nodes arena<GpuNode>, op gridOp, x f64, baselin
         box.run.x = left
         run.boxes.restore(index, $box)
         index += 1
+    }
+    run.drawn.truncate(0)
+    if run.boxes.len() == 0 && state.drawEpoch == place.epoch {
+        run.drawn.appendFrom(nodes, start)
+        run.drawnAs = place
     }
     state.gridRuns.runs.restore(op.run, $run)
 }

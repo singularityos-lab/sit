@@ -103,7 +103,7 @@ fn opaqueTexturePixel(&pixels texturePixels, x i32, y i32, rgb colorTriple) void
 }
 
 /// gtk_color_scale_snapshot_trough: the hue ramp or the checkered alpha ramp in the trough.
-fn colorScaleSnapshotTrough(&state UiState, trough u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
+fn colorScaleSnapshotTrough(&state UiState, trough u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
     const range = widgetLink(&state, trough, 0)
     if range == noWidget() return
     const found = colorScaleOf(&state, range) else { return }
@@ -300,7 +300,7 @@ fn colorPlaneAllocate(&state UiState, slot u32) void {
 }
 
 /// plane_snapshot: the texture, then the crosshair, bordered when the plane shows focus.
-fn colorPlaneSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
+fn colorPlaneSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
     const plane = colorPlaneOf(&state, slot) else { return }
     const width = geometry[2]
     const height = geometry[3]

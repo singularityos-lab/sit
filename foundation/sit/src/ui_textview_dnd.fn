@@ -50,7 +50,7 @@ fn tvRichDragIcon(&state UiState, slot u32, buffer TextBuffer, start i32, end i3
         return createEmptyPaintable(&state, largerInt(width, 0), largerInt(height, 0), false)
     }
     const colors = tvPaintColorsOf(&state, slot, tv)
-    var nodes = newArena<GpuNode>()
+    var nodes = newNodeStore()
     var scene = newSnapshotScene(width, height, 1.0)
     const clip = intersectClipRect(.Unclipped, gpuReal(0.0), gpuReal(0.0), gpuReal(realOf(width)), gpuReal(realOf(height)))
     var record = takeTextBuffer(&state, copy.index)

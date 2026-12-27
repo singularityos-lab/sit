@@ -1,11 +1,11 @@
 package sit
 
-fn sameDrawing(&first arena<GpuNode>, &second arena<GpuNode>) bool {
+fn sameDrawing(&first nodeStore, &second nodeStore) bool {
     if first.len() != second.len() return false
     var index u64 = 0
     while index < first.len() {
-        const wanted = readArena<GpuNode, GpuNode>(first, index, fn(node GpuNode) GpuNode { node })
-        if !readArena<GpuNode, bool>(second, index, fn(node GpuNode) bool capture(wanted) { sameNode(node, wanted) }) return false
+        const wanted = readNode<GpuNode>(first, index, fn(node GpuNode) GpuNode { node })
+        if !readNode<bool>(second, index, fn(node GpuNode) bool capture(wanted) { sameNode(node, wanted) }) return false
         index += 1
     }
     true
@@ -16,12 +16,12 @@ fn drawsAsNew(widget Widget) u64 {
     const id = widget.Id()
     ui.Edit(fn(&state UiState) u64 capture(id) {
         const slot = liveSlot(&state, id) else { panic("no widget") }
-        var kept = newArena<GpuNode>()
+        var kept = newNodeStore()
         var scene = newSnapshotScene(400, 400, 1.0)
         snapshotWidget(&state, slot, &kept, &scene, .Unclipped)
         const caching = state.drawCaching
         state.drawCaching = false
-        var fresh = newArena<GpuNode>()
+        var fresh = newNodeStore()
         var other = newSnapshotScene(400, 400, 1.0)
         snapshotWidget(&state, slot, &fresh, &other, .Unclipped)
         state.drawCaching = caching
@@ -92,11 +92,11 @@ test "a change below a kept widget draws it again and leaves its neighbours" {
 }
 
 /// Draws a widget under a scale, as an animated transform around it does, and settles the frame.
-fn drawScaled(widget Widget, scale f64, copy fn(&arena<GpuNode>) void) u64 {
+fn drawScaled(widget Widget, scale f64, copy fn(&nodeStore) void) u64 {
     const id = widget.Id()
     ui.Edit(fn(&state UiState) u64 capture(id, scale, copy) {
         const slot = liveSlot(&state, id) else { panic("no widget") }
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(400, 400, 1.0)
         scene.raster = [scale, scale, 0.0, 0.0]
         snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
@@ -108,7 +108,7 @@ fn drawScaled(widget Widget, scale f64, copy fn(&arena<GpuNode>) void) u64 {
     })
 }
 
-fn noCopy(&nodes arena<GpuNode>) void {
+fn noCopy(&nodes nodeStore) void {
     expect(nodes.len() > 0)
 }
 

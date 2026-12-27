@@ -98,7 +98,7 @@ fn labelCaretBox(&layout textLayout, byte u32) [3]i32 {
     [roundPixels(line.x + x), roundPixels(line.y), roundPixels(line.height)]
 }
 
-fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, value String, &placed labelPlaced, &runs arena<labelRun>) void {
+fn snapshotLabelSelection(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, geometry [5]i32, value String, &placed labelPlaced, &runs arena<labelRun>) void {
     var node = takeWidget(&state, slot)
     const selectable = node.selectable
     const css = node.labelSelection
@@ -180,7 +180,7 @@ fn labelRangeSides(&layout textLayout, first u32, last u32, width i64) own arena
     sides
 }
 
-fn snapshotLabelRange(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, &placed labelPlaced, &runs arena<labelRun>, &style cssStyle, first u32, last u32, outline bool) void {
+fn snapshotLabelRange(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, geometry [5]i32, &placed labelPlaced, &runs arena<labelRun>, &style cssStyle, first u32, last u32, outline bool) void {
     const x = realOf(geometry[0]) + placed.x
     const y = realOf(geometry[1]) + placed.y
     var bounds [4]i32 = [0, 0, 0, 0]

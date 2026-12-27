@@ -94,7 +94,7 @@ fn submitReadback(native WidgetId, $given BuiltReadback) Option<Texture> {
     .Some(NewMemoryTexture(result.Width, result.Height, format, result.Pixels, stride))
 }
 
-fn readbackFrame(width i32, height i32, scale f64, rootScale f64, originX f64, originY f64, &state UiState, $sourceNodes own arena<GpuNode>, $sourceScene snapshotScene) BuiltReadback {
+fn readbackFrame(width i32, height i32, scale f64, rootScale f64, originX f64, originY f64, &state UiState, $sourceNodes own nodeStore, $sourceScene snapshotScene) BuiltReadback {
     var nodes = sourceNodes
     var scene = sourceScene
     filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
@@ -112,7 +112,7 @@ fn readbackFrame(width i32, height i32, scale f64, rootScale f64, originX f64, o
         RootScale = gpuReal(rootScale)
         OriginX = gpuReal(originX * rootScale)
         OriginY = gpuReal(originY * rootScale)
-        Quads = gpuNodeBytes(&passes.nodes)
+        Quads = gpuNodeBytes(passes.nodes)
         Stops = gpuStopBytes(&scene.stops)
         Groups = gpuGroupBytes(&passes.groups)
         Draws = gpuDrawBytes(&passes.draws)
@@ -122,7 +122,7 @@ fn readbackFrame(width i32, height i32, scale f64, rootScale f64, originX f64, o
     }
 }
 
-fn snapshotWidgetSubtree(&state UiState, slot u32, includeRoot bool, &nodes arena<GpuNode>, &scene snapshotScene) void {
+fn snapshotWidgetSubtree(&state UiState, slot u32, includeRoot bool, &nodes nodeStore, &scene snapshotScene) void {
     const parent = widgetLink(&state, slot, 0)
     if includeRoot && parent != noWidget() {
         if kindIsNative(widgetKindOf(&state, slot)) return
@@ -165,7 +165,7 @@ fn widgetSnapshotTexture(id WidgetId, includeRoot bool) Option<Texture> {
         if sceneHeight <= 0 {
             sceneHeight = 1
         }
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(sceneWidth, sceneHeight, scale)
         snapshotWidgetSubtree(&state, slot, includeRoot, &nodes, &scene)
         const originX = realOf(geometry[0])
@@ -198,7 +198,7 @@ fn windowSnapshot(id WidgetId) Option<Texture> {
         if sceneHeight <= 0 {
             sceneHeight = 1
         }
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(sceneWidth, sceneHeight, scale)
         snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
         const ceilWidth = reals.Ceil(bounds[2])
@@ -224,7 +224,7 @@ fn widgetRenderPaintableTexture(id WidgetId, paintable PaintableId, width i32, h
     var built = ui.Edit(fn(&state UiState) Option<BuiltReadback> capture(id, paintable, width, height, scale) {
         const slot = liveSlot(&state, id) else { return .None }
         discard slot
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(width, height, scale)
         const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
         snapshotScaledTexture(&state, paintable, &nodes, &scene, .Unclipped, [0.0, 0.0, realOf(width), realOf(height)], filterCode(.Bilinear), white)

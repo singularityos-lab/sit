@@ -82,6 +82,7 @@ struct VulkanRenderer {
     stagingMap *void
     instances u64
     instanceMemory u64
+    instanceRoom u64
     instanceMap *void
     stops u64
     stopMemory u64
@@ -536,6 +537,24 @@ fn createBuffer(device *void, physical *void, size u64, usage u32) Allocation {
     }
 }
 
+/// Makes the buffer of the nodes hold length bytes, no frame that reads it being under way.
+fn roomForNodes(&renderer VulkanRenderer, length u64) bool {
+    if length <= renderer.instanceRoom return true
+    var room = renderer.instanceRoom * 2
+    if room < length { room = length }
+    const made = createBuffer(renderer.device, renderer.physical, room, 128)
+    if made.Handle == 0 || made.Memory == 0 || isNull(made.Map) {
+        destroyReadbackBuffer(renderer.device, made)
+        return false
+    }
+    destroyReadbackBuffer(renderer.device, Allocation { Handle = renderer.instances Memory = renderer.instanceMemory Map = renderer.instanceMap })
+    renderer.instances = made.Handle
+    renderer.instanceMemory = made.Memory
+    renderer.instanceMap = made.Map
+    renderer.instanceRoom = room
+    true
+}
+
 fn createAtlas(&renderer VulkanRenderer) bool {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
@@ -650,11 +669,7 @@ fn createAtlas(&renderer VulkanRenderer) bool {
         renderer.staging = staging.Handle
         renderer.stagingMemory = staging.Memory
         renderer.stagingMap = staging.Map
-        const quadBytes = u64.From(MaxNodes() * NodeStride()) else { return false }
-        const instances = createBuffer(renderer.device, renderer.physical, quadBytes, 128)
-        renderer.instances = instances.Handle
-        renderer.instanceMemory = instances.Memory
-        renderer.instanceMap = instances.Map
+        if !roomForNodes(&renderer, firstNodeRoom() * nodeBytes()) return false
         const stopBytes = u64.From(MaxStops() * StopStride()) else { return false }
         const stops = createBuffer(renderer.device, renderer.physical, stopBytes, 32)
         renderer.stops = stops.Handle
@@ -1331,6 +1346,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32, sha
         stagingMap = instance
         instances = 0
         instanceMemory = 0
+        instanceRoom = 0
         instanceMap = instance
         stops = 0
         stopMemory = 0
@@ -2121,6 +2137,8 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         const atlasLength = frame.Atlas.Len() else { 0 }
         if atlasLength > 0 && frame.AtlasRow == 0 { forgetFrames(&renderer.kept) }
         discard vkWaitForFences(renderer.device, 1, addressOf(renderer.fence), 1, 18446744073709551615)
+        const quadLength = frame.Quads.Len() else { 0 }
+        if !roomForNodes(&renderer, quadLength) return 0
         var index u32 = 0
         stageAtlas(&renderer, frame.Atlas, frame.AtlasRow)
         var acquired = vkAcquireNextImageKHR(renderer.device, renderer.swapchain, 18446744073709551615, renderer.acquired, 0, addressOf(index))
@@ -2133,8 +2151,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             return waited
         }
         discard vkResetFences(renderer.device, 1, addressOf(renderer.fence))
-        const quadCapacity = u64.From(MaxNodes() * NodeStride()) else { return waited }
-        discard frame.Quads.CopyToRaw(pointerCast<*u8>(renderer.instanceMap), quadCapacity)
+        discard frame.Quads.CopyToRaw(pointerCast<*u8>(renderer.instanceMap), renderer.instanceRoom)
         const stopCapacity = u64.From(MaxStops() * StopStride()) else { return waited }
         discard frame.Stops.CopyToRaw(pointerCast<*u8>(renderer.stopMap), stopCapacity)
         discard vkResetCommandBuffer(renderer.command, 0)

@@ -928,13 +928,13 @@ fn stackAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, 
 }
 
 /// Draws child through matrix, a transform relative to the window point origin.
-fn snapshotTransformed(&state UiState, child u32, &nodes arena<GpuNode>, &scene snapshotScene, matrix [16]f64, origin [2]i32, clip NodeClip) void {
-    var drawn = newArena<GpuNode>()
+fn snapshotTransformed(&state UiState, child u32, &nodes nodeStore, &scene snapshotScene, matrix [16]f64, origin [2]i32, clip NodeClip) void {
+    var drawn = newNodeStore()
     snapshotWidget(&state, child, &drawn, &scene, .Unclipped)
     appendProjectedGroup(&nodes, &scene, $drawn, projectionInfo { matrix = matrix origin = origin }, clip)
 }
 
-fn snapshotTranslated(&state UiState, child u32, &nodes arena<GpuNode>, &scene snapshotScene, x i32, y i32, origin [2]i32, clip NodeClip) void {
+fn snapshotTranslated(&state UiState, child u32, &nodes nodeStore, &scene snapshotScene, x i32, y i32, origin [2]i32, clip NodeClip) void {
     if x == 0 && y == 0 {
         snapshotWidget(&state, child, &nodes, &scene, clip)
         return
@@ -943,7 +943,7 @@ fn snapshotTranslated(&state UiState, child u32, &nodes arena<GpuNode>, &scene s
 }
 
 /// gtk_stack_snapshot: the visible child alone, or both children inside the stack while a transition runs.
-fn stackSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn stackSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const visible = stackVisible(&state, slot)
     if visible == noWidget() return
     const stack = stackOf(&state, slot)
@@ -974,16 +974,16 @@ fn stackSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
 }
 
 /// gtk_stack_snapshot_crossfade: a cross-fade node of the old child into the new one.
-fn stackSnapshotCrossfade(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn stackSnapshotCrossfade(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const progress = progressValue(stackOf(&state, slot).tracker, false)
-    var mixed = newArena<GpuNode>()
+    var mixed = newNodeStore()
     const last = stackLast(&state, slot)
     if last != noWidget() {
-        var start = newArena<GpuNode>()
+        var start = newNodeStore()
         snapshotWidget(&state, last, &start, &scene, clip)
         appendGroupNode(&mixed, &scene, $start, 1.0 - progress, true)
     }
-    var end = newArena<GpuNode>()
+    var end = newNodeStore()
     const visible = stackVisible(&state, slot)
     snapshotWidget(&state, visible, &end, &scene, clip)
     appendGroupNode(&mixed, &scene, $end, progress, true)
@@ -991,7 +991,7 @@ fn stackSnapshotCrossfade(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
 }
 
 /// gtk_stack_snapshot_slide.
-fn stackSnapshotSlide(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn stackSnapshotSlide(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const stack = stackOf(&state, slot)
     const geometry = widgetGeometry(&state, slot)
     const origin = [geometry[0], geometry[1]]
@@ -1064,7 +1064,7 @@ fn stackSnapshotSlide(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
 }
 
 /// gtk_stack_snapshot_under: the new child uncovered under the old one sliding away.
-fn stackSnapshotUnder(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn stackSnapshotUnder(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const stack = stackOf(&state, slot)
     const geometry = widgetGeometry(&state, slot)
     const widgetWidth = geometry[2]
@@ -1146,7 +1146,7 @@ fn translation3dMatrix(x f64, y f64, z f64) [16]f64 {
 }
 
 /// gtk_stack_snapshot_cube.
-fn stackSnapshotCube(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn stackSnapshotCube(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const stack = stackOf(&state, slot)
     const geometry = widgetGeometry(&state, slot)
     const origin = [geometry[0], geometry[1]]

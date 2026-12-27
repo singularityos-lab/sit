@@ -18,7 +18,7 @@ test "a widget whose texture another widget already brought is not kept" {
         var scene = newSnapshotScene(400, 400, 1.0)
         discard sceneTextureIndex(&scene, 7)
         while turn < 3 {
-            var nodes = newArena<GpuNode>()
+            var nodes = newNodeStore()
             snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
             turn += 1
         }

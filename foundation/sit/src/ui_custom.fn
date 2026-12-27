@@ -79,7 +79,7 @@ struct gradientOp {
     geometry [4]f64
     aspect f64
     count u8
-    stops [32]GradientStop
+    stops u64
 }
 
 /// One recorded GtkSnapshot call of a custom widget's draw callback.
@@ -771,6 +771,14 @@ fn releaseCairoOps(&state UiState, &ops arena<snapOp>) void {
             Some(run): releaseGridRun(&state, run)
             None: {}
         }
+        const stops = visitArena<snapOp, u64>(&ops, index - 1, fn(value snapOp) u64 {
+            match value {
+                Gradient(shape): shape.stops
+                _: 0
+            }
+        })
+        // SAFETY: the op owned the memory of its stops and is dropped with ops.
+        unsafe { if stops != 0 { nativeRelease(pointerFromAddress<*void>(usize.From(stops))) } }
     }
 }
 
@@ -1023,6 +1031,17 @@ struct Snapshot {
 
 }
 
+/// The stop at index of a gradient op, below the 32 it has room for.
+fn recordedStop(op gradientOp, index u8) GradientStop {
+    // SAFETY: the memory of the stops holds 32 of them until releaseCairoOps.
+    unsafe { return *(pointerFromAddress<*GradientStop>(usize.From(op.stops)) + usize.From(index)) }
+}
+
+fn setRecordedStop(op gradientOp, index u8, stop GradientStop) void {
+    // SAFETY: the memory of the stops holds 32 of them until releaseCairoOps.
+    unsafe { *(pointerFromAddress<*GradientStop>(usize.From(op.stops)) + usize.From(index)) = stop }
+}
+
 /// Builds a gradient op with its stops ordered by offset and clamped to the unit interval.
 fn snapshotGradientOp(kind u8, repeating bool, rect [4]f64, geometry [4]f64, aspect f64, stops collections.Vec<GradientStop>) gradientOp {
     var op = gradientOp {
@@ -1032,41 +1051,10 @@ fn snapshotGradientOp(kind u8, repeating bool, rect [4]f64, geometry [4]f64, asp
         geometry = geometry
         aspect = aspect
         count = 0
-        stops = [
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
-        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } }
-        ]
+        stops = 0
     }
+    const memory = nativeZeroed(32 * sizeOf<GradientStop>())
+    op.stops = u64.From(pointerAddress(memory))
     stops.Each(fn(index i32, stop GradientStop) void capture(&op) {
         discard index
         var offset = stop.Offset
@@ -1079,15 +1067,15 @@ fn snapshotGradientOp(kind u8, repeating bool, rect [4]f64, geometry [4]f64, asp
         if op.count >= 32 return
         var position u8 = 0
         while position < op.count {
-            if offset < op.stops[usize.From(position)].Offset break
+            if offset < recordedStop(op, position).Offset break
             position += 1
         }
         var shift u8 = op.count
         while shift > position {
-            op.stops[usize.From(shift)] = op.stops[usize.From(shift - 1)]
+            setRecordedStop(op, shift, recordedStop(op, shift - 1))
             shift -= 1
         }
-        op.stops[usize.From(position)] = GradientStop { Offset = offset Color = stop.Color }
+        setRecordedStop(op, position, GradientStop { Offset = offset Color = stop.Color })
         op.count += 1
     })
     op
@@ -1095,14 +1083,14 @@ fn snapshotGradientOp(kind u8, repeating bool, rect [4]f64, geometry [4]f64, asp
 
 struct replayFrame {
     kind u8
-    nodes own arena<GpuNode>
+    nodes own nodeStore
     matrix [16]f64
     amount f64
     clip NodeClip
     filter colorMatrix
     phase u8
     maskMode u8
-    maskNodes own arena<GpuNode>
+    maskNodes own nodeStore
 }
 
 fn replayRoot() u8 { 0 }
@@ -1163,7 +1151,7 @@ fn relativeTransform(inner [16]f64, outer [16]f64) [16]f64 {
 
 /// nodes drawn relative to origin under transform: mapped in place when it keeps the axes, else drawn into an
 /// offscreen projected through it.
-fn transformedNodes(&scene snapshotScene, $nodes own arena<GpuNode>, transform [16]f64, origin [2]i32) own arena<GpuNode> {
+fn transformedNodes(&scene snapshotScene, $nodes own nodeStore, transform [16]f64, origin [2]i32) own nodeStore {
     var held = nodes
     if isIdentityTransform(transform) return held
     const projection = projectionInfo { matrix = transform origin = origin }
@@ -1174,7 +1162,7 @@ fn transformedNodes(&scene snapshotScene, $nodes own arena<GpuNode>, transform [
             return held
         }
     }
-    var projected = newArena<GpuNode>()
+    var projected = newNodeStore()
     appendProjectedGroup(&projected, &scene, $held, projection, .Unclipped)
     projected
 }
@@ -1182,13 +1170,10 @@ fn transformedNodes(&scene snapshotScene, $nodes own arena<GpuNode>, transform [
 fn topFrameMatrix(&frames arena<replayFrame>) [16]f64 {
     if frames.len() == 0 return transformIdentity()
     const last = frames.len() - 1
-    const taken = frames.take(last) else { return transformIdentity() }
-    const matrix = taken.matrix
-    frames.restore(last, $taken)
-    matrix
+    readArena<replayFrame, [16]f64>(frames, last, fn(frame replayFrame) [16]f64 { frame.matrix })
 }
 
-fn appendToTop(&frames arena<replayFrame>, $nodes own arena<GpuNode>) void {
+fn appendToTop(&frames arena<replayFrame>, $nodes own nodeStore) void {
     var held = nodes
     const last = frames.len() - 1
     const taken = frames.take(last) else { return }
@@ -1198,10 +1183,30 @@ fn appendToTop(&frames arena<replayFrame>, $nodes own arena<GpuNode>) void {
 }
 
 /// Adds nodes drawn in the content space under current to the innermost open frame.
-fn emitReplayed(&frames arena<replayFrame>, &scene snapshotScene, $nodes own arena<GpuNode>, current [16]f64, origin [2]i32) void {
+fn emitReplayed(&frames arena<replayFrame>, &scene snapshotScene, $nodes own nodeStore, current [16]f64, origin [2]i32) void {
     const relative = relativeTransform(current, topFrameMatrix(&frames))
     var placed = transformedNodes(&scene, $nodes, relative, origin)
     appendToTop(&frames, $placed)
+}
+
+/// Whether op draws nodes of its own only, so that a row of them can reach the open frame together.
+fn drawsPlainly(op snapOp) bool {
+    match op {
+        Color(fill): {
+            discard fill
+            true
+        }
+        TextGrid(line): {
+            discard line
+            true
+        }
+        _: false
+    }
+}
+
+fn flushPlain(&frames arena<replayFrame>, &plain nodeStore) void {
+    if plain.len() == 0 return
+    appendToTop(&frames, $plain.handOver())
 }
 
 /// Closes the innermost frame: its effect applied in its own space, then the result placed into its parent.
@@ -1210,11 +1215,11 @@ fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, window [4]f6
     const taken = frames.take(last) else { return transformIdentity() }
     frames.truncate(last)
     var frame = taken
-    var content = replace frame.nodes with newArena<GpuNode>()
-    var wrapped = newArena<GpuNode>()
+    var content = replace frame.nodes with newNodeStore()
+    var wrapped = newNodeStore()
     scene.bounds = windowBefore(window, frame.matrix, origin)
     if frame.kind == replayMask() {
-        var maskNodes = replace frame.maskNodes with newArena<GpuNode>()
+        var maskNodes = replace frame.maskNodes with newNodeStore()
         appendMaskGroupPair(&wrapped, &scene, $maskNodes, $content, frame.maskMode)
     } else {
     if frame.kind == replayOpacity() {
@@ -1241,7 +1246,7 @@ fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, window [4]f6
 }
 
 fn pushReplayFrame(&frames arena<replayFrame>, kind u8, current [16]f64, amount f64, clip NodeClip, filter colorMatrix) void {
-    discard frames.add(replayFrame { kind = kind nodes = newArena<GpuNode>() matrix = current amount = amount clip = clip filter = filter phase = 0 maskMode = 0 maskNodes = newArena<GpuNode>() })
+    discard frames.add(replayFrame { kind = kind nodes = newNodeStore() matrix = current amount = amount clip = clip filter = filter phase = 0 maskMode = 0 maskNodes = newNodeStore() })
 }
 
 fn identityColorMatrix() colorMatrix {
@@ -1267,7 +1272,7 @@ fn localRounded(origin [2]i32, outline WidgetBorderBox) RoundedBox {
 }
 
 /// The children of slot that the draw callback did not place itself, snapshotted as the widget's real snapshot does.
-fn replayChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
+fn replayChildren(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene) void {
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
         if !kindIsNative(widgetKindOf(&state, child)) {
@@ -1278,7 +1283,7 @@ fn replayChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 }
 
 /// The child id of slot, when it still is one and draws on the same surface.
-fn replayChild(&state UiState, slot u32, id WidgetId, &nodes arena<GpuNode>, &scene snapshotScene) void {
+fn replayChild(&state UiState, slot u32, id WidgetId, &nodes nodeStore, &scene snapshotScene) void {
     if slot == noWidget() return
     const child = liveSlot(&state, id) else { return }
     if widgetLink(&state, child, 0) != slot || kindIsNative(widgetKindOf(&state, child)) return
@@ -1302,11 +1307,11 @@ fn opsReadBackdrop(&ops arena<snapOp>) bool {
 }
 
 /// Moves what the root frame holds so far to nodes, so that children can be drawn after it without a copy.
-fn flushReplayRoot(&frames arena<replayFrame>, &nodes arena<GpuNode>) void {
+fn flushReplayRoot(&frames arena<replayFrame>, &nodes nodeStore) void {
     const taken = frames.take(0) else { return }
     var root = taken
     if root.nodes.len() > 0 {
-        var content = replace root.nodes with newArena<GpuNode>()
+        var content = replace root.nodes with newNodeStore()
         appendNodes(&nodes, $content)
     }
     frames.restore(0, $root)
@@ -1314,7 +1319,7 @@ fn flushReplayRoot(&frames arena<replayFrame>, &nodes arena<GpuNode>) void {
 
 /// Wraps a mask and a source node list into two offscreen groups with the same device rectangle and emits the
 /// source group with the mask group effect.
-fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes own arena<GpuNode>, $sourceNodes own arena<GpuNode>, mode u8) void {
+fn appendMaskGroupPair(&nodes nodeStore, &scene snapshotScene, $maskNodes own nodeStore, $sourceNodes own nodeStore, mode u8) void {
     var mask = maskNodes
     var source = sourceNodes
     if source.len() == 0 return
@@ -1355,12 +1360,12 @@ fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes o
 }
 
 /// Turns the recorded draw calls of a custom widget into render nodes under clip.
-fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
+fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba) void {
     replayOpsFrom(&state, slot, &ops, &nodes, &scene, clip, color, transformIdentity())
 }
 
 /// Draws recorded calls whose coordinates start at a transform of the widget's content box.
-fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, start [16]f64) void {
+fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba, start [16]f64) void {
     var origin [2]i32 = [0, 0]
     if slot != noWidget() {
         const box = customBoxOf(&state, slot)
@@ -1373,11 +1378,26 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
     const window = scene.bounds
     const direct = clipIsOpen(clip) && !opsReadBackdrop(&ops)
     var reach = 0.0
+    var plain = newNodeStore()
     var index u64 = 0
     while index < ops.len() {
         const op = visitArena<snapOp, snapOp>(&ops, index, fn(value snapOp) snapOp { value })
         index += 1
         scene.bounds = windowBefore(grownExtents(window, reach), current, origin)
+        if drawsPlainly(op) {
+            if isIdentityTransform(current) && isIdentityTransform(topFrameMatrix(&frames)) {
+                match op {
+                    Color(fill): { discard plain.add(ColorNode(localBox(origin, fill.rect), fill.color, .Unclipped)) }
+                    TextGrid(line): {
+                        gridRunNodes(&state, &plain, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, scene.raster)
+                    }
+                    _: {}
+                }
+                continue
+            }
+        } else {
+            flushPlain(&frames, &plain)
+        }
         match op {
             Save: { discard saved.add(current) }
             Restore: {
@@ -1408,7 +1428,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                     var maskPhase = false
                     if top.kind == replayMask() && top.phase == 0 {
                         top.phase = 1
-                        top.maskNodes = replace top.nodes with newArena<GpuNode>()
+                        top.maskNodes = replace top.nodes with newNodeStore()
                         maskPhase = true
                     }
                     const topMatrix = top.matrix
@@ -1424,29 +1444,29 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                 }
             }
             Color(fill): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 discard piece.add(ColorNode(localBox(origin, fill.rect), fill.color, .Unclipped))
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Border(border): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 const widths = [gpuReal(border.widths[0]), gpuReal(border.widths[1]), gpuReal(border.widths[2]), gpuReal(border.widths[3])]
                 AppendBorder(&piece, localRounded(origin, border.outline), widths, border.colors, .Unclipped)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             InsetShadow(shadow): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 appendInsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.outline), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             OutsetShadow(shadow): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 appendOutsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.outline), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Glass(shape): {
                 scene.bounds = window
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 var usedCapture = false
                 if translationOnlyTransform(current) {
                     usedCapture = appendGlassBoxCapture(&state, &piece, &scene, localRounded(origin, shape.outline), shape.glass, .Unclipped)
@@ -1458,7 +1478,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             ScaledTexture(scale): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 if !paintableIsNone(scale.paintable) && paintableLive(&state, scale.paintable) {
                     snapshotScaledTexture(&state, scale.paintable, &piece, &scene, .Unclipped, [realOf(origin[0]) + scale.rect[0], realOf(origin[1]) + scale.rect[1], scale.rect[2], scale.rect[3]], scale.filter, color)
                 }
@@ -1473,11 +1493,11 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                 frames.restore(last, $frame)
             }
             Gradient(shape): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 const first = scene.stops.len()
                 var stopIndex u8 = 0
                 while stopIndex < shape.count {
-                    const stop = shape.stops[usize.From(stopIndex)]
+                    const stop = recordedStop(shape, stopIndex)
                     discard scene.stops.add(gpuStop(stop.Offset, stop.Color))
                     stopIndex += 1
                 }
@@ -1498,19 +1518,19 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Cairo(paint): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 if paintableLive(&state, paint.paintable) {
                     snapshotPaintable(&state, paint.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]), realOf(origin[1])), paint.width, paint.height, color)
                 }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             TextGrid(line): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 gridRunNodes(&state, &piece, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, scene.raster)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Paintable(paint): {
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 if !paintableIsNone(paint.paintable) && paintableLive(&state, paint.paintable) {
                     snapshotPaintable(&state, paint.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]), realOf(origin[1])), paint.width, paint.height, color)
                 }
@@ -1522,7 +1542,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                     replayChild(&state, slot, id, &nodes, &scene)
                     continue
                 }
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 replayChild(&state, slot, id, &piece, &scene)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
@@ -1532,26 +1552,27 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuN
                     if slot != noWidget() { replayChildren(&state, slot, &nodes, &scene) }
                     continue
                 }
-                var piece = newArena<GpuNode>()
+                var piece = newNodeStore()
                 if slot != noWidget() { replayChildren(&state, slot, &piece, &scene) }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
         }
     }
+    flushPlain(&frames, &plain)
     while frames.len() > 1 {
         discard popReplayFrame(&frames, &scene, window, origin)
     }
     scene.bounds = window
     const rootFrame = frames.take(0) else { return }
     var root = rootFrame
-    var content = replace root.nodes with newArena<GpuNode>()
+    var content = replace root.nodes with newNodeStore()
     clipNodes(&content, clip)
     appendNodes(&nodes, $content)
 }
 
 /// The snapshot vfunc of a custom widget with a draw callback: replaces the children's snapshot; false when the
 /// widget draws its children the default way.
-fn customSnapshotsChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) bool {
+fn customSnapshotsChildren(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba) bool {
     if !customHasDraw(&state, slot) return false
     const found = takeCustom(&state, slot) else { return false }
     var record = found

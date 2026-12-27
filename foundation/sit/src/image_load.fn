@@ -223,7 +223,7 @@ fn themeNamedColor(&state UiState, name String, fallback Rgba) Rgba {
 
 /// Draws the icon of an Image, following sit_image_snapshot, the icon helper's snapshot and the
 /// icon paintable's render rectangle, all of which keep a 1:1 intrinsic aspect ratio.
-fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn snapshotImage(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     const node = takeWidget(&state, slot)
     const iconName = text.Copy(node.iconName)
     const gicon = text.Copy(node.image.gicon)
@@ -293,7 +293,7 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
 
 /// gtk_icon_paintable_ensure_node and the node branch of snapshot_with_weight: a symbolic SVG GTK
 /// converts to paths draws them under the device transform; false when the icon takes the texture path.
-fn placeIconNode(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
+fn placeIconNode(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
     const taken = state.iconCache.take(cached) else { return false }
     var entry = taken
     if !entry.symbolic {
@@ -321,7 +321,7 @@ fn placeIconNode(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
 
 /// The cached icon at index rasterized at place, in window coordinates, through the glyph atlas,
 /// then the style's icon transform, filter and shadows around iconBox.
-fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
+fn placeCachedIcon(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
     if placeIconNode(&state, slot, &nodes, &scene, clip, cached, cacheKey, palette, place, iconBox) return
     const device = realOf(state.scale)
     const originX = place[0] * device
@@ -359,7 +359,7 @@ fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snaps
         gpuReal(realOf(slotFound.X + slotFound.Width) / atlasSize),
         gpuReal(realOf(slotFound.Y + slotFound.Height) / atlasSize)
     ]
-    var icon = newArena<GpuNode>()
+    var icon = newNodeStore()
     discard icon.add(TextureNode(gpuReal(left / device), gpuReal(top / device), gpuReal(realOf(slotFound.Width) / device), gpuReal(realOf(slotFound.Height) / device), uv, 1.0, .Unclipped))
     var style = takeStyle(&state, slot)
     appendIconEffects(&nodes, &scene, $icon, &style, iconBox, clip)

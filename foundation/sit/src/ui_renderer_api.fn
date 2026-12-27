@@ -50,7 +50,7 @@ fn captureStandaloneSnapshot(recording u64) Option<standaloneCapture> {
     ui.Edit(fn(&state UiState) Option<standaloneCapture> capture(&pending) {
         const ops = replace pending with .None else { return .None }
         var commands = ops
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(maxAllowedSize(), maxAllowedSize(), 1.0)
         scene.bounds = [-1073741823.0, -1073741823.0, 1073741823.0, 1073741823.0]
         const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
@@ -84,7 +84,7 @@ struct Renderer {
         const captureIndex = node.captureIndex
         const bounds = node.bounds
         const prepared = ui.Edit(fn(&state UiState) BuiltReadback capture(captureIndex, bounds, area, width, height) {
-            var quads = newArena<GpuNode>()
+            var quads = newNodeStore()
             var scene = newSnapshotScene(width, height, 1.0)
             scene.bounds = [area.X, area.Y, area.X + realOf(width), area.Y + realOf(height)]
             const nodeBounds = [bounds.X, bounds.Y, bounds.Width, bounds.Height]

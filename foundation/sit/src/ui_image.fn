@@ -295,7 +295,7 @@ fn imageSetLocation(id WidgetId, location String, resource bool) void {
 /// gtk_icon_helper_paintable_snapshot and gtk_css_style_snapshot_icon_paintable for a PAINTABLE
 /// image: the paintable fitted by its aspect ratio into the icon size, centred in the box at
 /// x, y of width and height, under the icon transform, shadows and filters of the style.
-fn snapshotImagePaintable(&state UiState, slot u32, paintable PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, box [4]f64, size i32) void {
+fn snapshotImagePaintable(&state UiState, slot u32, paintable PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba, box [4]f64, size i32) void {
     const found = paintableRecordOf(&state, paintable) else { return }
     const isIcon = found.kind == paintableKindIcon()
     if isIcon && found.iconScale != state.scale {
@@ -320,7 +320,7 @@ fn snapshotImagePaintable(&state UiState, slot u32, paintable PaintableId, &node
     const x = reals.Floor(width - reals.Ceil(w)) / 2.0
     const y = reals.Floor(height - reals.Ceil(h)) / 2.0
     const iconBox = [box[0] + x, box[1] + y, w, h]
-    var icon = newArena<GpuNode>()
+    var icon = newNodeStore()
     snapshotPaintable(&state, paintable, &icon, &scene, .Unclipped, placementAt(iconBox[0], iconBox[1]), w, h, color)
     var style = takeStyle(&state, slot)
     appendIconEffects(&nodes, &scene, $icon, &style, iconBox, clip)

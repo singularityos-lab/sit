@@ -145,12 +145,13 @@ fn nodeOpaque(node GpuNode, &stops arena<GpuStop>) Option<[4]f32> {
 }
 
 /// sit_render_node_get_opaque_rect over the window nodes, in drawing order.
-fn framesOpaqueRect(&nodes arena<GpuNode>, &stops arena<GpuStop>) [4]f32 {
+fn framesOpaqueRect(&nodes nodeStore, &stops arena<GpuStop>) [4]f32 {
     var opaque = emptyOpaqueRect()
     var index u64 = 0
     while index < nodes.len() {
-        const node = visitArena<GpuNode, GpuNode>(&nodes, index, fn(item GpuNode) GpuNode { item })
+        const node = nodes.take(index) else { break }
         index += 1
+        if node.Params[0] == gpuNodeKindGlyph() || node.Params[0] == gpuNodeKindTexture() continue
         const rect = nodeOpaque(node, &stops) else { continue }
         if opaqueRectEmpty(opaque) {
             opaque = rect

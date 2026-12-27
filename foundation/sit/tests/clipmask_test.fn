@@ -4,8 +4,8 @@ fn clipMaskBox(x f32, width f32, radius f32) RoundedBox {
     RoundedBox { X = x Y = 4.0 Width = width Height = 40.0 Widths = [radius, radius, radius, radius] Heights = [radius, radius, radius, radius] }
 }
 
-fn clipMaskNodes(color Rgba) own arena<GpuNode> {
-    var nodes = newArena<GpuNode>()
+fn clipMaskNodes(color Rgba) own nodeStore {
+    var nodes = newNodeStore()
     const first = NodeClip.Rounded(clipMaskBox(2.0, 50.0, 9.0))
     const second = NodeClip.Rounded(clipMaskBox(2.3, 50.0, 7.0))
     discard nodes.add(ColorNode(clipMaskBox(0.0, 30.0, 0.0), color, first))
@@ -25,7 +25,7 @@ test "nodes under one rounded clip get the mask they would get alone" {
     var together = clipMaskNodes(color)
     var alone = clipMaskNodes(color)
     expect(together.len() == 8)
-    var corner = newArena<GpuNode>()
+    var corner = newNodeStore()
     discard corner.add(ColorNode(clipMaskBox(0.0, 20.0, 3.0), color, .Unclipped))
     maskShapeNodes(&atlas, &corner, 1.5)
     maskShapeNodes(&atlas, &together, 1.5)
@@ -33,7 +33,7 @@ test "nodes under one rounded clip get the mask they would get alone" {
     var index u64 = 0
     while index < 8 {
         const node = alone.take(index) else { panic("no node") }
-        var single = newArena<GpuNode>()
+        var single = newNodeStore()
         discard single.add(node)
         maskShapeNodes(&atlas, &single, 1.5)
         const wanted = single.take(0) else { panic("no node") }

@@ -506,7 +506,7 @@ fn entryAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, 
 }
 
 /// gtk_entry_snapshot: the progress under the text, then the text, then the icons.
-fn entrySnapshotChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn entrySnapshotChildren(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const value = entryOf(&state, slot)
     if value.progress != noWidget() && nodeOf(&state, value.progress).visible {
         snapshotWidget(&state, value.progress, &nodes, &scene, clip)

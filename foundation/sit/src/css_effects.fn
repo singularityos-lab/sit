@@ -177,7 +177,7 @@ fn noCssShadow() cssShadow {
 }
 
 /// Moves every node of source to the end of target.
-fn appendNodes(&target arena<GpuNode>, $source own arena<GpuNode>) void {
+fn appendNodes(&target nodeStore, $source own nodeStore) void {
     if target.len() == 0 {
         target.adopt($source)
         return
@@ -186,16 +186,12 @@ fn appendNodes(&target arena<GpuNode>, $source own arena<GpuNode>) void {
 }
 
 /// Adds a copy of every node of source to the end of target.
-fn appendNodeCopies(&target arena<GpuNode>, source arena<GpuNode>) void {
-    var index u64 = 0
-    while index < source.len() {
-        discard target.add(readArena<GpuNode, GpuNode>(source, index, fn(node GpuNode) GpuNode { node }))
-        index += 1
-    }
+fn appendNodeCopies(&target nodeStore, source nodeStore) void {
+    target.append(source)
 }
 
-fn copyNodes(&source arena<GpuNode>) own arena<GpuNode> {
-    var copy = newArena<GpuNode>()
+fn copyNodes(&source nodeStore) own nodeStore {
+    var copy = newNodeStore()
     appendNodeCopies(&copy, source)
     copy
 }
@@ -216,7 +212,7 @@ fn nodeIsProjectedGroup(node GpuNode) bool {
 }
 
 /// gtk_snapshot_translate over finished nodes: every window position moves, texture and local coordinates stay.
-fn translateNodes(&nodes arena<GpuNode>, dx f64, dy f64) void {
+fn translateNodes(&nodes nodeStore, dx f64, dy f64) void {
     const x = gpuReal(dx)
     const y = gpuReal(dy)
     var index u64 = 0
@@ -253,21 +249,36 @@ fn translateNodes(&nodes arena<GpuNode>, dx f64, dy f64) void {
     }
 }
 
+fn nodesShareClip(first GpuNode, second GpuNode) bool {
+    first.Params[3] == second.Params[3] && sameQuad(first.ClipRect, second.ClipRect) && sameQuad(first.ClipWidths, second.ClipWidths) &&
+        sameQuad(first.ClipHeights, second.ClipHeights) && sameQuad(first.ClipCut, second.ClipCut)
+}
+
 /// Puts nodes drawn unclipped under clip; a node with a clip of its own keeps both.
-fn clipNodes(&nodes arena<GpuNode>, clip NodeClip) void {
+fn clipNodes(&nodes nodeStore, clip NodeClip) void {
     match clip {
         Unclipped: { return }
         _: {}
     }
+    const first = nodes.take(0) else { return }
+    var before = first
+    var after = before
     var index u64 = 0
     while index < nodes.len() {
-        const taken = nodes.take(index) else {
-            index += 1
-            continue
-        }
+        const taken = nodes.take(index) else { break }
         var node = taken
-        const kept = intersectClips(clip, nodeClipOf(node))
-        applyNodeClip(&node, kept)
+        if index > 0 && nodesShareClip(node, before) {
+            node.ClipRect = after.ClipRect
+            node.ClipWidths = after.ClipWidths
+            node.ClipHeights = after.ClipHeights
+            node.ClipCut = after.ClipCut
+            node.Params[3] = after.Params[3]
+        } else {
+            before = node
+            const kept = intersectClips(clip, nodeClipOf(node))
+            applyNodeClip(&node, kept)
+            after = node
+        }
         nodes.restore(index, $node)
         index += 1
     }
@@ -292,7 +303,7 @@ fn grownExtents(extent [4]f64, amount f64) [4]f64 {
 }
 
 /// Adds group to the scene over the device pixels left, top to right, bottom and returns its index.
-fn addEffectGroup(&scene snapshotScene, $inner own arena<GpuNode>, left f64, top f64, right f64, bottom f64, effect i32, size i32, alpha i32) Option<u64> {
+fn addEffectGroup(&scene snapshotScene, $inner own nodeStore, left f64, top f64, right f64, bottom f64, effect i32, size i32, alpha i32) Option<u64> {
     var held = inner
     const x = i32.From(reals.Whole(reals.Floor(left))) else { return .None }
     const y = i32.From(reals.Whole(reals.Floor(top))) else { return .None }
@@ -313,7 +324,7 @@ fn cairoAlphaByte(alpha f64) i32 {
 
 /// gsk_shadow_node_draw for one shadow whose child, already offset, is moved: the child's alpha in color,
 /// through an A8 surface blurred by gsk_cairo_blur_surface when radius (half the CSS blur) exceeds one pixel.
-fn appendCairoShadow(&nodes arena<GpuNode>, &scene snapshotScene, $moved own arena<GpuNode>, color Rgba, radius f64, clip NodeClip) void {
+fn appendCairoShadow(&nodes nodeStore, &scene snapshotScene, $moved own nodeStore, color Rgba, radius f64, clip NodeClip) void {
     var held = moved
     const scale = scene.scale
     var extent = intersectExtents(nodeExtent(&held), clipExtents(clip, &scene))
@@ -349,7 +360,7 @@ fn appendCairoShadow(&nodes arena<GpuNode>, &scene snapshotScene, $moved own are
 }
 
 /// gtk_snapshot_push_shadow over child: each visible shadow drawn from a moved copy, then child itself.
-fn appendShadowNode(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, &shadows arena<cssShadow>, clip NodeClip) void {
+fn appendShadowNode(&nodes nodeStore, &scene snapshotScene, $child own nodeStore, &shadows arena<cssShadow>, clip NodeClip) void {
     var held = child
     var index u64 = 0
     while index < shadows.len() {
@@ -366,7 +377,7 @@ fn appendShadowNode(&nodes arena<GpuNode>, &scene snapshotScene, $child own aren
 
 /// gsk_blur_node_draw: child bounds grown by the blur reach and cut to the clip, rendered at those
 /// fractional coordinates into an ARGB surface, blurred three times each way and composited back.
-fn appendBlurNode(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, radius f64, bounds [4]f64, clip NodeClip) void {
+fn appendBlurNode(&nodes nodeStore, &scene snapshotScene, $child own nodeStore, radius f64, bounds [4]f64, clip NodeClip) void {
     var held = child
     const padding = blurComputePixels(0.5 * radius)
     const area = intersectExtents(grownExtents(clipExtents(clip, &scene), padding), grownExtents(bounds, padding))
@@ -381,10 +392,10 @@ fn appendBlurNode(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<
 }
 
 /// gtk_snapshot_push_color_matrix over child, or push_opacity when every filter of the run is an opacity.
-fn appendMatrixStep(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, step filterStep, clip NodeClip) void {
+fn appendMatrixStep(&nodes nodeStore, &scene snapshotScene, $child own nodeStore, step filterStep, clip NodeClip) void {
     var held = child
     if step.opacityOnly {
-        var wrapped = newArena<GpuNode>()
+        var wrapped = newNodeStore()
         appendGroupNode(&wrapped, &scene, $held, step.matrix.rows[15], false)
         clipNodes(&wrapped, clip)
         appendNodes(&nodes, $wrapped)
@@ -411,7 +422,7 @@ fn appendMatrixStep(&nodes arena<GpuNode>, &scene snapshotScene, $child own aren
 }
 
 /// gtk_css_filter_value_push_snapshot and pop_snapshot around child, which was drawn unclipped; clip cuts the result.
-fn appendCssFiltered(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, &filters arena<cssFilterOp>, clip NodeClip) void {
+fn appendCssFiltered(&nodes nodeStore, &scene snapshotScene, $child own nodeStore, &filters arena<cssFilterOp>, clip NodeClip) void {
     var current = child
     var steps = cssFilterSteps(&filters)
     var index = steps.len()
@@ -425,9 +436,9 @@ fn appendCssFiltered(&nodes arena<GpuNode>, &scene snapshotScene, $child own are
 }
 
 /// child wrapped in one filter step, unclipped.
-fn wrappedFilterStep(&scene snapshotScene, $child own arena<GpuNode>, step filterStep) own arena<GpuNode> {
+fn wrappedFilterStep(&scene snapshotScene, $child own nodeStore, step filterStep) own nodeStore {
     var held = child
-    var wrapped = newArena<GpuNode>()
+    var wrapped = newNodeStore()
     if step.kind == filterStepBlur() {
         const extent = nodeExtent(&held)
         appendBlurNode(&wrapped, &scene, $held, step.amount, extent, .Unclipped)
@@ -511,7 +522,7 @@ fn transformAround(matrix [16]f64, x f64, y f64) [16]f64 {
 
 /// gtk_css_style_snapshot_icon and snapshot_icon_paintable around icon, drawn unclipped in the box x, y, width,
 /// height: the icon transform about its centre, then the icon shadows, then the icon filters, cut by clip.
-fn appendIconEffects(&nodes arena<GpuNode>, &scene snapshotScene, $icon own arena<GpuNode>, &style cssStyle, box [4]f64, clip NodeClip) void {
+fn appendIconEffects(&nodes nodeStore, &scene snapshotScene, $icon own nodeStore, &style cssStyle, box [4]f64, clip NodeClip) void {
     var current = icon
     if style.iconTransforms.len() > 0 {
         const fontSize = style.fontSize
@@ -521,7 +532,7 @@ fn appendIconEffects(&nodes arena<GpuNode>, &scene snapshotScene, $icon own aren
             const projection = projectionInfo { matrix = around origin = [0, 0] }
             match axisAlignedRaster(projection) {
                 None: {
-                    var turned = newArena<GpuNode>()
+                    var turned = newNodeStore()
                     appendProjectedGroup(&turned, &scene, $current, projection, .Unclipped)
                     current = turned
                 }
@@ -533,15 +544,15 @@ fn appendIconEffects(&nodes arena<GpuNode>, &scene snapshotScene, $icon own aren
 }
 
 /// The icon shadows, then the icon filters, around nodes already placed and transformed, cut by clip.
-fn appendIconFinish(&nodes arena<GpuNode>, &scene snapshotScene, $icon own arena<GpuNode>, &style cssStyle, clip NodeClip) void {
+fn appendIconFinish(&nodes nodeStore, &scene snapshotScene, $icon own nodeStore, &style cssStyle, clip NodeClip) void {
     var current = icon
     if style.iconShadows.len() > 0 {
-        var shadowed = newArena<GpuNode>()
+        var shadowed = newNodeStore()
         appendShadowNode(&shadowed, &scene, $current, &style.iconShadows, .Unclipped)
         current = shadowed
     }
     if style.iconFilters.len() > 0 {
-        var filtered = newArena<GpuNode>()
+        var filtered = newNodeStore()
         appendCssFiltered(&filtered, &scene, $current, &style.iconFilters, .Unclipped)
         current = filtered
     }

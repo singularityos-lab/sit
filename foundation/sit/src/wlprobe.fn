@@ -670,8 +670,8 @@ fn textProbe() i32 {
     0
 }
 
-fn vkProbeNodes(width f32, height f32) own arena<GpuNode> {
-    var nodes = newArena<GpuNode>()
+fn vkProbeNodes(width f32, height f32) own nodeStore {
+    var nodes = newNodeStore()
     const window = UniformBox(0.0, 0.0, width, height, 12.0)
     discard nodes.add(ColorNode(window, cssRgb(36, 36, 36), .Unclipped))
     discard nodes.add(BorderNode(window, [1.0, 1.0, 1.0, 1.0], Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 0.08 }, .Unclipped))
@@ -809,7 +809,7 @@ fn vkProbe() i32 {
             Height = height
             Count = count
             Scale = 1.0
-            Quads = gpuNodeBytes(&nodes)
+            Quads = gpuNodeBytes(nodes)
             Stops = bytes.FromText("")
             Groups = bytes.FromText("")
             Draws = windowDraws(count)

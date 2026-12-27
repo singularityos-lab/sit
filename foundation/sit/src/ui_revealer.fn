@@ -716,7 +716,7 @@ fn projectionOf(&state UiState, slot u32) Option<projectionInfo> {
 }
 
 /// Draws inner into an offscreen group and maps the group's corners through the projection.
-fn appendProjectedGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena<GpuNode>, projection projectionInfo, clip NodeClip) void {
+fn appendProjectedGroup(&nodes nodeStore, &scene snapshotScene, $inner own nodeStore, projection projectionInfo, clip NodeClip) void {
     var held = inner
     const extent = nodeExtent(&held)
     const scale = scene.scale

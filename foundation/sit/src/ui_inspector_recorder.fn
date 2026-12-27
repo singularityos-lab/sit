@@ -13,7 +13,7 @@ struct inspectorFrame {
     width i32
     height i32
     scale f64
-    nodes own arena<GpuNode>
+    nodes own nodeStore
 }
 
 struct inspectorEvent {
@@ -73,17 +73,17 @@ fn inspectorRecorderAppend(&entry inspectorRecorder, title String, $recording in
     discard entry.rows.add(inspectorRecordingRow { title = elapsed + title recording = recording })
 }
 
-fn inspectorRecordFrame(display u32, window u32, width i32, height i32, scale f64, &nodes arena<GpuNode>) void {
+fn inspectorRecordFrame(display u32, window u32, width i32, height i32, scale f64, &nodes nodeStore) void {
     if display == 0 return
     inspectorRecorders.Edit(fn(&state inspectorRecorderStore) void capture(display, window, width, height, scale, &nodes) {
         const slot = inspectorRecorderSlot(&state, display) else { return }
         const held = state.entries.take(slot) else { return }
         var entry = held
         if entry.recording && entry.window != window {
-            var copy = newArena<GpuNode>()
+            var copy = newNodeStore()
             var index u64 = 0
             while index < nodes.len() {
-                const node = visitArena<GpuNode, GpuNode>(&nodes, index, fn(item GpuNode) GpuNode { item })
+                const node = readNode<GpuNode>(nodes, index, fn(item GpuNode) GpuNode { item })
                 discard copy.add(node)
                 index += 1
             }
@@ -193,7 +193,7 @@ fn inspectorRecordingDetails(&row inspectorRecordingRow) String {
                 "\nRender nodes\t" + format.U64(frame.nodes.len()))
             var index u64 = 0
             while index < frame.nodes.len() {
-                const line = visitArena<GpuNode, String>(&frame.nodes, index, fn(node GpuNode) String {
+                const line = readNode<String>(frame.nodes, index, fn(node GpuNode) String {
                     const bounds = node.Bounds
                     inspectorNodeName(node.Params[0]) + "\t" +
                         format.F64(f64.From(bounds[0])) + ", " + format.F64(f64.From(bounds[1])) + "  " +

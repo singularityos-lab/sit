@@ -143,7 +143,7 @@ fn liveCurrentImage(&state UiState, record paintableRecord) PaintableId {
 }
 
 /// Draws the frame over rect through the renderer's linear sampler, at the frame's own resolution.
-fn snapshotLive(&state UiState, record paintableRecord, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64) void {
+fn snapshotLive(&state UiState, record paintableRecord, id PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, rect [4]f64) void {
     if record.pixels == noIndex() || rect[2] <= 0.0 || rect[3] <= 0.0 return
     var drawn = drawKeyOf(7)
     drawn.word(u64.From(id.Slot))

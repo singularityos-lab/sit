@@ -1,0 +1,158 @@
+package sit
+
+extern c fn nativeReallocNative(memory *void, size usize) *void as realloc
+
+/// The nodes of a scene in drawing order, side by side in native memory so that a whole list is copied at once.
+struct nodeStore {
+    memory u64
+    length u64
+    room u64
+
+    fn len(self) u64 { self.length }
+
+    /// Adds a node after the others and returns its index.
+    fn add(&self, $node GpuNode) u64 {
+        const id = self.length
+        self.reserve(id + 1)
+        // SAFETY: reserve made room for the node at id.
+        unsafe { *nodeAt(self.memory, id) = node }
+        self.length = id + 1
+        id
+    }
+
+    /// Adds a copy of every node of other after the others.
+    fn append(&self, other nodeStore) void { self.appendFrom(other, 0) }
+
+    /// Adds a copy of the nodes of other from first on after the others.
+    fn appendFrom(&self, other nodeStore, first u64) void {
+        if first >= other.length return
+        const count = other.length - first
+        self.reserve(self.length + count)
+        // SAFETY: reserve made room for the nodes of other, whose memory is another block.
+        unsafe {
+            copyMemory(
+                pointerCast<*u8>(nodeAt(self.memory, self.length)), pointerCast<*const u8>(nodeAt(other.memory, first)),
+                usize.From(count * nodeBytes())
+            )
+        }
+        self.length += count
+    }
+
+    /// Moves the glyphs and textures from first on, with their clips.
+    fn shiftFrom(&self, first u64, dx f32, dy f32) void {
+        var index = first
+        while index < self.length {
+            // SAFETY: the store holds more than index nodes.
+            unsafe {
+                const node = nodeAt(self.memory, index)
+                (*node).Bounds[0] += dx
+                (*node).Bounds[1] += dy
+                (*node).Outline[0] += dx
+                (*node).Outline[1] += dy
+                if (*node).Params[3] > 0.5 {
+                    const clip = (*node).ClipRect
+                    const cut = (*node).ClipCut
+                    (*node).ClipRect = [clip[0] + dx, clip[1] + dy, clip[2] + dx, clip[3] + dy]
+                    (*node).ClipCut = [cut[0] + dx, cut[1] + dy, cut[2] + dx, cut[3] + dy]
+                }
+            }
+            index += 1
+        }
+    }
+
+    /// Draws the glyphs from first on in color, and the pictures among them at its opacity.
+    fn tintFrom(&self, first u64, color Rgba) void {
+        const ink = gpuPremultiplied(color)
+        const opacity = gpuReal(color.Alpha)
+        var index = first
+        while index < self.length {
+            // SAFETY: the store holds more than index nodes.
+            unsafe {
+                const node = nodeAt(self.memory, index)
+                (*node).Color = if (*node).Params[0] == gpuNodeKindTexture() { [opacity, opacity, opacity, opacity] } else { ink }
+            }
+            index += 1
+        }
+    }
+
+    /// Takes the storage of other whole; the nodes held before are dropped.
+    fn adopt(&self, $other own nodeStore) void {
+        var given = other
+        self.clear()
+        self.memory = given.memory
+        self.length = given.length
+        self.room = given.room
+        given.memory = 0
+        given.length = 0
+        given.room = 0
+    }
+
+    /// Gives the storage away and stays empty.
+    fn handOver(&self) own nodeStore {
+        var given = newNodeStore()
+        given.memory = self.memory
+        given.length = self.length
+        given.room = self.room
+        self.memory = 0
+        self.length = 0
+        self.room = 0
+        given
+    }
+
+    /// Returns a copy of the node at id, or none past the end.
+    fn take(self, id u64) Option<GpuNode> {
+        if id >= self.length return .None
+        // SAFETY: the store holds more than id nodes.
+        unsafe { return .Some(*nodeAt(self.memory, id)) }
+    }
+
+    /// Writes the node at id.
+    fn restore(&self, id u64, $node GpuNode) void {
+        if id >= self.length { arenaFailure("node index out of bounds") }
+        // SAFETY: the store holds more than id nodes.
+        unsafe { *nodeAt(self.memory, id) = node }
+    }
+
+    fn reserve(&self, count u64) void {
+        if count <= self.room return
+        var room = self.room * 2
+        if room < 16 { room = 16 }
+        if room < count { room = count }
+        // SAFETY: memory is zero or a block of this store, which realloc replaces.
+        unsafe {
+            const grown = nativeReallocNative(pointerFromAddress<*void>(usize.From(self.memory)), usize.From(room * nodeBytes()))
+            if isNull(grown) { panic("out of memory") }
+            self.memory = u64.From(pointerAddress(grown))
+        }
+        self.room = room
+    }
+
+    fn truncate(&self, length u64) void {
+        if length < self.length { self.length = length }
+    }
+
+    fn clear(&self) void {
+        // SAFETY: memory is zero, which free ignores, or a block only this store holds.
+        unsafe { nativeFreeNative(pointerFromAddress<*void>(usize.From(self.memory))) }
+        self.memory = 0
+        self.length = 0
+        self.room = 0
+    }
+
+    fn drop(&self) void { self.clear() }
+}
+
+fn newNodeStore() own nodeStore { own nodeStore { memory = 0 length = 0 room = 0 } }
+
+fn nodeBytes() u64 { u64.From(sizeOf<GpuNode>()) }
+
+fn nodeAt(memory u64, id u64) *GpuNode {
+    // SAFETY: the caller checked that the block at memory has room for the node at id.
+    unsafe { return pointerFromAddress<*GpuNode>(usize.From(memory + id * nodeBytes())) }
+}
+
+/// Reads the node at id.
+fn readNode<R>(nodes nodeStore, id u64, visitor fn(GpuNode) R) R {
+    const node = nodes.take(id) else { arenaFailure("node index out of bounds") }
+    visitor(node)
+}

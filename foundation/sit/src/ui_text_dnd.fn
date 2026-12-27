@@ -45,7 +45,7 @@ fn textUtilCreateDragIcon(&state UiState, slot u32, value String) PaintableId {
         layout = layoutText(&state, slot, shown, width, true, wrapWordChar(), 0)
     }
     const rtl = textBaseDirectionRtl(shown)
-    var nodes = newArena<GpuNode>()
+    var nodes = newNodeStore()
     const sceneWidth = wholeInt(reals.Ceil(reals.Of(largerWide64(layout.width, width)) / 1024.0)) + 1
     const sceneHeight = wholeInt(reals.Ceil(reals.Of(layout.height) / 1024.0)) + 1
     var scene = newSnapshotScene(sceneWidth, sceneHeight, 1.0)

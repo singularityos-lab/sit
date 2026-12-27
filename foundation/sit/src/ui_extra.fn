@@ -292,7 +292,7 @@ fn widgetFlagsIn(&state UiState, slot u32) u32 {
 }
 
 /// gtk_css_boxes_init_border_box then gtk_css_style_snapshot_background and _border.
-fn snapshotCssNodeBox(&state UiState, owner u32, css u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, x i32, y i32, width i32, height i32) void {
+fn snapshotCssNodeBox(&state UiState, owner u32, css u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, x i32, y i32, width i32, height i32) void {
     var style = cssNodeStyleIn(&state, owner, css)
     var boxes = cssNodeBoxes(&style, realOf(x), realOf(y), realOf(width), realOf(height))
     AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
@@ -459,7 +459,7 @@ fn extraClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
 }
 
 /// The snapshot vfuncs drawn between the CSS boxes and the children.
-fn extraSnapshotContents(&state UiState, slot u32, kind widgetKind, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn extraSnapshotContents(&state UiState, slot u32, kind widgetKind, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     match kind {
         ScrolledWindow: scrolledSnapshotBefore(&state, slot, &nodes, &scene, clip)
         _: {}
@@ -467,7 +467,7 @@ fn extraSnapshotContents(&state UiState, slot u32, kind widgetKind, &nodes arena
 }
 
 /// The snapshot vfuncs drawn after the children.
-fn extraSnapshotAfterChildren(&state UiState, slot u32, kind widgetKind, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn extraSnapshotAfterChildren(&state UiState, slot u32, kind widgetKind, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     match kind {
         ScrolledWindow: scrolledSnapshotAfter(&state, slot, &nodes, &scene, clip)
         Popover: popoverSnapshotArrow(&state, slot, &nodes, clip)

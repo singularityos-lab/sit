@@ -706,7 +706,7 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
     const built = ui.Edit(fn(&state UiState) builtFrame capture(display, slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale, timed, &laidOut, &snapped) {
         layoutSurfaceAt(&state, slot, shadow, width, height)
         if timed { laidOut = monotonicNanoseconds() }
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
         snapshotWindow(&state, slot, &nodes, &scene)
         if timed { snapped = monotonicNanoseconds() }
@@ -714,7 +714,7 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
             state.atlas.Reset()
             state.drawEpoch += 1
             state.unsettled.truncate(0)
-            nodes = newArena<GpuNode>()
+            nodes = newNodeStore()
             scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
             snapshotWindow(&state, slot, &nodes, &scene)
         }
@@ -736,7 +736,7 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
         const count = i32.From(passes.nodes.len()) else { 0 }
         builtFrame {
             opaque = opaque
-            quads = gpuNodeBytes(&passes.nodes)
+            quads = gpuNodeBytes(passes.nodes)
             stops = gpuStopBytes(&scene.stops)
             groups = gpuGroupBytes(&passes.groups)
             draws = gpuDrawBytes(&passes.draws)
@@ -790,13 +790,13 @@ struct builtFrame {
 
 /// The instances of every offscreen, innermost first, then of the window, with the draws that render them.
 struct framePassList {
-    nodes own arena<GpuNode>
+    nodes own nodeStore
     groups own arena<GpuGroup>
     draws own arena<GpuDraw>
 }
 
-fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
-    var passes = framePassList { nodes = newArena<GpuNode>() groups = newArena<GpuGroup>() draws = newArena<GpuDraw>() }
+fn framePasses(&scene snapshotScene, $window own nodeStore) framePassList {
+    var passes = framePassList { nodes = newNodeStore() groups = newArena<GpuGroup>() draws = newArena<GpuDraw>() }
     var index u64 = 0
     while index < scene.groups.len() {
         match scene.groups.take(index) {
@@ -816,7 +816,7 @@ fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
 }
 
 /// Appends the instances of one pass, cutting a draw of its own at each group it composites.
-fn appendPass(&passes framePassList, &source arena<GpuNode>, pass i32) void {
+fn appendPass(&passes framePassList, &source nodeStore, pass i32) void {
     var run = passes.nodes.len()
     var index u64 = 0
     while index < source.len() {

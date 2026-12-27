@@ -132,7 +132,7 @@ fn cssBoxFor(&boxes cssBoxes, code u8) RoundedBox {
     boxes.border
 }
 
-fn appendOutsetShadows(&nodes arena<GpuNode>, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn appendOutsetShadows(&nodes nodeStore, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     var index = style.boxShadows.len()
     while index > 0 {
         index -= 1
@@ -143,7 +143,7 @@ fn appendOutsetShadows(&nodes arena<GpuNode>, &atlas GlyphAtlas, &style cssStyle
     }
 }
 
-fn appendInsetShadows(&nodes arena<GpuNode>, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn appendInsetShadows(&nodes nodeStore, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     var index = style.boxShadows.len()
     while index > 0 {
         index -= 1
@@ -155,7 +155,7 @@ fn appendInsetShadows(&nodes arena<GpuNode>, &atlas GlyphAtlas, &style cssStyle,
 }
 
 /// The border of a node, in the style of each side.
-fn AppendCssBorder(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn AppendCssBorder(&state UiState, &nodes nodeStore, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     const widths = boxes.widths
     if widths[0] <= 0.0 && widths[1] <= 0.0 && widths[2] <= 0.0 && widths[3] <= 0.0 return
     const colors [4]Rgba = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]
@@ -164,7 +164,7 @@ fn AppendCssBorder(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, 
 }
 
 /// The outline drawn outside the border box at outline-offset.
-fn AppendCssOutline(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn AppendCssOutline(&state UiState, &nodes nodeStore, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     if style.outlineStyle == 0 || style.outlineStyle == 4 return
     if style.outlineWidth <= 0.0 || style.outlineColor.Alpha <= 0.0 return
     const width = gpuReal(style.outlineWidth)

@@ -11,7 +11,7 @@ struct placedStop {
 }
 
 /// gtk_css_style_snapshot_background: outset shadows, the color under the image layers drawn last to first, inset shadows.
-fn AppendCssBackground(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn AppendCssBackground(&state UiState, &nodes nodeStore, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     const layers = style.backgroundImages.len()
     const hasColor = style.backgroundColor.Alpha > 0.0
     const hasImage = layers > 0 && cssLayerKind(&style.backgroundImages, 0) != 0
@@ -75,7 +75,7 @@ fn wideOf(value f32) f64 {
     f64.From(value)
 }
 
-fn appendBackgroundLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, index u64, clip NodeClip) void {
+fn appendBackgroundLayer(&state UiState, &nodes nodeStore, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, index u64, clip NodeClip) void {
     const image = style.backgroundImages.take(index) else { return }
     var held = image
     drawBackgroundLayer(&state, &nodes, &scene, &style, &boxes, index, &held, clip)
@@ -83,7 +83,7 @@ fn appendBackgroundLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotS
 }
 
 /// gtk_theming_background_snapshot_layer: sizes, positions and tiles one image inside its clip box.
-fn drawBackgroundLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, index u64, &image cssImage, clip NodeClip) void {
+fn drawBackgroundLayer(&state UiState, &nodes nodeStore, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, index u64, &image cssImage, clip NodeClip) void {
     if image.kind == 0 return
     const fontSize = style.fontSize
     const position = cssLayerPosition(&style.backgroundPositions, index)
@@ -296,7 +296,7 @@ fn cssUrlTexture(&state UiState, location String) Option<PaintableId> {
 
 /// gtk_css_image_snapshot of a url() or -sit-scaled() image at rect: the texture of the url, or of
 /// the part a scaled image keeps for the window scale.
-fn appendImageTexture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &image cssImage, rect [4]f64, clip NodeClip) void {
+fn appendImageTexture(&state UiState, &nodes nodeStore, &scene snapshotScene, &image cssImage, rect [4]f64, clip NodeClip) void {
     if image.kind == 8 {
         const chosen = scaledImageChoice(&image, scene.scale)
         const part = image.parts.take(chosen) else { return }
@@ -313,7 +313,7 @@ fn appendImageTexture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScen
 
 /// gtk_css_image_snapshot of a url() or -sit-scaled() image: its texture over each tile of the
 /// repeat node gtk_theming_background_snapshot_layer pushes, inside the background clip box.
-fn appendTextureLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
+fn appendTextureLayer(&state UiState, &nodes nodeStore, &scene snapshotScene, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
     if image.kind == 8 {
         const chosen = scaledImageChoice(&image, scene.scale)
         const part = image.parts.take(chosen) else { return }
@@ -372,7 +372,7 @@ fn appendTextureLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScen
 }
 
 /// gtk_css_image_snapshot for the image kinds drawn by the gradient pipeline.
-fn appendLayerImage(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+fn appendLayerImage(&state UiState, &nodes nodeStore, &scene snapshotScene, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
     if bounds[2] <= 0.0 || bounds[3] <= 0.0 return
     if image.kind == 1 || image.kind == 8 {
         appendTextureLayer(&state, &nodes, &scene, &image, area, place, bounds, clip)
@@ -393,7 +393,7 @@ fn appendLayerImage(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene,
 }
 
 /// A layer of one color, drawn as a single-stop gradient so it tiles and clips like any other image.
-fn appendSolidLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, color Rgba, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
+fn appendSolidLayer(&nodes nodeStore, &stops arena<GpuStop>, color Rgba, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
     const first = stops.len()
     const limit = u64.From(MaxStops()) else { 0 }
     if first + 1 > limit return
@@ -654,7 +654,7 @@ fn linearAngle(&image cssImage, width f64, height f64) f64 {
 }
 
 /// gtk_css_image_linear_snapshot drawn by the cairo renderer.
-fn appendLinearGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+fn appendLinearGradient(&nodes nodeStore, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
     const width = wideOf(place.Width)
     const height = wideOf(place.Height)
     const line = linearStartPoint(linearAngle(&image, width, height), width, height)
@@ -688,7 +688,7 @@ fn appendLinearGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image css
 }
 
 /// A zero length gradient: the average of its ends when padded, of the whole ramp when repeated.
-fn appendDegenerateGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &sorted arena<placedStop>, repeating bool, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
+fn appendDegenerateGradient(&nodes nodeStore, &stops arena<GpuStop>, &sorted arena<placedStop>, repeating bool, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
     if repeating {
         appendSolidLayer(&nodes, &stops, averageStopColor(&sorted), area, place, bounds, clip)
         return
@@ -759,7 +759,7 @@ fn radialRadii(&image cssImage, x f64, y f64, width f64, height f64, fontSize f6
 }
 
 /// gtk_css_image_radial_snapshot drawn by the cairo renderer.
-fn appendRadialGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+fn appendRadialGradient(&nodes nodeStore, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
     const width = wideOf(place.Width)
     const height = wideOf(place.Height)
     const x = resolveCssLength(image.center.x, fontSize, width)

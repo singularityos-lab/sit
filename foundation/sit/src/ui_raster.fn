@@ -136,7 +136,7 @@ fn mapGroupNode(&scene snapshotScene, &mapped GpuNode, node GpuNode, map [4]f64)
 fn mapGroupContent(&scene snapshotScene, index u64, map [4]f64) Option<[4]f64> {
     const taken = scene.groups.take(index) else { return .None }
     var group = taken
-    var content = replace group.nodes with newArena<GpuNode>()
+    var content = replace group.nodes with newNodeStore()
     mapNodes(&scene, &content, map)
     group.nodes = content
     const scale = scene.scale
@@ -180,7 +180,7 @@ fn mapGroupContent(&scene snapshotScene, index u64, map [4]f64) Option<[4]f64> {
 }
 
 /// Every node of a subtree drawn under map.
-fn mapNodes(&scene snapshotScene, &nodes arena<GpuNode>, map [4]f64) void {
+fn mapNodes(&scene snapshotScene, &nodes nodeStore, map [4]f64) void {
     var index u64 = 0
     while index < nodes.len() {
         const node = nodes.take(index) else {
@@ -195,13 +195,13 @@ fn mapNodes(&scene snapshotScene, &nodes arena<GpuNode>, map [4]f64) void {
 
 /// gsk_transform_node_draw for a 2D widget transform: the subtree is drawn straight under the
 /// transform, with its text rasterized at the transformed size, instead of through an offscreen.
-fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, local [4]f64, hasBackdrop bool, &backdrop arena<GpuNode>) void {
+fn snapshotRastered(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, opacity f64, local [4]f64, hasBackdrop bool, &backdrop nodeStore) void {
     const outer = scene.raster
     const window = scene.bounds
     scene.raster = composeRaster(outer, local)
     scene.bounds = boundsUnder(window, local)
-    var inner = newArena<GpuNode>()
-    var localBackdrop = newArena<GpuNode>()
+    var inner = newNodeStore()
+    var localBackdrop = newNodeStore()
     if hasBackdrop {
         var bindex u64 = 0
         while bindex < backdrop.len() {

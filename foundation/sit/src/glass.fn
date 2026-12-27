@@ -343,7 +343,7 @@ fn glassZeroParams() [12]f32 {
     [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 }
 
-fn glassAddGroup(&scene snapshotScene, $inner own arena<GpuNode>, x i32, y i32, width i32, height i32, effect i32, source i32, aux i32, params [12]f32) Option<glassGroupRef> {
+fn glassAddGroup(&scene snapshotScene, $inner own nodeStore, x i32, y i32, width i32, height i32, effect i32, source i32, aux i32, params [12]f32) Option<glassGroupRef> {
     if width <= 0 || height <= 0 return .None
     const index = scene.groups.add(nodeGroup {
         nodes = inner x = x y = y width = width height = height
@@ -358,7 +358,7 @@ fn glassGroupNode(&scene snapshotScene, ref glassGroupRef, opacity f64, additive
     GroupNode(gpuReal(realOf(ref.x) / scale), gpuReal(realOf(ref.y) / scale), gpuReal(realOf(ref.width) / scale), gpuReal(realOf(ref.height) / scale), gpuReal(realOf(ref.width)), gpuReal(realOf(ref.height)), gpuReal(opacity), ref.index, additive)
 }
 
-fn glassPasteGroup(&scene snapshotScene, &baseline arena<GpuNode>, bounds [4]f64) Option<glassGroupRef> {
+fn glassPasteGroup(&scene snapshotScene, &baseline nodeStore, bounds [4]f64) Option<glassGroupRef> {
     const scale = scene.scale
     const left = largerWide(reals.Floor(bounds[0] * scale), 0.0)
     const top = largerWide(reals.Floor(bounds[1] * scale), 0.0)
@@ -376,7 +376,7 @@ fn glassPasteGroup(&scene snapshotScene, &baseline arena<GpuNode>, bounds [4]f64
     glassAddGroup(&scene, $copied, x, y, width, height, groupEffectNone(), -1, -1, glassZeroParams())
 }
 
-fn glassBlurGroup(&scene snapshotScene, $children own arena<GpuNode>, radius f64) Option<glassGroupRef> {
+fn glassBlurGroup(&scene snapshotScene, $children own nodeStore, radius f64) Option<glassGroupRef> {
     var held = children
     const padding = blurComputePixels(0.5 * radius)
     const extent = nodeExtent(&held)
@@ -410,7 +410,7 @@ fn glassColorMatrixGroup(&scene snapshotScene, source glassGroupRef, matrix [16]
     })
     const sourceSlot = i32.From(source.index) else { return .None }
     const stopSlot = i32.From(first) else { return .None }
-    var empty = newArena<GpuNode>()
+    var empty = newNodeStore()
     glassAddGroup(&scene, $empty, source.x, source.y, source.width, source.height, groupEffectColorMatrix(), sourceSlot, stopSlot, glassZeroParams())
 }
 
@@ -434,12 +434,12 @@ fn glassDisplacementGroup(&scene snapshotScene, child glassGroupRef, shape Round
         gpuReal(realOf(width)), gpuReal(realOf(height))
     ]
     const sourceSlot = i32.From(child.index) else { return .None }
-    var empty = newArena<GpuNode>()
+    var empty = newNodeStore()
     glassAddGroup(&scene, $empty, x, y, width, height, groupEffectDisplacement(), sourceSlot, mapIndex, params)
 }
 
-fn glassTileReflect(&scene snapshotScene, paste glassGroupRef, childBounds [4]f64, repeatBounds [4]f64) own arena<GpuNode> {
-    var nodes = newArena<GpuNode>()
+fn glassTileReflect(&scene snapshotScene, paste glassGroupRef, childBounds [4]f64, repeatBounds [4]f64) own nodeStore {
+    var nodes = newNodeStore()
     const scale = scene.scale
     const x0 = childBounds[0]
     const y0 = childBounds[1]
@@ -508,7 +508,7 @@ fn glassSaturationMatrix(saturation f64) colorMatrix {
 }
 
 /// sit_snapshot_append_glass with the map cache of sitglass.c.
-fn appendGlassBox(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &baseline arena<GpuNode>, shapeIn RoundedBox, glass Glass, clip NodeClip) void {
+fn appendGlassBox(&state UiState, &nodes nodeStore, &scene snapshotScene, &baseline nodeStore, shapeIn RoundedBox, glass Glass, clip NodeClip) void {
     if !glassValid(glass) return
     var opacity = f64.From(glass.Opacity)
     if opacity > 1.0 {
@@ -536,29 +536,29 @@ fn appendGlassBox(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &
     ]
     const paste = glassPasteGroup(&scene, &baseline, pasteBounds) else { return }
     var current = paste
-    var currentArena = newArena<GpuNode>()
+    var currentArena = newNodeStore()
     discard currentArena.add(glassGroupNode(&scene, paste, 1.0, false))
     if blur > 0.0 {
         const blurred = glassBlurGroup(&scene, $currentArena, f64.From(blur)) else { return }
         current = blurred
-        currentArena = newArena<GpuNode>()
+        currentArena = newNodeStore()
         discard currentArena.add(glassGroupNode(&scene, current, 1.0, false))
     }
     if glass.Saturation != 1.0 {
         const saturation = glassSaturationMatrix(f64.From(glass.Saturation))
         const saturated = glassColorMatrixGroup(&scene, current, saturation.rows, saturation.offset) else { return }
         current = saturated
-        currentArena = newArena<GpuNode>()
+        currentArena = newNodeStore()
         discard currentArena.add(glassGroupNode(&scene, current, 1.0, false))
     }
     discard currentArena
     const mapIndex = sceneTextureIndex(&scene, mapValue.key)
     const mapSlot = i32.From(mapIndex) else { return }
     const displaced = glassDisplacementGroup(&scene, current, shape, maxValue, mapSlot) else { return }
-    var piece = newArena<GpuNode>()
+    var piece = newNodeStore()
     discard piece.add(glassGroupNode(&scene, displaced, 1.0, false))
     clipNodes(&piece, .Rounded(shape))
-    var result = newArena<GpuNode>()
+    var result = newNodeStore()
     if opacity < 1.0 {
         appendOpacityGroup(&result, &scene, $piece, opacity)
     } else {
@@ -582,13 +582,13 @@ fn backdropFilterExtra(&filters arena<cssFilterOp>) f64 {
 }
 
 /// gtk_widget_create_render_node backdrop-filter: paste the backdrop, filter it and clip it to the border box.
-fn appendBackdropFilter(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &baseline arena<GpuNode>, hasBackdrop bool, &filters arena<cssFilterOp>, shapeIn RoundedBox, clip NodeClip) void {
+fn appendBackdropFilter(&state UiState, &nodes nodeStore, &scene snapshotScene, &baseline nodeStore, hasBackdrop bool, &filters arena<cssFilterOp>, shapeIn RoundedBox, clip NodeClip) void {
     discard state
     if filters.len() == 0 return
     var shape = normalizedRoundedBox(shapeIn)
     if shape.Width <= 0.0 || shape.Height <= 0.0 return
     const bounds = [f64.From(shape.X), f64.From(shape.Y), f64.From(shape.Width), f64.From(shape.Height)]
-    var emptyBaseline = newArena<GpuNode>()
+    var emptyBaseline = newNodeStore()
     var paste Option<glassGroupRef> = .None
     if hasBackdrop {
         paste = glassPasteGroup(&scene, &baseline, bounds)
@@ -596,7 +596,7 @@ fn appendBackdropFilter(&state UiState, &nodes arena<GpuNode>, &scene snapshotSc
         paste = glassPasteGroup(&scene, &emptyBaseline, bounds)
     }
     const created = paste else { return }
-    var child = newArena<GpuNode>()
+    var child = newNodeStore()
     const extra = backdropFilterExtra(&filters)
     if extra > 0.0 {
         const enlarged = [bounds[0] - extra, bounds[1] - extra, bounds[2] + 2.0 * extra, bounds[3] + 2.0 * extra]
@@ -605,7 +605,7 @@ fn appendBackdropFilter(&state UiState, &nodes arena<GpuNode>, &scene snapshotSc
         discard child.add(glassGroupNode(&scene, created, 1.0, false))
     }
     if child.len() == 0 return
-    var filtered = newArena<GpuNode>()
+    var filtered = newNodeStore()
     appendCssFiltered(&filtered, &scene, $child, &filters, .Unclipped)
     clipNodes(&filtered, .Rounded(shape))
     clipNodes(&filtered, clip)
@@ -691,7 +691,7 @@ fn widgetGlassOf(&state UiState, slot u32) Option<Glass> {
 
 fn glassAddLateGroup(&scene snapshotScene, x i32, y i32, width i32, height i32, effect i32, size i32, source i32, aux i32, params [12]f32) Option<glassGroupRef> {
     if width <= 0 || height <= 0 return .None
-    var empty = newArena<GpuNode>()
+    var empty = newNodeStore()
     const index = scene.groups.add(nodeGroup {
         nodes = empty x = x y = y width = width height = height
         effect = effect size = size alpha = 255 shiftX = 0.0 shiftY = 0.0
@@ -790,7 +790,7 @@ fn glassDisplacementLate(&scene snapshotScene, child glassGroupRef, shape Rounde
 }
 
 /// sit_snapshot_append_glass using a framebuffer capture of the pass backdrop and late renderer effects.
-fn appendGlassBoxCapture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, shapeIn RoundedBox, glass Glass, clip NodeClip) bool {
+fn appendGlassBoxCapture(&state UiState, &nodes nodeStore, &scene snapshotScene, shapeIn RoundedBox, glass Glass, clip NodeClip) bool {
     if !glassValid(glass) return false
     var opacity = f64.From(glass.Opacity)
     if opacity > 1.0 {
@@ -834,10 +834,10 @@ fn appendGlassBoxCapture(&state UiState, &nodes arena<GpuNode>, &scene snapshotS
     const mapSlot = i32.From(mapIndex) else { return false }
     const displaced = glassDisplacementLate(&scene, current, shape, maxValue, mapSlot) else { return false }
     discard nodes.add(glassSpecialNode(&scene, displaced, 32.0))
-    var piece = newArena<GpuNode>()
+    var piece = newNodeStore()
     discard piece.add(glassGroupNode(&scene, displaced, 1.0, false))
     clipNodes(&piece, .Rounded(shape))
-    var result = newArena<GpuNode>()
+    var result = newNodeStore()
     if opacity < 1.0 {
         appendOpacityGroup(&result, &scene, $piece, opacity)
     } else {
@@ -849,7 +849,7 @@ fn appendGlassBoxCapture(&state UiState, &nodes arena<GpuNode>, &scene snapshotS
 }
 
 /// CSS backdrop-filter through the capture and late effect path; false when a step needs the replay path.
-fn appendBackdropFilterCapture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &filters arena<cssFilterOp>, shapeIn RoundedBox, clip NodeClip) bool {
+fn appendBackdropFilterCapture(&state UiState, &nodes nodeStore, &scene snapshotScene, &filters arena<cssFilterOp>, shapeIn RoundedBox, clip NodeClip) bool {
     discard state
     if filters.len() == 0 return false
     var shape = normalizedRoundedBox(shapeIn)
@@ -890,7 +890,7 @@ fn appendBackdropFilterCapture(&state UiState, &nodes arena<GpuNode>, &scene sna
         }
         return false
     }
-    var filtered = newArena<GpuNode>()
+    var filtered = newNodeStore()
     discard filtered.add(glassGroupNode(&scene, current, 1.0, false))
     clipNodes(&filtered, .Rounded(shape))
     clipNodes(&filtered, clip)

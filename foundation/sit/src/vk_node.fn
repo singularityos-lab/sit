@@ -168,7 +168,7 @@ fn BorderNode(box RoundedBox, widths [4]f32, color Rgba, clip NodeClip) GpuNode 
 }
 
 /// Appends a border whose sides may differ in color; corners split along their diagonal as GSK does.
-fn AppendBorder(&nodes arena<GpuNode>, box RoundedBox, widths [4]f32, colors [4]Rgba, clip NodeClip) void {
+fn AppendBorder(&nodes nodeStore, box RoundedBox, widths [4]f32, colors [4]Rgba, clip NodeClip) void {
     if sameRgba(colors[0], colors[1]) && sameRgba(colors[0], colors[2]) && sameRgba(colors[0], colors[3]) {
         if colors[0].Alpha > 0.0 {
             discard nodes.add(BorderNode(box, widths, colors[0], clip))

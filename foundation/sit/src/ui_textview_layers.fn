@@ -108,7 +108,7 @@ fn recordTextLayers(root u32) void {
 }
 
 /// Draws one layer of a text view, whose snapshot coordinates are buffer coordinates.
-fn replayTextLayer(&state UiState, slot u32, layer TextViewLayer, offsetX f64, offsetY f64, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
+fn replayTextLayer(&state UiState, slot u32, layer TextViewLayer, offsetX f64, offsetY f64, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba) void {
     const found = takeTextLayer(widgetIdOf(&state, slot)) else { return }
     var entry = found
     const start = Transform { matrix = transformIdentity() }.Translate(offsetX, offsetY).matrix

@@ -168,7 +168,7 @@ fn pictureMeasure(&state UiState, slot u32, orientation Orientation, forSize i32
 
 /// gtk_picture_snapshot: the paintable stretched over the widget, or fitted, centered and
 /// translated to whole pixels; the isolation it pushes has no blend modes to keep apart here.
-fn pictureSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn pictureSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     const picture = pictureOf(&state, slot)
     const paintable = picture.paintable
     if paintableIsNone(paintable) || !paintableLive(&state, paintable) return

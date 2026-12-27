@@ -277,7 +277,7 @@ fn textViewChildAllocate(&state UiState, slot u32, x i32, y i32, width i32, heig
 }
 
 /// gtk_text_view_child_snapshot: the child, then the overlays in their order.
-fn textViewChildSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn textViewChildSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const value = tvChildOf(&state, slot)
     if value.child != noWidget() {
         snapshotWidget(&state, value.child, &nodes, &scene, clip)
@@ -573,7 +573,7 @@ fn tvUnobscureIn(&state UiState, slot u32) void {
 }
 
 /// gtk_text_view_snapshot: the text window, the gutters, the center child, the anchored children.
-fn textViewSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn textViewSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     tvDrawText(&state, slot, &nodes, &scene, clip)
     const tv = tvOf(&state, slot)
     var index usize = 0
@@ -594,7 +594,7 @@ fn textViewSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snap
 }
 
 /// draw_text: the text node's boxes over the scrolled buffer, then gtk_text_view_paint, clipped to the text window.
-fn tvDrawText(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn tvDrawText(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     tvFlushFirstValidate(&state, slot)
     tvEnsureValid(&state, slot)
     const tv = tvOf(&state, slot)
@@ -629,7 +629,7 @@ struct tvPaintColors {
 }
 
 /// gtk_text_view_paint with gtk_text_layout_snapshot: the paragraphs from the one at top down to bottom, then the cursors.
-fn tvPaint(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, originX f64, originY f64, top i32, height i32) void {
+fn tvPaint(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, originX f64, originY f64, top i32, height i32) void {
     if height <= 0 return
     const tv = tvOf(&state, slot)
     if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return
@@ -645,8 +645,8 @@ fn tvPaint(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene
 
 /// gtk_text_layout_snapshot of layout over the buffer record: the paragraphs that meet
 /// [top, top + height), with the selection range when it has one, then the cursors on top.
-fn tvPaintLayout(&state UiState, &record textBufferRecord, &layout textViewLayout, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, colors tvPaintColors, selection [3]i32, focused bool, cursorAlpha f64, originX f64, originY f64, top i32, height i32) void {
-    var cursors = newArena<GpuNode>()
+fn tvPaintLayout(&state UiState, &record textBufferRecord, &layout textViewLayout, &nodes nodeStore, &scene snapshotScene, clip NodeClip, colors tvPaintColors, selection [3]i32, focused bool, cursorAlpha f64, originX f64, originY f64, top i32, height i32) void {
+    var cursors = newNodeStore()
     var index u64 = 0
     while index < layout.displays.len() {
         const taken = layout.displays.take(index) else { break }
@@ -694,7 +694,7 @@ fn tvSelectionIndexes(&display tvDisplay, selection [3]i32) [2]i32 {
 }
 
 /// A colored rectangle in buffer pixels of the paragraph at originX, y.
-fn tvAddColor(&nodes arena<GpuNode>, clip NodeClip, color Rgba, x f64, y f64, width f64, height f64) void {
+fn tvAddColor(&nodes nodeStore, clip NodeClip, color Rgba, x f64, y f64, width f64, height f64) void {
     if width <= 0.0 || height <= 0.0 || color.Alpha <= 0.0 return
     discard nodes.add(ColorNode(SquareBox(gpuReal(x), gpuReal(y), gpuReal(width), gpuReal(height)), color, clip))
 }
@@ -704,7 +704,7 @@ fn tvPixels(units i64) i32 {
 }
 
 /// render_para: per pango line the paragraph background, the selection, the text and the block cursor.
-fn tvRenderPara(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &display tvDisplay, range [2]i32, colors tvPaintColors, originX f64, originY f64, focused bool, cursorAlpha f64) void {
+fn tvRenderPara(&state UiState, &record textBufferRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, &display tvDisplay, range [2]i32, colors tvPaintColors, originX f64, originY f64, focused bool, cursorAlpha f64) void {
     const selectionStart = range[0]
     const selectionEnd = range[1]
     const screenWidth = display.totalWidth
@@ -754,7 +754,7 @@ fn tvRenderPara(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>,
 }
 
 /// The selected ranges of one line: their backgrounds and text, and the margins beside the line.
-fn tvRenderLineSelection(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &display tvDisplay, facts tvLine, lineX i64, baseline i64, originX f64, originY f64, rowY f64, selectionHeight i32, byteOffset i32, range [2]i32, colors tvPaintColors) void {
+fn tvRenderLineSelection(&state UiState, &record textBufferRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, &display tvDisplay, facts tvLine, lineX i64, baseline i64, originX f64, originY f64, rowY f64, selectionHeight i32, byteOffset i32, range [2]i32, colors tvPaintColors) void {
     const lineStart = tvIntOfU32(facts.start)
     const length = tvIntOfU32(facts.length)
     var first = range[0]
@@ -807,8 +807,8 @@ fn largerWide64(first i64, second i64) i64 {
 }
 
 /// The block cursor of overwrite mode: the caret color under the character, the character in the cursor ink.
-fn tvRenderBlockCursor(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &display tvDisplay, facts tvLine, lineX i64, baseline i64, originX f64, originY f64, colors tvPaintColors, cursorAlpha f64) void {
-    var block = newArena<GpuNode>()
+fn tvRenderBlockCursor(&state UiState, &record textBufferRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, &display tvDisplay, facts tvLine, lineX i64, baseline i64, originX f64, originY f64, colors tvPaintColors, cursorAlpha f64) void {
+    var block = newNodeStore()
     const bx = originX + realOf(display.xOffset + display.blockCursor[0])
     const by = originY + realOf(display.blockCursor[1] + display.topMargin)
     const bw = realOf(display.blockCursor[2])
@@ -823,7 +823,7 @@ fn tvRenderBlockCursor(&state UiState, &record textBufferRecord, &nodes arena<Gp
 
 /// pango_renderer_draw_layout_line through the GskPangoRenderer: per cluster its run background, glyphs,
 /// decorations and shapes, in the color of the renderer state (0 normal, 1 selected, 2 cursor).
-fn tvDrawLine(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &display tvDisplay, facts tvLine, lineX i64, baseline i64, originX f64, originY f64, renderState u8, colors tvPaintColors) void {
+fn tvDrawLine(&state UiState, &record textBufferRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, &display tvDisplay, facts tvLine, lineX i64, baseline i64, originX f64, originY f64, renderState u8, colors tvPaintColors) void {
     const baseY = originY + reals.Of(baseline) / 1024.0
     var position = facts.first
     while position < facts.last {
@@ -872,7 +872,7 @@ fn tvDrawLine(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &
 }
 
 /// The underline, overline and strikethrough rectangles the pango renderer draws under a run.
-fn tvDrawDecorations(&nodes arena<GpuNode>, clip NodeClip, style tvStyle, x f64, baseY f64, advance f64, ink Rgba) void {
+fn tvDrawDecorations(&nodes nodeStore, clip NodeClip, style tvStyle, x f64, baseY f64, advance f64, ink Rgba) void {
     const thickness = reals.Of(style.underlineThickness) / 1024.0
     if style.underline != tvUnderlineNone() {
         var color = ink
@@ -909,7 +909,7 @@ fn tvDrawDecorations(&nodes arena<GpuNode>, clip NodeClip, style tvStyle, x f64,
 }
 
 /// snapshot_shape: a paintable standing in the text draws at its logical size above the baseline.
-fn tvDrawShapePaintable(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cluster tvCluster, x f64, baseY f64, ink Rgba) void {
+fn tvDrawShapePaintable(&state UiState, &record textBufferRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, cluster tvCluster, x f64, baseY f64, ink Rgba) void {
     if cluster.anchor >= record.anchors.len() return
     const paintable = visitArena<textAnchorSlot, PaintableId>(&record.anchors, cluster.anchor, fn(item textAnchorSlot) PaintableId { item.paintable })
     if paintableIsNone(paintable) return
@@ -919,7 +919,7 @@ fn tvDrawShapePaintable(&state UiState, &record textBufferRecord, &nodes arena<G
 }
 
 /// gtk_css_style_snapshot_caret for each cursor of a paragraph: the strong caret, the insert and bound at the blink alpha.
-fn tvDrawCursors(&state UiState, &cursors arena<GpuNode>, &display tvDisplay, clip NodeClip, originX f64, originY f64, caret Rgba, cursorAlpha f64) void {
+fn tvDrawCursors(&state UiState, &cursors nodeStore, &display tvDisplay, clip NodeClip, originX f64, originY f64, caret Rgba, cursorAlpha f64) void {
     const aspect = textSettingReal(&state, "sit-cursor-aspect-ratio")
     var index u64 = 0
     while index < display.cursors.len() {
@@ -945,7 +945,7 @@ fn tvDrawCursors(&state UiState, &cursors arena<GpuNode>, &display tvDisplay, cl
 }
 
 /// The children snapshots of the text widgets, drawn in their own order instead of the widget's child order.
-fn textKindsSnapshotChildren(&state UiState, slot u32, kind widgetKind, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) bool {
+fn textKindsSnapshotChildren(&state UiState, slot u32, kind widgetKind, &nodes nodeStore, &scene snapshotScene, clip NodeClip) bool {
     match kind {
         Text: {
             textSnapshot(&state, slot, &nodes, &scene, clip)

@@ -720,7 +720,7 @@ fn notebookTabsSnapshotsChildren(&state UiState, slot u32, kind widgetKind) bool
 
 /// gtk_notebook_snapshot_tabs: the tabs before the current one, those after it from the far end, the
 /// arrows, and the current tab on top.
-fn notebookSnapshotTabs(&state UiState, tabs u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn notebookSnapshotTabs(&state UiState, tabs u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const header = widgetLink(&state, tabs, 0)
     const slot = notebookOfTabs(&state, tabs)
     if slot == noWidget() || widgetKindOf(&state, slot) != .Notebook return

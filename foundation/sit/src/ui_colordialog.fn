@@ -221,7 +221,7 @@ fn colorSwatchAllocate(&state UiState, slot u32, x i32, y i32, width i32, height
 }
 
 /// _gtk_color_chooser_snapshot_checkered_pattern: 10 pixel checks of A8A8A8 and 545454 repeated over the area.
-fn checkeredPattern(&nodes arena<GpuNode>, x f64, y f64, width f64, height f64, clip NodeClip) void {
+fn checkeredPattern(&nodes nodeStore, x f64, y f64, width f64, height f64, clip NodeClip) void {
     const light = Rgba { Red = 168.0 / 255.0 Green = 168.0 / 255.0 Blue = 168.0 / 255.0 Alpha = 1.0 }
     const dark = Rgba { Red = 84.0 / 255.0 Green = 84.0 / 255.0 Blue = 84.0 / 255.0 Alpha = 1.0 }
     var row = 0.0
@@ -257,7 +257,7 @@ fn narrowReal(value f64) f32 {
 }
 
 /// swatch_snapshot: the color over the whole swatch, checkered under a translucent color with alpha.
-fn colorSwatchSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, geometry [5]i32) void {
+fn colorSwatchSnapshot(&state UiState, slot u32, &nodes nodeStore, clip NodeClip, geometry [5]i32) void {
     const swatch = colorSwatchOf(&state, slot)
     if !swatch.hasColor return
     const x = realOf(geometry[0])

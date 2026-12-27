@@ -253,7 +253,6 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
     if width == 0 || height == 0 return readbackFailure()
     const device = renderer.device
     const physical = renderer.physical
-    const quadBytes = u64.From(MaxNodes() * NodeStride()) else { return readbackFailure() }
     const stopBytes = u64.From(MaxStops() * StopStride()) else { return readbackFailure() }
     const atlasBytes = u64.From(AtlasBytes()) else { return readbackFailure() }
     const atlasSide = u32.From(AtlasSize()) else { return readbackFailure() }
@@ -261,11 +260,12 @@ fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackRes
     const pixelHeight = u64.From(request.Height) else { return readbackFailure() }
     const outputSize = pixelWidth * pixelHeight * 4
     const quadLength = request.Quads.Len() else { 0 }
+    const quadBytes = quadLength + nodeBytes()
     const stopLength = request.Stops.Len() else { 0 }
     const groupLength = request.Groups.Len() else { 0 }
     const drawLength = request.Draws.Len() else { 0 }
     const atlasLength = request.Atlas.Len() else { 0 }
-    if quadLength > quadBytes || stopLength > stopBytes || atlasLength > atlasBytes {
+    if stopLength > stopBytes || atlasLength > atlasBytes {
         return readbackFailure()
     }
     const out = createOffscreen(&renderer, width, height) else { return readbackFailure() }

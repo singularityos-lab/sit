@@ -1132,7 +1132,7 @@ fn widgetFlagsOf(&state UiState, slot u32) u32 {
     flags
 }
 
-fn textDrawRichRun(&state UiState, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
+fn textDrawRichRun(&state UiState, &nodes nodeStore, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
     const raster = identityRaster()
     var index u64 = 0
     var decorated = false
@@ -1166,7 +1166,7 @@ fn textDrawRichRun(&state UiState, &nodes arena<GpuNode>, &run textRun, x f64, y
 }
 
 /// gtk_css_style_snapshot_layout for the single line of run at x, y in the given color.
-fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
+fn textDrawRun(&state UiState, slot u32, &nodes nodeStore, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
     if run.display == "" return
     if run.rich {
         textDrawRichRun(&state, &nodes, &run, x, y, color, clip, override)
@@ -1198,7 +1198,7 @@ fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x 
 }
 
 /// The glyphs of the bytes [start, end) of run in the face at faceIndex, from where they sit on the line.
-fn textDrawItem(&state UiState, &nodes arena<GpuNode>, &run textRun, faceIndex u64, start u64, end u64, x f64, baseline f64, color Rgba, clip NodeClip) void {
+fn textDrawItem(&state UiState, &nodes nodeStore, &run textRun, faceIndex u64, start u64, end u64, x f64, baseline f64, color Rgba, clip NodeClip) void {
     if end <= start return
     const offset = reals.Of(textRunIndexX(&run, start)) / 1024.0
     var face = takeFace(&state, faceIndex)
@@ -1209,7 +1209,7 @@ fn textDrawItem(&state UiState, &nodes arena<GpuNode>, &run textRun, faceIndex u
 
 /// gtk_text_snapshot inside the overflow clip: the placeholder, the text with its selection, the cursor at
 /// its blink alpha, the undershoots.
-fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, inner NodeClip) void {
+fn textSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, inner NodeClip) void {
     const geometry = widgetGeometry(&state, slot)
     const color = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
     var value = textOf(&state, slot)
@@ -1245,7 +1245,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
         }
     }
     if mode != 2 && focusHasFocus(&state, slot) && value.selectionBound == value.currentPos {
-        var cursor = newArena<GpuNode>()
+        var cursor = newNodeStore()
         textDrawCursor(&state, slot, &cursor, &scene, &run, value.currentPos + value.preeditCursor, position, geometry, inner)
         if value.cursorAlpha >= 1.0 {
             var index u64 = 0
@@ -1262,7 +1262,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
 }
 
 /// gtk_text_draw_cursor: a caret stem, or the block cursor in overwrite mode.
-fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, &run textRun, offset i32, position [2]i32, geometry [5]i32, clip NodeClip) void {
+fn textDrawCursor(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, &run textRun, offset i32, position [2]i32, geometry [5]i32, clip NodeClip) void {
     const value = textOf(&state, slot)
     const originX = realOf(geometry[0] + position[0])
     const originY = realOf(geometry[1] + position[1])
@@ -1294,7 +1294,7 @@ fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 }
 
 /// gtk_text_draw_undershoot.
-fn textDrawUndershoot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, &run textRun, geometry [5]i32, clip NodeClip) void {
+fn textDrawUndershoot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, &run textRun, geometry [5]i32, clip NodeClip) void {
     const value = textOf(&state, slot)
     const limits = textScrollLimits(&state, slot, &run)
     const size = textUndershootSize()

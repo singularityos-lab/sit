@@ -426,12 +426,12 @@ fn wantsShapeMask(node GpuNode) bool {
     hasRoundCorner(node.CornerWidths, node.CornerHeights)
 }
 
-fn maskShapeNodes(&atlas GlyphAtlas, &nodes arena<GpuNode>, scale f64) void {
+fn maskShapeNodes(&atlas GlyphAtlas, &nodes nodeStore, scale f64) void {
     const none [4]f32 = [0.0, 0.0, 0.0, 0.0]
     var last = clipMask { known = false rect = none widths = none heights = none texel = [0.0, 0.0] }
     var index u64 = 0
     while index < nodes.len() {
-        if !readArena<GpuNode, bool>(nodes, index, fn(node GpuNode) bool { wantsShapeMask(node) }) {
+        if !readNode<bool>(nodes, index, fn(node GpuNode) bool { wantsShapeMask(node) }) {
             index += 1
             continue
         }
@@ -447,7 +447,7 @@ fn maskShapeNodes(&atlas GlyphAtlas, &nodes arena<GpuNode>, scale f64) void {
 }
 
 /// Gives every node of a finished snapshot, in place or in an offscreen, the corner coverage cairo's tor scan converter computes.
-fn maskSceneShapes(&scene snapshotScene, &nodes arena<GpuNode>, &atlas GlyphAtlas) void {
+fn maskSceneShapes(&scene snapshotScene, &nodes nodeStore, &atlas GlyphAtlas) void {
     maskShapeNodes(&atlas, &nodes, scene.scale)
     var group u64 = 0
     while group < scene.groups.len() {
@@ -456,7 +456,7 @@ fn maskSceneShapes(&scene snapshotScene, &nodes arena<GpuNode>, &atlas GlyphAtla
             continue
         }
         var held = taken
-        var content = replace held.nodes with newArena<GpuNode>()
+        var content = replace held.nodes with newNodeStore()
         maskShapeNodes(&atlas, &content, scene.scale)
         held.nodes = content
         scene.groups.restore(group, $held)

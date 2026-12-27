@@ -1938,7 +1938,7 @@ fn rangeGizmoAllocate(&state UiState, slot u32, role u8, x i32, y i32, width i32
     }
 }
 
-fn rangeGizmoSnapshot(&state UiState, slot u32, role u8, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn rangeGizmoSnapshot(&state UiState, slot u32, role u8, &nodes nodeStore, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     discard color
     if role == gizmoRoleRangeTrough() {
         colorScaleSnapshotTrough(&state, slot, &nodes, &scene, clip, geometry)

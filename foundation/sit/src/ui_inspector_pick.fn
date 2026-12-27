@@ -77,7 +77,7 @@ fn inspectorSetHighlight(root WidgetId, widget WidgetId) void {
     })
 }
 
-fn snapshotInspectorHighlight(&state UiState, window u32, &nodes arena<GpuNode>) void {
+fn snapshotInspectorHighlight(&state UiState, window u32, &nodes nodeStore) void {
     const target = inspectorPick.Edit(fn(&pick inspectorPickState) WidgetId capture(window) {
         if pick.root.Slot != window return noWidgetId()
         pick.highlighted

@@ -695,7 +695,7 @@ fn placementAt(x f64, y f64) paintPlacement {
 }
 
 /// gdk_paintable_snapshot: nothing for an empty size, else the kind's snapshot.
-fn snapshotPaintable(&state UiState, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+fn snapshotPaintable(&state UiState, id PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
     if width <= 0.0 || height <= 0.0 return
     const record = paintableRecordOf(&state, id) else { return }
     const kind = record.kind

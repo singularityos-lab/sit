@@ -2,7 +2,7 @@ package sit
 
 import std.bytes
 
-fn partialFrame(&nodes arena<GpuNode>, $groups own bytes.Bytes, $draws own bytes.Bytes) RenderFrame {
+fn partialFrame(&nodes nodeStore, $groups own bytes.Bytes, $draws own bytes.Bytes) RenderFrame {
     const count = i32.From(nodes.len()) else { 0 }
     var stops = newArena<GpuStop>()
     RenderFrame {
@@ -10,7 +10,7 @@ fn partialFrame(&nodes arena<GpuNode>, $groups own bytes.Bytes, $draws own bytes
         Height = 300
         Count = count
         Scale = 1.0
-        Quads = gpuNodeBytes(&nodes)
+        Quads = gpuNodeBytes(nodes)
         Stops = gpuStopBytes(&stops)
         Groups = groups
         Draws = draws
@@ -45,7 +45,7 @@ fn partialBox(x f32, shade f64) GpuNode {
     ColorNode(SquareBox(x, 10.0, 20.0, 20.0), Rgba { Red = shade Green = 0.0 Blue = 0.0 Alpha = 1.0 }, .Unclipped)
 }
 
-fn partialArea($first own arena<GpuNode>, $second own arena<GpuNode>) VkRect2D {
+fn partialArea($first own nodeStore, $second own nodeStore) VkRect2D {
     var before = first
     var after = second
     var marks = newArena<u64>()
@@ -62,8 +62,8 @@ fn partialArea($first own arena<GpuNode>, $second own arena<GpuNode>) VkRect2D {
     area
 }
 
-fn partialRow(changed i32, count i32) own arena<GpuNode> {
-    var nodes = newArena<GpuNode>()
+fn partialRow(changed i32, count i32) own nodeStore {
+    var nodes = newNodeStore()
     var index = 0
     while index < count {
         const shade f64 = if index == changed { 0.9 } else { 0.5 }

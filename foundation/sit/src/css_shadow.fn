@@ -573,7 +573,7 @@ fn shadowPartNode(part shadowRect, job shadowJob, uv [4]f32, sampled bool) GpuNo
     node
 }
 
-fn shadowPlacementNodes(&nodes arena<GpuNode>, &parts arena<shadowRect>, placement shadowPlacement, job shadowJob, size f64) void {
+fn shadowPlacementNodes(&nodes nodeStore, &parts arena<shadowRect>, placement shadowPlacement, job shadowJob, size f64) void {
     var index u64 = 0
     while index < parts.len() {
         const part = shadowRectAt(&parts, index)
@@ -585,7 +585,7 @@ fn shadowPlacementNodes(&nodes arena<GpuNode>, &parts arena<shadowRect>, placeme
 }
 
 /// sit_cairo_shadow_draw_corner: a cached mask for an outset corner, the generic blur when inset or when corners overlap.
-fn shadowCorner(&nodes arena<GpuNode>, &atlas GlyphAtlas, &remaining arena<shadowRect>, job shadowJob, corner usize) own arena<shadowRect> {
+fn shadowCorner(&nodes nodeStore, &atlas GlyphAtlas, &remaining arena<shadowRect>, job shadowJob, corner usize) own arena<shadowRect> {
     const box = job.box
     const clipRadius = shadowClipPixels(job.radius)
     const reach = realOf(clipRadius)
@@ -649,7 +649,7 @@ fn shadowCorner(&nodes arena<GpuNode>, &atlas GlyphAtlas, &remaining arena<shado
 }
 
 /// sit_cairo_shadow_draw_side: a one pixel strip blurred across the edge and repeated along it.
-fn shadowSide(&nodes arena<GpuNode>, &atlas GlyphAtlas, &remaining arena<shadowRect>, job shadowJob, side usize) own arena<shadowRect> {
+fn shadowSide(&nodes nodeStore, &atlas GlyphAtlas, &remaining arena<shadowRect>, job shadowJob, side usize) own arena<shadowRect> {
     const box = job.box
     const reach = realOf(shadowClipPixels(job.radius))
     const across = side == 0 || side == 2
@@ -704,7 +704,7 @@ fn shadowSolidInside(shape shadowShape, rect shadowRect) bool {
 }
 
 /// The nine parts of the blurred shadow: corners, sides, then the rest unblurred, each clipped to what is still left.
-fn shadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, job shadowJob, start shadowRect) void {
+fn shadowParts(&nodes nodeStore, &atlas GlyphAtlas, job shadowJob, start shadowRect) void {
     var remaining = newArena<shadowRect>()
     discard remaining.add(start)
     var corner usize = 0
@@ -747,7 +747,7 @@ fn shadowRectAround(shape shadowShape) shadowRect {
 }
 
 /// sit_outset_shadow_node_draw, as the cairo renderer draws it.
-fn appendOutsetShadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, outline RoundedBox, offsetX f64, offsetY f64, spread f64, blur f64, color Rgba, clip NodeClip) void {
+fn appendOutsetShadowParts(&nodes nodeStore, &atlas GlyphAtlas, outline RoundedBox, offsetX f64, offsetY f64, spread f64, blur f64, color Rgba, clip NodeClip) void {
     const radius = blur / 2.0
     if radius <= 1.0 {
         discard nodes.add(OutsetShadowNode(outline, gpuReal(offsetX), gpuReal(offsetY), gpuReal(spread), gpuReal(blur), color, clip))
@@ -776,7 +776,7 @@ fn appendOutsetShadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, outline Rou
 }
 
 /// sit_inset_shadow_node_draw, as the cairo renderer draws it.
-fn appendInsetShadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, outline RoundedBox, offsetX f64, offsetY f64, spread f64, blur f64, color Rgba, clip NodeClip) void {
+fn appendInsetShadowParts(&nodes nodeStore, &atlas GlyphAtlas, outline RoundedBox, offsetX f64, offsetY f64, spread f64, blur f64, color Rgba, clip NodeClip) void {
     const radius = blur / 2.0
     if radius <= 1.0 {
         discard nodes.add(InsetShadowNode(outline, gpuReal(offsetX), gpuReal(offsetY), gpuReal(spread), gpuReal(blur), color, clip))

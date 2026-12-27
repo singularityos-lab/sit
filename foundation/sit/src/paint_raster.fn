@@ -509,12 +509,12 @@ fn sceneTextureIndex(&scene snapshotScene, key u64) u64 {
 }
 
 /// Draws a canvas held under key at device pixels (x, y), through clip.
-fn appendCanvasNode(&nodes arena<GpuNode>, &scene snapshotScene, key u64, x i32, y i32, width i32, height i32, clip NodeClip) void {
+fn appendCanvasNode(&nodes nodeStore, &scene snapshotScene, key u64, x i32, y i32, width i32, height i32, clip NodeClip) void {
     appendCanvasNodeAt(&nodes, &scene, key, [realOf(x), realOf(y)], width, height, clip)
 }
 
 /// The same at a place between two pixels.
-fn appendCanvasNodeAt(&nodes arena<GpuNode>, &scene snapshotScene, key u64, place [2]f64, width i32, height i32, clip NodeClip) void {
+fn appendCanvasNodeAt(&nodes nodeStore, &scene snapshotScene, key u64, place [2]f64, width i32, height i32, clip NodeClip) void {
     const scale = scene.scale
     const index = sceneTextureIndex(&scene, key)
     var node = GroupNode(gpuReal(place[0] / scale), gpuReal(place[1] / scale), gpuReal(realOf(width) / scale), gpuReal(realOf(height) / scale), gpuReal(realOf(width)), gpuReal(realOf(height)), 1.0, 0, false)
@@ -539,13 +539,13 @@ struct drawnTexture {
 
 /// gdk_texture_snapshot: a texture node over rect, in window coordinates, drawn the way the cairo
 /// renderer draws it, cut to the window.
-fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64) void {
+fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, rect [4]f64) void {
     drawTexture(&state, record.pixels, id, &nodes, &scene, clip, rect, 1)
 }
 
 /// gtk_snapshot_append_scaled_texture: the texture scaled into rect with the chosen GskScalingFilter, at the
 /// cairo renderer's bounds: a canvas rendered with the filter and drawn as a group.
-fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64, filter u8, color Rgba) void {
+fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, rect [4]f64, filter u8, color Rgba) void {
     if rect[2] <= 0.0 || rect[3] <= 0.0 return
     const record = paintableRecordOf(&state, id) else { return }
     if record.kind != paintableKindTexture() {
@@ -557,7 +557,7 @@ fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes arena<GpuNode>, 
 
 /// Draws the pixels of a texture over rect. The canvas is found again wherever a whole number of pixels moves it;
 /// a texture on its way across the window keeps the canvas it had and leaves the fractions to the sampler.
-fn drawTexture(&state UiState, pixels u64, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64, filter u8) void {
+fn drawTexture(&state UiState, pixels u64, id PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, rect [4]f64, filter u8) void {
     if pixels == noIndex() || rect[2] <= 0.0 || rect[3] <= 0.0 return
     const scale = scene.scale
     const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
@@ -628,7 +628,7 @@ fn noteTexture(&state UiState, drawn drawnTexture) void {
 
 /// Draws a texture that stood alone elsewhere in the last frame of the window. Its canvas has an empty pixel all
 /// around, for the edges between two pixels. False when it did not move: it is then drawn as it is.
-fn drawMovingTexture(&state UiState, pixels u64, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, bounds [4]f64, filter u8) bool {
+fn drawMovingTexture(&state UiState, pixels u64, id PaintableId, &nodes nodeStore, &scene snapshotScene, clip NodeClip, bounds [4]f64, filter u8) bool {
     const found = drawnTextureIndexOf(&state, scene.window, id, [bounds[2], bounds[3]]) else { return false }
     const known = visitArena<drawnTexture, drawnTexture>(&state.paint.drawnTextures, found, fn(item drawnTexture) drawnTexture { item })
     if scene.window == noWidget() || known.now != 0 || known.before != 1 return false
@@ -926,7 +926,7 @@ fn gpuTextureBytes(&entries arena<GpuTexture>) own bytes.Bytes {
 /// A render node kept for a GtkRenderNodePaintable: the nodes a widget drew, the offscreens and
 /// gradient stops they use and the canvases they sample, in window coordinates at capture time.
 struct capturedImage {
-    nodes own arena<GpuNode>
+    nodes own nodeStore
     groups own arena<nodeGroup>
     stops own arena<GpuStop>
     canvases own arena<own textureCanvas>
@@ -936,7 +936,7 @@ struct capturedImage {
 }
 
 fn emptyCapture() own capturedImage {
-    own capturedImage { nodes = newArena<GpuNode>() groups = newArena<nodeGroup>() stops = newArena<GpuStop>() canvases = newArena<own textureCanvas>() keys = newArena<u64>() scale = 1.0 live = false }
+    own capturedImage { nodes = newNodeStore() groups = newArena<nodeGroup>() stops = newArena<GpuStop>() canvases = newArena<own textureCanvas>() keys = newArena<u64>() scale = 1.0 live = false }
 }
 
 fn storeCapture(&state UiState, $image own capturedImage) u64 {
@@ -1045,11 +1045,11 @@ fn restoreCaptureCanvases(&state UiState, &image capturedImage) void {
 /// gtk_render_node_paintable_snapshot: the node scaled by width over the ceiled bounds and moved
 /// so the bounds origin lands on the placement; a whole device pixel move replays it in place,
 /// anything else draws it through an offscreen.
-fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
+fn capturedSnapshot(&state UiState, record paintableRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
     snapshotCapturedImage(&state, record.captured, record.bounds, &nodes, &scene, clip, placement, width, height)
 }
 
-fn snapshotCapturedImage(&state UiState, captureIndex u64, bounds [4]f64, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
+fn snapshotCapturedImage(&state UiState, captureIndex u64, bounds [4]f64, &nodes nodeStore, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
     if bounds[2] <= 0.0 || bounds[3] <= 0.0 || captureIndex == noIndex() return
     if captureIndex >= state.paint.captures.len() return
     var image = match state.paint.captures.take(captureIndex) {
@@ -1081,10 +1081,10 @@ fn snapshotCapturedImage(&state UiState, captureIndex u64, bounds [4]f64, &nodes
             }
             Some(value): value
         }
-        var copied = newArena<GpuNode>()
+        var copied = newNodeStore()
         var inner u64 = 0
         while inner < taken.nodes.len() {
-            const node = visitArena<GpuNode, GpuNode>(&taken.nodes, inner, fn(item GpuNode) GpuNode { item })
+            const node = readNode<GpuNode>(taken.nodes, inner, fn(item GpuNode) GpuNode { item })
             var rebased = rebasedNode(node, groupBase, stopBase, &image.keys, &scene)
             if whole {
                 rebased = translatedNode(rebased, gpuReal(dx), gpuReal(dy))
@@ -1102,10 +1102,10 @@ fn snapshotCapturedImage(&state UiState, captureIndex u64, bounds [4]f64, &nodes
         image.groups.restore(group, $taken)
         group += 1
     }
-    var replay = newArena<GpuNode>()
+    var replay = newNodeStore()
     var index u64 = 0
     while index < image.nodes.len() {
-        const node = visitArena<GpuNode, GpuNode>(&image.nodes, index, fn(item GpuNode) GpuNode { item })
+        const node = readNode<GpuNode>(image.nodes, index, fn(item GpuNode) GpuNode { item })
         var rebased = rebasedNode(node, groupBase, stopBase, &image.keys, &scene)
         if whole {
             rebased = translatedNode(rebased, gpuReal(dx), gpuReal(dy))
@@ -1118,7 +1118,7 @@ fn snapshotCapturedImage(&state UiState, captureIndex u64, bounds [4]f64, &nodes
     if whole {
         var position u64 = 0
         while position < replay.len() {
-            discard nodes.add(visitArena<GpuNode, GpuNode>(&replay, position, fn(item GpuNode) GpuNode { item }))
+            discard nodes.add(readNode<GpuNode>(replay, position, fn(item GpuNode) GpuNode { item }))
             position += 1
         }
         return

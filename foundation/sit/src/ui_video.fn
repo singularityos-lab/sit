@@ -564,7 +564,7 @@ fn offloadSetBlackBackground(offload WidgetId, black bool) void {
 }
 
 /// gtk_graphics_offload_snapshot: black under the child when asked.
-fn offloadSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, geometry [5]i32) void {
+fn offloadSnapshot(&state UiState, slot u32, &nodes nodeStore, clip NodeClip, geometry [5]i32) void {
     const node = takeWidget(&state, slot)
     const black = node.media.offload.blackBackground
     restoreWidget(&state, slot, $node)

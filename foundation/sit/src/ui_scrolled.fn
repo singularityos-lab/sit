@@ -2060,7 +2060,7 @@ fn scrolledFocus(&state UiState, slot u32, direction DirectionType) bool {
 }
 
 /// gtk_scrolled_window_snapshot_scrollbars_junction.
-fn scrolledSnapshotJunction(&state UiState, slot u32, sw scrolledState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn scrolledSnapshotJunction(&state UiState, slot u32, sw scrolledState, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     if sw.hscrollbar == noWidget() || sw.vscrollbar == noWidget() return
     const hbounds = boundsIn(&state, sw.hscrollbar, slot)
     const vbounds = boundsIn(&state, sw.vscrollbar, slot)
@@ -2069,7 +2069,7 @@ fn scrolledSnapshotJunction(&state UiState, slot u32, sw scrolledState, &nodes a
 }
 
 /// gtk_scrolled_window_snapshot_overshoot.
-fn scrolledSnapshotOvershoot(&state UiState, slot u32, sw scrolledState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn scrolledSnapshotOvershoot(&state UiState, slot u32, sw scrolledState, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const overshoot = scrolledOvershootIn(&state, sw)
     if !hasOvershoot(overshoot) return
     const rect = scrolledInnerAllocation(&state, slot, sw)
@@ -2095,7 +2095,7 @@ fn scrolledSnapshotOvershoot(&state UiState, slot u32, sw scrolledState, &nodes 
 }
 
 /// gtk_scrolled_window_snapshot_undershoot.
-fn scrolledSnapshotUndershoot(&state UiState, slot u32, sw scrolledState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn scrolledSnapshotUndershoot(&state UiState, slot u32, sw scrolledState, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const rect = scrolledInnerAllocation(&state, slot, sw)
     const origin = widgetGeometry(&state, slot)
     const x = origin[0] + rect[0]
@@ -2118,7 +2118,7 @@ fn scrolledSnapshotUndershoot(&state UiState, slot u32, sw scrolledState, &nodes
 }
 
 /// gtk_scrolled_window_snapshot before the children: the junction between both scrollbars.
-fn scrolledSnapshotBefore(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn scrolledSnapshotBefore(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const sw = scrolledOf(&state, slot)
     if sw.hscrollbarVisible && sw.vscrollbarVisible && !sw.useIndicators {
         scrolledSnapshotJunction(&state, slot, sw, &nodes, &scene, clip)
@@ -2126,7 +2126,7 @@ fn scrolledSnapshotBefore(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
 }
 
 /// gtk_scrolled_window_snapshot after the children: undershoot then overshoot.
-fn scrolledSnapshotAfter(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn scrolledSnapshotAfter(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const sw = scrolledOf(&state, slot)
     scrolledSnapshotUndershoot(&state, slot, sw, &nodes, &scene, clip)
     scrolledSnapshotOvershoot(&state, slot, sw, &nodes, &scene, clip)

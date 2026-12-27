@@ -50,7 +50,7 @@ test "a picture keeps its pixels when it is made smaller or larger" {
 
 /// Draws a picture at a place in one frame of window 7 and tells how many canvases there are.
 fn movedPicture(&state UiState, id PaintableId, pixels u64, x f64, y f64) u64 {
-    var nodes = newArena<GpuNode>()
+    var nodes = newNodeStore()
     var scene = newSnapshotScene(200, 200, 1.0)
     scene.window = 7
     drawTexture(&state, pixels, id, &nodes, &scene, .Unclipped, [x, y, 20.0, 20.0], 1)

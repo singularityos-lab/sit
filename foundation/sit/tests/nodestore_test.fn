@@ -1,0 +1,71 @@
+package sit
+
+fn storedBox(x f64) GpuNode {
+    ColorNode(SquareBox(gpuReal(x), 0.0, 1.0, 1.0), Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }, .Unclipped)
+}
+
+fn storedRow(first i32, count i32) own nodeStore {
+    var nodes = newNodeStore()
+    var index = 0
+    while index < count {
+        discard nodes.add(storedBox(realOf(first + index)))
+        index += 1
+    }
+    nodes
+}
+
+fn storedPlace(nodes nodeStore, index u64) f32 {
+    readNode<f32>(nodes, index, fn(node GpuNode) f32 { node.Bounds[0] })
+}
+
+test "a store of nodes keeps their order while it grows" {
+    const nodes = storedRow(0, 1000)
+    expect(nodes.len() == 1000)
+    expect(storedPlace(nodes, 0) == 0.0)
+    expect(storedPlace(nodes, 17) == 17.0)
+    expect(storedPlace(nodes, 999) == 999.0)
+    match nodes.take(1000) {
+        None: {}
+        Some(node): {
+            discard node
+            expect(false)
+        }
+    }
+}
+
+test "appending copies the nodes and leaves the source whole" {
+    var target = storedRow(0, 3)
+    const source = storedRow(100, 40)
+    target.append(source)
+    expect(target.len() == 43 && source.len() == 40)
+    expect(storedPlace(target, 2) == 2.0)
+    expect(storedPlace(target, 3) == 100.0)
+    expect(storedPlace(target, 42) == 139.0)
+    target.restore(3, storedBox(7.0))
+    expect(storedPlace(source, 0) == 100.0)
+}
+
+test "adopting takes the storage and drops the nodes held before" {
+    var target = storedRow(0, 5)
+    target.adopt($storedRow(50, 2))
+    expect(target.len() == 2)
+    expect(storedPlace(target, 1) == 51.0)
+    target.truncate(1)
+    expect(target.len() == 1)
+    target.clear()
+    expect(target.len() == 0)
+    discard target.add(storedBox(9.0))
+    expect(storedPlace(target, 0) == 9.0)
+}
+
+test "one clip is laid over nodes with clips of their own" {
+    var nodes = storedRow(0, 3)
+    var cut = storedBox(5.0)
+    applyNodeClip(&cut, .Rect(rectBox(0.0, 0.0, 4.0, 4.0)))
+    discard nodes.add(cut)
+    discard nodes.add(storedBox(6.0))
+    clipNodes(&nodes, .Rect(rectBox(2.0, 2.0, 10.0, 10.0)))
+    expect(readNode<bool>(nodes, 2, fn(node GpuNode) bool { node.ClipRect[0] == 2.0 && node.ClipRect[2] == 12.0 }))
+    expect(readNode<bool>(nodes, 3, fn(node GpuNode) bool { node.ClipRect[0] == 2.0 && node.ClipRect[2] == 4.0 }))
+    expect(readNode<bool>(nodes, 4, fn(node GpuNode) bool { node.ClipRect[0] == 2.0 && node.ClipRect[2] == 12.0 }))
+}

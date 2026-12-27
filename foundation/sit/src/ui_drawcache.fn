@@ -13,7 +13,7 @@ struct drawCache {
     /// The raster of the last frame that used the nodes, and whether their text was drawn for raster itself.
     seen [4]f64
     exact bool
-    nodes own arena<GpuNode>
+    nodes own nodeStore
 }
 
 /// What a widget has shown since it last asked to be drawn: nothing, one frame, frames that cannot be kept, or kept nodes.
@@ -101,7 +101,7 @@ fn sameNode(first GpuNode, second GpuNode) bool {
 }
 
 /// Adds the kept nodes of slot when they still fit this place; false when there are none.
-fn appendKeptDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, scene snapshotScene, clip NodeClip) bool {
+fn appendKeptDrawing(&state UiState, slot u32, &nodes nodeStore, scene snapshotScene, clip NodeClip) bool {
     const geometry = widgetGeometry(&state, slot)
     const taken = state.drawCaches.take(u64.From(slot)) else { return false }
     var held = taken
@@ -162,7 +162,7 @@ fn settleDrawings(&state UiState) void {
 }
 
 /// gtk_widget_snapshot: the render node of a widget nothing has changed since is used again.
-fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn snapshotWidget(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     if state.drawKeeping || !state.drawCaching {
         snapshotWidgetAnew(&state, slot, &nodes, &scene, clip)
         return
@@ -185,13 +185,13 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 
 /// Snapshots slot into nodes of its own and keeps them, unless they reach outside themselves: offscreens, gradient
 /// stops, textures of the scene, or a backdrop.
-fn keepDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn keepDrawing(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const groups = scene.groups.len()
     const stops = scene.stops.len()
     const textures = scene.textures.len()
     const uses = scene.textureUses
     const unsettled = state.unsettled.len()
-    var drawn = newArena<GpuNode>()
+    var drawn = newNodeStore()
     state.drawKeeping = true
     state.drawSpoiled = false
     snapshotWidgetAnew(&state, slot, &drawn, &scene, clip)
@@ -232,16 +232,16 @@ fn keepDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotS
 }
 
 /// SIT_DEBUG naming "drawcache": snapshots a widget whose nodes were kept once more and reports a difference.
-fn checkKeptDrawing(&state UiState, slot u32, &nodes arena<GpuNode>, start u64, &scene snapshotScene, clip NodeClip) void {
-    var fresh = newArena<GpuNode>()
+fn checkKeptDrawing(&state UiState, slot u32, &nodes nodeStore, start u64, &scene snapshotScene, clip NodeClip) void {
+    var fresh = newNodeStore()
     state.drawKeeping = true
     snapshotWidgetAnew(&state, slot, &fresh, &scene, clip)
     state.drawKeeping = false
     var same = fresh.len() == nodes.len() - start
     var index u64 = 0
     while same && index < fresh.len() {
-        const wanted = readArena<GpuNode, GpuNode>(fresh, index, fn(node GpuNode) GpuNode { node })
-        same = readArena<GpuNode, bool>(nodes, start + index, fn(node GpuNode) bool capture(wanted) { sameNode(node, wanted) })
+        const wanted = readNode<GpuNode>(fresh, index, fn(node GpuNode) GpuNode { node })
+        same = readNode<bool>(nodes, start + index, fn(node GpuNode) bool capture(wanted) { sameNode(node, wanted) })
         if same { index += 1 }
     }
     if same return

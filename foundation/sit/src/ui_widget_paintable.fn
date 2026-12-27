@@ -38,7 +38,7 @@ fn captureWidgetImage(&state UiState, slot u32, bounds [4]f64) own capturedImage
         sceneWidth = largerInt(sceneWidth, rootGeometry[0] + rootGeometry[2])
         sceneHeight = largerInt(sceneHeight, rootGeometry[1] + rootGeometry[3])
     }
-    var nodes = newArena<GpuNode>()
+    var nodes = newNodeStore()
     var scene = newSnapshotScene(sceneWidth, sceneHeight, 1.0)
     snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
     capturedImageOf(&state, $nodes, $scene)
@@ -46,7 +46,7 @@ fn captureWidgetImage(&state UiState, slot u32, bounds [4]f64) own capturedImage
 
 /// The render nodes drawn into scene, kept with the canvases they sample so they draw again
 /// anywhere.
-fn capturedImageOf(&state UiState, $nodes own arena<GpuNode>, $scene snapshotScene) own capturedImage {
+fn capturedImageOf(&state UiState, $nodes own nodeStore, $scene snapshotScene) own capturedImage {
     const snapshotScene { groups stops textures bounds scale raster textureUses window } = scene
     discard bounds
     discard raster
@@ -233,7 +233,7 @@ fn sameNodeGroups(&first arena<nodeGroup>, &second arena<nodeGroup>) bool {
                 var two = lentTwo
                 same = one.x == two.x && one.y == two.y && one.width == two.width && one.height == two.height
                 if same {
-                    same = sameBytes(gpuNodeBytes(&one.nodes), gpuNodeBytes(&two.nodes))
+                    same = sameBytes(gpuNodeBytes(one.nodes), gpuNodeBytes(two.nodes))
                 }
                 second.restore(index, $two)
             }
@@ -271,7 +271,7 @@ fn sameCaptures(&state UiState, first u64, second u64) bool {
         None: {}
         Some(found): {
             var two = found
-            same = sameBytes(gpuNodeBytes(&one.nodes), gpuNodeBytes(&two.nodes)) && sameBytes(gpuStopBytes(&one.stops), gpuStopBytes(&two.stops)) && sameKeys(&one.keys, &two.keys) && sameNodeGroups(&one.groups, &two.groups)
+            same = sameBytes(gpuNodeBytes(one.nodes), gpuNodeBytes(two.nodes)) && sameBytes(gpuStopBytes(&one.stops), gpuStopBytes(&two.stops)) && sameKeys(&one.keys, &two.keys) && sameNodeGroups(&one.groups, &two.groups)
             state.paint.captures.restore(second, $two)
         }
     }
@@ -365,7 +365,7 @@ fn widgetPaintableUpdateFunc(id PaintableId) bool {
 
 /// gtk_widget_paintable_paintable_snapshot: past four nested draws nothing; drawn inside its
 /// own widget the widget is drawn live, clipped and scaled to the size; else the current image.
-fn widgetPaintableSnapshot(&state UiState, id PaintableId, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+fn widgetPaintableSnapshot(&state UiState, id PaintableId, record paintableRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
     discard id
     if record.snapshotCount > 4 return
     if record.snapshotCount == 0 {
@@ -487,7 +487,7 @@ fn WidgetPaintableType() usize {
 
 /// gtk_icon_paintable_snapshot through gtk_symbolic_paintable_snapshot_symbolic: the icon file
 /// rendered over width by height, recolored with color when it is symbolic.
-fn iconPaintableSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+fn iconPaintableSnapshot(&state UiState, record paintableRecord, &nodes nodeStore, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
     if record.path == "" return
     const cached = resolveIconFile(&state, record.path, record.iconSize, record.iconScale)
     const facts = iconFacts(&state, cached)

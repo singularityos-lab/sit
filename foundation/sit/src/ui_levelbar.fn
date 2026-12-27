@@ -222,7 +222,7 @@ fn levelAllocateDiscrete(&state UiState, slot u32, value meterState, x i32, y i3
 }
 
 /// gtk_level_bar_render_trough: the back block, then the filled one when the value is not zero, in that order whatever their order in the trough; discrete blocks in order.
-fn levelBarSnapshotTrough(&state UiState, trough u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn levelBarSnapshotTrough(&state UiState, trough u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip) void {
     const slot = widgetLink(&state, trough, 0)
     const value = meterOf(&state, slot)
     var blocks = levelBlocks(&state, value)

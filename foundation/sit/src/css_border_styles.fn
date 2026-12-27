@@ -239,7 +239,7 @@ fn keepStrokedBorder(made strokedBorder) Option<PaintableId> {
 
 /// snapshot_frame_stroke: a dotted or dashed border as a texture over the box.
 fn appendStrokedBorder(
-    &state UiState, &nodes arena<GpuNode>, &scene snapshotScene, box RoundedBox, widths [4]f32, colors [4]Rgba, hidden [4]bool, style u8, clip NodeClip
+    &state UiState, &nodes nodeStore, &scene snapshotScene, box RoundedBox, widths [4]f32, colors [4]Rgba, hidden [4]bool, style u8, clip NodeClip
 ) void {
     const width = f64.From(box.Width)
     const height = f64.From(box.Height)
@@ -280,7 +280,7 @@ fn appendStrokedBorder(
 
 /// snapshot_border of sitrenderborder.c: every border style, side by side.
 fn appendBorderStyles(
-    &state UiState, &nodes arena<GpuNode>, &scene snapshotScene, box RoundedBox, widths [4]f32, given [4]Rgba, styles [4]u8, clip NodeClip
+    &state UiState, &nodes nodeStore, &scene snapshotScene, box RoundedBox, widths [4]f32, given [4]Rgba, styles [4]u8, clip NodeClip
 ) void {
     if styles[0] <= 1 && styles[1] <= 1 && styles[2] <= 1 && styles[3] <= 1 {
         AppendBorder(&nodes, box, widths, given, clip)

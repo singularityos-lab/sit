@@ -197,10 +197,10 @@ fn cairoUseBilinear(scale f64, offset f64) bool {
     h > 3.99 && h < 4.01 && cairoFixedIsInteger(offset)
 }
 
-fn filterTextureNodes(&scene snapshotScene, &tables arena<textureFilter>, &nodes arena<GpuNode>, atlasSize f64) void {
+fn filterTextureNodes(&scene snapshotScene, &tables arena<textureFilter>, &nodes nodeStore, atlasSize f64) void {
     var index u64 = 0
     while index < nodes.len() {
-        if !readArena<GpuNode, bool>(nodes, index, fn(node GpuNode) bool { node.Params[0] == gpuNodeKindTexture() }) {
+        if !readNode<bool>(nodes, index, fn(node GpuNode) bool { node.Params[0] == gpuNodeKindTexture() }) {
             index += 1
             continue
         }
@@ -216,7 +216,7 @@ fn filterTextureNodes(&scene snapshotScene, &tables arena<textureFilter>, &nodes
 }
 
 /// Gives every texture node of a finished snapshot, in place or in an offscreen, the filter cairo would use.
-fn filterSceneTextures(&scene snapshotScene, &nodes arena<GpuNode>, atlasSize f64) void {
+fn filterSceneTextures(&scene snapshotScene, &nodes nodeStore, atlasSize f64) void {
     var tables = newArena<textureFilter>()
     filterTextureNodes(&scene, &tables, &nodes, atlasSize)
     var group u64 = 0
@@ -226,7 +226,7 @@ fn filterSceneTextures(&scene snapshotScene, &nodes arena<GpuNode>, atlasSize f6
             continue
         }
         var held = taken
-        var content = replace held.nodes with newArena<GpuNode>()
+        var content = replace held.nodes with newNodeStore()
         filterTextureNodes(&scene, &tables, &content, atlasSize)
         held.nodes = content
         scene.groups.restore(group, $held)

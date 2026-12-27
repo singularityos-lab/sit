@@ -789,7 +789,7 @@ fn storeArrowMask(&state UiState, key u64, &levels nativeGrid, width i32, height
 
 /// create_arrow_render_node and gtk_popover_snapshot's arrow: the arrow node's background clipped to
 /// the tail, then the tail stroked with its left border color at the bottom border width plus one.
-fn popoverSnapshotArrow(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip) void {
+fn popoverSnapshotArrow(&state UiState, slot u32, &nodes nodeStore, clip NodeClip) void {
     const popover = popoverOf(&state, slot)
     if !popover.hasArrow return
     if widgetLink(&state, slot, 0) == noWidget() return

@@ -11,7 +11,7 @@ fn coveredBy($transform snapOp, $square snapOp, wrapped bool) [4]f64 {
     discard ops.add($square)
     if wrapped { discard ops.add(.Pop) }
     ui.Edit(fn(&state UiState) [4]f64 capture(&ops) {
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(100, 100, 1.0)
         replayCustomOps(&state, noWidget(), &ops, &nodes, &scene, .Unclipped, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 })
         expect(scene.bounds[0] == 0.0 && scene.bounds[1] == 0.0 && scene.bounds[2] == 100.0 && scene.bounds[3] == 100.0)
@@ -64,13 +64,13 @@ test "a texture inside a blur reaches past the window as far as the blur reads" 
     discard ops.add(.Pop)
     discard ops.add(large)
     const reached = ui.Edit(fn(&state UiState) [4]f64 capture(&ops) {
-        var nodes = newArena<GpuNode>()
+        var nodes = newNodeStore()
         var scene = newSnapshotScene(100, 100, 1.0)
         replayCustomOps(&state, noWidget(), &ops, &nodes, &scene, .Unclipped, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 })
         expect(scene.bounds[0] == 0.0 && scene.bounds[2] == 100.0)
         const last = nodes.len() - 1
-        const plain = visitArena<GpuNode, GpuNode>(&nodes, last, fn(node GpuNode) GpuNode { node })
-        var single = newArena<GpuNode>()
+        const plain = readNode<GpuNode>(nodes, last, fn(node GpuNode) GpuNode { node })
+        var single = newNodeStore()
         discard single.add(plain)
         expect(wholeWindow(nodeExtent(&single)))
         var found = [0.0, 0.0, 0.0, 0.0]
