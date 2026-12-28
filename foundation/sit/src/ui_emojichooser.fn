@@ -747,8 +747,6 @@ fn NewEmojiChooser() EmojiChooser {
     }
     connectEmojiChooser(chooser, popover, entry, rows, scroller)
     populateRecentEmoji(chooser)
-    const idle = AddIdle(PriorityDefaultIdle(), fn() bool capture(chooser) { populateEmoji(chooser) })
-    editEmojiChooser(chooser, fn(&made emojiChooserRecord) void capture(idle) { made.populate = idle })
     EmojiChooser { id = chooser thread = currentUiThread() }
 }
 
@@ -769,12 +767,21 @@ fn connectEmojiChooser(chooser WidgetId, popover Popover, entry SearchEntry, row
     shortcuts.AddShortcut(NewShortcut(NewKeyvalTrigger(112, ModifierTypeControlMask()), NewCallbackAction(fn() bool capture(chooser) { scrollEmojiSection(chooser, false) })))
     popover.AddController(shortcuts)
     discard popover.OnMap(fn() void capture(chooser, scroller, entry) {
+        startEmoji(chooser)
         scroller.GetVadjustment().SetValue(0.0)
         markEmojiSection(chooser)
         entry.SetText("")
         discard entry.GrabFocus()
     })
     discard subscribe(chooser, eventDestroy(), fn() void capture(chooser) { dropEmojiChooser(chooser) })
+}
+
+/// Fills the chooser from the first time it is shown: most are never opened.
+fn startEmoji(chooser WidgetId) void {
+    const started = readEmojiChooser<bool>(chooser, true, fn(record emojiChooserRecord) bool { record.loaded || record.populate != 0 })
+    if started return
+    const idle = AddIdle(PriorityDefaultIdle(), fn() bool capture(chooser) { populateEmoji(chooser) })
+    editEmojiChooser(chooser, fn(&made emojiChooserRecord) void capture(idle) { made.populate = idle })
 }
 
 fn dropEmojiChooser(chooser WidgetId) void {
