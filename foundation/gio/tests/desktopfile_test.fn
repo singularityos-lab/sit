@@ -1,0 +1,33 @@
+package sit.gio
+
+import std.bytes
+import std.text
+
+fn writeDesktopFile(path String, content String) bool {
+    FileSetContents(path, bytes.FromText(content)) else { return false }
+    true
+}
+
+fn entryName(path String) String {
+    const info = NewDesktopAppInfoFromFilename(path) else { return "" }
+    optionText(info.GetLocaleString("Name"), "")
+}
+
+test "A desktop file is read again when it changes" {
+    const path = text.Copy(GetTmpDir() + "/sit-gio-entry.desktop")
+    expect(writeDesktopFile(path, "[Desktop Entry]\nType=Application\nName=First\nExec=true\nActions=New;\n\n[Desktop Action New]\nName=New Window\n"))
+    expect(entryName(path) == "First")
+    expect(entryName(path) == "First")
+    const info = NewDesktopAppInfoFromFilename(path) else { panic("not read") }
+    const copy = CloneAppInfo(info)
+    expect(copy.GetActionName("New") == "New Window")
+    expect(copy.HasKey("Exec"))
+    expect(!copy.GetBoolean("NoDisplay"))
+    expect(writeDesktopFile(path, "[Desktop Entry]\nType=Application\nName=Other\nExec=true\n"))
+    expect(entryName(path) == "Other")
+    expect(copy.GetActionName("New") == "New Window")
+    expect(writeDesktopFile(path, "[Desktop Entry]\nType=Application\nName=Other\nExec=no-such-program\n"))
+    expect(entryName(path) == "")
+    expect(Unlink(path) == 0)
+    expect(entryName(path) == "")
+}

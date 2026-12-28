@@ -2,6 +2,7 @@ package sit.gio
 
 import keyfile
 import sinty.collections
+import std.shared
 import std.text
 import texts
 
@@ -43,7 +44,7 @@ fn AppInfoCreateFromCommandline(commandline String, applicationName Option<Strin
         filename = .None
         desktopId = .None
         appId = .None
-        keyfile = keyfile.New()
+        keyfile = shared.New<keyfile.KeyFile>(keyfile.New())
         name = .Some(name)
         genericName = .None
         fullname = .None

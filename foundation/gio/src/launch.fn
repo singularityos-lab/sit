@@ -1178,7 +1178,7 @@ methods AppInfo {
             }
         }
         const group = "Desktop Action " + actionId
-        const execLine = keyText(self.keyfile, group, "Exec")
+        const execLine = self.textIn(group, "Exec")
         if optionHasText(execLine) {
             var uris = collections.NewVec<String>()
             const outcome = launchUrisWithSpawn(self, execLine, uris, context, $bus, defaultLaunchManager())

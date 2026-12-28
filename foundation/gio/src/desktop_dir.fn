@@ -129,25 +129,20 @@ fn lowercaseCurrentDesktops() collections.Vec<String> {
     result
 }
 
-fn appIdIndex(dir desktopDir, id String) i32 {
+fn appIdIndex(dir desktopDir, id String) i32 { textIndex(dir.appNames, id) }
+
+fn textIndex(list collections.Vec<String>, wanted String) i32 {
+    var found = false
     var index = 0
-    while index < dir.appNames.Len() {
-        const item = vecTextAt(dir.appNames, index)
-        if text.Equal(item, id) return index
+    while index < list.Len() {
+        list.Visit(index, fn(item String) void capture(&found, wanted) { found = text.Equal(item, wanted) })
+        if found return index
         index += 1
     }
     - 1
 }
 
-fn appFileIndex(dir desktopDir, filename String) i32 {
-    var index = 0
-    while index < dir.appFiles.Len() {
-        const item = vecTextAt(dir.appFiles, index)
-        if text.Equal(item, filename) return index
-        index += 1
-    }
-    - 1
-}
+fn appFileIndex(dir desktopDir, filename String) i32 { textIndex(dir.appFiles, filename) }
 
 /// get_apps_from_dir: collects desktop file ids and paths, subdirectories becoming dash prefixes.
 fn scanAppsFromDir(&dir desktopDir, dirname String, prefix String) void {
@@ -270,7 +265,10 @@ fn readMimeappsLists(&dir desktopDir) void {
 }
 
 /// desktop_file_dirs_lock: the desktop file directories in GLib precedence order.
-fn desktopDirsSnapshot() collections.Vec<desktopDir> {
+fn desktopDirsSnapshot() collections.Vec<desktopDir> { desktopDirsWith(true) }
+
+/// The directories, with their associations only when the caller reads them.
+fn desktopDirsWith(associations bool) collections.Vec<desktopDir> {
     var dirs = collections.NewVec<desktopDir>()
     var configPaths = collections.NewVec<String>()
     configPaths.Push(XdgUserConfigDir())
@@ -287,7 +285,7 @@ fn desktopDirsSnapshot() collections.Vec<desktopDir> {
         var dir = emptyDesktopDir()
         dir.path = path
         dir.isConfig = true
-        readMimeappsLists(&dir)
+        if associations { readMimeappsLists(&dir) }
         dirs.Push($dir)
     }
     var dataPaths = collections.NewVec<String>()
@@ -307,7 +305,7 @@ fn desktopDirsSnapshot() collections.Vec<desktopDir> {
         dir.path = text.Copy(path)
         dir.isConfig = false
         scanAppsFromDir(&dir, path, "")
-        readMimeappsLists(&dir)
+        if associations { readMimeappsLists(&dir) }
         dirs.Push($dir)
     }
     var watchPaths = collections.NewVec<String>()
@@ -321,12 +319,12 @@ fn desktopDirsSnapshot() collections.Vec<desktopDir> {
 
 fn appNameMasked(dirs collections.Vec<desktopDir>, dirIndex i32, appName String) bool {
     var index = 0
-    while index < dirIndex {
-        const dir = desktopDirAt(dirs, index)
-        if appIdIndex(dir, appName) >= 0 return true
+    var masked = false
+    while index < dirIndex && !masked {
+        dirs.Visit(index, fn(dir desktopDir) void capture(&masked, appName) { masked = appIdIndex(dir, appName) >= 0 })
         index += 1
     }
-    false
+    masked
 }
 
 fn dirMimeLookup(dirs collections.Vec<desktopDir>, dirIndex i32, mimeType String, &hits collections.Vec<String>, &blocklist collections.Vec<String>) void {
@@ -567,7 +565,7 @@ fn AppInfoGetDefaultForUriScheme(uriScheme String) Option<AppInfo> {
 /// into one GHashTable keyed by desktop id; that table is then walked with g_list_prepend, so the
 /// list is its iteration order reversed.
 fn AppInfoGetAll() collections.Vec<AppInfo> {
-    const dirs = desktopDirsSnapshot()
+    const dirs = desktopDirsWith(false)
     var apps = NewStrHashTable<AppInfo>()
     var dirIndex = 0
     while dirIndex < dirs.Len() {

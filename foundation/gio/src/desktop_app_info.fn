@@ -2,6 +2,7 @@ package sit.gio
 
 import keyfile
 import sinty.collections
+import std.shared
 import std.text
 import texts
 
@@ -10,7 +11,7 @@ struct AppInfo {
     filename Option<String>
     desktopId Option<String>
     appId Option<String>
-    keyfile keyfile.KeyFile
+    keyfile shared.Shared<keyfile.KeyFile>
     name Option<String>
     genericName Option<String>
     fullname Option<String>
@@ -234,6 +235,20 @@ fn desktopIdForFile(filename String, knownId Option<String>) Option<String> {
     .Some(desktopIdForFilename(filename))
 }
 
+/// Whether the programs TryExec and Exec name are on this machine.
+fn desktopProgramsFound(tryExec Option<String>, execLine Option<String>, path Option<String>) bool {
+    const tryValue = optionText(tryExec, "")
+    if tryValue != "" && FindProgramForPath(tryValue, .None, path).IsNone() return false
+    const execValue = optionText(execLine, "")
+    if execValue == "" return true
+    const argv = ShellParseArgv(execValue) else { return false }
+    var first = ""
+    if argv.Len() > 0 {
+        argv.Visit(0, fn(item String) void capture(&first) { first = text.Copy(item) })
+    }
+    FindProgramForPath(first, .None, path).IsSome()
+}
+
 /// g_desktop_app_info_load_from_keyfile: reads every field from an opened key file.
 fn desktopInfoFromKeyfile($kf keyfile.KeyFile, filename Option<String>, knownId Option<String>) Option<AppInfo> {
     const start = kf.Start() else { return .None }
@@ -242,34 +257,8 @@ fn desktopInfoFromKeyfile($kf keyfile.KeyFile, filename Option<String>, knownId 
     if typeKey != "Application" return .None
     const pathRaw = keyText(kf, "Desktop Entry", "Path")
     const tryExec = keyText(kf, "Desktop Entry", "TryExec")
-    if optionHasText(tryExec) {
-        const tryValue = optionText(tryExec, "")
-        if text.ByteLen(tryValue) > 0 {
-            const found = FindProgramForPath(tryValue, .None, pathRaw)
-            match found {
-                Some(foundPath): { discard foundPath }
-                None: { return .None }
-            }
-        }
-    }
     const execLine = keyText(kf, "Desktop Entry", "Exec")
-    if optionHasText(execLine) {
-        const execValue = optionText(execLine, "")
-        if text.ByteLen(execValue) > 0 {
-            const argv = ShellParseArgv(execValue) else {
-                return .None
-            }
-            var first = ""
-            if argv.Len() > 0 {
-                argv.Visit(0, fn(item String) void capture(&first) { first = text.Copy(item) })
-            }
-            const found = FindProgramForPath(first, .None, pathRaw)
-            match found {
-                Some(foundPath): { discard foundPath }
-                None: { return .None }
-            }
-        }
-    }
+    if !desktopProgramsFound(tryExec, execLine, pathRaw) return .None
     const name = keyLocaleText(kf, "Desktop Entry", "Name")
     const genericName = keyLocaleText(kf, "Desktop Entry", "GenericName")
     const fullname = keyLocaleText(kf, "Desktop Entry", "X-GNOME-FullName")
@@ -354,7 +343,7 @@ fn desktopInfoFromKeyfile($kf keyfile.KeyFile, filename Option<String>, knownId 
         filename = filenameOut
         desktopId = desktopId
         appId = appId
-        keyfile = kf
+        keyfile = shared.New<keyfile.KeyFile>($kf)
         name = name
         genericName = genericName
         fullname = fullname
@@ -391,8 +380,48 @@ fn optionHasVec(value Option<collections.Vec<String>>) bool {
 
 /// g_desktop_app_info_new_from_filename, with knownId given when the caller already knows the id.
 fn desktopInfoLoadFile(filename String, knownId Option<String>) Option<AppInfo> {
+    const status = Stat(filename) else { return .None }
+    const changed = u64.From(status.Ctime) else { 0 }
+    const written = u64.From(status.Mtime) else { 0 }
+    const stamp = [status.Dev, status.Ino, status.Size, written, u64.From(status.MtimeNsec), changed, u64.From(status.CtimeNsec)]
+    const key = optionText(knownId, "") + "\n" + filename
+    var kept Option<AppInfo> = .None
+    desktopFilesRead.Edit(fn(&table collections.Map<desktopFileRead>) void capture(key, stamp, &kept) {
+        discard table.Visit(key, fn(read desktopFileRead) void capture(stamp, &kept) {
+                if sameStamp(read.stamp, stamp) { kept = .Some(CloneAppInfo(read.info)) }
+            })
+    })
+    match kept {
+        Some(info): {
+            if !desktopProgramsFound(info.tryExec, info.exec, info.path) return .None
+            return .Some(info)
+        }
+        None: {}
+    }
     const loaded = keyfile.Open(filename, keyfile.NoFlags()) else { return .None }
-    return desktopInfoFromKeyfile($loaded, .Some(text.Copy(filename)), knownId)
+    const info = desktopInfoFromKeyfile($loaded, .Some(text.Copy(filename)), knownId) else { return .None }
+    desktopFilesRead.Edit(fn(&table collections.Map<desktopFileRead>) void capture(key, stamp, info) {
+        table.Set(text.Copy(key), desktopFileRead { stamp = stamp info = CloneAppInfo(info) })
+    })
+    .Some(info)
+}
+
+/// A desktop file as it was read, for as long as the file stays the same.
+struct desktopFileRead {
+    stamp [7]u64
+    info AppInfo
+}
+
+@threadlocal
+var desktopFilesRead collections.Map<desktopFileRead> = collections.NewMap<desktopFileRead>()
+
+fn sameStamp(first [7]u64, second [7]u64) bool {
+    var index usize = 0
+    while index < 7 {
+        if first[index] != second[index] return false
+        index += 1
+    }
+    true
 }
 
 /// g_desktop_app_info_new_from_filename.
@@ -402,21 +431,13 @@ fn NewDesktopAppInfoFromFilename(path String) Option<AppInfo> {
 
 
 
-fn cloneKeyFile(kf keyfile.KeyFile) keyfile.KeyFile {
-    const source = kf.Text()
-    match keyfile.Parse(source, keyfile.NoFlags()) {
-        Ok(copied): copied
-        Err(_): keyfile.New()
-    }
-}
-
-/// A deep copy of an AppInfo, as g_desktop_app_info_dup does.
+/// A copy of an AppInfo, as g_desktop_app_info_dup makes. Copies read the same key file, which never changes.
 fn CloneAppInfo(info AppInfo) AppInfo {
     AppInfo {
         filename = copyOptionText(info.filename)
         desktopId = copyOptionText(info.desktopId)
         appId = copyOptionText(info.appId)
-        keyfile = cloneKeyFile(info.keyfile)
+        keyfile = info.keyfile.Clone()
         name = copyOptionText(info.name)
         genericName = copyOptionText(info.genericName)
         fullname = copyOptionText(info.fullname)
@@ -576,25 +597,41 @@ fn SupportsFiles(self) bool {
     text.Contains(execLine, "%F")
 }
 
+fn textIn(self, group String, key String) Option<String> {
+    var value Option<String> = .None
+    self.keyfile.With(fn(kf keyfile.KeyFile) void capture(group, key, &value) { value = keyText(kf, group, key) })
+    value
+}
+
+fn localeTextIn(self, group String, key String) Option<String> {
+    var value Option<String> = .None
+    self.keyfile.With(fn(kf keyfile.KeyFile) void capture(group, key, &value) { value = keyLocaleText(kf, group, key) })
+    value
+}
+
 /// g_desktop_app_info_get_string.
 fn GetString(self, key String) Option<String> {
-    keyText(self.keyfile, "Desktop Entry", key)
+    self.textIn("Desktop Entry", key)
 }
 
 /// g_desktop_app_info_get_locale_string.
 fn GetLocaleString(self, key String) Option<String> {
     if text.ByteLen(key) == 0 return .None
-    keyLocaleText(self.keyfile, "Desktop Entry", key)
+    self.localeTextIn("Desktop Entry", key)
 }
 
 /// g_desktop_app_info_get_boolean.
 fn GetBoolean(self, key String) bool {
-    keyBoolean(self.keyfile, "Desktop Entry", key)
+    var value = false
+    self.keyfile.With(fn(kf keyfile.KeyFile) void capture(key, &value) { value = keyBoolean(kf, "Desktop Entry", key) })
+    value
 }
 
 /// g_desktop_app_info_has_key.
 fn HasKey(self, key String) bool {
-    self.keyfile.HasKey("Desktop Entry", key)
+    var present = false
+    self.keyfile.With(fn(kf keyfile.KeyFile) void capture(key, &present) { present = kf.HasKey("Desktop Entry", key) })
+    present
 }
 
 /// g_desktop_app_info_list_actions.
@@ -611,7 +648,7 @@ fn HasAction(self, actionName String) bool {
 fn GetActionName(self, actionName String) String {
     if !self.HasAction(actionName) return ""
     const group = "Desktop Action " + actionName
-    match keyLocaleText(self.keyfile, group, "Name") {
+    match self.localeTextIn(group, "Name") {
         Some(value): text.Copy(value)
         None: "Unnamed"
     }

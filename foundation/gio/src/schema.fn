@@ -499,8 +499,7 @@ fn stringArray(values texts.List) gvariant.Variant {
 }
 
 fn variantCopy(value gvariant.Variant) gvariant.Variant {
-    const copied = gvariant.FromBytes(value.Type(), value.Bytes()) else { return gvariant.Unit() }
-    copied
+    value.Copy()
 }
 
 /// The index from which the chain has a schema called id.
