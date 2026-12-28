@@ -1,0 +1,45 @@
+package sit
+
+/// Whether the last sweep left another one, or a visit to every widget, behind.
+fn sweepAgain() bool {
+    ui.Edit(fn(&state UiState) bool { state.mapDirty || state.mapSweepAll })
+}
+
+test "many widgets that go away together ask for one sweep only" {
+    const window = NewWindow()
+    const box = NewBox(.Vertical, 0)
+    window.SetChild(box)
+    widgetDo(window.Id(), fn(&state UiState, slot u32) void {
+        var node = takeWidget(&state, slot)
+        node.visible = true
+        node.presented = true
+        restoreWidget(&state, slot, $node)
+    })
+    var rows = 0
+    var last = NewLabel("")
+    while rows < 90 {
+        last = NewLabel("row")
+        box.Append(last)
+        rows += 1
+    }
+    flushMapChanges()
+    expect(box.GetMapped() && last.GetMapped() && !sweepAgain())
+
+    box.SetVisible(false)
+    flushMapChanges()
+    expect(!box.GetMapped() && !last.GetMapped() && !sweepAgain())
+    box.SetVisible(true)
+    flushMapChanges()
+    expect(last.GetMapped() && !sweepAgain())
+
+    var child = box.GetFirstChild()
+    var left = 80
+    while left > 0 {
+        const gone = child else { break }
+        child = gone.GetNextSibling()
+        box.Remove(gone)
+        left -= 1
+    }
+    flushMapChanges()
+    expect(left == 0 && last.GetMapped() && box.GetMapped() && !sweepAgain())
+}

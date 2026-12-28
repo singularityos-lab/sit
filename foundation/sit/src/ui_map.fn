@@ -116,13 +116,19 @@ fn clearMapMark(&state UiState, slot u32) void {
     if mapMarkOf(&state, slot) != 0 { setMapMark(&state, slot, 0) }
 }
 
-/// The slots a sweep starts from, lowest first; past a handful, every slot.
+/// Puts back a widget the running sweep changed itself, which must not ask for another sweep.
+fn restoreSwept(&state UiState, slot u32, $node own widgetNode) void {
+    var stored = node
+    stored.sweptMap = mapInputsOf(stored)
+    state.nodes.restore(u64.From(slot), $stored)
+}
+
+/// The slots a sweep starts from, lowest first; past a handful, every slot, of which the marked ones are swept.
 fn takeMapRoots(&state UiState) own arena<u32> {
     var listed = replace state.mapRoots with newArena<u32>()
     const total = listed.len()
     var ordered = newArena<u32>()
     if state.mapSweepAll || total > 64 {
-        state.mapSweepAll = true
         var slot u64 = 0
         while slot < state.nodes.len() {
             const index = u32.From(slot) else { break }
@@ -215,7 +221,7 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool,
     if parentRemapped && inhibited {
         var cleared = takeWidget(&state, slot)
         cleared.mapInhibited = false
-        restoreWidget(&state, slot, $cleared)
+        restoreSwept(&state, slot, $cleared)
         inhibited = false
     }
     noteSwept(&state, slot)
@@ -320,7 +326,7 @@ fn flushMapChanges() void {
             if !live && nodeState[1] {
                 var node = takeWidget(&state, index)
                 node.mapped = false
-                restoreWidget(&state, index, $node)
+                restoreSwept(&state, index, $node)
             }
             const mark = mapMarkOf(&state, index)
             if !live {
