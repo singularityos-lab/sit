@@ -1,6 +1,7 @@
 package sit
 
 import foundation.worker
+import sit.gio
 
 extern c fn processFlushStreams(stream *void) i32 as fflush
 
@@ -30,7 +31,10 @@ fn BeforeEnd($call fn() void) void {
 
 /// Ends the program as returning from main does in C: what was written is flushed, the status is kept and the
 /// memory is left to the system. A kept call that never returns holds the end for ten seconds at most.
-fn EndProcess(status i32) void { endProcessWithin(status, endingLimit()) }
+fn EndProcess(status i32) void {
+    gio.SettingsFinish()
+    endProcessWithin(status, endingLimit())
+}
 
 fn endProcessWithin(status i32, limit u64) void {
     const calls = endings.Edit(fn(&state endingCalls) own arena<endingCall> {

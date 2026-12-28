@@ -48,8 +48,10 @@ fn dispatchKeyInput(event InputEvent) bool {
         const allowed = targetWithModalGrab(&state, window, wanted)
         targetWithPopoverGrab(&state, allowed)
     })
+    const targetId = widgetIdBefore(target)
+    const native = widgetIdBefore(window)
     const handled = propagateEventInternal(target, event, noWidget())
-    tooltipHandleEvent(target, event)
+    tooltipHandleEvent(targetId, native, event)
     flushStateChanges()
     handled
 }

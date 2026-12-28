@@ -5,6 +5,8 @@ import std.text
 /// Everything the widgets of one UI thread share: the widget tree, its CSS tree and the theme.
 struct UiState {
     nodes own table<widgetNode>
+    /// Every style of the window being laid out or drawn is up to date, so reading one needs no look at its ancestors.
+    stylesSettled bool = false
     /// A widget's map inputs changed since the last map sweep.
     mapDirty bool = true
     // The roots of the trees the next map sweep visits; mapSweepAll makes it visit every tree.
@@ -458,6 +460,7 @@ fn invalidateStyle(&state UiState, slot u32) void {
 fn invalidateStyleSubtree(&state UiState, slot u32) void {
     var node = takeWidget(&state, slot)
     node.styleValid = false
+    state.stylesSettled = false
     node.styleChildInvalid = true
     const first = node.firstChild
     restoreWidget(&state, slot, $node)
@@ -737,6 +740,19 @@ fn destroyWidget(&state UiState, slot u32) void {
     discard state.free.add(slot)
 }
 
+/// Brings the style of slot up to date for a reader: an ancestor whose style is stale may still hand down new values.
+fn settleStyle(&state UiState, slot u32) void {
+    if !state.stylesSettled { settleAncestors(&state, slot) }
+    ensureStyle(&state, slot)
+}
+
+fn settleAncestors(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    settleAncestors(&state, parent)
+    ensureStyle(&state, parent)
+}
+
 /// Recomputes the style of slot from its parent's when stale; parents are brought up to date first.
 fn ensureStyle(&state UiState, slot u32) void {
     if readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.styleValid && node.styleComputed }) return
@@ -836,7 +852,7 @@ fn takeInitialStyle(&state UiState) own cssStyle {
 
 /// Lends the current computed style of slot to visitor.
 fn withStyle<R>(&state UiState, slot u32, visitor fn(&cssStyle) R) R {
-    ensureStyle(&state, slot)
+    settleStyle(&state, slot)
     const held = styleOfWidget(&state, slot)
     var style = lendStyle(&state.stylePool, held)
     const result = visitor(&style)
@@ -948,6 +964,7 @@ fn cssStateDependencies(&state UiState) [3]u32 {
 fn markStyleStale(&state UiState, slot u32) void {
     var node = takeWidget(&state, slot)
     node.styleValid = false
+    state.stylesSettled = false
     restoreWidget(&state, slot, $node)
     markStyleAncestors(&state, slot)
     queueDrawOf(&state, slot)
@@ -968,7 +985,7 @@ fn addWidgetClassQuiet(&state UiState, slot u32, name String) void {
     const css = widgetCss(&state, slot)
     const interned = internName(&state.names, name)
     addCssClass(&state.css, css, interned)
-    invalidateStyle(&state, slot)
+    invalidateClassChange(&state, slot, interned)
 }
 
 /// gtk_widget_remove_css_class: notify::css-classes when the class was there.
@@ -977,8 +994,40 @@ fn removeWidgetClass(&state UiState, slot u32, name String) void {
     const css = widgetCss(&state, slot)
     const interned = internName(&state.names, name)
     removeCssClass(&state.css, css, interned)
-    invalidateStyle(&state, slot)
+    invalidateClassChange(&state, slot, interned)
     queueNotifyIn(&state, slot, "css-classes")
+}
+
+/// gtk_css_node_invalidate with GTK_CSS_CHANGE_CLASS: the node restyles, and what is below it only when a selector
+/// reads the class on a node other than the one it styles.
+fn invalidateClassChange(&state UiState, slot u32, name u32) void {
+    const readers = classReadersOutside(&state, name)
+    if readers == 0 {
+        markStyleStale(&state, slot)
+        return
+    }
+    invalidateStyle(&state, slot)
+    if readers < 2 return
+    var next = widgetLink(&state, slot, 2)
+    while next != noWidget() {
+        invalidateStyle(&state, next)
+        next = widgetLink(&state, next, 2)
+    }
+}
+
+/// Where the selectors of the display cascade and of the widget cascades read the class outside the node they style.
+fn classReadersOutside(&state UiState, name u32) u32 {
+    ensureCascade(&state)
+    var readers = classReaders(state.index.outerClasses, u64.From(name))
+    var position u64 = 0
+    while position < state.cascades.len() {
+        const more = readArena<styleCascade, u32>(state.cascades, position, fn(held styleCascade) u32 capture(name) {
+            if held.live { classReaders(held.index.outerClasses, u64.From(name)) } else { 0 }
+        })
+        readers = readers | more
+        position += 1
+    }
+    readers
 }
 
 fn widgetHasClass(&state UiState, slot u32, name String) bool {
@@ -999,6 +1048,7 @@ fn restyleAll(&state UiState) void {
             Some(found): found
         }
         node.styleValid = false
+        state.stylesSettled = false
         node.styleChildInvalid = true
         state.nodes.restore(slot, $node)
         slot += 1

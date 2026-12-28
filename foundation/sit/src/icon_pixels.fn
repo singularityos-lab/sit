@@ -1,0 +1,109 @@
+package sit
+
+import reals
+
+/// An icon as the cache keeps it: four premultiplied bytes for each pixel, no larger than it is drawn.
+struct iconPixels {
+    memory u64
+    width i32
+    height i32
+
+    fn drop(&self) void {
+        if self.memory == 0 return
+        // SAFETY: memory came from nativeZeroed and is released once here.
+        unsafe {
+            nativeRelease(pointerFromAddress<*void>(usize.From(self.memory)))
+        }
+    }
+
+    fn at(self, x i32, y i32, channel usize) usize {
+        cellIndex(self.width, x, y) * 4 + channel
+    }
+
+    fn put(&self, x i32, y i32, channel usize, value f64) void {
+        const whole = u8.From(reals.Whole(reals.Rounded(reals.Smaller(reals.Larger(value, 0.0), 1.0) * 255.0))) else { 0 }
+        const at = self.at(x, y, channel)
+        // SAFETY: callers index pixels below width * height and channels below four.
+        unsafe {
+            *(pointerFromAddress<*u8>(usize.From(self.memory)) + at) = whole
+        }
+    }
+
+    fn get(self, x i32, y i32, channel usize) f64 {
+        const at = self.at(x, y, channel)
+        // SAFETY: callers index pixels below width * height and channels below four.
+        unsafe {
+            return f64.From(*(pointerFromAddress<*const u8>(usize.From(self.memory)) + at)) / 255.0
+        }
+    }
+}
+
+/// Packs a loaded icon, whose longer side becomes most pixels when it is longer: each pixel is then the mean of those it
+/// covers.
+fn packIcon($layer own rgbaLayer, most i32) own iconPixels {
+    var source = layer
+    const longer = largerInt(source.width, source.height)
+    var width = source.width
+    var height = source.height
+    if most > 0 && longer > most {
+        width = largerInt(1, (source.width * most + longer / 2) / longer)
+        height = largerInt(1, (source.height * most + longer / 2) / longer)
+    }
+    const cells = usize.From(width * height) else { panic("icon too large") }
+    var packed = own iconPixels { memory = u64.From(pointerAddress(nativeZeroed(cells * 4 + 4))) width = width height = height }
+    const stepX = realOf(source.width) / realOf(width)
+    const stepY = realOf(source.height) / realOf(height)
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const value = meanPixel(&source, [realOf(x) * stepX, realOf(y) * stepY, realOf(x + 1) * stepX, realOf(y + 1) * stepY])
+            var channel usize = 0
+            while channel < 4 {
+                packed.put(x, y, channel, value[channel])
+                channel += 1
+            }
+            x += 1
+        }
+        y += 1
+    }
+    packed
+}
+
+/// The mean of the pixels of source inside box, each counted for the part of it that box covers.
+fn meanPixel(&source rgbaLayer, box [4]f64) [4]f64 {
+    var sum = [0.0, 0.0, 0.0, 0.0]
+    var total = 0.0
+    const right = smallerInt(ceilInt(box[2] - 0.000001), source.width)
+    const bottom = smallerInt(ceilInt(box[3] - 0.000001), source.height)
+    var y = floorInt(box[1] + 0.000001)
+    while y < bottom {
+        const tall = reals.Smaller(realOf(y + 1), box[3]) - reals.Larger(realOf(y), box[1])
+        var x = floorInt(box[0] + 0.000001)
+        while x < right {
+            const share = tall * (reals.Smaller(realOf(x + 1), box[2]) - reals.Larger(realOf(x), box[0]))
+            const width = source.width
+            const pixel = layerPixel(&source, cellIndex(width, x, y))
+            sum = [sum[0] + pixel[0] * share, sum[1] + pixel[1] * share, sum[2] + pixel[2] * share, sum[3] + pixel[3] * share]
+            total += share
+            x += 1
+        }
+        y += 1
+    }
+    if total <= 0.0 return sum
+    [sum[0] / total, sum[1] / total, sum[2] / total, sum[3] / total]
+}
+
+fn unpackIcon(icon iconPixels) own rgbaLayer {
+    var layer = newRgbaLayer(icon.width, icon.height)
+    var y i32 = 0
+    while y < icon.height {
+        var x i32 = 0
+        while x < icon.width {
+            setLayerPixel(&layer, cellIndex(icon.width, x, y), [icon.get(x, y, 0), icon.get(x, y, 1), icon.get(x, y, 2), icon.get(x, y, 3)])
+            x += 1
+        }
+        y += 1
+    }
+    layer
+}

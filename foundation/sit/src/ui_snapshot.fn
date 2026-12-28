@@ -4,7 +4,7 @@ import reals
 import std.text
 
 fn takeStyle(&state UiState, slot u32) own cssStyle {
-    ensureStyle(&state, slot)
+    settleStyle(&state, slot)
     const style = styleOfWidget(&state, slot)
     lendStyle(&state.stylePool, style)
 }

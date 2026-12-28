@@ -705,6 +705,7 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
     var snapped u64 = 0
     const built = ui.Edit(fn(&state UiState) builtFrame capture(display, slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale, timed, &laidOut, &snapped) {
         layoutSurfaceAt(&state, slot, shadow, width, height)
+        state.stylesSettled = true
         if timed { laidOut = monotonicNanoseconds() }
         var nodes = newNodeStore()
         var scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
@@ -722,6 +723,7 @@ fn buildWindowFrame(display u32, slot u32, width i32, height i32, shadow windowB
         snapshotInspectorHighlight(&state, slot, &nodes)
         inspectorRecordFrame(display, slot, surfaceWidth, surfaceHeight, renderScale, &nodes)
         captureWidgetPaintables(&state, slot)
+        state.stylesSettled = false
         settleMovedFocus(&state, slot)
         var atlasRow i32 = 0
         var atlasBytes = bytes.FromText("")

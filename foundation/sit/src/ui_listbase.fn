@@ -5,11 +5,17 @@ import reals
 /// GTK_LIST_VIEW_MAX_LIST_ITEMS.
 fn listViewMaxListItems() u32 { 200 }
 
+/// The rows a list makes before it knows its size.
+fn listViewFirstItems() u32 { 24 }
+
 /// GTK_LIST_VIEW_EXTRA_ITEMS.
 fn listViewExtraItems() u32 { 2 }
 
 /// GTK_GRID_VIEW_MAX_VISIBLE_ROWS.
 fn gridViewMaxVisibleRows() u32 { 30 }
+
+/// The rows a grid makes before it knows its size.
+fn gridViewFirstRows() u32 { 6 }
 
 /// DEFAULT_MAX_COLUMNS of GtkGridView.
 fn gridViewDefaultMaxColumns() u32 { 7 }
@@ -1231,34 +1237,59 @@ fn listBaseAllocateChildren(&state UiState, slot u32, originX i32, originY i32, 
     }
 }
 
+/// How many of heights are at most limit.
+fn heightsUpTo(&heights arena<i32>, limit i32) u64 {
+    var found u64 = 0
+    var index u64 = 0
+    while index < heights.len() {
+        const value = visitArena<i32, i32>(&heights, index, fn(entry i32) i32 { entry })
+        if value <= limit { found += 1 }
+        index += 1
+    }
+    found
+}
+
 /// The median of heights, as gtk_list_view_get_unknown_row_height picks it.
 fn medianHeight(&heights arena<i32>) i32 {
     const count = heights.len()
     if count == 0 return 0
-    var sorted = newArena<i32>()
-    var index u64 = 0
+    var low = visitArena<i32, i32>(&heights, 0, fn(entry i32) i32 { entry })
+    var high = low
+    var index u64 = 1
     while index < count {
         const value = visitArena<i32, i32>(&heights, index, fn(entry i32) i32 { entry })
-        var at = sorted.len()
-        while at > 0 && visitArena<i32, i32>(&sorted, at - 1, fn(entry i32) i32 { entry }) > value {
-            at -= 1
-        }
-        var rebuilt = newArena<i32>()
-        var copy u64 = 0
-        while copy < sorted.len() {
-            if copy == at {
-                discard rebuilt.add(value)
-            }
-            discard rebuilt.add(visitArena<i32, i32>(&sorted, copy, fn(entry i32) i32 { entry }))
-            copy += 1
-        }
-        if at == sorted.len() {
-            discard rebuilt.add(value)
-        }
-        sorted = rebuilt
+        low = smallerInt(low, value)
+        high = largerInt(high, value)
         index += 1
     }
-    visitArena<i32, i32>(&sorted, count / 2, fn(entry i32) i32 { entry })
+    while low < high {
+        const middle = low + (high - low) / 2
+        if heightsUpTo(&heights, middle) > count / 2 { high = middle } else { low = middle + 1 }
+    }
+    low
+}
+
+/// The lowest of heights that takes room, 0 when none does.
+fn lowestHeight(&heights arena<i32>) i32 {
+    var lowest = 0
+    var index u64 = 0
+    while index < heights.len() {
+        const value = visitArena<i32, i32>(&heights, index, fn(entry i32) i32 { entry })
+        if value > 0 && (lowest == 0 || value < lowest) { lowest = value }
+        index += 1
+    }
+    lowest
+}
+
+/// Keeps the rows that fill the page and half a page more on each side, never more than most.
+fn listBaseFitWidgets(&state UiState, slot u32, along i32, rowSize i32, columns u32, most u32) void {
+    if along <= 0 || rowSize <= 0 return
+    const rows = u32.From(along / rowSize) else { return }
+    const center = smallerU32(rows + 2, most) * columns
+    const beside = largerU32(smallerU32(rows, most) / 2, listViewExtraItems()) * columns
+    const value = listBaseOf(&state, slot)
+    if value.centerWidgets >= center && value.centerWidgets <= center * 2 && value.aboveBelowWidgets >= beside return
+    listBaseSetAnchorMaxWidgetsIn(&state, slot, center, beside)
 }
 
 /// gtk_list_view_measure_across and gtk_grid_view_measure_column_size: the largest widget.
@@ -1389,6 +1420,7 @@ fn listViewAllocate(&state UiState, slot u32, originX i32, originY i32, width i3
         position += 1
     }
     listBaseAllocateChildren(&state, slot, originX, originY, width, height)
+    listBaseFitWidgets(&state, slot, if value.orientation == .Horizontal { width } else { height }, lowestHeight(&heights) + spacing, 1, listViewMaxListItems())
 }
 
 /// column_start of GtkGridView.
@@ -1550,6 +1582,7 @@ fn gridViewAllocate(&state UiState, slot u32, originX i32, originY i32, width i3
         rowStart += value.nColumns
     }
     listBaseAllocateChildren(&state, slot, originX, originY, width, height)
+    listBaseFitWidgets(&state, slot, along, lowestHeight(&heights) + spacing[1], value.nColumns, gridViewMaxVisibleRows())
 }
 
 fn listBaseAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
@@ -1976,10 +2009,10 @@ fn listBaseChildRemoved(&state UiState, slot u32, child u32) void {
 
 /// gtk_list_base_init_real and the view's init: trackers, adjustments, overflow, focus.
 fn initListBaseIn(&state UiState, slot u32, kind u8, owner u32) void {
-    var center = listViewMaxListItems()
+    var center = listViewFirstItems()
     var aboveBelow = listViewExtraItems()
     if kind == listBaseKindGrid() {
-        center = gridViewDefaultMaxColumns() * gridViewMaxVisibleRows()
+        center = gridViewDefaultMaxColumns() * gridViewFirstRows()
         aboveBelow = gridViewDefaultMaxColumns()
     }
     var data extraData = .ListBase(listBaseState {

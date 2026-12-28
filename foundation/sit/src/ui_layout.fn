@@ -1277,7 +1277,7 @@ fn labelMeasuringLayout(&state UiState, slot u32, width i64, node nodeInfo) text
 }
 
 fn labelLayoutForNode(&state UiState, slot u32, width i64, node nodeInfo, cells bool) textLayout {
-    ensureStyle(&state, slot)
+    settleStyle(&state, slot)
     const key = labelLayoutSignature(&state, slot, width, node, cells)
     match labelCachedLayout(&state, slot, key) {
         Some(found): { return found }
@@ -2286,7 +2286,9 @@ fn layoutWindow(&state UiState, slot u32, width i32, height i32) void {
 /// sit_window_native_layout: the window takes the surface minus its shadow, offset by the shadow.
 fn layoutWindowAt(&state UiState, slot u32, x i32, y i32, width i32, height i32) void {
     validateStyles(&state, slot)
+    state.stylesSettled = true
     allocateWidget(&state, slot, 0, 0, x, y, width, height, -1)
+    state.stylesSettled = false
     state.layoutValid = true
 }
 

@@ -1,0 +1,62 @@
+package sit
+
+test "a class change reaches the widgets whose rules or inherited values depend on it" {
+    const display = Display { handle = 0 }
+    StyleContextAddProviderForDisplay(display, colored(".lit { color: rgb(1,0,0); }\n.outer.open .leaf { color: rgb(2,0,0); }\n.outer:not(.shut) .stem { color: rgb(3,0,0); }\n.first.on + .second { color: rgb(4,0,0); }\n"), 950)
+    const outer = NewBox(.Vertical, 0)
+    outer.AddCssClass("outer")
+    const plain = NewLabel("plain")
+    const leaf = NewLabel("leaf")
+    leaf.AddCssClass("leaf")
+    const stem = NewLabel("stem")
+    stem.AddCssClass("stem")
+    const first = NewLabel("first")
+    first.AddCssClass("first")
+    const second = NewLabel("second")
+    second.AddCssClass("second")
+    outer.Append(plain)
+    outer.Append(leaf)
+    outer.Append(stem)
+    outer.Append(first)
+    outer.Append(second)
+    expect(redOf(plain) != 1)
+    outer.AddCssClass("lit")
+    expect(redOf(plain) == 1)
+    outer.RemoveCssClass("lit")
+    expect(redOf(plain) != 1)
+    outer.AddCssClass("open")
+    expect(redOf(leaf) == 2)
+    outer.RemoveCssClass("open")
+    expect(redOf(leaf) != 2)
+    expect(redOf(stem) == 3)
+    outer.AddCssClass("shut")
+    expect(redOf(stem) != 3)
+    first.AddCssClass("on")
+    expect(redOf(second) == 4)
+    first.RemoveCssClass("on")
+    expect(redOf(second) != 4)
+}
+
+test "an icon larger than its place is kept at the size of the place" {
+    var layer = newRgbaLayer(8, 8)
+    var place i32 = 0
+    while place < 64 {
+        setLayerPixel(&layer, cellIndex(8, place % 8, place / 8), [1.0, 0.0, 0.0, 1.0])
+        place += 1
+    }
+    const icon = packIcon($layer, 4)
+    expect(icon.width == 4)
+    expect(icon.height == 4)
+    expect(icon.get(3, 3, 0) > 0.99)
+    expect(icon.get(3, 3, 1) < 0.01)
+    expect(icon.get(3, 3, 3) > 0.99)
+}
+
+test "every step of the transparency changes liquid glass" {
+    expect(liquidOpacity(0) == 0)
+    expect(liquidOpacity(88) == 65)
+    expect(liquidOpacity(100) > liquidOpacity(88))
+    expect(sheetOpacity(88, 26) == 26)
+    expect(sheetOpacity(100, 15) == 100)
+    expect(sheetOpacity(44, 26) < 26)
+}

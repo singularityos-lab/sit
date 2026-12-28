@@ -375,7 +375,7 @@ struct resolvedIcon {
     source String
     width f64
     height f64
-    texture Option<own rgbaLayer>
+    texture Option<own iconPixels>
     nodeParsed bool
     node Option<own symbolicIcon>
     used u64
@@ -389,7 +389,7 @@ struct resolvedFacts {
 }
 
 fn iconCacheSize() u64 {
-    100
+    512
 }
 
 /// The cache slot of iconName at size and scale, resolving and loading it on a miss; a name
@@ -454,7 +454,7 @@ fn cacheIconFile(&state UiState, key String, path String, pixels i32) u64 {
                 entry.symbolic = iconPathIsSymbolic(path)
                 entry.width = realOf(loaded.width)
                 entry.height = realOf(loaded.height)
-                entry.texture = .Some(loaded)
+                entry.texture = .Some(packIcon($loaded, pixels))
             }
         }
     }
@@ -560,9 +560,9 @@ fn rasterizeIcon(&state UiState, index u64, width i32, height i32, box [4]f64, p
     }
     match replace entry.texture with .None {
         None: {}
-        Some(loaded): {
-            var image = loaded
-            var sampled = resampleLayer(&image, width, height, box)
+        Some(image): {
+            var source = unpackIcon(image)
+            var sampled = resampleLayer(&source, width, height, box)
             if entry.symbolic { recolorSymbolicLayer(&sampled, palette, pngOnlyForeground(entry.path)) }
             drawn = .Some(sampled)
             entry.texture = .Some(image)

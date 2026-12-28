@@ -201,7 +201,7 @@ struct recentParser {
     namespaces collections.Vec<recentNamespace>
     current recentBookmark
     items collections.Vec<RecentInfo>
-    seen collections.Vec<String>
+    seen collections.Map<bool>
     stored collections.Vec<recentBookmark>
 }
 
@@ -209,12 +209,13 @@ struct recentManagerState {
     initialized bool
     path String
     items collections.Vec<RecentInfo>
-    monitor Option<gio.FileMonitor>
+    /// What the file was like when items was read.
+    stamp [4]u64
 }
 
 @threadlocal
 var recentManagerState recentManagerState = recentManagerState {
-    initialized = false path = "" items = collections.NewVec<RecentInfo>() monitor = .None
+    initialized = false path = "" items = collections.NewVec<RecentInfo>() stamp = [0, 0, 0, 0]
 }
 
 fn recentTextOr(value Option<String>, fallback String) String {
@@ -852,19 +853,13 @@ fn recentStartBookmark(&p recentParser, attrs collections.Vec<recentAttr>) bool 
         }
         None: {}
     }
-    var seenIndex = 0
-    while seenIndex < p.seen.Len() {
-        var seenUri = ""
-        p.seen.Visit(seenIndex, fn(item String) void capture(&seenUri) { seenUri = text.Copy(item) })
-        if text.Equal(seenUri, uriValue) return false
-        seenIndex += 1
-    }
+    if p.seen.Has(uriValue) return false
     p.current = newRecentBookmark()
     p.current.uri = text.Copy(uriValue)
     p.current.added = recentTextOr(recentAttrValue(attrs, "added"), "")
     p.current.changed = recentTextOr(recentAttrValue(attrs, "modified"), "")
     p.current.visited = recentTextOr(recentAttrValue(attrs, "visited"), "")
-    p.seen.Push($uriValue)
+    p.seen.Set(uriValue, true)
     p.current.modified = modified
     p.currentActive = true
     return true
@@ -1125,7 +1120,7 @@ fn recentReadDocument(source String) Option<recentParser> {
         namespaces = collections.NewVec<recentNamespace>()
         current = newRecentBookmark()
         items = collections.NewVec<RecentInfo>()
-        seen = collections.NewVec<String>()
+        seen = collections.NewMap<bool>()
         stored = collections.NewVec<recentBookmark>()
     }
     const sourceText = text.Copy(source)
@@ -1325,6 +1320,9 @@ fn recentLoadFile(path String) collections.Vec<RecentInfo> {
 fn recentReload() void {
     recentManagerState.Edit(fn(&state recentManagerState) void {
         if !state.initialized return
+        const stamp = recentStamp(state.path)
+        if sameRecentStamp(stamp, state.stamp) return
+        state.stamp = stamp
         const loaded = recentLoadFile(state.path)
         const previous = replace state.items with loaded
         discard previous
@@ -1336,27 +1334,22 @@ fn recentEnsure() void {
         if state.initialized return
         state.initialized = true
         state.path = gio.BuildFilename(gio.XdgUserDataDir(), "recently-used.xbel")
+        state.stamp = recentStamp(state.path)
         const loaded = recentLoadFile(state.path)
         const previous = replace state.items with loaded
         discard previous
-        state.monitor = gio.MonitorPath(state.path, false, fn(
-            child String,
-            other String,
-            event gio.FileEvent
-        ) void {
-            discard child
-            discard other
-            if event == .Changed {
-                recentReload()
-            }
-            if event == .Created {
-                recentReload()
-            }
-            if event == .Deleted {
-                recentReload()
-            }
-        })
     })
+}
+
+/// The time, size and number of the file at path, zeros when there is none.
+fn recentStamp(path String) [4]u64 {
+    const found = gio.Stat(path) else { return [0, 0, 0, 0] }
+    const written = u64.From(found.Mtime) else { 0 }
+    [written, u64.From(found.MtimeNsec), found.Size, found.Ino]
+}
+
+fn sameRecentStamp(first [4]u64, second [4]u64) bool {
+    first[0] == second[0] && first[1] == second[1] && first[2] == second[2] && first[3] == second[3]
 }
 
 /// gtk_recent_manager_get_default: the per-thread manager of $XDG_DATA_HOME/recently-used.xbel.

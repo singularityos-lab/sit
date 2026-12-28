@@ -252,11 +252,30 @@ fn materialCss(state lookMaterial, dark bool, accent String) String {
     const dockGlass = rgbaAlpha(mixMaterial(deep, accent, shellMix), pickLookNumber(dark, 0.30, 0.38))
     const opacity = 100 - state.transparency
     const background = rgbaPercent(base, opacity)
-    const liquid = rgbaPercent(base, smallerLookInt(opacity, 65))
+    const liquid = rgbaPercent(base, liquidOpacity(opacity))
     const cardOpacity = 100 - state.cardTransparency
     const card = rgbaPercent(base, cardOpacity)
-    const cardLiquid = rgbaPercent(base, smallerLookInt(cardOpacity, 65))
-    materialFrames(background, liquid, card, cardLiquid) + materialShell(card, cardLiquid, panelGlass, panelBlur, dockBg, dockBlur, dockGlass)
+    const cardLiquid = rgbaPercent(base, liquidOpacity(cardOpacity))
+    const sheets = materialSheets(rgbaPercent(base, sheetOpacity(cardOpacity, 26)), rgbaPercent(base, sheetOpacity(cardOpacity, 15)))
+    materialFrames(background, liquid, card, cardLiquid) + sheets + materialShell(card, cardLiquid, panelGlass, panelBlur, dockBg, dockBlur, dockGlass)
+}
+
+/// The opacity of liquid glass: 65 at the usual 88, following the user's choice on both sides of it.
+fn liquidOpacity(opacity i32) i32 {
+    smallerLookInt((opacity * 65 + 44) / 88, 100)
+}
+
+/// The opacity of the shell's panels, thinner than cards: usual when the user keeps the usual 88, full at 100 and
+/// falling with it below.
+fn sheetOpacity(opacity i32, usual i32) i32 {
+    if opacity >= 88 return usual + (100 - usual) * (opacity - 88) / 12
+    usual * opacity / 88
+}
+
+/// The panels that open from the top bar, the launcher and its folders.
+fn materialSheets(blur String, glass String) String {
+    ".singularity-blur .sidebar,\n.singularity-blur .folder-overlay-card { background-color: " + blur + "; }\n" +
+        ".singularity-glass .sidebar,\n.singularity-glass .folder-overlay-card { background-color: " + glass + "; }\n"
 }
 
 fn materialFrames(background String, liquid String, card String, cardLiquid String) String {

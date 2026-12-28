@@ -95,7 +95,7 @@ fn resolveGiconIcon(&state UiState, gicon String, size i32, scale i32) Option<u6
                                         entry.path = text.Copy(found.path)
                                         entry.width = realOf(loaded.width)
                                         entry.height = realOf(loaded.height)
-                                        entry.texture = .Some(loaded)
+                                        entry.texture = .Some(packIcon($loaded, pixels))
                                     }
                                 }
                             }
@@ -114,7 +114,7 @@ fn resolveGiconIcon(&state UiState, gicon String, size i32, scale i32) Option<u6
                             entry.path = text.Copy(location)
                             entry.width = realOf(loaded.width)
                             entry.height = realOf(loaded.height)
-                            entry.texture = .Some(loaded)
+                            entry.texture = .Some(packIcon($loaded, pixels))
                         }
                     }
                 }

@@ -602,8 +602,10 @@ fn dispatchPointingEvent(event InputEvent) bool {
     if eventIs(event, .ProximityIn) || eventIs(event, .ProximityOut) {
         return propagateEventInternal(event.window, event, noWidget())
     }
+    const native = widgetIdBefore(event.window)
     const target = handlePointingEvent(event)
     if target == noWidget() return false
+    const targetId = widgetIdBefore(target)
     var routed = target
     if !isDndEvent(event) {
         const source = event.window
@@ -612,7 +614,7 @@ fn dispatchPointingEvent(event InputEvent) bool {
         })
     }
     const handled = pointingEventHandled(routed, event)
-    tooltipHandleEvent(target, event)
+    tooltipHandleEvent(targetId, native, event)
     handled
 }
 

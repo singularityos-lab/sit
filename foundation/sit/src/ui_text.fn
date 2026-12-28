@@ -1118,7 +1118,7 @@ fn textClipRect(clip NodeClip, x f64, y f64, width f64, height f64) NodeClip {
 
 /// The style of a bare CSS node of slot, computed under the widget's style with the widget's state.
 fn textNodeStyle(&state UiState, slot u32, css u32) cssStyle {
-    ensureStyle(&state, slot)
+    settleStyle(&state, slot)
     var parentStyle = takeStyle(&state, slot)
     const flags = widgetFlagsOf(&state, slot) & (4294967295 - StateFlagsDropActive())
     setCssStates(&state.css, css, cssStatesFromFlags(flags))

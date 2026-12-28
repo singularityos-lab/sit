@@ -322,7 +322,7 @@ fn gridViewSetColumns(id WidgetId, minimum Option<u32>, maximum Option<u32>) voi
         }
         storeListBase(&state, slot, value)
         if resize {
-            listBaseSetAnchorMaxWidgetsIn(&state, slot, value.maxColumns * gridViewMaxVisibleRows(), value.maxColumns)
+            listBaseSetAnchorMaxWidgetsIn(&state, slot, value.maxColumns * gridViewFirstRows(), value.maxColumns)
         }
         queueResize(&state, slot)
     })

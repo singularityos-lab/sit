@@ -634,8 +634,10 @@ fn tooltipSetCustomIn(&state UiState, custom u32) void {
     tooltipWindowSetCustomWidgetIn(&state, window, custom)
 }
 
-/// gtk_tooltip_set_surface: the tooltip follows the native of the surface, never a tooltip window.
-fn tooltipSetSurfaceIn(&state UiState, surface u32) void {
+/// gtk_tooltip_set_surface: the tooltip follows the native of the surface, never a tooltip window. A
+/// surface that is gone counts as none.
+fn tooltipSetSurfaceIn(&state UiState, wanted u32) void {
+    const surface = if liveNative(&state, wanted) { wanted } else { noWidget() }
     var current = noWidget()
     const tooltipNative = state.tooltip.native
     match liveSlot(&state, tooltipNative) {
@@ -647,6 +649,12 @@ fn tooltipSetSurfaceIn(&state UiState, surface u32) void {
     state.tooltip.native = slotIdOrNone(&state, surface)
     const window = tooltipWindowSlot(&state) else { return }
     tooltipWindowSetRelativeToIn(&state, window, surface)
+}
+
+fn liveNative(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    const live = readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.live })
+    live && kindIsNative(widgetKindOf(&state, slot))
 }
 
 /// The tooltip widgets that a widget's destruction leaves dangling: native_weak_notify when the
@@ -960,15 +968,29 @@ fn tooltipsEnabled(event InputEvent) bool {
     }
 }
 
-/// _gtk_tooltip_handle_event, after gtk_main_do_event handled an event for target.
-fn tooltipHandleEvent(target u32, event InputEvent) void {
+/// Names a widget before the handlers of an event run, which may destroy it.
+fn widgetIdBefore(slot u32) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(slot) { slotIdOrNone(&state, slot) })
+}
+
+/// _gtk_tooltip_handle_event, after gtk_main_do_event handled an event for id on the surface of native. Either may be
+/// gone by then: the tooltip hides.
+fn tooltipHandleEvent(id WidgetId, native WidgetId, event InputEvent) void {
     if !tooltipsEnabled(event) return
-    const surface = event.window
-    const located = ui.Edit(fn(&state UiState) tooltipQuery capture(target, event) {
+    const surface = ui.Edit(fn(&state UiState) u32 capture(id, native) {
+        const shown = slotOrNone(&state, native)
+        if state.tooltip.exists && (shown == noWidget() || slotOrNone(&state, id) == noWidget()) {
+            tooltipHideTooltipIn(&state)
+            tooltipSetSurfaceIn(&state, shown)
+        }
+        shown
+    })
+    if surface == noWidget() return
+    const located = ui.Edit(fn(&state UiState) tooltipQuery capture(id, event) {
         const none = tooltipQuery { widget = noWidgetId() x = 0 y = 0 shown = false }
+        const target = slotOrNone(&state, id)
         if target == noWidget() return none
         if nativeOf(&state, target) == noWidget() return none
-        const id = widgetIdOf(&state, target)
         if !event.hasPosition return tooltipQuery { widget = id x = 0 y = 0 shown = true }
         const point = windowToWidget(&state, target, event.x, event.y)
         tooltipQuery { widget = id x = clampedInt(point[0]) y = clampedInt(point[1]) shown = true }

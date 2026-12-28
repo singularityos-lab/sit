@@ -6,6 +6,8 @@ struct cssIndex {
     childStates u32
     descendantStates u32
     siblingStates u32
+    /// Where the selectors read the class with this name outside the node they style, as noteOuterClasses records it.
+    outerClasses own arena<u32>
     /// The cascades already matched against this sheet; the copies that stand in for a lent index have none.
     memo Option<own cssMemo>
     /// The rules a widget's own providers add behind those of the display.
@@ -240,7 +242,7 @@ fn addCssIndexEntry(&index cssIndex, key u32, entry u64) void {
 
 /// Builds the lookup from the rightmost compound of each selector to its rule.
 fn emptyCssIndex() cssIndex {
-    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .None extra = .None }
+    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 outerClasses = newArena<u32>() memo = .None extra = .None }
 }
 
 fn buildCssIndex(&sheet cssSheet) cssIndex {
@@ -249,7 +251,7 @@ fn buildCssIndex(&sheet cssSheet) cssIndex {
 
 /// The lookup of the rules at first and after it.
 fn buildCssIndexFrom(&sheet cssSheet, first u64) cssIndex {
-    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 memo = .Some(newCssMemo()) extra = .None }
+    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() childStates = 0 descendantStates = 0 siblingStates = 0 outerClasses = newArena<u32>() memo = .Some(newCssMemo()) extra = .None }
     var rule = first
     while rule < sheet.rules.len() {
         var current = match sheet.rules.take(rule) {
@@ -267,6 +269,7 @@ fn buildCssIndexFrom(&sheet cssSheet, first u64) cssIndex {
             index.childStates = index.childStates | masks[0]
             index.descendantStates = index.descendantStates | masks[1]
             index.siblingStates = index.siblingStates | masks[2]
+            noteOuterClasses(&index.outerClasses, &value)
             current.selectors.restore(selector, $value)
             addCssIndexEntry(&index, key, rule << 16 | selector)
             selector += 1
@@ -275,6 +278,42 @@ fn buildCssIndexFrom(&sheet cssSheet, first u64) cssIndex {
         rule += 1
     }
     index
+}
+
+/// Records in outer the classes that selector reads on a node other than the one it styles: 1 for a node above it, 2 for
+/// a previous sibling of it or of a node above it.
+fn noteOuterClasses(&outer arena<u32>, &selector cssSelector) void {
+    var position u64 = 0
+    while position + 1 < selector.compounds.len() {
+        const combinator = readArena<cssCompound, u8>(selector.compounds, position + 1, fn(next cssCompound) u8 { next.combinator })
+        const reader u32 = if combinator == 3 || combinator == 4 { 2 } else { 1 }
+        readArena<cssCompound, void>(selector.compounds, position, fn(compound cssCompound) void capture(&outer, reader) { noteCompoundClasses(&outer, compound, reader) })
+        position += 1
+    }
+}
+
+/// The classes of a compound, its :not() arguments included.
+fn noteCompoundClasses(&outer arena<u32>, compound cssCompound, reader u32) void {
+    var at u64 = 0
+    while at < compound.classes.len() {
+        const name = u64.From(readArena<u32, u32>(compound.classes, at, fn(item u32) u32 { item }))
+        while outer.len() <= name { discard outer.add(0) }
+        const known = classReaders(outer, name)
+        discard outer.take(name)
+        outer.restore(name, known | reader)
+        at += 1
+    }
+    var index u64 = 0
+    while index < compound.negations.len() {
+        readArena<cssCompound, void>(compound.negations, index, fn(inner cssCompound) void capture(&outer, reader) { noteCompoundClasses(&outer, inner, reader) })
+        index += 1
+    }
+}
+
+/// Where the selectors read a class outside the node they style, as noteOuterClasses records it.
+fn classReaders(outer arena<u32>, at u64) u32 {
+    if at >= outer.len() return 0
+    readArena<u32, u32>(outer, at, fn(item u32) u32 { item })
 }
 
 fn insertCssMatch(&matches arena<cssMatch>, found cssMatch) void {
