@@ -36,7 +36,10 @@ struct UiState {
     loopParked bool
     frameWakeQueued bool
     frameWake Option<Sender<i32>>
+    /// The largest whole scale of the screens and the windows: files are chosen and decoded for it.
     scale i32
+    /// The scale of the window that is drawn now, which its canvases are painted at.
+    pixelScale f64
     glassAccelerated bool
     // Bumped when fonts, DPI or the theme change for every widget at once.
     textGeneration u64
@@ -185,6 +188,7 @@ fn newUiState() UiState {
         frameWakeQueued = false
         frameWake = .None
         scale = 1
+        pixelScale = 1.0
         glassAccelerated = false
         textGeneration = 0
         windows = newArena<u32>()

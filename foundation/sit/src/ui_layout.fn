@@ -1642,9 +1642,27 @@ fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, siz
     const opened = openMatchedFace(matched, size * factorY, width, features, language, gravity) else { return .None }
     var face = opened
     if !hinted { face.hinting = false }
+    if factorX == 1.0 && factorY == 1.0 {
+        face.asked = fontAsked {
+            family = text.Copy(family) weight = weight style = fontStyle size = size features = text.Copy(features) hinting = hinting
+            stretch = stretch language = text.Copy(language) gravity = gravity path = text.Copy(privatePath) code = code
+        }
+    }
     const added = state.faces.add($face)
     nameIndexSet(&state.faceKeys, key, added)
     .Some(added)
+}
+
+/// The index of the face that shows the font of face, kept at index, under raster.
+fn scaledFaceIndex(&state UiState, &face textFace, index u64, raster [4]f64) u64 {
+    if (raster[0] == 1.0 && raster[1] == 1.0) || face.asked.size <= 0.0 return index
+    if face.asked.factors[0] == raster[0] && face.asked.factors[1] == raster[1] return face.asked.scaled
+    const found = cachedTextFaceIn(&state, face.asked.family, face.asked.weight, face.asked.style, face.asked.size, face.asked.features, raster[0], raster[1], face.asked.hinting, face.asked.stretch, face.asked.language, face.asked.gravity, face.asked.path, face.asked.code) else {
+        return index
+    }
+    face.asked.factors = [raster[0], raster[1]]
+    face.asked.scaled = found
+    found
 }
 
 fn takeFace(&state UiState, index u64) own textFace {

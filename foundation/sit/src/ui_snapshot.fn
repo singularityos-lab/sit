@@ -551,7 +551,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScen
     var signature = ""
     if facts.IsNone() { signature = labelLayoutSignature(&state, slot, i64.From(geometry[2]), info, false) }
     const alignment = widgetAlignment(&state, slot)
-    const raster = scene.raster
+    const raster = pixelRaster(scene)
     const filling = state.atlas.Filling()
     var node = takeWidget(&state, slot)
     const kept = replace node.labelDrawing with .None
@@ -591,7 +591,7 @@ fn drawLabel(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, c
     const x = realOf(geometry[0]) + placed.x
     const y = realOf(geometry[1]) + placed.y
     if !shadowed && outsideClip(clip, x, y, reals.Of(placed.layout.width) / 1024.0, reals.Of(placed.layout.height) / 1024.0, 64.0) return
-    const raster = scene.raster
+    const raster = pixelRaster(scene)
     var index u64 = 0
     var runs = newArena<labelRun>()
     var decorated = false
@@ -606,17 +606,13 @@ fn drawLabel(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, c
             tvAddColor(&nodes, clip, part.style.bg, penX, y + reals.Of(line.y) / 1024.0, width, reals.Of(line.height) / 1024.0)
         }
         const font = layoutFontAt(&placed.layout.fonts, part.font)
-        var scaled = part.style.face
-        if !isIdentityRaster(raster) {
-            scaled = cachedTextFace(&state, font.family, font.weight, font.fontStyle, font.size, font.features, raster[0], raster[1], true, font.stretch, font.language, font.gravity)
-        }
         var piece = layoutFragmentText(value, part, font)
         if part.tab || part.missing != 0 { piece = "" }
         const style = part.style
         if style.strikethrough || style.overline != 0 || style.underline != 0 { decorated = true }
         const offset = reals.Of(part.offset) / 1024.0
         discard runs.add(labelRun {
-            value = piece x = penX offset = offset baseline = baseline width = width style = style scaled = scaled
+            value = piece x = penX offset = offset baseline = baseline width = width style = style
             rtl = part.rtl missing = part.missing font = part.font
         })
     }
@@ -637,7 +633,7 @@ fn drawLabel(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, c
             const runBaseline = placed.baseline + shadow.y
             const faceIndex = placed.style.face
             var face = takeFace(&state, faceIndex)
-            labelRunNodes(&copy, &state, &face, faceIndex, placed.scaled, placed.value, placed.rtl, runX, runBaseline, shadow.color, .Unclipped, raster)
+            labelRunNodes(&copy, &state, &face, faceIndex, placed.value, placed.rtl, runX, runBaseline, shadow.color, .Unclipped, raster)
             match TextRunInk(&face, placed.value, runX, runBaseline) {
                 None: {}
                 Some(box): {
@@ -677,7 +673,7 @@ fn drawLabelRuns(&state UiState, &nodes nodeStore, &layout textLayout, &runs are
             const faceIndex = item.style.face
             var face = takeFace(&state, faceIndex)
             const color = overrideColor else { item.style.fg }
-            labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.rtl, item.x + item.offset, item.baseline, color, clip, raster)
+            labelRunNodes(&nodes, &state, &face, faceIndex, item.value, item.rtl, item.x + item.offset, item.baseline, color, clip, raster)
             state.faces.restore(faceIndex, $face)
         }
         runs.restore(run, $item)
@@ -695,13 +691,13 @@ struct labelRun {
     baseline f64
     width f64
     style tvStyle
-    scaled u64
 }
 
-/// One run of a label's text: in place, or under the scene's raster map with glyphs from the face at scaledIndex.
-fn labelRunNodes(&nodes nodeStore, &state UiState, &face textFace, faceIndex u64, scaledIndex u64, value String, rtl bool, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
+/// One run of text: in place, or under raster with glyphs of the size it asks for.
+fn labelRunNodes(&nodes nodeStore, &state UiState, &face textFace, faceIndex u64, value String, rtl bool, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
     const faceId = u32.From(faceIndex) else { 0 }
     const shaped = face.ShapeDirected(value, rtl)
+    const scaledIndex = scaledFaceIndex(&state, &face, faceIndex, raster)
     if scaledIndex == faceIndex {
         discard TextRunNodesMapped(&nodes, &state.atlas, shaped, &face, faceId, x, baseline, color, clip, raster)
         return
@@ -710,6 +706,16 @@ fn labelRunNodes(&nodes nodeStore, &state UiState, &face textFace, faceIndex u64
     const scaledId = u32.From(scaledIndex) else { 0 }
     discard TextRunNodesMapped(&nodes, &state.atlas, shaped, &scaled, scaledId, x, baseline, color, clip, raster)
     state.faces.restore(scaledIndex, $scaled)
+}
+
+/// One run of editable text, whose baseline sits on a whole pixel.
+fn editedRunNodes(&nodes nodeStore, &state UiState, &face textFace, faceIndex u64, value String, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
+    if !isIdentityRaster(raster) {
+        labelRunNodes(&nodes, &state, &face, faceIndex, value, false, x, baseline, color, clip, raster)
+        return
+    }
+    const faceId = u32.From(faceIndex) else { 0 }
+    discard TextRunNodes(&nodes, &state.atlas, &face, faceId, value, x, baseline, color, clip)
 }
 
 /// The deepest visible, targetable widget under x, y in window coordinates, or noWidget.
@@ -895,7 +901,7 @@ fn drawMissingGlyph(&state UiState, &nodes nodeStore, clip NodeClip, run labelRu
         var y = run.baseline + box.descent - pad * 2.0
         if box.rows == 2 && index < columns { y -= box.digitHeight + pad }
         const digit = byteSlice(digits, index, index + 1)
-        labelRunNodes(&nodes, &state, &face, box.face, box.face, digit, false, x, y, color, clip, raster)
+        labelRunNodes(&nodes, &state, &face, box.face, digit, false, x, y, color, clip, raster)
         index += 1
     }
     state.faces.restore(box.face, $face)

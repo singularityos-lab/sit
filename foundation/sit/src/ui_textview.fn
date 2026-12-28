@@ -572,7 +572,7 @@ fn tvUpdateAdjustments(&state UiState, slot u32) void {
 fn tvQuantizeValue(&state UiState, slot u32, adjustment Adjustment) f64 {
     const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return 0.0 }
     if rootWindowOf(&state, slot) == noWidget() return reals.Of(reals.Whole(record.value))
-    const scale = realOf(largerInt(1, state.scale))
+    const scale = state.pixelScale
     reals.Rounded(record.value * scale) / scale
 }
 

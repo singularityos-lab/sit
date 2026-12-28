@@ -254,6 +254,28 @@ struct faceRun {
 }
 
 /// A font face resolved by fontconfig, shaped by HarfBuzz and rasterized by FreeType.
+/// What a face was looked up with, its size before any scale.
+struct fontAsked {
+    family String
+    weight u32
+    style u8
+    size f64
+    features String
+    hinting bool
+    stretch i32
+    language String
+    gravity u8
+    path String
+    code Option<u32>
+    /// The scale last asked for and the index of its face.
+    factors [2]f64 = [1.0, 1.0]
+    scaled u64 = 0
+}
+
+fn noFontAsked() fontAsked {
+    fontAsked { family = "" weight = 400 style = 0 size = 0.0 features = "" hinting = true stretch = 100 language = "" gravity = 0 path = "" code = .None }
+}
+
 struct textFace {
     family String
     bold bool
@@ -270,6 +292,8 @@ struct textFace {
     pixelSize f64
     features u64
     featureCount u32
+    /// The font the face was asked for as, for the faces that show it at other scales.
+    asked fontAsked
     /// The file the face comes from and its index in it.
     path String = ""
     index i32 = 0
@@ -887,6 +911,7 @@ fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String
         featureCount = parsed.count
         latin = latin
         path = text.Copy(file.path) index = file.index
+        asked = noFontAsked()
     })
 }
 

@@ -379,7 +379,8 @@ void main() {
         vec2 texel = 0.5 / vec2(textureSize(atlas, 0));
         alpha = texture(atlas, clamp(uv, min(uvRect.xy, uvRect.zw) + texel, max(uvRect.xy, uvRect.zw) - texel)).a;
         if (params.y > 0.5) {
-            vec2 earlier = floor(position - outline.xy) - masks.xy;
+            vec2 slots = vec2(textureSize(atlas, 0));
+            vec2 earlier = floor(uv * slots - round(min(uvRect.xy, uvRect.zw) * slots)) - masks.xy;
             float previous = 0.0;
             if (all(greaterThanEqual(earlier, vec2(0.0))) && all(lessThan(earlier, edge.zw))) {
                 previous = texelFetch(atlas, ivec2(edge.xy + earlier), 0).a;

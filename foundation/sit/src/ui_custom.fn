@@ -969,10 +969,9 @@ struct Snapshot {
     /// at the window's scale; the node keeps the result as its texture.
     fn AppendCairo(self, x f64, y f64, width f64, height f64, draw fn(Canvas) void) void {
         if width <= 0.0 || height <= 0.0 return
-        const scale = ui.With(fn(state UiState) i32 { state.scale })
-        const factor = largerInt(scale, 1)
-        const pixelWidth = ceilInt(width * realOf(factor))
-        const pixelHeight = ceilInt(height * realOf(factor))
+        const scale = ui.With(fn(state UiState) f64 { state.pixelScale })
+        const pixelWidth = ceilInt(width * scale)
+        const pixelHeight = ceilInt(height * scale)
         if pixelWidth <= 0 || pixelHeight <= 0 return
         var surface = NewImageSurface(pixelWidth, pixelHeight)
         var canvas = NewCanvas(surface)
@@ -1389,7 +1388,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes nodeStore,
                 match op {
                     Color(fill): { discard plain.add(ColorNode(localBox(origin, fill.rect), fill.color, .Unclipped)) }
                     TextGrid(line): {
-                        gridRunNodes(&state, &plain, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, scene.raster)
+                        gridRunNodes(&state, &plain, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, pixelRaster(scene))
                     }
                     _: {}
                 }
@@ -1526,7 +1525,7 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes nodeStore,
             }
             TextGrid(line): {
                 var piece = newNodeStore()
-                gridRunNodes(&state, &piece, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, scene.raster)
+                gridRunNodes(&state, &piece, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, pixelRaster(scene))
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Paintable(paint): {

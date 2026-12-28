@@ -160,6 +160,7 @@ fn TextRunInk(&face textFace, value String, x f64, baseline f64) Option<[4]f64> 
 /// positioned through map, rasterized by scaled at the device size, and emitted where map takes them.
 fn TextRunNodesMapped(&nodes nodeStore, &atlas GlyphAtlas, glyphs arena<shapedGlyph>, &scaled textFace, scaledId u32, x f64, baseline f64, color Rgba, clip NodeClip, map [4]f64) f64 {
     const size = reals.Of(i64.From(atlas.Size()))
+    const still = map[2] == 0.0 && map[3] == 0.0 && map[1] != 1.0
     const mask = runMask(&scaled, glyphs, x, baseline, map, map[0] == map[1])
     var bounds = clip
     if mask.overlaps {
@@ -180,7 +181,7 @@ fn TextRunNodesMapped(&nodes nodeStore, &atlas GlyphAtlas, glyphs arena<shapedGl
         const quarters = reals.Whole(reals.Rounded(deviceX * 4.0))
         const whole = reals.Whole(reals.Floor(reals.Of(quarters) / 4.0))
         const phase = u32.From(quarters - whole * 4) else { 0 }
-        const quartersY = reals.Whole(reals.Rounded(deviceY * 4.0))
+        const quartersY = if still { reals.Whole(reals.Rounded(deviceY)) * 4 } else { reals.Whole(reals.Rounded(deviceY * 4.0)) }
         const top = reals.Whole(reals.Floor(reals.Of(quartersY) / 4.0))
         const phaseY = u32.From(quartersY - top * 4) else { 0 }
         pen = pen + glyph.advance

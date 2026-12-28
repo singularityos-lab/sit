@@ -578,7 +578,7 @@ fn placeSymbolicPaths(&state UiState, slot u32, &nodes nodeStore, &scene snapsho
         restoreStyle(&state, slot, $style)
         return false
     }
-    const device = realOf(state.scale)
+    const device = scene.scale
     const placement = svgMatrix { a = place[2] / icon.width b = 0.0 c = 0.0 d = place[3] / icon.height e = place[0] f = place[1] }
     const matrix = multiplyMatrix(scaleMatrix(device, device), multiplyMatrix(affine, placement))
     if icon.hasStrokes && !conformalMatrix(matrix) {

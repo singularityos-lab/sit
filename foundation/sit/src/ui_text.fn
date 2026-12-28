@@ -1132,8 +1132,7 @@ fn widgetFlagsOf(&state UiState, slot u32) u32 {
     flags
 }
 
-fn textDrawRichRun(&state UiState, &nodes nodeStore, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
-    const raster = identityRaster()
+fn textDrawRichRun(&state UiState, &nodes nodeStore, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool, raster [4]f64) void {
     var index u64 = 0
     var decorated = false
     while index < run.layout.fragments.len() {
@@ -1155,7 +1154,7 @@ fn textDrawRichRun(&state UiState, &nodes nodeStore, &run textRun, x f64, y f64,
             const faceIndex = part.style.face
             var face = takeFace(&state, faceIndex)
             const glyphColor = if override { color } else { style.fg }
-            labelRunNodes(&nodes, &state, &face, faceIndex, faceIndex, piece, part.rtl, penX, baseline, glyphColor, clip, raster)
+            labelRunNodes(&nodes, &state, &face, faceIndex, piece, part.rtl, penX, baseline, glyphColor, clip, raster)
             state.faces.restore(faceIndex, $face)
         }
     }
@@ -1166,10 +1165,10 @@ fn textDrawRichRun(&state UiState, &nodes nodeStore, &run textRun, x f64, y f64,
 }
 
 /// gtk_css_style_snapshot_layout for the single line of run at x, y in the given color.
-fn textDrawRun(&state UiState, slot u32, &nodes nodeStore, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
+fn textDrawRun(&state UiState, slot u32, &nodes nodeStore, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool, raster [4]f64) void {
     if run.display == "" return
     if run.rich {
-        textDrawRichRun(&state, &nodes, &run, x, y, color, clip, override)
+        textDrawRichRun(&state, &nodes, &run, x, y, color, clip, override, raster)
         return
     }
     discard override
@@ -1184,11 +1183,11 @@ fn textDrawRun(&state UiState, slot u32, &nodes nodeStore, &run textRun, x f64, 
     const underlineThickness = run.underlineThickness
     const underlinePosition = run.underlinePosition
     if boldEnd > boldStart {
-        textDrawItem(&state, &nodes, &run, faceIndex, 0, boldStart, x, baseline, color, clip)
-        textDrawItem(&state, &nodes, &run, boldFace, boldStart, boldEnd, x, baseline, color, clip)
-        textDrawItem(&state, &nodes, &run, faceIndex, boldEnd, size, x, baseline, color, clip)
+        textDrawItem(&state, &nodes, &run, faceIndex, 0, boldStart, x, baseline, color, clip, raster)
+        textDrawItem(&state, &nodes, &run, boldFace, boldStart, boldEnd, x, baseline, color, clip, raster)
+        textDrawItem(&state, &nodes, &run, faceIndex, boldEnd, size, x, baseline, color, clip, raster)
     } else {
-        textDrawItem(&state, &nodes, &run, faceIndex, 0, size, x, baseline, color, clip)
+        textDrawItem(&state, &nodes, &run, faceIndex, 0, size, x, baseline, color, clip, raster)
     }
     if preeditEnd > preeditStart {
         const left = reals.Of(textRunIndexX(&run, preeditStart)) / 1024.0
@@ -1198,12 +1197,11 @@ fn textDrawRun(&state UiState, slot u32, &nodes nodeStore, &run textRun, x f64, 
 }
 
 /// The glyphs of the bytes [start, end) of run in the face at faceIndex, from where they sit on the line.
-fn textDrawItem(&state UiState, &nodes nodeStore, &run textRun, faceIndex u64, start u64, end u64, x f64, baseline f64, color Rgba, clip NodeClip) void {
+fn textDrawItem(&state UiState, &nodes nodeStore, &run textRun, faceIndex u64, start u64, end u64, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
     if end <= start return
     const offset = reals.Of(textRunIndexX(&run, start)) / 1024.0
     var face = takeFace(&state, faceIndex)
-    const faceId = u32.From(faceIndex) else { 0 }
-    discard TextRunNodes(&nodes, &state.atlas, &face, faceId, byteSlice(run.display, start, end), x + offset, baseline, color, clip)
+    editedRunNodes(&nodes, &state, &face, faceIndex, byteSlice(run.display, start, end), x + offset, baseline, color, clip, raster)
     state.faces.restore(faceIndex, $face)
 }
 
@@ -1225,7 +1223,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene
     const originY = realOf(geometry[1])
     const mode = textDisplayMode(value)
     if mode != 2 {
-        textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), color, inner, false)
+        textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), color, inner, false, pixelRaster(scene))
         if value.selectionBound != value.currentPos && value.hasSelectionNode {
             const startIndex = utf8ByteIndex(run.display, smallerInt(value.selectionBound, value.currentPos))
             const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
@@ -1241,7 +1239,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene
             var boxes = cssNodeBoxes(&selectionStyle, originX, originY, realOf(geometry[2]), realOf(geometry[3]))
             AppendCssBackground(&state, &nodes, &scene, &selectionStyle, &boxes, selectionClip)
             const selectionColor = selectionStyle.color
-            textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip, true)
+            textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip, true, pixelRaster(scene))
         }
     }
     if mode != 2 && focusHasFocus(&state, slot) && value.selectionBound == value.currentPos {
@@ -1277,7 +1275,7 @@ fn textDrawCursor(&state UiState, slot u32, &nodes nodeStore, &scene snapshotSce
         var boxes = cssNodeBoxes(&blockStyle, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]))
         AppendCssBackground(&state, &nodes, &scene, &blockStyle, &boxes, bounds)
         const blockColor = blockStyle.color
-        textDrawRun(&state, slot, &nodes, &run, originX, originY, blockColor, bounds, true)
+        textDrawRun(&state, slot, &nodes, &run, originX, originY, blockColor, bounds, true, pixelRaster(scene))
         return
     }
     const caret = textCaretPixels(&run, offset)

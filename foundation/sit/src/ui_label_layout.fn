@@ -214,7 +214,7 @@ fn snapshotLabelRange(&state UiState, slot u32, &nodes nodeStore, &scene snapsho
         }
         const area = textClipRect(clip, x + realOf(left), y + realOf(top), realOf(width), realOf(height))
         AppendCssBackground(&state, &nodes, &scene, &style, &boxes, area)
-        const raster = scene.raster
+        const raster = pixelRaster(scene)
         drawLabelRuns(&state, &nodes, &placed.layout, &runs, area, raster, .Some(style.color))
     }
     var sides = labelRangeSides(&placed.layout, first, last, labelSetWidth(&state, slot, geometry[2]))

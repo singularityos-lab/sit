@@ -323,7 +323,7 @@ fn placeIconNode(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScen
 /// then the style's icon transform, filter and shadows around iconBox.
 fn placeCachedIcon(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene, clip NodeClip, cached u64, cacheKey drawKey, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
     if placeIconNode(&state, slot, &nodes, &scene, clip, cached, cacheKey, palette, place, iconBox) return
-    const device = realOf(state.scale)
+    const device = scene.scale
     const originX = place[0] * device
     const originY = place[1] * device
     const left = reals.Floor(originX)

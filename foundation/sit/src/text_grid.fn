@@ -120,7 +120,7 @@ fn buildGridPieces(&state UiState, value String, font FontDescription, advance f
             discard boxes.add(gridBox {
                 run = labelRun {
                     rtl = false missing = part.missing font = part.font offset = 0.0 value = "" x = left baseline = 0.0 width = width
-                    style = part.style scaled = part.style.face
+                    style = part.style
                 }
                 font = used
             })
@@ -272,12 +272,9 @@ fn gridRunNodes(&state UiState, &nodes nodeStore, op gridOp, x f64, baseline f64
     while index < run.pieces.len() {
         const found = run.pieces.take(index) else { break }
         const piece = found
-        var faceIndex = piece.face
-        if !isIdentityRaster(raster) {
-            const scaled = cachedTextFaceIn(&state, piece.font.family, piece.font.weight, piece.font.fontStyle, piece.font.size, piece.font.features, raster[0], raster[1], true, piece.font.stretch, piece.font.language, piece.font.gravity, piece.font.fontPath, piece.font.fontGlyph)
-            const chosen = scaled else { piece.face }
-            faceIndex = chosen
-        }
+        var plain = takeFace(&state, piece.face)
+        const faceIndex = scaledFaceIndex(&state, &plain, piece.face, raster)
+        state.faces.restore(piece.face, $plain)
         var face = takeFace(&state, faceIndex)
         const faceId = u32.From(faceIndex) else { 0 }
         discard TextRunNodesMapped(&nodes, &state.atlas, piece.glyphs, &face, faceId, x, baseline, op.color, .Unclipped, raster)

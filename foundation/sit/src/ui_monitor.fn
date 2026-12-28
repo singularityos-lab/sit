@@ -767,6 +767,10 @@ fn deliverMonitorNotes(&notes arena<monitorNote>) void {
             continue
         }
         if kind == eventMonitorNotify() {
+            if found.property == "scale" {
+                const scale = monitorRead<f64>(found.monitor, fn(&record monitorRecord) f64 { record.scale }) else { 1.0 }
+                decodeForScale(scale)
+            }
             emitMonitorNotify(found.target, found.property)
             continue
         }
