@@ -39,6 +39,18 @@ struct styleProvider {
     priority u32
     sequence u64
     live bool
+    revision u64
+}
+
+/// A provider the stylesheet was parsed from and where its part of it ends.
+struct parsedLayer {
+    slot u64
+    revision u64
+    features [3]i64
+    ends [5]u64
+    order u32
+    errors u32
+    invalid u32
 }
 
 fn newStyleProvider(followsSettings bool) styleProvider {
@@ -54,6 +66,7 @@ fn newStyleProvider(followsSettings bool) styleProvider {
         priority = 0
         sequence = 0
         live = true
+        revision = 0
     }
 }
 
@@ -339,6 +352,7 @@ fn reloadProvider(slot u32, source String, base String, origin String) void {
             if same return
             provider.source = text.Copy(source)
             provider.base = text.Copy(base)
+            provider.revision += 1
             provider.origin = text.Copy(origin)
             attached = provider.attached
         })
@@ -384,17 +398,68 @@ fn StyleContextRemoveProviderForDisplay(display Display, provider CssProvider) v
     })
 }
 
-/// The stylesheet of providers in cascade order, lowest precedence first.
+/// The stylesheet of the providers in order. The parts of the last one that come before the first provider that changed
+/// stay, since an earlier provider reads nothing of a later one.
 fn sheetOfProviders(&state UiState, &order arena<u64>) cssSheet {
-    var sheet = newCssSheet()
+    var sheet = replace state.sheet with newCssSheet()
     var ruleOrder u32 = 0
-    var rank u64 = 0
+    var rank = keepParsedLayers(&state, &order, &sheet, &ruleOrder)
     while rank < order.len() {
         const slot = visitArena<u64, u64>(&order, rank, fn(value u64) u64 { value })
         rank += 1
         parseProviderInto(&state, slot, &sheet, &ruleOrder, cssLevel(rank, 0))
+        const key = providerKeyOf(&state, slot)
+        discard state.parsedLayers.add(parsedLayer {
+            slot = slot
+            revision = key.revision
+            features = key.features
+            ends = [sheet.rules.len(), sheet.colors.len(), sheet.keyframes.len(), sheet.sources.len(), sheet.imports.len()]
+            order = ruleOrder
+            errors = sheet.errors
+            invalid = sheet.invalid
+        })
     }
     sheet
+}
+
+/// Cuts sheet after the last layer that is still the same and returns how many stay.
+fn keepParsedLayers(&state UiState, &order arena<u64>, &sheet cssSheet, &ruleOrder u32) u64 {
+    var kept u64 = 0
+    var ends [5]u64 = [0, 0, 0, 0, 0]
+    sheet.errors = 0
+    sheet.invalid = 0
+    while kept < order.len() && kept < state.parsedLayers.len() {
+        const slot = visitArena<u64, u64>(&order, kept, fn(value u64) u64 { value })
+        const layer = visitArena<parsedLayer, parsedLayer>(&state.parsedLayers, kept, fn(value parsedLayer) parsedLayer { value })
+        const now = providerKeyOf(&state, slot)
+        if layer.slot != slot || layer.revision != now.revision break
+        if layer.features[0] != now.features[0] || layer.features[1] != now.features[1] || layer.features[2] != now.features[2] break
+        ends = layer.ends
+        ruleOrder = layer.order
+        sheet.errors = layer.errors
+        sheet.invalid = layer.invalid
+        kept += 1
+    }
+    state.parsedLayers.truncate(kept)
+    sheet.rules.truncate(ends[0])
+    sheet.colors.truncate(ends[1])
+    sheet.keyframes.truncate(ends[2])
+    sheet.sources.truncate(ends[3])
+    sheet.imports.truncate(ends[4])
+    kept
+}
+
+struct providerKey {
+    revision u64
+    features [3]i64
+}
+
+/// What tells whether a provider has to be parsed again.
+fn providerKeyOf(&state UiState, slot u64) providerKey {
+    const taken = state.providers.take(slot) else { return providerKey { revision = 0 features = [0, 0, 0] } }
+    const key = providerKey { revision = taken.revision features = [taken.colorScheme, taken.contrast, taken.motion] }
+    state.providers.restore(slot, $taken)
+    key
 }
 
 /// The level of the rules of the provider at rank among those of the display, or of the widget provider at place

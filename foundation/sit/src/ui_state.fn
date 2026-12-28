@@ -78,6 +78,7 @@ struct UiState {
     // Where properties keeps each name.
     propertyKeys nameIndex
     providers own arena<styleProvider>
+    parsedLayers own arena<parsedLayer>
     providerSequence u64
     // Whether a provider changed since sheet and index were built.
     cascadeStale bool
@@ -214,6 +215,7 @@ fn newUiState() UiState {
         properties = newSettingsProperties()
         propertyKeys = newNameIndex()
         providers = newStyleProviders()
+        parsedLayers = newArena<parsedLayer>()
         cascades = newArena<styleCascade>()
         providerSequence = u64.From(lookLayerCount()) + 1
         cascadeStale = false

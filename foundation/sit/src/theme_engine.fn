@@ -244,6 +244,7 @@ fn setLookLayerFrom(&state UiState, slot u32, source String, base String, origin
         if text.Copy(provider.source) == text.Copy(source) && text.Copy(provider.base) == text.Copy(base) && text.Copy(provider.origin) == text.Copy(origin) return
         provider.source = text.Copy(source)
         provider.base = text.Copy(base)
+        provider.revision += 1
         provider.origin = text.Copy(origin)
         changed = true
     })

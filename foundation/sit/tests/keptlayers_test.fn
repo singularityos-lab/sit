@@ -1,0 +1,51 @@
+package sit
+
+fn sheetShape(fresh bool) [6]u64 {
+    ui.Edit(fn(&state UiState) [6]u64 capture(fresh) {
+        if fresh {
+            state.parsedLayers.truncate(0)
+            state.cascadeStale = true
+        }
+        ensureCascade(&state)
+        [state.sheet.rules.len(), state.sheet.colors.len(), state.sheet.sources.len(), state.sheet.keyframes.len(), u64.From(state.sheet.errors), state.parsedLayers.len()]
+    })
+}
+
+fn sameShapeAsFresh() bool {
+    const kept = sheetShape(false)
+    const fresh = sheetShape(true)
+    for index in [0, 1, 2, 3, 4, 5] {
+        const at = usize.From(index) else { return false }
+        if kept[at] != fresh[at] return false
+    }
+    true
+}
+
+test "a changed provider leaves the parsed rules of the earlier ones in place" {
+    const display = Display { handle = 0 }
+    const middle = colored(".kept { color: rgb(4,5,6); } @define-color mine rgb(40,41,42);")
+    const last = colored(".late { color: rgb(7,8,9); }")
+    StyleContextAddProviderForDisplay(display, colored("label { color: rgb(1,2,3); }"), 600)
+    StyleContextAddProviderForDisplay(display, middle, 700)
+    StyleContextAddProviderForDisplay(display, last, 900)
+    const plain = NewLabel("plain")
+    const kept = NewLabel("kept")
+    kept.AddCssClass("kept")
+    const late = NewLabel("late")
+    late.AddCssClass("late")
+    expect(isColor(plain.GetColor(), 1, 2, 3))
+    expect(isColor(late.GetColor(), 7, 8, 9))
+    last.LoadFromString(".late { color: @mine; } .kept { font-weight: bold; }")
+    expect(isColor(late.GetColor(), 40, 41, 42))
+    expect(isColor(kept.GetColor(), 4, 5, 6))
+    expect(isColor(plain.GetColor(), 1, 2, 3))
+    expect(sameShapeAsFresh())
+    middle.LoadFromString("@define-color mine rgb(50,51,52);")
+    expect(isColor(late.GetColor(), 50, 51, 52))
+    expect(isColor(kept.GetColor(), 1, 2, 3))
+    expect(sameShapeAsFresh())
+    StyleContextRemoveProviderForDisplay(display, middle)
+    last.LoadFromString(".late { color: rgb(10,11,12); }")
+    expect(isColor(late.GetColor(), 10, 11, 12))
+    expect(sameShapeAsFresh())
+}
