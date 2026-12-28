@@ -9,7 +9,7 @@ struct cssObservationChange {
 fn cssNodeModelKey(&tree cssTree, node u32) u64 {
     const item = takeCssNode(&tree, node)
     const generation = item.generation
-    restoreCssNode(&tree, node, $item)
+    returnCssNode(&tree, node, $item)
     (u64.From(generation) << 32) | u64.From(node)
 }
 
@@ -18,7 +18,7 @@ fn cssModelNode(&tree cssTree, key u64) Option<u32> {
     if u64.From(node) >= tree.nodes.len() return .None
     const slot = takeCssNode(&tree, node)
     const live = slot.live && u64.From(slot.generation) == (key >> 32)
-    restoreCssNode(&tree, node, $slot)
+    returnCssNode(&tree, node, $slot)
     if !live return .None
     .Some(node)
 }
@@ -28,12 +28,12 @@ fn observeCssChildrenIn(&state UiState, node u32) ListModel {
     var value = takeCssNode(&state.css, node)
     const previous = value.observer
     if previous.Slot != noWidget() {
-        restoreCssNode(&state.css, node, $value)
+        returnCssNode(&state.css, node, $value)
         return ListModel { handle = previous }
     }
     const model = createModelIn(&state, modelKindStore())
     value.observer = model
-    restoreCssNode(&state.css, node, $value)
+    returnCssNode(&state.css, node, $value)
     const entries = cssObservationEntries(&state.css, node)
     setObservationEntries(&state, model, $entries, false)
     ListModel { handle = model }
@@ -58,7 +58,7 @@ fn noteCssChildrenChanged(&tree cssTree, node u32) void {
         discard tree.observationChanges.add(change)
         value.observerDirty = true
     }
-    restoreCssNode(&tree, node, $value)
+    returnCssNode(&tree, node, $value)
 }
 
 fn refreshCssObserversIn(&state UiState) void {
@@ -71,7 +71,7 @@ fn refreshCssObserversIn(&state UiState) void {
         var node = takeCssNode(&state.css, change.node)
         const same = node.live && node.generation == change.generation
         if same { node.observerDirty = false }
-        restoreCssNode(&state.css, change.node, $node)
+        returnCssNode(&state.css, change.node, $node)
         var entries = newArena<modelEntry>()
         if same { entries = cssObservationEntries(&state.css, change.node) }
         setObservationEntries(&state, change.model, $entries, true)

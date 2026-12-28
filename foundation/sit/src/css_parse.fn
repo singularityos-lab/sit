@@ -36,6 +36,8 @@ struct cssCompound {
     element u32
     id u32
     classes own arena<u32>
+    /// The bits of its classes, as cssNode has them.
+    classBits u64
     states u32
     firstChild bool
     lastChild bool
@@ -444,6 +446,7 @@ fn newCssCompound(combinator u8) cssCompound {
         element = 0
         id = 0
         classes = newArena<u32>()
+        classBits = 0
         states = 0
         firstChild = false
         lastChild = false
@@ -575,7 +578,9 @@ fn parseCssCompound(&parser cssParser, &names interner, &compound cssCompound, &
                 compound.valid = false
                 return any
             }
-            discard compound.classes.add(internName(&names, parser.token.value))
+            const name = internName(&names, parser.token.value)
+            discard compound.classes.add(name)
+            compound.classBits = compound.classBits | cssClassBit(name)
             specificity += 1024
             parser.advance()
             any = true

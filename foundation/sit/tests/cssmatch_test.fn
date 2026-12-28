@@ -1,0 +1,55 @@
+package sit
+
+fn matchesAt(&tree cssTree, &names interner, selector String, node u32) bool {
+    var parser = newCssParser(selector, 0, 0, cssFeaturesFor(0, 0, 0), "", 0, 0)
+    const parsed = parseCssSelector(&parser, &names) else { panic("the selector is not read") }
+    matchCssSelector(&tree, parsed, node)
+}
+
+test "a selector finds the classes, the place and the ancestors of a node as they are now" {
+    var tree = newCssTree()
+    var names = newInterner()
+    const box = internName(&names, "box")
+    const label = internName(&names, "label")
+    const root = addCssNode(&tree, box, noCssNode())
+    const middle = addCssNode(&tree, box, root)
+    const first = addCssNode(&tree, label, middle)
+    const last = addCssNode(&tree, label, middle)
+    var made u32 = 0
+    while made < 130 {
+        const name = internName(&names, "class-" + cssKeyNumber(made))
+        made += 1
+        if made % 2 == 0 { addCssClass(&tree, root, name) }
+    }
+    expect(matchesAt(&tree, &names, "box.class-1 label", first))
+    expect(!matchesAt(&tree, &names, "box.class-2 label", first))
+    expect(!matchesAt(&tree, &names, "box.class-64 label", first))
+    expect(matchesAt(&tree, &names, "box.class-1.class-129 > box > label:last-child", last))
+    expect(!matchesAt(&tree, &names, "box.class-1 > label", last))
+    expect(matchesAt(&tree, &names, "label + label", last) && !matchesAt(&tree, &names, "label + label", first))
+    expect(matchesAt(&tree, &names, "label:not(.class-3)", last))
+    removeCssClass(&tree, root, internName(&names, "class-1"))
+    expect(!matchesAt(&tree, &names, "box.class-1 label", first) && matchesAt(&tree, &names, "box.class-3 label", first))
+    addCssClass(&tree, middle, internName(&names, "class-1"))
+    expect(matchesAt(&tree, &names, "box.class-3 .class-1 > label", first))
+}
+
+test "the chain of a node follows every change around it" {
+    var tree = newCssTree()
+    var names = newInterner()
+    var memo = newCssMemo()
+    const box = internName(&names, "box")
+    const root = addCssNode(&tree, box, noCssNode())
+    const child = addCssNode(&tree, box, root)
+    const before = cssChainId(&memo, &tree, child)
+    expect(cssChainId(&memo, &tree, child) == before)
+    addCssClass(&tree, root, internName(&names, "wide"))
+    const wide = cssChainId(&memo, &tree, child)
+    expect(wide != before)
+    removeCssClass(&tree, root, internName(&names, "wide"))
+    expect(cssChainId(&memo, &tree, child) == before)
+    const sibling = addCssNode(&tree, box, root)
+    expect(cssChainId(&memo, &tree, child) != before)
+    setCssVisible(&tree, sibling, false)
+    expect(cssChainId(&memo, &tree, child) == before)
+}

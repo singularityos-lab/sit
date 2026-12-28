@@ -36,7 +36,7 @@ fn styleCascadeOf(&state UiState, css u32) Option<u32> {
         const value = takeCssNode(&state.css, current)
         const owner = value.owner
         const parent = value.parent
-        restoreCssNode(&state.css, current, $value)
+        returnCssNode(&state.css, current, $value)
         if owner != noWidget() {
             const cascade = readWidget<u32>(&state, owner, fn(node widgetNode) u32 { node.cascade })
             if cascade == 0 return .None

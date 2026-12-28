@@ -33,6 +33,13 @@ struct cssMemo {
     entries own arena<Option<cssMemoEntry>>
     /// The style each chain came to under the style of its parent.
     styled own arena<styledChain>
+    /// The chain each node had at a revision of the tree.
+    places own arena<chainPlace>
+}
+
+struct chainPlace {
+    revision u64 = 0
+    id u32 = 0
 }
 
 fn newCssMemo() own cssMemo {
@@ -40,13 +47,17 @@ fn newCssMemo() own cssMemo {
     discard entries.add(.None)
     var styled = newArena<styledChain>()
     discard styled.add(styledChain {})
-    own cssMemo { chains = newInterner() entries = entries styled = styled }
+    own cssMemo { chains = newInterner() entries = entries styled = styled places = newArena<chainPlace>() }
 }
 
 fn cssMemoLimit() u64 { 16384 }
 
 /// The id of the declarations from the root down to node.
 fn cssChainId(&memo cssMemo, &tree cssTree, node u32) u32 {
+    const at = u64.From(node)
+    while memo.places.len() <= at { discard memo.places.add(chainPlace {}) }
+    const place = readArena<chainPlace, chainPlace>(memo.places, at, fn(item chainPlace) chainPlace { item })
+    if place.revision == tree.revision return place.id
     const parent = cssNodeLink(&tree, node, 0)
     const above u32 = if parent == noCssNode() { 0 } else { cssChainId(&memo, &tree, parent) }
     const id = internName(&memo.chains, cssKeyNumber(above) + ">" + cssDeclarationKey(&tree, node))
@@ -54,6 +65,8 @@ fn cssChainId(&memo cssMemo, &tree cssTree, node u32) u32 {
         discard memo.entries.add(.None)
         discard memo.styled.add(styledChain {})
     }
+    discard memo.places.take(at)
+    memo.places.restore(at, chainPlace { revision = tree.revision id = id })
     id
 }
 
@@ -489,7 +502,7 @@ fn matchCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32) own a
         discard classes.add(visitArena<u32, u32>(&value.classes, slot, fn(item u32) u32 { item }))
         slot += 1
     }
-    restoreCssNode(&tree, node, $value)
+    returnCssNode(&tree, node, $value)
     var change = cssChangeFlags { target = 0 parent = 0 ancestor = 0 sibling = 0 positional = false ordinal = false }
     collectCssIndex(&sheet, &index, &tree, [element, id], &classes, node, &matches, &change)
     const lent = replace index.extra with .None

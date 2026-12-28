@@ -435,7 +435,7 @@ fn widgetElementName(id WidgetId) String {
         const css = widgetCss(&state, slot)
         const node = takeCssNode(&state.css, css)
         const element = node.element
-        restoreCssNode(&state.css, css, $node)
+        returnCssNode(&state.css, css, $node)
         nameOf(&state.names, element)
     })
 }
