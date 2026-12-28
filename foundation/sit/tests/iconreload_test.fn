@@ -26,3 +26,15 @@ test "an icon added to a folder of the theme is found at once" {
     expect(findName(&theme.names, "dev.example.app") != 0)
     discard fs.RemoveTree(folder, 100, 5)
 }
+
+test "a dark look keeps the loaded folders of the icon theme" {
+    const kept = ui.Edit(fn(&state UiState) bool {
+        ensureIconThemes(&state.icons)
+        const dark = !state.iconDark
+        const accent = state.iconAccent
+        const name = text.Copy(state.icons.themeName)
+        updateDisplayIconThemeIn(&state, dark, accent, name)
+        state.icons.valid && state.iconDark == dark && state.icons.changedIdle != 0
+    })
+    expect(kept)
+}

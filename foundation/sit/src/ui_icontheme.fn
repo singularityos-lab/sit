@@ -121,12 +121,14 @@ fn ensureValidIconThemes(index u32) void {
 }
 
 /// update_current_theme__mainthread for the display theme: the dark look, the accent and the
-/// theme name the settings give.
+/// theme name the settings give. The look and the accent only colour the files, so the loaded
+/// directories stay.
 fn updateDisplayIconThemeIn(&state UiState, dark bool, accent u32, themeName String) void {
     if dark != state.iconDark || accent != state.iconAccent {
         state.iconDark = dark
         state.iconAccent = accent
-        iconThemeChangeIn(&state, 0)
+        forgetResolvedIcons(&state)
+        if state.icons.valid { queueIconThemeChangedIn(&state, 0) }
     }
     if state.icons.customTheme return
     if themeName == state.icons.themeName return
