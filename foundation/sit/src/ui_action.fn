@@ -124,6 +124,16 @@ fn liveGroup(&state UiState, id WidgetId) Option<u32> {
 }
 
 fn allocateAction(&state UiState, $record actionRecord) u32 {
+    const count = state.objects.actionFree.len()
+    if count > 0 {
+        const reused = state.objects.actionFree.take(count - 1) else { panic("free action slot is empty") }
+        state.objects.actionFree.truncate(count - 1)
+        const previous = state.objects.actions.take(u64.From(reused)) else { panic("action slot is empty") }
+        var fresh = record
+        fresh.generation = previous.generation + 1
+        state.objects.actions.restore(u64.From(reused), $fresh)
+        return reused
+    }
     const added = state.objects.actions.add($record)
     const index = u32.From(added) else { panic("action table is full") }
     index

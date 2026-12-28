@@ -1,0 +1,78 @@
+package sit
+
+/// Gives a menu the application made back at the next turn of the loop: its items and handlers end. The menus it links
+/// stay, and so does a menu a popover shows. Nothing may link or show it afterwards.
+fn ReleaseMenu(menu Menu) void {
+    releaseLater(menu.handle)
+}
+
+/// Gives a menu item back, once a menu holds its copy.
+fn ReleaseMenuItem(item MenuItem) void {
+    const handle = item.handle
+    ui.Edit(fn(&state UiState) void capture(handle) {
+        const index = liveMenuItem(&state, handle) else { return }
+        const place = u64.From(index)
+        if place + 1 == state.objects.menuItems.len() {
+            state.objects.menuItems.truncate(place)
+            return
+        }
+        editArena<menuItemRecord, void>(&state.objects.menuItems, place, fn(&record menuItemRecord) void {
+                record.live = false
+                record.data = newMenuItemData()
+            })
+    })
+}
+
+/// Gives an action group back at the next turn of the loop, unless a widget holds it: the group ends with its handlers
+/// and with the actions that are in no other group.
+fn ReleaseActionGroup(group ActionGroup) void {
+    releaseLater(group.handle)
+}
+
+/// Ends the menu or action group behind id and adds what ended, whose handlers go next.
+fn endObjectIn(&state UiState, id WidgetId, &ended arena<WidgetId>) void {
+    match liveMenu(&state, id) {
+        Some(menu): {
+            const over = editArena<menuRecord, bool>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) bool {
+                if !record.live || record.watchers.len() > 0 return false
+                record.live = false
+                record.items = newArena<menuItemData>()
+                true
+            })
+            if over { discard ended.add(id) }
+            return
+        }
+        None: {}
+    }
+    const group = liveGroup(&state, id) else { return }
+    var actions = newArena<u32>()
+    const held = editArena<groupRecord, bool>(&state.objects.groups, u64.From(group), fn(&record groupRecord) bool capture(&actions) {
+        var index u64 = 0
+        while index < record.actions.len() {
+            discard actions.add(visitArena<u32, u32>(&record.actions, index, fn(item u32) u32 { item }))
+            index += 1
+        }
+        record.insertions.len() > 0
+    })
+    if held return
+    releaseGroupIn(&state, group)
+    discard ended.add(id)
+    var index u64 = 0
+    while index < actions.len() {
+        const member = visitArena<u32, u32>(&actions, index, fn(item u32) u32 { item })
+        index += 1
+        const handle = actionHandleOf(&state, member)
+        const over = editArena<actionRecord, bool>(&state.objects.actions, u64.From(member), fn(&record actionRecord) bool {
+            if !record.live || record.groups.len() > 0 return false
+            record.live = false
+            record.name = ""
+            record.parameterType = ""
+            record.state = .None
+            record.stateHint = .None
+            true
+        })
+        if !over continue
+        discard state.objects.actionFree.add(member)
+        discard ended.add(handle)
+    }
+}

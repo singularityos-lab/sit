@@ -42,16 +42,27 @@ fn releaseLater(id WidgetId) void {
 }
 
 fn endReleased() void {
-    ui.Edit(fn(&state UiState) void {
+    var ended = ui.Edit(fn(&state UiState) own arena<WidgetId> {
+        var ended = newArena<WidgetId>()
         var given = replace state.released with newArena<WidgetId>()
         var index u64 = 0
         while index < given.len() {
             const id = visitArena<WidgetId, WidgetId>(&given, index, fn(item WidgetId) WidgetId { item })
             index += 1
+            if id.Slot >= actionHandleBase() {
+                endObjectIn(&state, id, &ended)
+                continue
+            }
             const slot = liveSlot(&state, id) else { continue }
             if widgetLink(&state, slot, 0) == noWidget() { destroyWidget(&state, slot) }
         }
+        ended
     })
+    var index u64 = 0
+    while index < ended.len() {
+        dropHandlersOf(visitArena<WidgetId, WidgetId>(&ended, index, fn(item WidgetId) WidgetId { item }))
+        index += 1
+    }
     flushStateChanges()
 }
 

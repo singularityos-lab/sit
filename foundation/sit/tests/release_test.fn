@@ -1,5 +1,7 @@
 package sit
 
+import gvariant
+
 struct endedCount {
     ended u64
 }
@@ -108,4 +110,55 @@ test "a held picture of a snapshot outlives the widget that shows it" {
     }
     expect(!taken(false))
     expect(taken(true))
+}
+
+struct objectCounts {
+    actions u64
+    groups u64
+    items u64
+}
+
+fn countObjects() objectCounts {
+    ui.Edit(fn(&state UiState) objectCounts {
+        objectCounts { actions = state.objects.actions.len() groups = state.objects.groups.len() items = state.objects.menuItems.len() }
+    })
+}
+
+test "a menu and its actions made again many times keep the same number of objects" {
+    const shared = NewActionGroup()
+    const kept = NewSimpleAction("kept", .None)
+    shared.AddAction(kept)
+    var first = countObjects()
+    var round = 0
+    while round < 200 {
+        const group = NewActionGroup()
+        group.AddAction(kept)
+        const quit = NewSimpleAction("quit", .None)
+        discard quit.OnActivate(fn(parameter Option<gvariant.Variant>) void { discard parameter })
+        group.AddAction(quit)
+        const menu = NewMenu()
+        const entry = NewMenuItem(.Some("Quit"), .Some("app.quit"))
+        menu.AppendItem(entry)
+        ReleaseMenuItem(entry)
+        expect(menu.GetNItems() == 1)
+        ReleaseMenu(menu)
+        ReleaseActionGroup(group)
+        discard dispatchTimeouts()
+        expect(menu.GetNItems() == 0 && !group.HasAction("quit"))
+        if round == 0 { first = countObjects() }
+        round += 1
+    }
+    const last = countObjects()
+    expect(last.actions == first.actions && last.groups == first.groups && last.items == first.items)
+    expect(shared.HasAction("kept") && kept.GetName() == "kept")
+}
+
+test "a group a widget holds stays when it is given back" {
+    const box = NewBox(.Vertical, 0)
+    const group = NewActionGroup()
+    group.AddAction(NewSimpleAction("open", .None))
+    box.InsertActionGroup("win", group)
+    ReleaseActionGroup(group)
+    discard dispatchTimeouts()
+    expect(group.HasAction("open"))
 }
