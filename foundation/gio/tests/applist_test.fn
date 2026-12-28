@@ -1,0 +1,27 @@
+package sit.gio
+
+import sinty.collections
+
+test "the applications of a folder follow what is added to it" {
+    const base = GetTmpDir() + "/sit-gio-applist"
+    discard MkdirWithParents(base + "/kde", 493)
+    expect(writeDesktopFile(base + "/one.desktop", "[Desktop Entry]\n"))
+    var first = emptyDesktopDir()
+    listApps(&first, base)
+    expect(first.appNames.Len() == 1)
+    expect(writeDesktopFile(base + "/kde/two.desktop", "[Desktop Entry]\n"))
+    var second = emptyDesktopDir()
+    listApps(&second, base)
+    expect(second.appNames.Len() == 2)
+    expect(textIndex(second.appNames, "kde-two.desktop") >= 0)
+}
+
+test "a folder that stays the same is listed again from memory" {
+    var first = emptyDesktopDir()
+    listApps(&first, "/usr/share/applications")
+    var again = emptyDesktopDir()
+    listApps(&again, "/usr/share/applications")
+    expect(first.appNames.Len() == again.appNames.Len())
+    expect(first.appFiles.Len() == again.appFiles.Len())
+    expect(appsListed.With(fn(table collections.Map<listedApps>) bool { table.Has("/usr/share/applications") }))
+}

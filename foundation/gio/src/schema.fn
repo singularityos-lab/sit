@@ -200,11 +200,10 @@ struct SettingsSchema {
     fn ListKeys(self) texts.List {
         var keys = texts.NewList()
         self.tables.With(fn(tables schemaTables) void capture(&keys) {
-            const ordered = glibHashOrder(tables.listed)
             var index = 0
-            while index < ordered.Len() {
-                if !text.EndsWith(ordered.At(index), "/") {
-                    keys.Append(ordered.At(index))
+            while index < tables.listed.Len() {
+                if !text.EndsWith(tables.listed.At(index), "/") {
+                    keys.Append(tables.listed.At(index))
                 }
                 index += 1
             }
@@ -216,10 +215,9 @@ struct SettingsSchema {
     fn ListChildren(self) texts.List {
         var names = texts.NewList()
         self.tables.With(fn(tables schemaTables) void capture(&names) {
-            const ordered = glibHashOrder(tables.listed)
             var index = 0
-            while index < ordered.Len() {
-                const name = ordered.At(index)
+            while index < tables.listed.Len() {
+                const name = tables.listed.At(index)
                 if text.EndsWith(name, "/") {
                     names.Append(texts.Slice(name, 0, text.ByteLen(name) - 1))
                 }
@@ -268,6 +266,7 @@ struct SettingsSchema {
 struct schemaTables {
     keys texts.List
     children texts.List
+    /// The names of keys and children in the order glib lists them.
     listed texts.List
     records collections.Vec<schemaKeyRecord>
 }
@@ -543,6 +542,7 @@ fn schemaLookupInFiles(files collections.Vec<schemaFile>, from i32, id String) O
         fromIndex = at
     }
     if !found return .None
+    tables.listed = glibHashOrder(tables.listed)
     schema.tables = shared.New<schemaTables>($tables)
     .Some(schema)
 }
@@ -663,35 +663,61 @@ fn closestShift(size u64) u64 {
     shift
 }
 
+/// The buckets of a GHashTable: the hash of the name each holds, 0 when free, and which name it is.
+struct hashBuckets {
+    hashes collections.Vec<u64>
+    names collections.Vec<i32>
+
+    fn hash(self, slot u64) u64 {
+        const at = i32.From(slot) else { return 0 }
+        var found u64 = 0
+        self.hashes.Visit(at, fn(value u64) void capture(&found) { found = value })
+        found
+    }
+
+    fn name(self, slot u64) i32 {
+        const at = i32.From(slot) else { return 0 }
+        var found i32 = 0
+        self.names.Visit(at, fn(value i32) void capture(&found) { found = value })
+        found
+    }
+
+    fn put(&self, slot u64, hash u64, name i32) void {
+        const at = i32.From(slot) else { return }
+        self.hashes.Put(at, hash)
+        self.names.Put(at, name)
+    }
+}
+
+fn freeBuckets(size u64) hashBuckets {
+    var made = hashBuckets { hashes = collections.NewVec<u64>() names = collections.NewVec<i32>() }
+    var index u64 = 0
+    while index < size {
+        made.hashes.Push(0)
+        made.names.Push(0)
+        index += 1
+    }
+    made
+}
+
 /// The order a GHashTable of the names, added in order, iterates them: g_str_hash, an index of
 /// (hash * 11) % mod, quadratic probing, and the in-place relocation of g_hash_table_resize.
 fn glibHashOrder(names texts.List) texts.List {
     var shift u64 = 3
-    var hashes = texts.NewList()
-    var keys = texts.NewList()
-    var index = 0
-    while index < 8 {
-        hashes.Append("0")
-        keys.Append("")
-        index += 1
-    }
+    var size u64 = 8
+    var buckets = freeBuckets(size)
     var nodes u64 = 0
-    var occupied u64 = 0
     var name = 0
     while name < names.Len() {
-        const key = names.At(name)
+        const added = name
         name += 1
-        const hash = glibStringHash(key)
-        const size = u64.From(hashes.Len()) else { 8 }
+        const hash = glibStringHash(names.At(added))
         const mask = size - 1
         var slot = (hash * 11 & 4294967295) % primeModulus(shift)
         var step u64 = 0
         var present = false
-        while true {
-            const at = i32.From(slot) else { 0 }
-            const stored = texts.ParseUnsigned(hashes.At(at), 10, 64) else { 0 }
-            if stored == 0 break
-            if stored == hash && keys.At(at) == key {
+        while buckets.hash(slot) != 0 {
+            if buckets.hash(slot) == hash && names.At(buckets.name(slot)) == names.At(added) {
                 present = true
                 break
             }
@@ -699,96 +725,70 @@ fn glibHashOrder(names texts.List) texts.List {
             slot = (slot + step) & mask
         }
         if present continue
-        const at = i32.From(slot) else { 0 }
-        hashes.Set(at, texts.FormatUnsigned(hash, 10))
-        keys.Set(at, text.Copy(key))
+        buckets.put(slot, hash, added)
         nodes += 1
-        occupied += 1
-        if (size > nodes * 4 && size > 8) || size <= occupied + occupied / 16 {
+        if (size > nodes * 4 && size > 8) || size <= nodes + nodes / 16 {
             shift = closestShift(nodes * 4 / 3)
             const one u64 = 1
-            const grown = relocate(hashes, keys, shift, one << shift)
-            hashes = grown.hashes.Copy()
-            keys = grown.keys.Copy()
-            occupied = nodes
+            const grown = one << shift
+            buckets = relocate(buckets, size, shift, grown)
+            size = grown
         }
     }
     var ordered = texts.NewList()
-    index = 0
-    while index < keys.Len() {
-        if hashes.At(index) != "0" {
-            ordered.Append(keys.At(index))
-        }
+    var index u64 = 0
+    while index < size {
+        if buckets.hash(index) != 0 { ordered.Append(text.Copy(names.At(buckets.name(index)))) }
         index += 1
     }
     ordered
 }
 
-/// g_hash_table_resize: every bucket of the old arrays, in order, is moved to its place in the new
-/// size, a displaced entry moving on in turn.
-struct hashArrays {
-    hashes texts.List
-    keys texts.List
+fn isPlaced(placed collections.Vec<bool>, slot u64) bool {
+    const at = i32.From(slot) else { return false }
+    var found = false
+    placed.Visit(at, fn(value bool) void capture(&found) { found = value })
+    found
 }
 
-fn relocate(oldHashes texts.List, oldKeys texts.List, shift u64, size u64) hashArrays {
-    var hashes = texts.NewList()
-    var keys = texts.NewList()
-    var placed = texts.NewList()
+/// g_hash_table_resize: every bucket of the old arrays, in order, is moved to its place in the new
+/// size, a displaced entry moving on in turn.
+fn relocate(old hashBuckets, oldSize u64, shift u64, size u64) hashBuckets {
+    var moved = freeBuckets(size)
+    var placed = collections.NewVec<bool>()
     var index u64 = 0
-    const oldSize = u64.From(oldHashes.Len()) else { 0 }
     while index < size {
-        if index < oldSize {
-            const at = i32.From(index) else { 0 }
-            hashes.Append(oldHashes.At(at))
-            keys.Append(oldKeys.At(at))
-        } else {
-            hashes.Append("0")
-            keys.Append("")
-        }
-        placed.Append("0")
+        if index < oldSize { moved.put(index, old.hash(index), old.name(index)) }
+        placed.Push(false)
         index += 1
     }
     const mask = size - 1
     const modulus = primeModulus(shift)
-    const limit = if oldSize > size { oldSize } else { size }
     index = 0
-    while index < limit && index < size {
-        const at = i32.From(index) else { 0 }
+    while index < size {
+        const start = index
         index += 1
-        if placed.At(at) == "1" continue
-        var hash = listNumber(hashes, index - 1)
-        if hash < 2 {
-            hashes.Set(at, "0")
-            keys.Set(at, "")
-            continue
-        }
-        var key = keys.At(at)
-        hashes.Set(at, "0")
-        keys.Set(at, "")
+        if isPlaced(placed, start) continue
+        var hash = moved.hash(start)
+        if hash == 0 continue
+        var name = moved.name(start)
+        moved.put(start, 0, 0)
         while true {
             var slot = (hash * 11 & 4294967295) % modulus
             var step u64 = 0
-            while listNumber(placed, slot) == 1 {
+            while isPlaced(placed, slot) {
                 step += 1
                 slot = (slot + step) & mask
             }
             const target = i32.From(slot) else { 0 }
-            placed.Set(target, "1")
-            const displacedHash = texts.ParseUnsigned(hashes.At(target), 10, 64) else { 0 }
-            const displacedKey = keys.At(target)
-            hashes.Set(target, texts.FormatUnsigned(hash, 10))
-            keys.Set(target, text.Copy(key))
-            if displacedHash < 2 break
+            placed.Put(target, true)
+            const displacedHash = moved.hash(slot)
+            const displacedName = moved.name(slot)
+            moved.put(slot, hash, name)
+            if displacedHash == 0 break
             hash = displacedHash
-            key = displacedKey
+            name = displacedName
         }
     }
-    hashArrays { hashes = hashes keys = keys }
-}
-
-fn listNumber(values texts.List, index u64) u64 {
-    const at = i32.From(index) else { return 0 }
-    const found = texts.ParseUnsigned(values.At(at), 10, 64) else { return 0 }
-    found
+    moved
 }

@@ -98,6 +98,15 @@ fn addDconfLocks(&locks texts.List, path String) void {
     }
 }
 
+/// What a path held before the writes the service may not have stored yet, then each of them, and when the last one left.
+struct dconfWrites {
+    Values texts.List
+    At i64
+}
+
+/// How many microseconds a write may take to reach the database.
+fn dconfPatience() i64 { 5000000 }
+
 /// The store of the settings on a system that keeps them in dconf. Its databases hold the settings of every program of
 /// the user, so values are looked up by path and never read all together.
 struct dconfStore {
@@ -113,6 +122,10 @@ struct dconfStore {
     values texts.List
     /// The type of the value of every path written so far.
     types collections.Map<String>
+    /// The writes on their way to the service, by path.
+    travelling collections.Map<dconfWrites>
+    /// The connection the writes leave from.
+    link Option<own dbus.Connection>
 
     fn file(self) String { joinPath(dconfDirectory(), self.user) }
 
@@ -138,22 +151,58 @@ struct dconfStore {
 
     fn defaultText(self, path String) Option<String> { firstDatabaseText(self.bases, path) }
 
+    /// What path holds now, or empty.
+    fn shownText(self, path String) String {
+        const found = self.userText(path) else { return "" }
+        found
+    }
+
     /// Opens the database again after a change on disk; which of the followed paths changed in value.
     fn reload(&self, followed texts.List) texts.List {
-        var fresh = collections.NewVec<dconfDatabase>()
-        openDatabase(&fresh, self.file())
-        var changed = texts.NewList()
+        var before = texts.NewList()
         var index = 0
         while index < followed.Len() {
-            const path = followed.At(index)
-            const before = self.userText(path)
-            const after = firstDatabaseText(fresh, path)
-            if !sameText(before, after) { changed.Append(text.Copy(path)) }
+            before.Append(self.shownText(followed.At(index)))
             index += 1
         }
+        var fresh = collections.NewVec<dconfDatabase>()
+        openDatabase(&fresh, self.file())
         self.stored = fresh
-        self.held = collections.NewMap<String>()
+        self.settle()
+        var changed = texts.NewList()
+        index = 0
+        while index < followed.Len() {
+            const path = followed.At(index)
+            if self.shownText(path) != before.At(index) { changed.Append(text.Copy(path)) }
+            index += 1
+        }
         changed
+    }
+
+    /// Forgets the writes the database holds by now, and those another program wrote over. While a path still holds what
+    /// it held before one of its writes, the last write is on its way and stays what the path holds.
+    fn settle(&self) void {
+        const now = GetMonotonicTime()
+        var paths = texts.NewList()
+        self.travelling.Each(fn(path String, _writes dconfWrites) void capture(&paths) { paths.Append(text.Copy(path)) })
+        var index = 0
+        while index < paths.Len() {
+            const path = paths.At(index)
+            index += 1
+            var holds = ""
+            match firstDatabaseText(self.stored, path) {
+                Some(found): { holds = found }
+                None: {}
+            }
+            var waiting = false
+            discard self.travelling.Edit(path, fn(&writes dconfWrites) void capture(holds, now, &waiting) {
+                const at = writes.Values.Find(holds)
+                waiting = at >= 0 && at < writes.Values.Len() - 1 && now - writes.At < dconfPatience()
+            })
+            if waiting continue
+            discard self.travelling.Remove(path)
+            discard self.held.Remove(path)
+        }
     }
 
     fn locks(self) texts.List {
@@ -167,6 +216,18 @@ struct dconfStore {
     }
 
     fn note(&self, path String, printed String) void {
+        const before = self.shownText(path)
+        const now = GetMonotonicTime()
+        const known = self.travelling.Edit(path, fn(&writes dconfWrites) void capture(printed, now) {
+            writes.Values.Append(text.Copy(printed))
+            writes.At = now
+        })
+        if !known {
+            var values = texts.NewList()
+            values.Append($before)
+            values.Append(text.Copy(printed))
+            self.travelling.Set(path, dconfWrites { Values = values At = now })
+        }
         discard self.held.Set(path, text.Copy(printed))
         const at = self.paths.Find(path)
         if at >= 0 {
@@ -199,17 +260,57 @@ struct dconfStore {
         entries.Array("{smv}")
     }
 
-    /// Hands the writes to the dconf service and waits until it stored them.
+    /// Hands the writes to the dconf service without waiting for it to store them.
     fn flush(&self) bool {
         if self.paths.Len() == 0 return true
         const blob = self.changes().Bytes()
         const carried = gvariant.FromBytes("ay", blob) else { return false }
         var arguments = gvariant.NewTuple()
         arguments.Add(carried)
-        const call = dbus.NewMethodCall("ca.desrt.dconf", "/ca/desrt/dconf/Writer/" + self.user, "ca.desrt.dconf.Writer", "Change")
-        const connection = connectSessionBus() else { return false }
-        const outcome = callMessageSync($connection, messageWithArguments($call, arguments.Tuple()))
-        outcome.replied && !outcome.failed
+        const change = arguments.Tuple()
+        const linked = self.link.IsSome()
+        self.send(change) || (linked && self.send(change))
+    }
+
+    fn writerCall(self, method String) own dbus.Message {
+        dbus.NewMethodCall("ca.desrt.dconf", "/ca/desrt/dconf/Writer/" + self.user, "ca.desrt.dconf.Writer", method)
+    }
+
+    fn send(&self, change gvariant.Variant) bool {
+        const kept = replace self.link with .None
+        const ready = if kept.IsSome() { kept } else { connectSessionBus() }
+        const connection = ready else { return false }
+        var call = self.writerCall("Change")
+        call.NoReply = true
+        const outcome = sendMessageSync($connection, messageWithArguments($call, change))
+        const sendResult { connection as back sent } = outcome
+        if sent { self.link = back }
+        sent
+    }
+
+    /// Waits until the service stored the writes that left lately: it answers the calls of a program in order.
+    fn wait(&self) void {
+        var travelling = false
+        const now = GetMonotonicTime()
+        self.travelling.Each(fn(_path String, writes dconfWrites) void capture(now, &travelling) {
+            if now - writes.At < dconfPatience() { travelling = true }
+        })
+        if !travelling return
+        const kept = replace self.link with .None
+        const connection = kept else { return }
+        const outcome = callMessageSync($connection, self.writerCall("Init"))
+        const callResult { connection as back replied failed errorName } = outcome
+        discard replied
+        discard failed
+        discard errorName
+        self.link = back
+        var paths = texts.NewList()
+        self.travelling.Each(fn(path String, _writes dconfWrites) void capture(&paths) { paths.Append(text.Copy(path)) })
+        var index = 0
+        while index < paths.Len() {
+            discard self.travelling.Edit(paths.At(index), fn(&writes dconfWrites) void capture(now) { writes.At = now - dconfPatience() })
+            index += 1
+        }
     }
 }
 
@@ -224,6 +325,8 @@ fn newDconfStore() dconfStore {
         paths = texts.NewList()
         values = texts.NewList()
         types = collections.NewMap<String>()
+        travelling = collections.NewMap<dconfWrites>()
+        link = .None
     }
 }
 

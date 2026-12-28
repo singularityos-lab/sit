@@ -38,6 +38,8 @@ struct settingsHub {
     schemas collections.Map<SettingsSchema>
     /// Ids looked up and not installed.
     missing texts.List
+    /// What followedPaths found, until a handler comes or goes.
+    followed Option<texts.List>
 }
 
 @threadlocal
@@ -53,6 +55,7 @@ var hub settingsHub = settingsHub {
     keyAnswers = collections.NewMap<String>()
     schemas = collections.NewMap<SettingsSchema>()
     missing = texts.NewList()
+    followed = .None
 }
 
 fn idText(id u64) String {
@@ -552,6 +555,7 @@ struct Settings {
             const call = moved else { panic("changed handler was already stored") }
             const id = state.nextId
             state.nextId += 1
+            state.followed = .None
             state.handlers.Set(idText(id), changedHandler { owner = owner detail = text.Copy(detail) call = call })
             id
         })
@@ -562,6 +566,7 @@ struct Settings {
     fn Close(self) void {
         const owner = self.handle
         hub.Edit(fn(&state settingsHub) void capture(owner) {
+            state.followed = .None
             discard state.records.Remove(idText(owner))
             var owned = texts.NewList()
             state.handlers.Each(fn(id String, handler changedHandler) void capture(owner, &owned) {
@@ -585,6 +590,7 @@ struct Settings {
     fn Disconnect(self, id u64) void {
         hub.Edit(fn(&state settingsHub) void capture(id) {
             const key = idText(id)
+            state.followed = .None
             if state.running.Contains(key) {
                 state.dropped.Append($key)
                 return
@@ -823,8 +829,14 @@ fn SettingsDispatch() void {
         }
         if !look return texts.NewList()
         if state.backend.dconf.active {
-            const followed = followedPaths(state)
-            return state.backend.dconf.reload(followed)
+            const kept = replace state.followed with .None
+            const followed = match kept {
+                Some(known): known
+                None: followedPaths(state)
+            }
+            const altered = state.backend.dconf.reload(followed)
+            if state.running.Len() == 0 { state.followed = .Some(followed) }
+            return altered
         }
         state.backend.reload()
     })

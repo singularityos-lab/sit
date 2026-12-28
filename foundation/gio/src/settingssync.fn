@@ -6,6 +6,12 @@ fn SettingsSync() void {
         const lock = lockSettings(state.backend)
         state.backend.refresh()
         discard state.backend.flush()
+        state.backend.dconf.wait()
         unlockSettings(lock)
     })
+}
+
+/// Waits for the writes that are still on their way to another program, before the end of this one.
+fn SettingsFinish() void {
+    hub.Edit(fn(&state settingsHub) void { state.backend.dconf.wait() })
 }

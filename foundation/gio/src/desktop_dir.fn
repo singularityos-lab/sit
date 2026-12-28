@@ -144,8 +144,89 @@ fn textIndex(list collections.Vec<String>, wanted String) i32 {
 
 fn appFileIndex(dir desktopDir, filename String) i32 { textIndex(dir.appFiles, filename) }
 
+/// The applications of a directory as they were listed, for as long as it and its folders stay the same.
+struct listedApps {
+    names collections.Vec<String>
+    files collections.Vec<String>
+    folders collections.Vec<listedFolder>
+}
+
+struct listedFolder {
+    path String
+    stamp [7]u64
+}
+
+@threadlocal
+var appsListed collections.Map<listedApps> = collections.NewMap<listedApps>()
+
+/// What changes when an entry of a folder appears, leaves or is renamed; zeros for a folder that is not there.
+fn folderStamp(path String) [7]u64 {
+    const status = Stat(path) else { return [0, 0, 0, 0, 0, 0, 0] }
+    const changed = u64.From(status.Ctime) else { 0 }
+    const written = u64.From(status.Mtime) else { 0 }
+    [status.Dev, status.Ino, status.Size, written, u64.From(status.MtimeNsec), changed, u64.From(status.CtimeNsec)]
+}
+
+/// Puts the applications below dirname in dir, reading the folders only when one of them changed.
+fn listApps(&dir desktopDir, dirname String) void {
+    var names Option<collections.Vec<String>> = .None
+    var files = collections.NewVec<String>()
+    appsListed.With(fn(table collections.Map<listedApps>) void capture(dirname, &names, &files) {
+        discard table.Visit(dirname, fn(listed listedApps) void capture(&names, &files) {
+                if !foldersUnchanged(listed.folders) return
+                names = .Some(copyTextVec(listed.names))
+                files = copyTextVec(listed.files)
+            })
+    })
+    match names {
+        Some(kept): {
+            dir.appNames = kept
+            dir.appFiles = files
+            return
+        }
+        None: {}
+    }
+    var folders = collections.NewVec<listedFolder>()
+    scanAppsFromDir(&dir, &folders, dirname, "")
+    if recentlyChanged(folders) return
+    appsListed.Edit(fn(&table collections.Map<listedApps>) void capture(dirname, &dir, folders) {
+        table.Set(text.Copy(dirname), listedApps { names = copyTextVec(dir.appNames) files = copyTextVec(dir.appFiles) folders = copyFolders(folders) })
+    })
+}
+
+fn copyFolders(folders collections.Vec<listedFolder>) collections.Vec<listedFolder> {
+    var copies = collections.NewVec<listedFolder>()
+    folders.Each(fn(index i32, folder listedFolder) void capture(&copies) {
+        discard index
+        copies.Push(listedFolder { path = text.Copy(folder.path) stamp = folder.stamp })
+    })
+    copies
+}
+
+fn foldersUnchanged(folders collections.Vec<listedFolder>) bool {
+    var same = true
+    var index = 0
+    while same && index < folders.Len() {
+        folders.Visit(index, fn(folder listedFolder) void capture(&same) { same = sameStamp(folder.stamp, folderStamp(folder.path)) })
+        index += 1
+    }
+    same
+}
+
+/// Whether a folder changed so recently that a second change could leave it with the same time.
+fn recentlyChanged(folders collections.Vec<listedFolder>) bool {
+    const now = u64.From(GetRealTime() / 1000000) else { return true }
+    var recent = false
+    folders.Each(fn(index i32, folder listedFolder) void capture(now, &recent) {
+        discard index
+        if folder.stamp[3] + 2 > now || folder.stamp[5] + 2 > now { recent = true }
+    })
+    recent
+}
+
 /// get_apps_from_dir: collects desktop file ids and paths, subdirectories becoming dash prefixes.
-fn scanAppsFromDir(&dir desktopDir, dirname String, prefix String) void {
+fn scanAppsFromDir(&dir desktopDir, &folders collections.Vec<listedFolder>, dirname String, prefix String) void {
+    folders.Push(listedFolder { path = text.Copy(dirname) stamp = folderStamp(dirname) })
     const opened = fs.OpenDir(dirname) else { return }
     var reader = opened
     while true {
@@ -161,7 +242,7 @@ fn scanAppsFromDir(&dir desktopDir, dirname String, prefix String) void {
             continue
         }
         if pathIsDirectory(filename) {
-            scanAppsFromDir(&dir, filename, prefix + entry + "-")
+            scanAppsFromDir(&dir, &folders, filename, prefix + entry + "-")
         }
     }
     discard reader.Close()
@@ -304,7 +385,7 @@ fn desktopDirsWith(associations bool) collections.Vec<desktopDir> {
         var dir = emptyDesktopDir()
         dir.path = text.Copy(path)
         dir.isConfig = false
-        scanAppsFromDir(&dir, path, "")
+        listApps(&dir, path)
         if associations { readMimeappsLists(&dir) }
         dirs.Push($dir)
     }
@@ -400,26 +481,29 @@ fn getListOfMimetypes(contentType String, includeFallback bool) collections.Vec<
     array
 }
 
-fn dirApp(dir desktopDir, id String) Option<AppInfo> {
-    if dir.isConfig return .None
-    const at = appIdIndex(dir, id)
-    if at < 0 return .None
-    const filename = vecTextAt(dir.appFiles, at)
+/// The application one directory holds under id, without copying the directory.
+fn dirApp(dirs collections.Vec<desktopDir>, dirIndex i32, id String) Option<AppInfo> {
+    var filename = ""
+    dirs.Visit(dirIndex, fn(dir desktopDir) void capture(&filename, id) {
+        if dir.isConfig return
+        const at = appIdIndex(dir, id)
+        if at >= 0 { filename = vecTextAt(dir.appFiles, at) }
+    })
+    if filename == "" return .None
     return desktopInfoLoadFile(filename, .Some(text.Copy(id)))
 }
 
 /// g_desktop_app_info_new.
 fn NewDesktopAppInfo(id String) Option<AppInfo> {
-    const dirs = desktopDirsSnapshot()
+    const dirs = desktopDirsWith(false)
     return newAppInfoInDirs(dirs, id)
 }
 
 fn newAppInfoInDirs(dirs collections.Vec<desktopDir>, id String) Option<AppInfo> {
     var index = 0
     while index < dirs.Len() {
-        const dir = desktopDirAt(dirs, index)
+        const loaded = dirApp(dirs, index, id)
         index += 1
-        const loaded = dirApp(dir, id)
         match loaded {
             Some(app): {
                 if app.hidden return .None
@@ -432,7 +516,7 @@ fn newAppInfoInDirs(dirs collections.Vec<desktopDir>, id String) Option<AppInfo>
 }
 
 fn desktopIdForFilename(filename String) String {
-    const dirs = desktopDirsSnapshot()
+    const dirs = desktopDirsWith(false)
     var index = 0
     while index < dirs.Len() {
         const dir = desktopDirAt(dirs, index)
@@ -534,9 +618,8 @@ fn defaultForTypeInDirs(dirs collections.Vec<desktopDir>, contentType String, mu
             resultIndex += 1
             var lookup = 0
             while lookup < dirs.Len() {
-                const dir = desktopDirAt(dirs, lookup)
+                const found = dirApp(dirs, lookup, desktopId)
                 lookup += 1
-                const found = dirApp(dir, desktopId)
                 match found {
                     Some(info): {
                         if !mustSupportUris || info.SupportsUris() {

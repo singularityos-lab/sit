@@ -258,7 +258,6 @@ fn desktopInfoFromKeyfile($kf keyfile.KeyFile, filename Option<String>, knownId 
     const pathRaw = keyText(kf, "Desktop Entry", "Path")
     const tryExec = keyText(kf, "Desktop Entry", "TryExec")
     const execLine = keyText(kf, "Desktop Entry", "Exec")
-    if !desktopProgramsFound(tryExec, execLine, pathRaw) return .None
     const name = keyLocaleText(kf, "Desktop Entry", "Name")
     const genericName = keyLocaleText(kf, "Desktop Entry", "GenericName")
     const fullname = keyLocaleText(kf, "Desktop Entry", "X-GNOME-FullName")
@@ -392,10 +391,7 @@ fn desktopInfoLoadFile(filename String, knownId Option<String>) Option<AppInfo> 
             })
     })
     match kept {
-        Some(info): {
-            if !desktopProgramsFound(info.tryExec, info.exec, info.path) return .None
-            return .Some(info)
-        }
+        Some(info): { return runnableInfo($info) }
         None: {}
     }
     const loaded = keyfile.Open(filename, keyfile.NoFlags()) else { return .None }
@@ -403,6 +399,12 @@ fn desktopInfoLoadFile(filename String, knownId Option<String>) Option<AppInfo> 
     desktopFilesRead.Edit(fn(&table collections.Map<desktopFileRead>) void capture(key, stamp, info) {
         table.Set(text.Copy(key), desktopFileRead { stamp = stamp info = CloneAppInfo(info) })
     })
+    runnableInfo($info)
+}
+
+/// The application, unless a program it needs is not installed now.
+fn runnableInfo($info AppInfo) Option<AppInfo> {
+    if !desktopProgramsFound(info.tryExec, info.exec, info.path) return .None
     .Some(info)
 }
 
