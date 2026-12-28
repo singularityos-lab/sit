@@ -6,8 +6,7 @@ import std.text
 
 /// A deep copy, as g_variant_ref hands out the same immutable value.
 fn variantCopy(value gvariant.Variant) gvariant.Variant {
-    const copied = gvariant.FromBytes(value.Type(), value.Bytes()) else { return gvariant.Unit() }
-    copied
+    value.Copy()
 }
 
 fn variantOptionCopy(value Option<gvariant.Variant>) Option<gvariant.Variant> {
