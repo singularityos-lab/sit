@@ -140,8 +140,8 @@ fn nearScale(drawn f64, wanted f64) bool {
     wanted > drawn * 0.7 && wanted < drawn * 1.4
 }
 
-/// Queues one more frame for the widgets drawn from nodes of another scale, so that they are drawn for the scale the
-/// transform stops at.
+/// Queues one more frame for the surfaces with widgets drawn from nodes of another scale. The kept nodes stay: they
+/// are used again while the scale still changes, and refused by the first frame that finds it where it was.
 fn settleDrawings(&state UiState) void {
     if state.unsettled.len() == 0 return
     var slots = replace state.unsettled with newArena<u32>()
@@ -151,7 +151,6 @@ fn settleDrawings(&state UiState) void {
         index += 1
         var at = widgetLink(&state, slot, 0)
         while at != noWidget() {
-            if drawStageOf(&state, at) == drawnKept() { forgetDrawing(&state, at) }
             if kindIsNative(widgetKindOf(&state, at)) {
                 queueNativeDraw(&state, at)
                 break

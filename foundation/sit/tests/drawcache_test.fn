@@ -119,7 +119,9 @@ test "text under a moving scale is drawn from its last nodes until the scale sto
     expect(drawScaled(box, 1.0, noCopy) == 0)
     expect(drawScaled(box, 0.95, noCopy) > 0)
     expect(drawScaled(box, 0.92, noCopy) > 0)
+    expect(stageOf(box) == drawnKept())
     expect(drawScaled(box, 0.9, noCopy) > 0)
+    expect(stageOf(box) == drawnKept())
     var frames = 0
     while frames < 4 && drawScaled(box, 0.9, noCopy) > 0 { frames += 1 }
     expect(frames < 4)
