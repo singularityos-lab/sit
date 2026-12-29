@@ -1,0 +1,14 @@
+package sit
+
+test "a handler of is-active reads the state it was told about" {
+    const window = NewWindow()
+    const log = NewLabel("")
+    const watch = window.OnNotify("is-active", fn() void capture(window, log) {
+        log.SetLabel(log.GetLabel() + if window.IsActive() { "active " } else { "left " })
+    })
+    expect(!window.IsActive())
+    setWindowActive(window.Id(), true)
+    setWindowActive(window.Id(), false)
+    watch.Cancel()
+    expect(log.GetLabel() == "active left ")
+}

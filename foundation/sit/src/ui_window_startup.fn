@@ -68,6 +68,21 @@ fn windowTakeApplicationStartupId(id WidgetId) void {
     }
 }
 
+/// gdk_toplevel_focus: brings a window that is already open to the front. The compositor asks for a
+/// token, which only the application that holds the keyboard can get.
+fn windowBringToFront(id WidgetId) void {
+    const surface = launchSurfaceOfWindow(id)
+    if surface == 0 return
+    const wanted = ui.Edit(fn(&state UiState) bool capture(id, surface) {
+        const slot = liveSlot(&state, id) else { return false }
+        if state.launch.focused == 0 || state.launch.focused == surface return false
+        if state.objects.application.startupId != "" return false
+        readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.mapped && !node.isActive && !node.layerWindow })
+    })
+    if !wanted return
+    sendStartupActivation(wlSurface { raw = surface }, launchStartupNotifyId())
+}
+
 /// gtk_window_set_startup_id on Wayland.
 fn windowSetStartupId(id WidgetId, startupId Option<String>) void {
     const mapped = ui.Edit(fn(&state UiState) bool capture(id, startupId) {

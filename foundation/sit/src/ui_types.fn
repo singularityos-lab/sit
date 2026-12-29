@@ -1124,8 +1124,9 @@ contract IsWindow extends Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.fullscreen })
     }
 
+    /// gtk_window_is_active: whether the window has the keyboard, as the handlers of is-active see it.
     fn IsActive(self) bool {
-        windowStateHas(self.Id(), toplevelStateFocused())
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.isActive })
     }
 
     fn IsSuspended(self) bool {
@@ -1265,6 +1266,7 @@ contract IsWindow extends Widget {
     fn Present(self) void {
         WidgetRef { id = self.Id() thread = currentUiThread() }.SetVisible(true)
         windowRealizeDefaultTitlebar(self.Id())
+        windowBringToFront(self.Id())
         requestWindowSurface(self.Id())
     }
 
