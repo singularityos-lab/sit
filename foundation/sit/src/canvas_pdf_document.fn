@@ -459,7 +459,7 @@ fn pdfWriteOutlines(&writer pdfWriter, &vector vectorSurface) u64 {
 }
 
 fn pdfInformation(&vector vectorSurface) String {
-    var out = "<< /Producer (Singularity Toolkit)"
+    var out = "<< /Producer (Sinty Toolkit)"
     var index u64 = 0
     while index < vector.metadata.len() {
         const entry = visitArena<[2]String, [2]String>(&vector.metadata, index, fn(item [2]String) [2]String { [text.Copy(item[0]), text.Copy(item[1])] })
