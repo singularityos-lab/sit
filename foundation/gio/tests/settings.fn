@@ -74,7 +74,7 @@ test "defaults, ranges, enums and the keyfile match GLib" {
     fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
 }
 
-test "delay, children, relocatable schemas and key order match GLib" {
+test "delay, children, relocatable schemas and key order" {
     const dir = prepare()
     const s = NewSettings("org.sit.test")
     const t = NewSettings("org.sit.test")
@@ -84,6 +84,8 @@ test "delay, children, relocatable schemas and key order match GLib" {
     expect(printed(t, "flag") == "true")
     s.Apply()
     expect(printed(t, "flag") == "false")
+    discard s.SetBoolean("flag", true)
+    expect(!s.GetHasUnapplied() && printed(t, "flag") == "true")
     expect(s.GetChild("sub").GetPath() == "/org/sit/test/sub/")
     const r = NewSettingsWithPath("org.sit.test.reloc", "/org/sit/reloc/one/")
     expect(printed(r, "basekey") == "'base'")

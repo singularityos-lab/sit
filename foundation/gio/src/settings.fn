@@ -278,7 +278,7 @@ struct Settings {
         })
     }
 
-    /// g_settings_apply: every held back write reaches the backend at once.
+    /// g_settings_apply: every held back write reaches the backend at once, and later writes are no longer held back.
     fn Apply(self) void {
         const handle = self.handle
         const paths = hub.Edit(fn(&state settingsHub) texts.List capture(handle) {
@@ -291,6 +291,7 @@ struct Settings {
                     base = text.Copy(record.path)
                     record.pendingKeys = texts.NewList()
                     record.pendingValues = texts.NewList()
+                    record.delayed = false
                 })
             var written = texts.NewList()
             const ordered = keys.Sorted()
