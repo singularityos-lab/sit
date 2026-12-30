@@ -555,6 +555,35 @@ fn textRichIndexX(&run textRun, index u64) i64 {
     edge
 }
 
+/// How many stretches of the line a selection can cover: one, or one for each part of a line that mixes directions.
+fn textSelectionParts(&run textRun) u64 { if run.rich { run.layout.fragments.len() } else { 1 } }
+
+/// The left and right edge of the bytes [start, end) in one part of the line; both are the same where it has none.
+fn textSelectionSpan(&run textRun, part u64, start u64, end u64) [2]i64 {
+    if !run.rich return [textRunIndexX(&run, start), textRunIndexX(&run, end)]
+    const piece = layoutRunAt(&run.layout.fragments, part)
+    const first = if start > u64.From(piece.start) { start } else { u64.From(piece.start) }
+    const last = if end < u64.From(piece.end) { end } else { u64.From(piece.end) }
+    if first >= last { return [piece.x, piece.x] }
+    const one = textFragmentX(&run, piece, first)
+    const other = textFragmentX(&run, piece, last)
+    if one < other { [one, other] } else { [other, one] }
+}
+
+/// Where a byte of a part sits on the line, in the direction of that part.
+fn textFragmentX(&run textRun, part layoutRun, index u64) i64 {
+    const start = u64.From(part.start)
+    var shift i64 = 0
+    if index >= u64.From(part.end) { shift = part.width }
+    if index > start && index < u64.From(part.end) {
+        const font = layoutFontAt(&run.layout.fonts, part.font)
+        const piece = layoutFragmentText(run.display, part, font)
+        const total = utf8Length(piece)
+        if total > 0 { shift = part.width * i64.From(utf8OffsetOfByte(piece, index - start)) / i64.From(total) }
+    }
+    if part.rtl { part.x + part.width - shift } else { part.x + shift }
+}
+
 fn textRichXToIndex(&run textRun, x i64) [2]u64 {
     if run.layout.fragments.len() == 0 return [0, 0]
     if x < 0 {
@@ -1256,19 +1285,24 @@ fn textSnapshot(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene
         if value.selectionBound != value.currentPos && value.hasSelectionNode {
             const startIndex = utf8ByteIndex(run.display, smallerInt(value.selectionBound, value.currentPos))
             const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
-            const left = roundPixels(textRunIndexX(&run, startIndex))
-            const right = roundPixels(textRunIndexX(&run, endIndex))
             const yOff = roundPixels(run.ascent)
             const top = position[1] + yOff
             const rectHeight = roundPixels(run.ascent + run.descent)
-            const rectX = originX + realOf(position[0] + left)
             const rectY = originY + realOf(top - yOff)
-            const selectionClip = textClipRect(inner, rectX, rectY, realOf(right - left), realOf(rectHeight))
             var selectionStyle = textNodeStyle(&state, slot, value.selectionNode)
             var boxes = cssNodeBoxes(&selectionStyle, originX, originY, realOf(geometry[2]), realOf(geometry[3]))
-            AppendCssBackground(&state, &nodes, &scene, &selectionStyle, &boxes, selectionClip)
             const selectionColor = selectionStyle.color
-            textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip, true, pixelRaster(scene))
+            var part u64 = 0
+            while part < textSelectionParts(&run) {
+                const span = textSelectionSpan(&run, part, startIndex, endIndex)
+                part += 1
+                const left = roundPixels(span[0])
+                const right = roundPixels(span[1])
+                if left == right { continue }
+                const selectionClip = textClipRect(inner, originX + realOf(position[0] + left), rectY, realOf(right - left), realOf(rectHeight))
+                AppendCssBackground(&state, &nodes, &scene, &selectionStyle, &boxes, selectionClip)
+                textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip, true, pixelRaster(scene))
+            }
         }
     }
     if mode != 2 && focusHasFocus(&state, slot) && value.selectionBound == value.currentPos {

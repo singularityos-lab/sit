@@ -31,3 +31,27 @@ test "the caret of an entry follows right to left letters" {
     const inside = textRunXToIndex(&run, middle + 64)
     expect(inside[0] == 0 && inside[1] == 1)
 }
+
+/// The width of all the parts that a selection of the bytes [start, end) covers.
+fn selectedWidth(&run textRun, start u64, end u64) i64 {
+    var covered i64 = 0
+    var part u64 = 0
+    while part < textSelectionParts(&run) {
+        const span = textSelectionSpan(&run, part, start, end)
+        part += 1
+        covered += span[1] - span[0]
+    }
+    covered
+}
+
+test "a selection of right to left letters covers them" {
+    var arabic = entryRun("مرح")
+    expect(selectedWidth(&arabic, 0, 6) == arabic.width)
+    const one = selectedWidth(&arabic, 0, 2)
+    expect(one > 0 && one < arabic.width)
+    var mixed = entryRun("abc مرح def")
+    expect(selectedWidth(&mixed, 0, 14) == mixed.width)
+    expect(selectedWidth(&mixed, 4, 10) < mixed.width)
+    var plain = entryRun("abc")
+    expect(selectedWidth(&plain, 0, 3) == plain.width)
+}
