@@ -21,6 +21,22 @@ fn emptyKeyEvent() KeyEvent {
     }
 }
 
+/// The keyval handlers see. With Control, Alt or Super held a key whose layout has no Latin letter
+/// gives the one it has in another layout of the keymap, so Ctrl+C stays Ctrl+C in Arabic or Russian.
+fn commandKeyval(state u32, keymap u64, keycode u32, translated TranslatedKey) u32 {
+    const keyval = translated.Keyval
+    const held = ModifierTypeControlMask() | ModifierTypeAltMask() | ModifierTypeSuperMask()
+    if (state & held) == 0 || !keyvalBeyondLatin(keyval) return keyval
+    const latin = xkbAsciiInOtherLayout(keymap, keycode, translated.Layout, translated.Level)
+    if latin == 0 return keyval
+    latin
+}
+
+fn keyvalBeyondLatin(keyval u32) bool {
+    if keyval < 0x400 return false
+    keyval < 0xfd00 || keyval >= 0x1000370
+}
+
 /// gdk_key_event_new: a key press or release on window as the seat translated it.
 fn keyInputEvent(window u32, time u32, key KeyEvent) InputEvent {
     var kind EventType = .KeyRelease
@@ -28,7 +44,7 @@ fn keyInputEvent(window u32, time u32, key KeyEvent) InputEvent {
         kind = .KeyPress
     }
     var event = newInputEvent(kind, window, .Keyboard, time, key.State)
-    event.keyval = key.Translated.Keyval
+    event.keyval = commandKeyval(key.State, key.Keymap, key.Keycode, key.Translated)
     event.keycode = key.Keycode
     event.layout = key.Translated.Layout
     event.level = key.Translated.Level

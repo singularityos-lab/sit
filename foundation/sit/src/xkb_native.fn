@@ -360,3 +360,24 @@ fn xkbEntriesForKeyval(keymap u64, keyval u32) own arena<KeymapKey> {
     }
     found
 }
+
+/// The ASCII keysym a key gives at level in the first layout other than the given one, or 0.
+fn xkbAsciiInOtherLayout(keymap u64, keycode u32, layout u32, level u32) u32 {
+    if keymap == 0 return 0
+    // SAFETY: keymap is the live keymap of the seat; syms points into keymap-owned memory read
+    // within the call that returned it.
+    unsafe {
+        const map = xkbPointer(keymap)
+        const layouts = xkbKeymapNumLayoutsForKeyNative(map, keycode)
+        var other u32 = 0
+        while other < layouts {
+            if other != layout {
+                var syms = null<*const u32>()
+                const count = xkbKeymapKeyGetSymsByLevelNative(map, keycode, other, level, addressOf(syms))
+                if count == 1 && *syms > 0x20 && *syms < 0x7f return *syms
+            }
+            other += 1
+        }
+    }
+    0
+}

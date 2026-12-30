@@ -1,0 +1,36 @@
+package sit
+
+import texts
+
+fn twoLayouts() String {
+    "xkb_keymap {\nxkb_keycodes \"t\" { minimum = 8; maximum = 255; <AC03> = 54; };\nxkb_types \"t\" { virtual_modifiers NumLock; type \"ONE_LEVEL\" { modifiers = none; level_name[Level1] = \"Any\"; }; type \"ALPHABETIC\" { modifiers = Shift+Lock; map[Shift] = Level2; map[Lock] = Level2; level_name[Level1] = \"Base\"; level_name[Level2] = \"Caps\"; }; };\nxkb_compatibility \"t\" { };\nxkb_symbols \"t\" { key <AC03> { symbols[Group1] = [ Cyrillic_es, Cyrillic_ES ], symbols[Group2] = [ c, C ] }; };\n};\n"
+}
+
+fn loadLayouts(&keyboard xkbKeyboard, layouts String) bool {
+    const size = u32.From(len(layouts)) else { return false }
+    const held = texts.NewCText(layouts)
+    var fd i32 = -1
+    // SAFETY: held owns a terminated copy of the text for the call and the write covers its terminator.
+    unsafe {
+        fd = cursorMemoryNative(cString("keymap"), 0)
+        discard fdWriteNative(fd, pointerFromAddress<*u8>(pointerAddress(held.Pointer())), len(layouts) + 1)
+    }
+    loadXkbKeymap(&keyboard, xkbKeymapFormatTextV1(), fd, size + 1)
+}
+
+test "Control on a Cyrillic key gives handlers the Latin letter" {
+    var keyboard = newXkbKeyboard()
+    expect(loadLayouts(&keyboard, twoLayouts()))
+    const typed = translateXkbKey(&keyboard, 54)
+    expect(typed.Keyval == 1747)
+    expect(commandKeyval(0, keyboard.keymap, 54, typed) == 1747)
+    expect(commandKeyval(ModifierTypeShiftMask(), keyboard.keymap, 54, typed) == 1747)
+    expect(commandKeyval(ModifierTypeControlMask(), keyboard.keymap, 54, typed) == 99)
+    expect(commandKeyval(ModifierTypeControlMask(), keyboard.keymap, 200, typed) == 1747)
+    releaseXkbKeyboard(&keyboard)
+}
+
+test "a Latin or function key stays the same with Control" {
+    expect(!keyvalBeyondLatin(99) && !keyvalBeyondLatin(0xff0d) && !keyvalBeyondLatin(0xfe20))
+    expect(keyvalBeyondLatin(1747) && keyvalBeyondLatin(0x5c7) && keyvalBeyondLatin(0x1000995))
+}

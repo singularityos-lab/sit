@@ -146,7 +146,8 @@ fn triggerMatchIn(&state UiState, index u32, &event KeyEvent, enableMnemonics bo
         } else {
             keyval = keyvalToLower(keyval)
         }
-        if keyval != record.keyval return keyMatchNone()
+        const latin = commandKeyval(event.State, event.Keymap, event.Keycode, event.Translated)
+        if keyval != record.keyval && keyvalToLower(latin) != record.keyval return keyMatchNone()
         return keyMatchExact()
     }
     if record.kind == triggerKindAlternative() {
