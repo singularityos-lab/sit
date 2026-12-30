@@ -1562,6 +1562,7 @@ fn keyForward(controller u32, widget u32) bool {
 }
 
 /// capture_widget_key_handled: typing in the capture widget goes into the search entry.
+/// The focus follows the text, so a space after the first word does not press the control that had it.
 fn searchCaptureKey(id WidgetId, controller u32, keyval u32, modifiers u32) bool {
     if searchEntryIsKeynav(keyval, modifiers) || keyval == keyvalSpace() || keyval == 65383 || keyval == keyvalReturn() || keyval == keyvalKpEnter() || keyval == keyvalIsoEnter() return false
     const facts = entryWith<[2]i64>(id, [-1, 0], fn(&state UiState, slot u32) [2]i64 {
@@ -1577,12 +1578,15 @@ fn searchCaptureKey(id WidgetId, controller u32, keyval u32, modifiers u32) bool
     const textSlot = u32.From(facts[0]) else { return false }
     const handled = keyForward(controller, textSlot)
     if !handled return false
-    const started = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(facts) {
+    const typed = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool {
         const value = entryOf(&state, slot)
-        facts[1] == 1 && value.contentChanged && !value.searchStopped
+        value.contentChanged && !value.searchStopped
     })
-    if started {
+    if typed && facts[1] == 1 {
         emitEvent(id, eventSearchStarted())
+    }
+    if typed {
+        discard textGrabFocusWithoutSelecting(entryTextId(id))
     }
     flushStateChanges()
     true

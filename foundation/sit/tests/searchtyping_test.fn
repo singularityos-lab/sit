@@ -1,0 +1,48 @@
+package sit
+
+@threadlocal
+var typingPresses i32 = 0
+
+fn typeKey(window u32, keyval u32) void {
+    const key = TranslatedKey { Keyval = keyval Consumed = 0 Layout = 0 Level = 0 }
+    for press in [true, false] {
+        discard dispatchKeyInput(keyInputEvent(window, 10, KeyEvent {
+            Press = press
+            Keycode = 40
+            State = 0
+            IsModifier = false
+            Translated = key
+            NoLock = key
+            Keymap = 0
+        }))
+    }
+}
+
+test "a space typed after the first letter goes to the search, not to the focused button" {
+    typingPresses.Edit(fn(&count i32) void { count = 0 })
+    const window = NewWindow()
+    const column = NewBox(.Vertical, 0)
+    const button = NewButton()
+    discard button.OnClicked(fn() void {
+        typingPresses.Edit(fn(&count i32) void { count = count + 1 })
+    })
+    const entry = NewSearchEntry()
+    column.Append(button)
+    column.Append(entry)
+    window.SetChild(column)
+    entry.SetKeyCaptureWidget(window)
+    widgetDo(window.Id(), fn(&state UiState, slot u32) void {
+        var node = takeWidget(&state, slot)
+        node.visible = true
+        node.presented = true
+        restoreWidget(&state, slot, $node)
+    })
+    flushStateChanges()
+    expect(button.GrabFocus())
+    const slot = window.Id().Slot
+    typeKey(slot, 100)
+    typeKey(slot, 32)
+    typeKey(slot, 107)
+    expect(entry.GetText() == "d k")
+    expect(typingPresses.With(fn(count i32) bool { count == 0 }))
+}
