@@ -258,6 +258,7 @@ struct widgetNode {
     borderWidget u32
     focusable bool
     canTarget bool
+    passThrough bool
     halign Align
     valign Align
     hexpand bool
@@ -479,6 +480,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         borderWidget = noWidget()
         focusable = false
         canTarget = true
+        passThrough = false
         halign = .Fill
         valign = .Fill
         hexpand = false

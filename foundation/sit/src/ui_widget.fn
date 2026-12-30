@@ -866,6 +866,19 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.canTarget })
     }
 
+    /// Lets the pointer reach what lies under the empty parts of the widget; its children keep taking it.
+    fn SetPassThrough(self, passThrough bool) void {
+        changeWidget(self.Id(), .Draw, fn(&node widgetNode) bool capture(passThrough) {
+            if node.passThrough == passThrough return false
+            node.passThrough = passThrough
+            true
+        })
+    }
+
+    fn GetPassThrough(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.passThrough })
+    }
+
     /// gtk_widget_set_cursor_from_name.
     fn SetCursorFromName(self, name String) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(name) {

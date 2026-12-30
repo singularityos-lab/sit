@@ -1,0 +1,73 @@
+package sit
+
+fn sendClick(target u32, kind EventType, x f64, y f64) void {
+    var event = newInputEvent(kind, target, .Mouse, 10, 0)
+    event.button = 1
+    event.x = x
+    event.y = y
+    discard propagateEventInternal(target, event, noWidget())
+    flushStateChanges()
+}
+
+test "a click on the clear icon empties a search entry" {
+    const window = NewWindow()
+    const entry = NewSearchEntry()
+    window.SetChild(entry)
+    widgetDo(window.Id(), fn(&state UiState, slot u32) void {
+        var node = takeWidget(&state, slot)
+        node.visible = true
+        node.presented = true
+        restoreWidget(&state, slot, $node)
+    })
+    entry.SetKeyCaptureWidget(window)
+    const navigation = NewGestureClick()
+    navigation.SetButton(0)
+    navigation.SetPropagationPhase(.Capture)
+    discard navigation.OnPressed(fn(count i32, x f64, y f64) void {
+        discard count
+        discard x
+        discard y
+    })
+    window.AddController(navigation)
+    entry.SetText("layout")
+    flushStateChanges()
+    const id = entry.Id()
+    const at = entryWith< [4]f64>(id, [0.0, 0.0, 0.0, 0.0], fn(&state UiState, slot u32) [4]f64 {
+        discard measureWidget(&state, slot, .Horizontal, -1)
+        discard measureWidget(&state, slot, .Vertical, 276)
+        allocateWidget(&state, slot, 0, 0, 0, 0, 276, 30, -1)
+        const clear = entryOf(&state, slot).clearIcon
+        const place = widgetGeometry(&state, clear)
+        const x = realOf(place[0]) + realOf(place[2]) / 2.0
+        const y = realOf(place[1]) + realOf(place[3]) / 2.0
+        [x, y, f64.From(pickWidget(&state, slot, x, y)), f64.From(clear)]
+    })
+    expect(at[0] > 240.0)
+    expect(at[2] == at[3])
+    const clear = entryWith<u32>(id, noWidget(), fn(&state UiState, slot u32) u32 { entryOf(&state, slot).clearIcon })
+    sendClick(clear, .ButtonPress, at[0], at[1])
+    sendClick(clear, .ButtonRelease, at[0], at[1])
+    expect(entry.GetText() == "")
+}
+
+test "the empty part of a row that lets the pointer through is not picked" {
+    const overlay = NewOverlay()
+    const below = NewButton()
+    overlay.SetChild(below)
+    const row = NewBox(.Horizontal, 0)
+    const bubble = NewButton()
+    bubble.SetSizeRequest(40, 30)
+    row.Append(bubble)
+    row.SetPassThrough(true)
+    overlay.AddOverlay(row)
+    const picked = entryWith< [4]u32>(overlay.Id(), [0, 0, 0, 0], fn(&state UiState, slot u32) [4]u32 capture(below, bubble) {
+        discard measureWidget(&state, slot, .Horizontal, -1)
+        discard measureWidget(&state, slot, .Vertical, 300)
+        allocateWidget(&state, slot, 0, 0, 0, 0, 300, 40, -1)
+        const under = liveSlot(&state, below.Id()) else { return [0, 0, 0, 0] }
+        const over = liveSlot(&state, bubble.Id()) else { return [0, 0, 0, 0] }
+        [pickWidget(&state, slot, 200.0, 20.0), under, pickWidget(&state, slot, 20.0, 20.0), over]
+    })
+    expect(picked[1] != 0 && picked[0] == picked[1])
+    expect(picked[2] == picked[3])
+}

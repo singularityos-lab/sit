@@ -756,6 +756,7 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
         }
         child = widgetLink(&state, child, 1)
     }
+    if readWidget<bool>(&state, slot, fn(node widgetNode) bool { node.passThrough }) return noWidget()
     if widgetContains(&state, slot, x, y) && !pickRefuses(&state, slot) return slot
     noWidget()
 }
