@@ -322,6 +322,11 @@ fn layoutFallback(&state UiState, &fonts arena<layoutFont>, &display tvDisplay, 
         family = fallbackFamily(&state, font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
         if family == "" || family == font.family return primary
         id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity)
+        if !layoutCoverage(&state, id, code) {
+            glyph = .Some(code)
+            const covering = cachedTextFaceIn(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity, "", glyph) else { return primary }
+            id = covering
+        }
     }
     if !emoji && font.fontPath != "" {
         glyph = .Some(code)

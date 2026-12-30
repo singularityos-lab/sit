@@ -4,13 +4,18 @@ import std.text
 
 /// Shapes one line of a text view with the font of the interface and gives its display.
 fn fallbackLine(value String, fallback bool, wrapAt i32) tvDisplay {
-    ui.Edit(fn(&state UiState) tvDisplay capture(value, fallback, wrapAt) {
+    weighedLine(value, fallback, wrapAt, 400)
+}
+
+fn weighedLine(value String, fallback bool, wrapAt i32, weight u32) tvDisplay {
+    ui.Edit(fn(&state UiState) tvDisplay capture(value, fallback, wrapAt, weight) {
         const spec = layoutSpec {
             value = text.Copy(value) markup = false font = ParseFontDescription("Inter 12") width = -1 wrap = .WordChar
             ellipsize = .None alignment = .Left attributes = NewAttrList()
         }
         var attrs = canvasBaseAttrs(spec)
         attrs.fallback = fallback
+        attrs.weight = weight
         var display = newParagraphDisplay(0, 0, 0)
         display.layoutText = text.Copy(value)
         const face = faceIndexForFont(&state, "Inter", attrs.weight, attrs.fontStyle, attrs.size, "")
@@ -62,4 +67,14 @@ test "text without fallback stays with its own font" {
 test "a line with a code box wraps like any other" {
     var display = fallbackLine("ab 􏿽􏿽 cd", true, 30)
     expect(display.lines.len() > 1)
+}
+
+test "every weight finds the letters another weight of the same family has" {
+    var regular = fallbackLine("ab مر cd", true, 0)
+    const covered = tvClusterAt(&regular.clusters, 3).missing == 0
+    for weight in [100, 200, 300, 500, 700, 900] {
+        const number = u32.From(weight) else { 400 }
+        var line = weighedLine("ab مر cd", true, 0, number)
+        if covered { expect(tvClusterAt(&line.clusters, 3).missing == 0 && tvClusterAt(&line.clusters, 4).missing == 0) }
+    }
 }

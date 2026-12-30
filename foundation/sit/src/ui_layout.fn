@@ -1629,8 +1629,10 @@ fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, siz
     const prefix = if hinted { "" } else { "unhinted|" }
     const base = prefix + format.U8(gravity) + "|" + format.I32(stretch) + "|" + language + "|" + family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + format.U64(reals.Bits(size)) + "|" + features
     var key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + format.U64(reals.Bits(reals.Rounded(size * factorX * 64.0))) + "x" + format.U64(reals.Bits(reals.Rounded(size * factorY * 64.0))) }
+    const plain = text.Copy(key)
+    const glyph = code else { 0 }
+    if glyph != 0 && privatePath == "" { key = "covers|" + format.U32(glyph) + "|" + plain }
     if privatePath != "" {
-        const glyph = code else { 0 }
         key = "private|" + format.U64(text.ByteLen(privatePath)) + "|" + privatePath + "|" + format.U32(glyph) + "|" + key
     }
     match nameIndexFind(&state.faceKeys, key) {
@@ -1639,6 +1641,16 @@ fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, siz
     }
     const width = if factorX == factorY { 0.0 } else { size * factorX }
     const matched = matchFontPatternIn(family, f64.From(weight), fontStyle != 0, stretch, language, privatePath, code) else { return .None }
+    const fileKey = "file|" + matched.path + "|" + format.I32(matched.index) + "|" + plain
+    if glyph != 0 {
+        match nameIndexFind(&state.faceKeys, fileKey) {
+            Some(index): {
+                nameIndexSet(&state.faceKeys, key, index)
+                return .Some(index)
+            }
+            None: {}
+        }
+    }
     const opened = openMatchedFace(matched, size * factorY, width, features, language, gravity) else { return .None }
     var face = opened
     if !hinted { face.hinting = false }
@@ -1650,6 +1662,7 @@ fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, siz
     }
     const added = state.faces.add($face)
     nameIndexSet(&state.faceKeys, key, added)
+    if glyph != 0 { nameIndexSet(&state.faceKeys, fileKey, added) }
     .Some(added)
 }
 
