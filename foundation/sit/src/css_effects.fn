@@ -263,8 +263,15 @@ fn clipNodes(&nodes nodeStore, clip NodeClip) void {
     const first = nodes.take(0) else { return }
     var before = first
     var after = before
+    const nowhere = rectBox(0.0, 0.0, 0.0, 0.0)
+    const open = ColorNode(nowhere, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }, clip)
     var index u64 = 0
     while index < nodes.len() {
+        if nodes.isOpenAt(index) {
+            nodes.putClip(index, open)
+            index += 1
+            continue
+        }
         const taken = nodes.take(index) else { break }
         var node = taken
         if index > 0 && nodesShareClip(node, before) {

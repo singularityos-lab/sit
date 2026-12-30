@@ -102,6 +102,7 @@ enum snapOp {
     Paintable(paintableOp)
     Cairo(paintableOp)
     TextGrid(gridOp)
+    Kept(keptOp)
     ScaledTexture(scaledTextureOp)
     Glass(glassOp)
     MaskPush(u8)
@@ -771,6 +772,16 @@ fn releaseCairoOps(&state UiState, &ops arena<snapOp>) void {
             Some(run): releaseGridRun(&state, run)
             None: {}
         }
+        const kept = visitArena<snapOp, Option<u64>>(&ops, index - 1, fn(value snapOp) Option<u64> {
+            match value {
+                Kept(used): .Some(used.drawing)
+                _: .None
+            }
+        })
+        match kept {
+            Some(drawing): releaseKeptDrawing(&state, drawing)
+            None: {}
+        }
         const stops = visitArena<snapOp, u64>(&ops, index - 1, fn(value snapOp) u64 {
             match value {
                 Gradient(shape): shape.stops
@@ -1199,6 +1210,10 @@ fn drawsPlainly(op snapOp) bool {
             discard line
             true
         }
+        Kept(used): {
+            discard used
+            true
+        }
         _: false
     }
 }
@@ -1390,6 +1405,9 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes nodeStore,
                     TextGrid(line): {
                         gridRunNodes(&state, &plain, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, pixelRaster(scene))
                     }
+                    Kept(used): {
+                        keptDrawingNodes(&state, &plain, used, realOf(origin[0]) + used.x, realOf(origin[1]) + used.y, pixelRaster(scene))
+                    }
                     _: {}
                 }
                 continue
@@ -1526,6 +1544,11 @@ fn replayOpsFrom(&state UiState, slot u32, &ops arena<snapOp>, &nodes nodeStore,
             TextGrid(line): {
                 var piece = newNodeStore()
                 gridRunNodes(&state, &piece, line, realOf(origin[0]) + line.x, realOf(origin[1]) + line.baseline, pixelRaster(scene))
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            Kept(used): {
+                var piece = newNodeStore()
+                keptDrawingNodes(&state, &piece, used, realOf(origin[0]) + used.x, realOf(origin[1]) + used.y, pixelRaster(scene))
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Paintable(paint): {

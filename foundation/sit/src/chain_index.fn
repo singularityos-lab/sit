@@ -1,0 +1,46 @@
+package sit
+
+fn chainBuckets() u64 { 4096 }
+
+/// Finds the places of a store by hash: a bucket holds the first place whose hash falls in it, and each place the
+/// next one. Places are counted from one, and zero ends a chain; who asks compares the values at the places.
+struct chainIndex {
+    buckets own arena<u64>
+    links own arena<u64>
+
+    fn First(self, hash u64) u64 {
+        if self.buckets.len() == 0 return 0
+        readArena<u64, u64>(self.buckets, hash % chainBuckets(), fn(place u64) u64 { place })
+    }
+
+    fn Next(self, place u64) u64 { readArena<u64, u64>(self.links, place - 1, fn(next u64) u64 { next }) }
+
+    /// Puts place first among those of hash.
+    fn Link(&self, place u64, hash u64) void {
+        while self.buckets.len() < chainBuckets() { discard self.buckets.add(0) }
+        while self.links.len() < place { discard self.links.add(0) }
+        const first = self.First(hash)
+        setArenaValue<u64>(&self.links, place - 1, first)
+        setArenaValue<u64>(&self.buckets, hash % chainBuckets(), place)
+    }
+
+    /// Takes place out of the chain of hash.
+    fn Unlink(&self, place u64, hash u64) void {
+        const next = self.Next(place)
+        var at = self.First(hash)
+        if at == place {
+            setArenaValue<u64>(&self.buckets, hash % chainBuckets(), next)
+            return
+        }
+        while at != 0 {
+            const after = self.Next(at)
+            if after == place {
+                setArenaValue<u64>(&self.links, at - 1, next)
+                return
+            }
+            at = after
+        }
+    }
+}
+
+fn newChainIndex() own chainIndex { own chainIndex { buckets = newArena<u64>() links = newArena<u64>() } }

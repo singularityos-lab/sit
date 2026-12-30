@@ -426,12 +426,17 @@ fn wantsShapeMask(node GpuNode) bool {
     hasRoundCorner(node.CornerWidths, node.CornerHeights)
 }
 
+/// Whether the node at index is a glyph without a rounded clip, which never takes a mask.
+fn staysUnmasked(nodes nodeStore, index u64) bool {
+    nodes.kindAt(index) == gpuNodeKindGlyph() && nodes.clipFormAt(index) <= 1.5
+}
+
 fn maskShapeNodes(&atlas GlyphAtlas, &nodes nodeStore, scale f64) void {
     const none [4]f32 = [0.0, 0.0, 0.0, 0.0]
     var last = clipMask { known = false rect = none widths = none heights = none texel = [0.0, 0.0] }
     var index u64 = 0
     while index < nodes.len() {
-        if !readNode<bool>(nodes, index, fn(node GpuNode) bool { wantsShapeMask(node) }) {
+        if staysUnmasked(nodes, index) || !readNode<bool>(nodes, index, fn(node GpuNode) bool { wantsShapeMask(node) }) {
             index += 1
             continue
         }

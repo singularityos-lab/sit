@@ -210,6 +210,7 @@ fn keepDrawing(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScene,
         return
     }
     appendNodeCopies(&nodes, drawn)
+    drawn.fit()
     const exact = state.unsettled.len() == unsettled
     if !exact {
         state.unsettled.truncate(unsettled)

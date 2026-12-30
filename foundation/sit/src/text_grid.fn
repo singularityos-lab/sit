@@ -1,8 +1,6 @@
 package sit
 
 import reals
-import sinty.collections
-import std.format
 import std.text
 import texts
 
@@ -21,13 +19,19 @@ struct gridBox {
 
 /// A shaped run of text on a fixed grid, kept while a recorded snapshot uses it and for a while after.
 struct gridRun {
-    key String
-    uses u32
-    stamp u64
     pieces own arena<gridPiece>
     boxes own arena<gridBox>
     drawn own nodeStore
     drawnAs gridPlace
+}
+
+/// What a grid run is found by, how many snapshots use it and when it was asked for last.
+struct gridUse {
+    value String
+    font u64
+    hash u64
+    uses u32
+    stamp u64
 }
 
 /// Where, in which color and from which atlas the nodes of a run were made.
@@ -39,13 +43,16 @@ struct gridPlace {
     epoch u64
 }
 
-/// How far the nodes made at the first place are from the second one, or none when they cannot stand there.
+/// How far the nodes made at the first place are from the second one, or none when they cannot stand there: glyphs
+/// keep their coverage only over whole pixels.
 fn gridShift(first gridPlace, second gridPlace) Option<[2]f64> {
     if first.epoch != second.epoch || !sameRaster(first.raster, second.raster) return .None
     const across = second.x - first.x
     const down = second.baseline - first.baseline
     if across == 0.0 && down == 0.0 return .Some([across, down])
-    if first.raster[0] != 1.0 || first.raster[1] != 1.0 || reals.Floor(across) != across || reals.Floor(down) != down return .None
+    const right = across * first.raster[0]
+    const below = down * first.raster[1]
+    if reals.Floor(right) != right || reals.Floor(below) != below return .None
     .Some([across, down])
 }
 
@@ -54,7 +61,7 @@ struct gridFont {
     font FontDescription
     advance f64
     generation u64
-    mark String
+    mark u64
 }
 
 /// The shaped grid runs by their text, font and advance.
@@ -62,7 +69,8 @@ struct gridStore {
     fonts own arena<gridFont>
     marks u64
     runs own arena<gridRun>
-    names collections.Map<u64>
+    held own arena<gridUse>
+    index own chainIndex
     vacant own arena<u64>
     stamp u64
     live u64
@@ -77,7 +85,7 @@ struct gridOp {
 }
 
 fn newGridStore() own gridStore {
-    own gridStore { fonts = newArena<gridFont>() marks = 0 runs = newArena<gridRun>() names = collections.NewMap<u64>() vacant = newArena<u64>() stamp = 0 live = 0 }
+    own gridStore { fonts = newArena<gridFont>() marks = 0 runs = newArena<gridRun>() held = newArena<gridUse>() index = newChainIndex() vacant = newArena<u64>() stamp = 0 live = 0 }
 }
 
 fn noGridPlace() gridPlace {
@@ -153,26 +161,55 @@ fn buildGridPieces(&state UiState, value String, font FontDescription, advance f
     pieces
 }
 
+fn gridHash(value String, font u64) u64 {
+    var hash = font % 65536
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        hash = (hash * 31 + u64.From(texts.ByteAt(value, index))) % 4294967296
+        index += 1
+    }
+    hash
+}
+
+/// The place of the run made for value in the font, counted from one, or zero.
+fn findGridRun(store gridStore, value String, font u64, hash u64) u64 {
+    var at = store.index.First(hash)
+    while at != 0 {
+        const same = readArena<gridUse, bool>(store.held, at - 1, fn(use gridUse) bool capture(value, font, hash) {
+            use.hash == hash && use.font == font && text.Equal(use.value, value)
+        })
+        if same return at
+        at = store.index.Next(at)
+    }
+    0
+}
+
 /// Drops the runs no snapshot uses that were not asked for lately.
 fn trimGridRuns(&state UiState) void {
     if state.gridRuns.live < gridLimit() return
     const oldest = state.gridRuns.stamp - gridLimit() / 2
     var index u64 = 0
-    while index < state.gridRuns.runs.len() {
-        const found = state.gridRuns.runs.take(index) else {
-            index += 1
-            continue
-        }
-        if found.uses == 0 && found.stamp < oldest {
-            discard state.gridRuns.names.Remove(found.key)
-            discard state.gridRuns.vacant.add(index)
-            state.gridRuns.live -= 1
-        } else {
-            state.gridRuns.runs.restore(index, $found)
+    while index < state.gridRuns.held.len() {
+        const spent = readArena<gridUse, Option<u64>>(state.gridRuns.held, index, fn(use gridUse) Option<u64> capture(oldest) {
+            if use.uses == 0 && use.stamp != 0 && use.stamp < oldest return .Some(use.hash)
+            .None
+        })
+        match spent {
+            Some(hash): {
+                state.gridRuns.index.Unlink(index + 1, hash)
+                setArenaValue<gridUse>(&state.gridRuns.held, index, noGridUse())
+                discard state.gridRuns.runs.take(index)
+                discard state.gridRuns.vacant.add(index)
+                state.gridRuns.live -= 1
+            }
+            None: {}
         }
         index += 1
     }
 }
+
+/// The use of an empty place; its stamp is zero.
+fn noGridUse() gridUse { gridUse { value = "" font = 0 hash = 0 uses = 0 stamp = 0 } }
 
 fn sameFont(first FontDescription, second FontDescription) bool {
     first.size == second.size && first.weight == second.weight && first.style == second.style && first.stretch == second.stretch &&
@@ -183,90 +220,88 @@ fn sameFont(first FontDescription, second FontDescription) bool {
 fn gridFontLimit() u64 { 16 }
 
 /// The mark of a font and an advance: a new one for each pair and each change of the text settings.
-fn gridFontMark(&state UiState, font FontDescription, advance f64) String {
+fn gridFontMark(&state UiState, font FontDescription, advance f64) u64 {
     const generation = state.textGeneration
-    var known = ""
+    var known u64 = 0
     var index u64 = 0
-    while index < state.gridRuns.fonts.len() && known == "" {
-        known = readArena<gridFont, String>(state.gridRuns.fonts, index, fn(held gridFont) String capture(font, advance, generation) {
-            if held.generation == generation && held.advance == advance && sameFont(held.font, font) return text.Copy(held.mark)
-            ""
+    while index < state.gridRuns.fonts.len() && known == 0 {
+        known = readArena<gridFont, u64>(state.gridRuns.fonts, index, fn(held gridFont) u64 capture(font, advance, generation) {
+            if held.generation == generation && held.advance == advance && sameFont(held.font, font) return held.mark
+            0
         })
         index += 1
     }
-    if known != "" return known
+    if known != 0 return known
     if state.gridRuns.fonts.len() >= gridFontLimit() { state.gridRuns.fonts.clear() }
     state.gridRuns.marks += 1
-    const mark = format.U64(state.gridRuns.marks) + "|"
-    discard state.gridRuns.fonts.add(gridFont { font = font.Copy() advance = advance generation = generation mark = text.Copy(mark) })
+    const mark = state.gridRuns.marks
+    discard state.gridRuns.fonts.add(gridFont { font = font.Copy() advance = advance generation = generation mark = mark })
     mark
 }
 
 /// The run for value, shaped now or before, with one more use.
 fn holdGridRun(&state UiState, value String, font FontDescription, advance f64) u64 {
     state.gridRuns.stamp += 1
-    const key = gridFontMark(&state, font, advance) + value
-    var known Option<u64> = .None
-    discard state.gridRuns.names.Visit(key, fn(index u64) void capture(&known) { known = .Some(index) })
-    match known {
-        Some(index): {
-            const taken = state.gridRuns.runs.take(index)
-            match taken {
-                Some(run): {
-                    var kept = run
-                    kept.uses += 1
-                    kept.stamp = state.gridRuns.stamp
-                    state.gridRuns.runs.restore(index, $kept)
-                    return index
-                }
-                None: {}
-            }
-        }
-        None: {}
+    const stamp = state.gridRuns.stamp
+    const mark = gridFontMark(&state, font, advance)
+    const hash = gridHash(value, mark)
+    const known = findGridRun(state.gridRuns, value, mark, hash)
+    if known != 0 {
+        editArena<gridUse, void>(&state.gridRuns.held, known - 1, fn(&use gridUse) void capture(stamp) {
+            use.uses += 1
+            use.stamp = stamp
+        })
+        return known - 1
     }
     trimGridRuns(&state)
     var boxes = newArena<gridBox>()
     var pieces = buildGridPieces(&state, value, font, advance, &boxes)
-    var made = gridRun { key = text.Copy(key) uses = 1 stamp = state.gridRuns.stamp pieces = $pieces boxes = $boxes drawn = newNodeStore() drawnAs = noGridPlace() }
+    var made = gridRun { pieces = $pieces boxes = $boxes drawn = newNodeStore() drawnAs = noGridPlace() }
     state.gridRuns.live += 1
+    var use = gridUse { value = text.Copy(value) font = mark hash = hash uses = 1 stamp = stamp }
     const free = state.gridRuns.vacant.len()
     if free > 0 {
         const reused = visitArena<u64, u64>(&state.gridRuns.vacant, free - 1, fn(value u64) u64 { value })
         state.gridRuns.vacant.truncate(free - 1)
         state.gridRuns.runs.restore(reused, $made)
-        state.gridRuns.names.Set(key, reused)
+        setArenaValue<gridUse>(&state.gridRuns.held, reused, $use)
+        state.gridRuns.index.Link(reused + 1, hash)
         return reused
     }
     const added = state.gridRuns.runs.add($made)
-    state.gridRuns.names.Set(key, added)
+    discard state.gridRuns.held.add($use)
+    state.gridRuns.index.Link(added + 1, hash)
     added
 }
 
+fn gridRunHasBoxes(state UiState, index u64) bool {
+    readArena<gridRun, bool>(state.gridRuns.runs, index, fn(run gridRun) bool { run.boxes.len() > 0 })
+}
+
 fn releaseGridRun(&state UiState, index u64) void {
-    const taken = state.gridRuns.runs.take(index) else { return }
-    var run = taken
-    if run.uses > 0 { run.uses -= 1 }
-    state.gridRuns.runs.restore(index, $run)
+    if index >= state.gridRuns.held.len() return
+    editArena<gridUse, void>(&state.gridRuns.held, index, fn(&use gridUse) void {
+        if use.uses > 0 { use.uses -= 1 }
+    })
+}
+
+/// Adds the nodes a run made before when they can stand at place.
+fn keptGridNodes(run gridRun, place gridPlace, &nodes nodeStore) bool {
+    if run.drawn.len() == 0 return false
+    const shift = gridShift(run.drawnAs, place) else { return false }
+    const start = nodes.len()
+    nodes.append(run.drawn)
+    if shift[0] != 0.0 || shift[1] != 0.0 { nodes.shiftFrom(start, gpuReal(shift[0]), gpuReal(shift[1])) }
+    if !sameRgba(run.drawnAs.color, place.color) { nodes.tintFrom(start, place.color) }
+    true
 }
 
 /// The glyph nodes of a grid run, under the raster map of the scene.
 fn gridRunNodes(&state UiState, &nodes nodeStore, op gridOp, x f64, baseline f64, raster [4]f64) void {
+    const place = gridPlace { x = x baseline = baseline color = op.color raster = raster epoch = state.drawEpoch }
+    if readArena<gridRun, bool>(state.gridRuns.runs, op.run, fn(run gridRun) bool capture(place, &nodes) { keptGridNodes(run, place, &nodes) }) return
     const taken = state.gridRuns.runs.take(op.run) else { return }
     var run = taken
-    const place = gridPlace { x = x baseline = baseline color = op.color raster = raster epoch = state.drawEpoch }
-    if run.drawn.len() > 0 {
-        match gridShift(run.drawnAs, place) {
-            Some(shift): {
-                const start = nodes.len()
-                nodes.append(run.drawn)
-                if shift[0] != 0.0 || shift[1] != 0.0 { nodes.shiftFrom(start, gpuReal(shift[0]), gpuReal(shift[1])) }
-                if !sameRgba(run.drawnAs.color, place.color) { nodes.tintFrom(start, place.color) }
-                state.gridRuns.runs.restore(op.run, $run)
-                return
-            }
-            None: {}
-        }
-    }
     const start = nodes.len()
     var index u64 = 0
     while index < run.pieces.len() {

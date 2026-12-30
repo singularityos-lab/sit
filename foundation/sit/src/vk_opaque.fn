@@ -149,9 +149,13 @@ fn framesOpaqueRect(&nodes nodeStore, &stops arena<GpuStop>) [4]f32 {
     var opaque = emptyOpaqueRect()
     var index u64 = 0
     while index < nodes.len() {
+        const kind = nodes.kindAt(index)
+        if kind == gpuNodeKindGlyph() || kind == gpuNodeKindTexture() {
+            index += 1
+            continue
+        }
         const node = nodes.take(index) else { break }
         index += 1
-        if node.Params[0] == gpuNodeKindGlyph() || node.Params[0] == gpuNodeKindTexture() continue
         const rect = nodeOpaque(node, &stops) else { continue }
         if opaqueRectEmpty(opaque) {
             opaque = rect

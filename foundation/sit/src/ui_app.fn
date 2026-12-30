@@ -820,32 +820,23 @@ fn framePasses(&scene snapshotScene, $window own nodeStore) framePassList {
 /// Appends the instances of one pass, cutting a draw of its own at each group it composites.
 fn appendPass(&passes framePassList, &source nodeStore, pass i32) void {
     var run = passes.nodes.len()
-    var index u64 = 0
-    while index < source.len() {
-        match source.take(index) {
-            None: {}
-            Some(taken): {
-                var quad = taken
-                const position = passes.nodes.len()
-                const isGroup = quad.Params[0] == gpuNodeKindGroup()
-                const group = i32.From(reals.Whole(f64.From(quad.Params[1]))) else { -1 }
-                const flags = i32.From(reals.Whole(f64.From(quad.Params[2]))) else { 0 }
-                discard passes.nodes.add($quad)
-                if isGroup {
-                    var special = (flags / 2) % 2
-                    if (flags / 16) % 2 == 1 {
-                        special = 2
-                    }
-                    if (flags / 32) % 2 == 1 {
-                        special = 3
-                    }
-                    appendDraw(&passes.draws, run, position, -1, pass, 0)
-                    appendDraw(&passes.draws, position, position + 1, group, pass, special)
-                    run = position + 1
-                }
-            }
+    var position = run
+    appendNodes(&passes.nodes, $source.handOver())
+    while position < passes.nodes.len() {
+        if passes.nodes.kindAt(position) != gpuNodeKindGroup() {
+            position += 1
+            continue
         }
-        index += 1
+        const quad = passes.nodes.take(position) else { break }
+        const group = i32.From(reals.Whole(f64.From(quad.Params[1]))) else { -1 }
+        const flags = i32.From(reals.Whole(f64.From(quad.Params[2]))) else { 0 }
+        var special = (flags / 2) % 2
+        if (flags / 16) % 2 == 1 { special = 2 }
+        if (flags / 32) % 2 == 1 { special = 3 }
+        appendDraw(&passes.draws, run, position, -1, pass, 0)
+        appendDraw(&passes.draws, position, position + 1, group, pass, special)
+        position += 1
+        run = position
     }
     const end = passes.nodes.len()
     appendDraw(&passes.draws, run, end, -1, pass, 0)

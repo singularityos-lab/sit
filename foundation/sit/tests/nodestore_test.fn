@@ -69,3 +69,31 @@ test "one clip is laid over nodes with clips of their own" {
     expect(readNode<bool>(nodes, 3, fn(node GpuNode) bool { node.ClipRect[0] == 2.0 && node.ClipRect[2] == 4.0 }))
     expect(readNode<bool>(nodes, 4, fn(node GpuNode) bool { node.ClipRect[0] == 2.0 && node.ClipRect[2] == 12.0 }))
 }
+
+test "a store that grows takes the memory of one dropped before and keeps its nodes" {
+    var first = storedRow(0, 900)
+    const block = first.memory
+    first.clear()
+    var second = storedRow(500, 130)
+    expect(second.memory == block && second.room >= 900)
+    expect(second.len() == 130)
+    expect(storedPlace(second, 0) == 500.0)
+    expect(storedPlace(second, 129) == 629.0)
+    const third = storedRow(20, 900)
+    expect(third.memory != block)
+    second.fit()
+    expect(second.room == 130 && second.len() == 130)
+    expect(storedPlace(third, 899) == 919.0 && storedPlace(second, 129) == 629.0)
+}
+
+test "the larger of two blocks is given first and the smaller one makes room" {
+    var spares = nodeSpares { memory = [0, 0] room = [0, 0] }
+    expect(spares.Hold(1000, 200) == 0)
+    expect(spares.Hold(2000, 400) == 0)
+    expect(spares.Hold(3000, 100) == 3000)
+    expect(spares.Hold(4000, 300) == 1000)
+    expect(spares.Take(500)[0] == 0)
+    expect(spares.Take(300)[0] == 2000)
+    expect(spares.Take(300)[0] == 4000)
+    expect(spares.Take(1)[0] == 0)
+}

@@ -1,0 +1,132 @@
+package sit
+
+import std.format
+import std.text
+
+fn addGridUse(&store gridStore, value String, stamp u64) u64 {
+    const hash = gridHash(value, 1)
+    discard store.runs.add(gridRun { pieces = newArena<gridPiece>() boxes = newArena<gridBox>() drawn = newNodeStore() drawnAs = noGridPlace() })
+    const added = store.held.add(gridUse { value = text.Copy(value) font = 1 hash = hash uses = 0 stamp = stamp })
+    store.index.Link(added + 1, hash)
+    store.live += 1
+    added
+}
+
+fn foundGridUse(store gridStore, value String) u64 { findGridRun(store, value, 1, gridHash(value, 1)) }
+
+test "a row of text is found by its words and its font" {
+    var store = newGridStore()
+    expect(foundGridUse(store, "main") == 0)
+    var index u64 = 0
+    while index < 6000 {
+        expect(addGridUse(&store, "word " + format.U64(index), 1) == index)
+        index += 1
+    }
+    expect(foundGridUse(store, "word 0") == 1)
+    expect(foundGridUse(store, "word 5999") == 6000)
+    expect(foundGridUse(store, "word 6000") == 0)
+    expect(findGridRun(store, "word 0", 2, gridHash("word 0", 2)) == 0)
+}
+
+test "a forgotten row leaves the rows of its bucket in place" {
+    var store = newGridStore()
+    var index u64 = 0
+    while index < 9000 {
+        discard addGridUse(&store, "word " + format.U64(index), 1)
+        index += 1
+    }
+    index = 0
+    while index < 9000 {
+        if index % 3 == 0 {
+            const hash = readArena<gridUse, u64>(store.held, index, fn(use gridUse) u64 { use.hash })
+            store.index.Unlink(index + 1, hash)
+        }
+        index += 1
+    }
+    index = 0
+    while index < 9000 {
+        const found = foundGridUse(store, "word " + format.U64(index))
+        expect(if index % 3 == 0 { found == 0 } else { found == index + 1 })
+        index += 1
+    }
+}
+
+test "clipping keeps the clips nodes had and gives the others the new one" {
+    const red = Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    const outer NodeClip = .Rect(rectBox(0.0, 0.0, 50.0, 50.0))
+    const inner NodeClip = .Rect(rectBox(40.0, 40.0, 40.0, 40.0))
+    var nodes = newNodeStore()
+    for clip in [inner, NodeClip.Unclipped, inner, NodeClip.Unclipped] {
+        discard nodes.add(ColorNode(rectBox(5.0, 6.0, 7.0, 8.0), red, clip))
+    }
+    clipNodes(&nodes, outer)
+    var index u64 = 0
+    while index < 4 {
+        const node = nodes.take(index) else { break }
+        const edge f32 = if index % 2 == 0 { 40.0 } else { 0.0 }
+        expect(node.Params[3] == 1.0)
+        expect(sameQuad(node.ClipRect, [edge, edge, 50.0, 50.0]))
+        expect(node.Bounds[0] == 5.0 && node.Bounds[3] == 8.0)
+        index += 1
+    }
+}
+
+test "a pass is cut at each group it composites" {
+    const red = Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    var nodes = newNodeStore()
+    discard nodes.add(ColorNode(rectBox(0.0, 0.0, 1.0, 1.0), red, .Unclipped))
+    discard nodes.add(GroupNode(0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 3, false))
+    discard nodes.add(ColorNode(rectBox(2.0, 0.0, 1.0, 1.0), red, .Unclipped))
+    var passes = framePassList { nodes = newNodeStore() groups = newArena<GpuGroup>() draws = newArena<GpuDraw>() }
+    appendPass(&passes, &nodes, -1)
+    expect(passes.nodes.len() == 3 && passes.draws.len() == 3)
+    const middle = readArena<GpuDraw, GpuDraw>(passes.draws, 1, fn(draw GpuDraw) GpuDraw { draw })
+    expect(middle.First == 1 && middle.Count == 1 && middle.Group == 3)
+    const last = readArena<GpuDraw, GpuDraw>(passes.draws, 2, fn(draw GpuDraw) GpuDraw { draw })
+    expect(last.First == 2 && last.Count == 1 && last.Group == -1)
+}
+
+fn keptProbe(&state UiState, key u64) u64 {
+    var ops = newArena<snapOp>()
+    discard ops.add(.Color(colorOp { color = Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 } rect = [1.0, 2.0, 3.0, 4.0] }))
+    addKeptDrawing(&state, [key, 7], $ops)
+}
+
+test "a kept drawing is found by its key and moved without being made again" {
+    var state = newUiState()
+    expect(holdKeptDrawing(&state, [5, 7]) == 0)
+    const place = keptProbe(&state, 5)
+    expect(holdKeptDrawing(&state, [5, 7]) == place)
+    expect(holdKeptDrawing(&state, [5, 8]) == 0)
+    var nodes = newNodeStore()
+    const op = keptOp { drawing = place - 1 x = 0.0 y = 0.0 }
+    keptDrawingNodes(&state, &nodes, op, 10.0, 20.0, [1.0, 1.0, 0.0, 0.0])
+    keptDrawingNodes(&state, &nodes, op, 10.0, 38.0, [1.0, 1.0, 0.0, 0.0])
+    keptDrawingNodes(&state, &nodes, op, 10.5, 38.0, [1.0, 1.0, 0.0, 0.0])
+    expect(nodes.len() == 3)
+    const tops = [22.0, 40.0, 40.0]
+    var index usize = 0
+    while index < 3 {
+        const node = nodes.take(u64.From(index)) else { break }
+        expect(f64.From(node.Bounds[1]) == tops[index] && node.Bounds[2] == 3.0)
+        index += 1
+    }
+    const last = nodes.take(2) else { return }
+    expect(last.Bounds[0] == 11.5)
+}
+
+test "kept drawings in use stay while the others make room" {
+    var state = newUiState()
+    const used = keptProbe(&state, 1)
+    var key u64 = 2
+    while key < 2000 {
+        discard holdKeptDrawing(&state, [key, 7])
+        const place = keptProbe(&state, key)
+        releaseKeptDrawing(&state, place - 1)
+        key += 1
+    }
+    expect(state.keptDrawings.live < 300)
+    expect(holdKeptDrawing(&state, [1, 7]) == used)
+    expect(holdKeptDrawing(&state, [1999, 7]) != 0)
+    expect(holdKeptDrawing(&state, [2, 7]) == 0)
+}

@@ -1,0 +1,218 @@
+package sit
+
+/// What a kept drawing is found by, how many snapshots use it and when it was asked for last.
+struct keptUse {
+    key [2]u64
+    generation u64
+    uses u32
+    stamp u64
+}
+
+/// The calls of a kept drawing and the nodes they gave last, with the place they were made for.
+struct keptDrawing {
+    ops own arena<snapOp>
+    nodes own nodeStore
+    drawnAs gridPlace
+}
+
+struct keptStore {
+    uses own arena<keptUse>
+    drawings own arena<keptDrawing>
+    index own chainIndex
+    vacant own arena<u64>
+    stamp u64
+    live u64
+}
+
+/// A use of a kept drawing in a snapshot.
+struct keptOp {
+    drawing u64
+    x f64
+    y f64
+}
+
+fn newKeptStore() own keptStore {
+    own keptStore { uses = newArena<keptUse>() drawings = newArena<keptDrawing>() index = newChainIndex() vacant = newArena<u64>() stamp = 0 live = 0 }
+}
+
+/// How many drawings are held before the unused ones are looked through.
+fn keptLimit() u64 { 192 }
+
+fn noKeptUse() keptUse { keptUse { key = [0, 0] generation = 0 uses = 0 stamp = 0 } }
+
+/// The place of the drawing kept under key, counted from one and with one more use, or zero.
+fn holdKeptDrawing(&state UiState, key [2]u64) u64 {
+    state.keptDrawings.stamp += 1
+    const stamp = state.keptDrawings.stamp
+    const generation = state.textGeneration
+    var place = state.keptDrawings.index.First(key[0])
+    while place != 0 {
+        const same = editArena<keptUse, bool>(&state.keptDrawings.uses, place - 1, fn(&use keptUse) bool capture(key, generation, stamp) {
+            if use.key[0] != key[0] || use.key[1] != key[1] || use.generation != generation return false
+            use.uses += 1
+            use.stamp = stamp
+            true
+        })
+        if same return place
+        place = state.keptDrawings.index.Next(place)
+    }
+    0
+}
+
+/// Keeps the calls of a drawing under key, with one use, and returns its place.
+fn addKeptDrawing(&state UiState, key [2]u64, $ops own arena<snapOp>) u64 {
+    trimKeptDrawings(&state)
+    var made = keptDrawing { ops = $ops nodes = newNodeStore() drawnAs = noGridPlace() }
+    const use = keptUse { key = key generation = state.textGeneration uses = 1 stamp = state.keptDrawings.stamp }
+    state.keptDrawings.live += 1
+    const free = state.keptDrawings.vacant.len()
+    if free > 0 {
+        const reused = readArena<u64, u64>(state.keptDrawings.vacant, free - 1, fn(value u64) u64 { value })
+        state.keptDrawings.vacant.truncate(free - 1)
+        state.keptDrawings.drawings.restore(reused, $made)
+        setArenaValue<keptUse>(&state.keptDrawings.uses, reused, use)
+        state.keptDrawings.index.Link(reused + 1, key[0])
+        return reused + 1
+    }
+    const added = state.keptDrawings.drawings.add($made) + 1
+    discard state.keptDrawings.uses.add(use)
+    state.keptDrawings.index.Link(added, key[0])
+    added
+}
+
+/// Drops the drawings no snapshot uses that were not asked for lately.
+fn trimKeptDrawings(&state UiState) void {
+    if state.keptDrawings.live < keptLimit() return
+    const oldest = state.keptDrawings.stamp - keptLimit() / 2
+    var index u64 = 0
+    while index < state.keptDrawings.uses.len() {
+        const use = readArena<keptUse, keptUse>(state.keptDrawings.uses, index, fn(value keptUse) keptUse { value })
+        if use.uses == 0 && use.stamp != 0 && use.stamp < oldest {
+            state.keptDrawings.index.Unlink(index + 1, use.key[0])
+            setArenaValue<keptUse>(&state.keptDrawings.uses, index, noKeptUse())
+            match state.keptDrawings.drawings.take(index) {
+                Some(found): {
+                    var dropped = found
+                    releaseCairoOps(&state, &dropped.ops)
+                }
+                None: {}
+            }
+            discard state.keptDrawings.vacant.add(index)
+            state.keptDrawings.live -= 1
+        }
+        index += 1
+    }
+}
+
+fn releaseKeptDrawing(&state UiState, drawing u64) void {
+    editArena<keptUse, void>(&state.keptDrawings.uses, drawing, fn(&use keptUse) void {
+        if use.uses > 0 { use.uses -= 1 }
+    })
+}
+
+/// Adds the nodes a drawing gave before when they can stand at place.
+fn standingNodes(drawing keptDrawing, place gridPlace, &nodes nodeStore) bool {
+    if drawing.nodes.len() == 0 return false
+    const shift = gridShift(drawing.drawnAs, place) else { return false }
+    const start = nodes.len()
+    nodes.append(drawing.nodes)
+    if shift[0] != 0.0 || shift[1] != 0.0 { nodes.shiftFrom(start, gpuReal(shift[0]), gpuReal(shift[1])) }
+    true
+}
+
+/// The nodes of a kept drawing with its origin at x and y, under the raster map of the scene.
+fn keptDrawingNodes(&state UiState, &nodes nodeStore, op keptOp, x f64, y f64, raster [4]f64) void {
+    const place = gridPlace { x = x baseline = y color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } raster = raster epoch = state.drawEpoch }
+    const stood = readArena<keptDrawing, bool>(state.keptDrawings.drawings, op.drawing, fn(drawing keptDrawing) bool capture(place, &nodes) {
+        standingNodes(drawing, place, &nodes)
+    })
+    if stood return
+    const taken = state.keptDrawings.drawings.take(op.drawing) else { return }
+    var drawing = taken
+    const start = nodes.len()
+    var whole = true
+    var index u64 = 0
+    while index < drawing.ops.len() {
+        const step = readArena<snapOp, snapOp>(drawing.ops, index, fn(value snapOp) snapOp { value })
+        index += 1
+        match step {
+            Color(fill): {
+                const area = rectBox(gpuReal(x + fill.rect[0]), gpuReal(y + fill.rect[1]), gpuReal(fill.rect[2]), gpuReal(fill.rect[3]))
+                discard nodes.add(ColorNode(area, fill.color, .Unclipped))
+            }
+            TextGrid(line): {
+                if gridRunHasBoxes(state, line.run) { whole = false }
+                gridRunNodes(&state, &nodes, line, x + line.x, y + line.baseline, raster)
+            }
+            _: {}
+        }
+    }
+    drawing.nodes.truncate(0)
+    if whole && state.drawEpoch == place.epoch {
+        drawing.nodes.appendFrom(nodes, start)
+        drawing.drawnAs = place
+    }
+    state.keptDrawings.drawings.restore(op.drawing, $drawing)
+}
+
+/// Whether every call only draws colors and rows of text, so that the nodes can be moved and used again.
+fn opsCanBeKept(ops arena<snapOp>) bool {
+    var index u64 = 0
+    while index < ops.len() {
+        const plain = readArena<snapOp, bool>(ops, index, fn(value snapOp) bool {
+            match value {
+                Color(_): true
+                TextGrid(_): true
+                _: false
+            }
+        })
+        if !plain return false
+        index += 1
+    }
+    true
+}
+
+/// Puts ops where a recording collects its calls and returns the ones it had.
+fn exchangeSnapOps(recording u64, $ops own arena<snapOp>) own arena<snapOp> {
+    var pending Option<own arena<snapOp>> = .Some(ops)
+    snapRecording.Edit(fn(&recorder snapRecorder) own arena<snapOp> capture(recording, &pending) {
+        const incoming = replace pending with .None else { return newArena<snapOp>() }
+        if recording == 0 return replace recorder.ops with incoming
+        const found = recorder.standalone.take(recording - 1) else { return newArena<snapOp>() }
+        recorder.standalone.restore(recording - 1, $incoming)
+        found
+    })
+}
+
+methods Snapshot {
+    /// Draws at x and y what draw appends around the origin, and keeps it under key: the next snapshots that ask for
+    /// the same key get it again without calling draw. Whatever changes the drawing has to change the key. Only
+    /// colors and rows of text are kept; draw is called every time when it appends something else.
+    fn AppendKept(self, key [2]u64, x f64, y f64, draw fn(Snapshot) void) void {
+        var place = ui.Edit(fn(&state UiState) u64 capture(key) { holdKeptDrawing(&state, key) })
+        if place == 0 {
+            const outer = exchangeSnapOps(self.recording, $newArena<snapOp>())
+            draw(self)
+            var made = exchangeSnapOps(self.recording, $outer)
+            if !opsCanBeKept(made) {
+                recordSnapOp(self.recording, .Save)
+                recordSnapOp(self.recording, .Translate([x, y]))
+                var index u64 = 0
+                while index < made.len() {
+                    const step = made.take(index) else { break }
+                    recordSnapOp(self.recording, step)
+                    index += 1
+                }
+                recordSnapOp(self.recording, .Restore)
+                return
+            }
+            var pending Option<own arena<snapOp>> = .Some(made)
+            place = ui.Edit(fn(&state UiState) u64 capture(key, &pending) {
+                const ops = replace pending with .None else { return 0 }
+                addKeptDrawing(&state, key, $ops)
+            })
+        }
+        if place == 0 return
+        recordSnapOp(self.recording, .Kept(keptOp { drawing = place - 1 x = x y = y }))
+    }
+}

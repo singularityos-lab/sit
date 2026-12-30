@@ -578,6 +578,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes nodeStore, &scene snapshotScen
     var shown = copyNodes(&drawn)
     clipNodes(&shown, clip)
     appendNodes(&nodes, $shown)
+    drawn.fit()
     var owner = takeWidget(&state, slot)
     owner.labelDrawing = .Some(own labelDrawing { facts = facts signature = signature geometry = geometry alignment = alignment raster = drawnFor seen = raster filling = filling nodes = drawn })
     restoreWidget(&state, slot, $owner)

@@ -65,6 +65,7 @@ struct UiState {
     /// The fontconfig sets of fallback fonts by font description.
     sortedFonts nameIndex
     gridRuns own gridStore
+    keptDrawings own keptStore
     /// Faces are matched without hinting, for text laid out at the size of the page.
     typesetting bool = false
     atlas own GlyphAtlas
@@ -205,6 +206,7 @@ fn newUiState() UiState {
         faceKeys = newNameIndex()
         sortedFonts = newNameIndex()
         gridRuns = newGridStore()
+        keptDrawings = newKeptStore()
         atlas = NewGlyphAtlas(AtlasSize())
         quitRequested = false
         icons = newIconThemeState("Adwaita")

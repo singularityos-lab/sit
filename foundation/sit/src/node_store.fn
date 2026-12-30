@@ -2,6 +2,39 @@ package sit
 
 extern c fn nativeReallocNative(memory *void, size usize) *void as realloc
 
+/// From how many nodes on the memory of a store is worth holding for the next one, and up to how many.
+fn spareRooms() [2]u64 { [128, 8192] }
+
+/// The memory of the last two large stores that were dropped. The nodes of a window grow anew with every frame, and
+/// memory that was used before needs no pages from the system.
+struct nodeSpares {
+    memory [2]u64
+    room [2]u64
+
+    /// Gives away the larger block with room for count nodes, or the address zero.
+    fn Take(&self, count u64) [2]u64 {
+        const at usize = if self.room[0] >= self.room[1] { 0 } else { 1 }
+        if self.room[at] < count return [0, 0]
+        const found = [self.memory[at], self.room[at]]
+        self.memory[at] = 0
+        self.room[at] = 0
+        found
+    }
+
+    /// Holds a block in the place of the smaller one and returns the address that has to be released.
+    fn Hold(&self, memory u64, room u64) u64 {
+        const at usize = if self.room[0] < self.room[1] { 0 } else { 1 }
+        if self.room[at] >= room return memory
+        const former = self.memory[at]
+        self.memory[at] = memory
+        self.room[at] = room
+        former
+    }
+}
+
+@threadlocal
+var spareNodes nodeSpares = nodeSpares { memory = [0, 0] room = [0, 0] }
+
 /// The nodes of a scene in drawing order, side by side in native memory so that a whole list is copied at once.
 struct nodeStore {
     memory u64
@@ -99,6 +132,37 @@ struct nodeStore {
         given
     }
 
+    /// The kind of the node at id, read without copying the node.
+    fn kindAt(self, id u64) f32 {
+        if id >= self.length { arenaFailure("node index out of bounds") }
+        // SAFETY: the store holds more than id nodes.
+        unsafe { return (*nodeAt(self.memory, id)).Params[0] }
+    }
+
+    /// The form of the clip of the node at id, zero when it has none.
+    fn clipFormAt(self, id u64) f32 {
+        if id >= self.length { arenaFailure("node index out of bounds") }
+        // SAFETY: the store holds more than id nodes.
+        unsafe { return (*nodeAt(self.memory, id)).Params[3] }
+    }
+
+    /// Whether the node at id has no clip.
+    fn isOpenAt(self, id u64) bool { self.clipFormAt(id) < 0.5 }
+
+    /// Gives the node at id the clip of other, without moving the rest of it.
+    fn putClip(&self, id u64, other GpuNode) void {
+        if id >= self.length { arenaFailure("node index out of bounds") }
+        // SAFETY: the store holds more than id nodes.
+        unsafe {
+            const node = nodeAt(self.memory, id)
+            (*node).ClipRect = other.ClipRect
+            (*node).ClipWidths = other.ClipWidths
+            (*node).ClipHeights = other.ClipHeights
+            (*node).ClipCut = other.ClipCut
+            (*node).Params[3] = other.Params[3]
+        }
+    }
+
     /// Returns a copy of the node at id, or none past the end.
     fn take(self, id u64) Option<GpuNode> {
         if id >= self.length return .None
@@ -118,6 +182,7 @@ struct nodeStore {
         var room = self.room * 2
         if room < 16 { room = 16 }
         if room < count { room = count }
+        if self.room != 0 && room > spareRooms()[0] && self.moveToSpare(count) return
         // SAFETY: memory is zero or a block of this store, which realloc replaces.
         unsafe {
             const grown = nativeReallocNative(pointerFromAddress<*void>(usize.From(self.memory)), usize.From(room * nodeBytes()))
@@ -127,13 +192,44 @@ struct nodeStore {
         self.room = room
     }
 
+    /// Moves a store that outgrew its memory into a spare block with room for count nodes, if there is one.
+    fn moveToSpare(&self, count u64) bool {
+        const spare = spareNodes.Edit(fn(&spares nodeSpares) [2]u64 capture(count) { spares.Take(count) })
+        if spare[0] == 0 return false
+        const length = self.length
+        // SAFETY: the spare block has room for count nodes, more than the store holds, and is another block.
+        unsafe {
+            copyMemory(
+                pointerCast<*u8>(nodeAt(spare[0], 0)), pointerCast<*const u8>(nodeAt(self.memory, 0)), usize.From(length * nodeBytes())
+            )
+        }
+        self.clear()
+        self.memory = spare[0]
+        self.length = length
+        self.room = spare[1]
+        true
+    }
+
+    /// Leaves a large store no more memory than its nodes take, for one that is kept.
+    fn fit(&self) void {
+        if self.room <= spareRooms()[0] || self.room - self.length < self.length / 4 return
+        var exact = newNodeStore()
+        exact.appendFrom(self, 0)
+        self.adopt($exact)
+    }
+
     fn truncate(&self, length u64) void {
         if length < self.length { self.length = length }
     }
 
     fn clear(&self) void {
-        // SAFETY: memory is zero, which free ignores, or a block only this store holds.
-        unsafe { nativeFreeNative(pointerFromAddress<*void>(usize.From(self.memory))) }
+        var memory = self.memory
+        const room = self.room
+        if room > spareRooms()[0] && room <= spareRooms()[1] {
+            memory = spareNodes.Edit(fn(&spares nodeSpares) u64 capture(memory, room) { spares.Hold(memory, room) })
+        }
+        // SAFETY: memory is zero, which free ignores, or a block only this store or the spares held.
+        unsafe { nativeFreeNative(pointerFromAddress<*void>(usize.From(memory))) }
         self.memory = 0
         self.length = 0
         self.room = 0
