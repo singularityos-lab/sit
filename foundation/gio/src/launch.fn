@@ -1032,8 +1032,20 @@ fn makePlatformData(info AppInfo, uris collections.Vec<String>, context AppLaunc
     dict.Array("{sv}")
 }
 
+/// The bus after a call to an application, and whether the bus knows a service with its name.
+struct busLaunch {
+    connection Option<own dbus.Connection>
+    known bool
+}
+
+/// Whether a call failed because nothing on the bus has the name of the application. Files copied from a sandbox
+/// often say DBusActivatable without the service being installed, and then the Exec line has to start it.
+fn serviceMissing(failed bool, errorName String) bool {
+    failed && (errorName == "org.freedesktop.DBus.Error.ServiceUnknown" || errorName == "org.freedesktop.DBus.Error.NameHasNoOwner")
+}
+
 /// launch_uris_with_dbus: calls Open or Activate and reports the outcome on the context.
-fn launchUrisWithDbus(info AppInfo, uris collections.Vec<String>, context AppLaunchContext, $bus own dbus.Connection) Option<own dbus.Connection> {
+fn launchUrisWithDbus(info AppInfo, uris collections.Vec<String>, context AppLaunchContext, $bus own dbus.Connection) busLaunch {
     var startupId Option<String> = .None
     const platform = makePlatformData(info, uris, context, &startupId)
     var arguments = gvariant.NewTuple()
@@ -1055,15 +1067,15 @@ fn launchUrisWithDbus(info AppInfo, uris collections.Vec<String>, context AppLau
     const message = messageWithArguments($call, arguments.Tuple())
     const result = callMessageSync($bus, $message)
     const callResult { connection, replied, failed, errorName } = result
-    discard errorName
     if replied && !failed {
         emitLaunched(context, info, 0, startupId)
-        return connection
+        return busLaunch { connection = connection known = true }
     }
-    if optionHasText(startupId) {
+    const missing = serviceMissing(failed, errorName)
+    if !missing && optionHasText(startupId) {
         emitLaunchFailed(context, optionText(startupId, ""))
     }
-    connection
+    busLaunch { connection = connection known = !missing }
 }
 
 fn optionIsSomeConnection(value Option<own dbus.Connection>) bool {
@@ -1106,12 +1118,16 @@ fn launchUrisManaged(info AppInfo, execLine Option<String>, uris collections.Vec
                 Some(opened): opened
                 None: panic("connection checked")
             }
-            const remaining = launchUrisWithDbus(info, uris, context, $connection)
-            match remaining {
-                Some(live): { discard live }
-                None: {}
+            const asked = launchUrisWithDbus(info, uris, context, $connection)
+            const busLaunch { connection as left, known } = asked
+            if known || !optionHasText(execLine) {
+                match left {
+                    Some(live): { discard live }
+                    None: {}
+                }
+                return .Ok
             }
-            return .Ok
+            bus = left
         }
     }
     const outcome = launchUrisWithSpawn(info, execLine, uris, context, $bus, manager)
@@ -1168,13 +1184,14 @@ methods AppInfo {
                 const result = callMessageSync($connection, $message)
                 const callResult { connection as left, replied, failed, errorName } = result
                 discard replied
-                discard failed
-                discard errorName
-                match left {
-                    Some(live): { discard live }
-                    None: {}
+                if !serviceMissing(failed, errorName) {
+                    match left {
+                        Some(live): { discard live }
+                        None: {}
+                    }
+                    return
                 }
-                return
+                bus = left
             }
         }
         const group = "Desktop Action " + actionId

@@ -1,0 +1,32 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+fn launchedBy(entry String, mark String, begin fn(AppInfo) void) bool {
+    discard Unlink(mark)
+    const folder = text.Copy(GetTmpDir() + "/")
+    const path = text.Copy(folder + "dev.sinty.NotInstalled.desktop")
+    expect(writeDesktopFile(path, entry))
+    const info = NewDesktopAppInfoFromFilename(path) else { panic("not read") }
+    begin(info)
+    var tries = 0
+    while tries < 100 && !FileTest(mark, FileTestExists()) {
+        Usleep(20000)
+        tries += 1
+    }
+    const done = FileTest(mark, FileTestExists())
+    discard Unlink(mark)
+    discard Unlink(path)
+    done
+}
+
+test "an entry that names a missing bus service is started by its command" {
+    const mark = text.Copy(GetTmpDir() + "/sit-gio-launched")
+    const entry = "[Desktop Entry]\nType=Application\nName=Copied\nDBusActivatable=true\nExec=touch " + mark +
+        "\nActions=New;\n\n[Desktop Action New]\nName=New\nExec=touch " + mark + "\n"
+    expect(launchedBy(entry, mark, fn(info AppInfo) void {
+        info.Launch(collections.NewVec<String>()) else { panic("not launched") }
+    }))
+    expect(launchedBy(entry, mark, fn(info AppInfo) void { info.LaunchAction("New", NoLaunchContext()) }))
+}
