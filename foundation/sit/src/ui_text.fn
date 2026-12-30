@@ -373,7 +373,7 @@ fn textRunOf(&state UiState, slot u32) textRun {
     const carried = textNode.textAttrsId != 0
     var attributes = textNode.textAttrs.Copy()
     restoreWidget(&state, slot, $textNode)
-    if carried || cssTextStyled(&state, slot) {
+    if carried || cssTextStyled(&state, slot) || textNeedsLayout(&state, slot, display) {
         if preeditEnd > preeditStart {
             const start = u32.From(preeditStart) else { 0 }
             const length = u32.From(preeditEnd - preeditStart) else { 0 }
@@ -469,6 +469,23 @@ fn textRunOf(&state UiState, slot u32) textRun {
     }
 }
 
+/// Whether value has characters the font of slot lacks, emoji or right to left letters, which one run in one
+/// face cannot show.
+fn textNeedsLayout(&state UiState, slot u32, value String) bool {
+    const total = text.ByteLen(value)
+    if plainAscii(value, 0, total) return false
+    const face = faceIndexFor(&state, slot)
+    var pos u64 = 0
+    while pos < total {
+        const code = utf8DecodeAt(value, pos)
+        if code >= 128 && (unicharIsStrongRtl(code) || emojiAt(value, pos, total)) return true
+        if code >= 128 && code != 8205 && code != 65039 && !unicharIsSpace(code) && !layoutCoverage(&state, face, code) return true
+        const step = utf8SequenceLength(utf8Byte(value, pos))
+        pos += step
+    }
+    false
+}
+
 /// The face of slot's computed font at PANGO_WEIGHT_BOLD.
 fn textBoldFaceIndex(&state UiState, slot u32) u64 {
     const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
@@ -522,9 +539,9 @@ fn textRichIndexX(&run textRun, index u64) i64 {
         const start = u64.From(part.start)
         const end = u64.From(part.end)
         if index < start || index > end continue
-        if index == start return part.x
+        if index == start return if part.rtl { part.x + part.width } else { part.x }
         if index >= end {
-            edge = part.x + part.width
+            edge = if part.rtl { part.x } else { part.x + part.width }
             continue
         }
         const font = layoutFontAt(&run.layout.fonts, part.font)
@@ -532,19 +549,24 @@ fn textRichIndexX(&run textRun, index u64) i64 {
         const total = utf8Length(piece)
         if total <= 0 return part.x
         const before = utf8OffsetOfByte(piece, index - start)
-        return part.x + part.width * i64.From(before) / i64.From(total)
+        const shift = part.width * i64.From(before) / i64.From(total)
+        return if part.rtl { part.x + part.width - shift } else { part.x + shift }
     }
     edge
 }
 
 fn textRichXToIndex(&run textRun, x i64) [2]u64 {
-    if x < 0 return [0, 0]
+    if run.layout.fragments.len() == 0 return [0, 0]
+    if x < 0 {
+        const first = layoutRunAt(&run.layout.fragments, 0)
+        return if first.rtl { [u64.From(first.end), 1] } else { [0, 0] }
+    }
     var position u64 = 0
-    var last u64 = 0
+    var last [2]u64 = [0, 0]
     while position < run.layout.fragments.len() {
         const part = layoutRunAt(&run.layout.fragments, position)
         position += 1
-        last = u64.From(part.end)
+        last = if part.rtl { [u64.From(part.start), 0] } else { [u64.From(part.end), 1] }
         const left = part.x
         const right = part.x + part.width
         if x < left || x >= right continue
@@ -552,21 +574,21 @@ fn textRichXToIndex(&run textRun, x i64) [2]u64 {
         const piece = layoutFragmentText(run.display, part, font)
         const count = utf8Length(piece)
         if count <= 0 return [u64.From(part.start), 0]
+        const along = if part.rtl { part.width - (x - left) } else { x - left }
         var charIndex i32 = 0
         while charIndex < count {
-            const charLeft = left + part.width * i64.From(charIndex) / i64.From(count)
-            const charRight = left + part.width * i64.From(charIndex + 1) / i64.From(count)
-            if x < charRight || charIndex == count - 1 {
+            const charLeft = part.width * i64.From(charIndex) / i64.From(count)
+            const charRight = part.width * i64.From(charIndex + 1) / i64.From(count)
+            if along < charRight || charIndex == count - 1 {
                 const byte = u64.From(part.start) + utf8ByteIndex(piece, charIndex)
-                const trailing u64 = if x * 2 >= charLeft + charRight { 1 } else { 0 }
+                const trailing u64 = if along * 2 >= charLeft + charRight { 1 } else { 0 }
                 return [byte, trailing]
             }
             charIndex += 1
         }
         return [u64.From(part.start), 0]
     }
-    if run.layout.fragments.len() == 0 return [0, 0]
-    [last, 1]
+    last
 }
 
 /// pango_layout_line_x_to_index: the byte index under x (pango units) and whether x is on its trailing half.
@@ -1150,6 +1172,13 @@ fn textDrawRichRun(&state UiState, &nodes nodeStore, &run textRun, x f64, y f64,
         const font = layoutFontAt(&run.layout.fonts, part.font)
         var piece = layoutFragmentText(run.display, part, font)
         if part.tab || part.missing != 0 { piece = "" }
+        if part.missing != 0 && part.missing != 9251 {
+            var item = labelRun {
+                rtl = part.rtl missing = part.missing font = u64.From(part.font) offset = 0.0 value = "" x = penX baseline = baseline width = width style = style
+            }
+            if override { item.style.fg = color }
+            drawMissingGlyph(&state, &nodes, clip, item, font, raster, false)
+        }
         if piece != "" {
             const faceIndex = part.style.face
             var face = takeFace(&state, faceIndex)

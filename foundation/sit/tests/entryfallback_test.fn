@@ -1,0 +1,33 @@
+package sit
+
+fn entryRun(value String) textRun {
+    const entry = NewText()
+    entry.SetText(value)
+    entryWith<textRun>(entry.Id(), emptyRun(), fn(&state UiState, slot u32) textRun { textRunOf(&state, slot) })
+}
+
+fn emptyRun() textRun {
+    textRun {
+        display = "" clusters = newArena<textCluster>() width = 0 ascent = 0 descent = 0 preeditStart = 0 preeditEnd = 0
+        boldStart = 0 boldEnd = 0 boldFace = 0 underlinePosition = 0 underlineThickness = 0 rich = false layout = emptyTextRunLayout()
+    }
+}
+
+test "an entry shapes letters its font lacks with another font" {
+    const plain = entryRun("abc")
+    expect(!plain.rich && plain.width > 0)
+    var arabic = entryRun("مرحبا")
+    expect(arabic.rich && arabic.width > 0)
+}
+
+test "the caret of an entry follows right to left letters" {
+    var run = entryRun("مرح")
+    const start = textRunIndexX(&run, 0)
+    const middle = textRunIndexX(&run, 2)
+    const end = textRunIndexX(&run, 6)
+    expect(start > middle && middle > end)
+    expect(textRunXToIndex(&run, start + 1024)[0] == 0)
+    expect(textRunXToIndex(&run, 0 - 1024)[0] == 6)
+    const inside = textRunXToIndex(&run, middle + 64)
+    expect(inside[0] == 0 && inside[1] == 1)
+}
