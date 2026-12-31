@@ -673,12 +673,23 @@ fn drawTexture(&state UiState, pixels u64, id PaintableId, &nodes nodeStore, &sc
     const key = drawn.atlas()
     if canvasIndexOf(&state, key).IsNone() {
         if !cut && drawMovingTexture(&state, pixels, id, &nodes, &scene, clip, bounds, filter) return
-        addTextureCanvas(&state, key, pixels, bounds, [x, y, width, height], filter)
+        const natural = withTexturePixels<[2]i32>(&state, pixels, [0, 0], fn(&source texturePixels) [2]i32 { [source.width, source.height] })
+        addTextureCanvas(&state, key, pixels, ownSizeBounds(bounds, natural), [x, y, width, height], filter)
     }
     if !cut && scene.window != noWidget() {
         noteTexture(&state, drawnTexture { window = scene.window slot = id.Slot generation = id.Generation size = size place = place key = key canvas = [x, y, width, height] drawnAt = place now = 1 before = 0 })
     }
     appendCanvasNode(&nodes, &scene, key, x, y, width, height, clip)
+}
+
+/// The bounds of a large picture shown at its own size but for less than a pixel, moved onto whole pixels: it is then
+/// copied as it is, and stays sharp. Other bounds are returned as they are.
+fn ownSizeBounds(bounds [4]f64, natural [2]i32) [4]f64 {
+    const wide = realOf(natural[0])
+    const tall = realOf(natural[1])
+    if wide * tall < 65536.0 return bounds
+    if reals.Abs(bounds[2] - wide) >= 1.0 || reals.Abs(bounds[3] - tall) >= 1.0 return bounds
+    [reals.Floor(canvasFraction(bounds[0] + (bounds[2] - wide) / 2.0) + 0.5), reals.Floor(canvasFraction(bounds[1] + (bounds[3] - tall) / 2.0) + 0.5), wide, tall]
 }
 
 /// The part of a pixel a picture starts at, in steps finer than the edges cairo snaps to.
