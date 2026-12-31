@@ -294,6 +294,7 @@ fn rasterTextureNodeFilter(&source texturePixels, bounds [4]f64, origin [2]i32, 
     const edgeTop = snapEdge(bounds[1])
     const edgeRight = snapEdge(bounds[0] + bounds[2])
     const edgeBottom = snapEdge(bounds[1] + bounds[3])
+    const covers = coverageRunOf(origin[0], size[0], edgeLeft, edgeRight)
     var row i32 = 0
     while row < size[1] {
         const deviceY = origin[1] + row
@@ -302,9 +303,13 @@ fn rasterTextureNodeFilter(&source texturePixels, bounds [4]f64, origin [2]i32, 
             row += 1
             continue
         }
+        if !exact && mode == 0 {
+            convolveRow(&canvas, &source, &readsX, &readsY, covers, row, coverY)
+            row += 1
+            continue
+        }
         const centerY = i64.From(deviceY) * 65536 + 32768
         const sourceY = (matrixY * centerY + offsetY * 65536 + 32768) / 65536
-        const line = usize.From(row) else { 0 }
         var column i32 = 0
         while column < size[0] {
             const deviceX = origin[0] + column
@@ -330,10 +335,6 @@ fn rasterTextureNodeFilter(&source texturePixels, bounds [4]f64, origin [2]i32, 
                 if mode == 2 {
                     value = bilinearSample(&source, sourceX, sourceY)
                 }
-                if mode == 0 {
-                    const place = usize.From(column) else { 0 }
-                    value = convolvePixel(&source, &readsX, &readsY, place, line)
-                }
             }
             const mask = coverageByte(coverX * coverY)
             setTexturePixel(&canvas, column, row, [maskedByte(value[0], mask), maskedByte(value[1], mask), maskedByte(value[2], mask), maskedByte(value[3], mask)])
@@ -342,6 +343,95 @@ fn rasterTextureNodeFilter(&source texturePixels, bounds [4]f64, origin [2]i32, 
         row += 1
     }
     canvas
+}
+
+/// The columns an edge touches: those from first to last are drawn, those from whole to wholeEnd lie fully inside.
+struct coverageRun {
+    first i32
+    whole i32
+    wholeEnd i32
+    last i32
+    origin i32
+    low f64
+    high f64
+}
+
+fn coverageRunOf(origin i32, count i32, low f64, high f64) coverageRun {
+    var first i32 = 0
+    while first < count && edgeCoverage(realOf(origin + first), low, high) <= 0.0 { first += 1 }
+    var whole = first
+    while whole < count && edgeCoverage(realOf(origin + whole), low, high) < 1.0 { whole += 1 }
+    var last = count
+    while last > first && edgeCoverage(realOf(origin + last - 1), low, high) <= 0.0 { last -= 1 }
+    var wholeEnd = last
+    while wholeEnd > whole && edgeCoverage(realOf(origin + wholeEnd - 1), low, high) < 1.0 { wholeEnd -= 1 }
+    coverageRun { first = first whole = whole wholeEnd = wholeEnd last = last origin = origin low = low high = high }
+}
+
+/// One row of a picture made smaller or larger: the pixels an edge cuts one by one, the others in one run.
+fn convolveRow(&canvas texturePixels, &source texturePixels, &readsX axisReads, &readsY axisReads, covers coverageRun, row i32, coverY f64) void {
+    const line = usize.From(row) else { return }
+    var column = covers.first
+    while column < covers.last {
+        if coverY >= 1.0 && column == covers.whole && covers.wholeEnd > covers.whole {
+            convolveRun(&canvas, &source, &readsX, &readsY, covers.whole, covers.wholeEnd, line)
+            column = covers.wholeEnd
+            continue
+        }
+        const place = usize.From(column) else { return }
+        const value = convolvePixel(&source, &readsX, &readsY, place, line)
+        const mask = coverageByte(edgeCoverage(realOf(covers.origin + column), covers.low, covers.high) * coverY)
+        setTexturePixel(&canvas, column, row, [maskedByte(value[0], mask), maskedByte(value[1], mask), maskedByte(value[2], mask), maskedByte(value[3], mask)])
+        column += 1
+    }
+}
+
+/// The same sums as convolvePixel for the columns from first to last of a row, written as they are.
+fn convolveRun(&canvas texturePixels, &source texturePixels, &readsX axisReads, &readsY axisReads, first i32, last i32, row usize) void {
+    const start = usize.From(first) else { return }
+    const end = usize.From(last) else { return }
+    const wide = usize.From(canvas.width) else { return }
+    const endX = readsX.width * 2
+    const endY = readsY.width * 2
+    // SAFETY: the reads of both axes are clamped to the source, and the columns and row lie inside their tables and the canvas.
+    unsafe {
+        const pixels = texturePixelsBase(&source)
+        const down = pointerFromAddress<*usize>(usize.From(readsY.memory)) + row * endY
+        var across = pointerFromAddress<*usize>(usize.From(readsX.memory)) + start * endX
+        var target = texturePixelsBase(&canvas) + (row * wide + start) * 4
+        var column = start
+        while column < end {
+            var red usize = 32768
+            var green usize = 32768
+            var blue usize = 32768
+            var alpha usize = 32768
+            var i usize = 0
+            while i < endY {
+                const line = pixels + *(down + i)
+                const tall = *(down + i + 1)
+                i += 2
+                if tall == 0 continue
+                var j usize = 0
+                while j < endX {
+                    const factor = (tall * *(across + j + 1) + 32768) >> 16
+                    const pixel = line + *(across + j)
+                    j += 2
+                    if factor == 0 continue
+                    red += usize.From(*pixel) * factor
+                    green += usize.From(*(pixel + 1)) * factor
+                    blue += usize.From(*(pixel + 2)) * factor
+                    alpha += usize.From(*(pixel + 3)) * factor
+                }
+            }
+            *target = channelOfTotal(red)
+            *(target + 1) = channelOfTotal(green)
+            *(target + 2) = channelOfTotal(blue)
+            *(target + 3) = channelOfTotal(alpha)
+            target = target + 4
+            across = across + endX
+            column += 1
+        }
+    }
 }
 
 fn wideOfLong(value i64) u64 {
