@@ -207,6 +207,7 @@ struct scrolledState {
     prevX f64
     prevY f64
     kineticScrolling bool
+    wheelSideways bool
     decelerationId u32
     scrollingModifiers u32
     xVelocity f64
@@ -275,6 +276,7 @@ fn newScrolledState() scrolledState {
         prevX = 0.0
         prevY = 0.0
         kineticScrolling = false
+        wheelSideways = false
         decelerationId = 0
         scrollingModifiers = 0
         xVelocity = 0.0
@@ -1578,20 +1580,22 @@ fn scrolledStopKinetic(id WidgetId) void {
     })
 }
 
+/// The way a turn of the wheel moves the content: Shift swaps the axes, and a window that only scrolls sideways may take the vertical turns too.
+fn scrolledAxes(sw scrolledState, modifiers u32, x f64, y f64) [2]f64 {
+    if (modifiers & ModifierTypeShiftMask()) != 0 return [y, x]
+    if sw.wheelSideways && !mayVscroll(sw) && reals.Abs(y) > reals.Abs(x) return [y, 0.0]
+    [x, y]
+}
+
 /// scrolled_window_scroll.
 fn scrolledScroll(id WidgetId, controller u32, givenX f64, givenY f64) bool {
-    const modifiers = controllerModifiers(controller)
-    const shifted = (modifiers & ModifierTypeShiftMask()) != 0
     scrolledInvalidateOvershoot(id)
-    var deltaX = givenX
-    var deltaY = givenY
-    if shifted {
-        deltaX = givenY
-        deltaY = givenX
-    }
     var changed = false
     const unit = controllerScrollUnit(controller)
     const sw = scrolledValue(id) else { return false }
+    const axes = scrolledAxes(sw, controllerModifiers(controller), givenX, givenY)
+    const deltaX = axes[0]
+    const deltaY = axes[1]
     if deltaX != 0.0 && mayHscroll(sw) {
         var step = deltaX
         if unit == .Wheel {
@@ -1664,13 +1668,9 @@ fn scrolledControllerDecelerate(id WidgetId, controller u32, givenX f64, givenY 
     const sw = scrolledValue(id) else { return }
     if !sw.scrolling return
     const unit = controllerScrollUnit(controller)
-    const modifiers = controllerModifiers(controller)
-    var velocityX = givenX
-    var velocityY = givenY
-    if (modifiers & ModifierTypeShiftMask()) != 0 {
-        velocityX = givenY
-        velocityY = givenX
-    }
+    const axes = scrolledAxes(sw, controllerModifiers(controller), givenX, givenY)
+    var velocityX = axes[0]
+    var velocityY = axes[1]
     if unit == .Wheel {
         velocityX = velocityX * wheelDetentScrollStep(sw, true)
         velocityY = velocityY * wheelDetentScrollStep(sw, false)
@@ -2505,6 +2505,11 @@ struct ScrolledWindow implements Widget {
 
     fn SetKineticScrolling(self, kineticScrolling bool) void {
         scrolledSetKineticScrolling(self.id, kineticScrolling)
+    }
+
+    /// Whether a window that only scrolls sideways also moves with the vertical turns of the wheel.
+    fn SetWheelScrollsSideways(self, sideways bool) void {
+        editScrolled(self.id, fn(&sw scrolledState) void capture(sideways) { sw.wheelSideways = sideways })
     }
 
     fn GetKineticScrolling(self) bool {

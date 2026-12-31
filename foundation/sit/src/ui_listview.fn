@@ -329,6 +329,20 @@ fn gridViewSetColumns(id WidgetId, minimum Option<u32>, maximum Option<u32>) voi
     flushListViews()
 }
 
+/// The direction a list scrolls in; its rows, or the rows of a grid, stand one after the other along it.
+fn listBaseSetOrientation(id WidgetId, orientation Orientation) void {
+    ui.Edit(fn(&state UiState) void capture(id, orientation) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        if value.orientation == orientation return
+        value.orientation = orientation
+        storeListBase(&state, slot, value)
+        setOrientationClass(&state, slot, orientation)
+        queueResize(&state, slot)
+    })
+    flushListViews()
+}
+
 /// GtkGridView: the items of a selection model in a grid of widgets made by a factory.
 struct GridView implements Widget, IsScrollable {
     id WidgetId
@@ -391,6 +405,14 @@ struct GridView implements Widget, IsScrollable {
     fn SetMinColumns(self, minColumns u32) void {
         gridViewSetColumns(self.id, .Some(minColumns), .None)
     }
+
+    fn GetOrientation(self) Orientation {
+        const value = listBaseValue(self.id) else { return .Vertical }
+        value.orientation
+    }
+
+    /// A horizontal grid fills its columns from top to bottom and scrolls sideways.
+    fn SetOrientation(self, orientation Orientation) void { listBaseSetOrientation(self.id, orientation) }
 
     fn GetSingleClickActivate(self) bool {
         const value = listBaseValue(self.id) else { return false }

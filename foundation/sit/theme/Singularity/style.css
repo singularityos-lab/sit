@@ -3777,6 +3777,25 @@ columnview row:selected {
     color: alpha(@text_color, 0.9);
 }
 
+.singularity .file-compact-item {
+    padding: 3px 10px 3px 6px;
+    margin: 1px 2px;
+    border-radius: 8px;
+    min-height: 24px;
+}
+
+.singularity .file-compact-item:hover {
+    background-color: alpha(@text_color, 0.05);
+}
+
+gridview>child:selected>.file-compact-item {
+    background-color: alpha(@accent_color, 0.2);
+}
+
+.singularity .file-compact-item.cut {
+    opacity: 0.4;
+}
+
 /* Cut visual feedback - dim the item and show scissors badge */
 .singularity .file-grid-item.cut {
     opacity: 0.4;
