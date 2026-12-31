@@ -1549,9 +1549,7 @@ popover.dock-window-previews > contents {
 }
 
 .quick-settings-editing .quick-setting-group .quick-setting-tile.active,
-.quick-settings-editing .quick-setting-group .quick-setting-tile.state-partial,
-.quick-settings-editing .quick-setting-group .quick-setting-tile.active~.quick-setting-nav-btn,
-.quick-settings-editing .quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn {
+.quick-settings-editing .quick-setting-group .quick-setting-tile.state-partial {
     background-color: transparent;
     color: @text_color;
 }
@@ -1639,35 +1637,26 @@ popover.dock-window-previews > contents {
     transition: background-color var(--motion-duration-small) var(--motion-curve-standard), color var(--motion-duration-small) var(--motion-curve-standard), border-color var(--motion-duration-small) var(--motion-curve-standard), box-shadow var(--motion-duration-small) var(--motion-curve-standard), opacity var(--motion-duration-small) var(--motion-curve-standard);
 }
 
-/* Tile part: transparent over group bg, rounded on left only */
-.quick-setting-group .quick-setting-tile {
+.singularity .quick-setting-group .quick-setting-tile {
     background-color: transparent;
-    border-radius: 64px 0 0 64px;
+    border-radius: 64px;
     border: none;
+    padding: 0;
     box-shadow: none;
     transition: background-color 0.15s ease;
 }
 
-.quick-setting-group .quick-setting-tile:hover {
+.singularity .quick-setting-group .quick-setting-tile:hover {
     background-color: alpha(@text_color, 0.07);
 }
 
-.quick-setting-group.detail-on-hold .quick-setting-tile,
-.quick-setting-group.detail-on-hold .quick-setting-tile.active {
-    border-radius: 64px;
-}
-
-.quick-setting-group .quick-setting-tile.active {
+.singularity .quick-setting-group .quick-setting-tile.active,
+.singularity .quick-setting-group .quick-setting-tile.active:focus {
     background-color: @accent_color;
-    border-radius: 64px 0 0 64px;
 }
 
-.quick-setting-group .quick-setting-tile.active:hover {
+.singularity .quick-setting-group .quick-setting-tile.active:hover {
     background-color: alpha(@accent_color, 0.85);
-}
-
-.quick-setting-group .quick-setting-tile.active:focus {
-    background-color: @accent_color;
 }
 
 .quick-setting-group .quick-setting-tile.active .tile-subtitle {
@@ -1679,33 +1668,72 @@ popover.dock-window-previews > contents {
     color: white;
 }
 
-/* Nav button: transparent, rounded on right, thin divider */
-.quick-setting-group .quick-setting-nav-btn {
-    background-color: transparent;
-    border-radius: 0 64px 64px 0;
+/* The way to the page of a setting, over the end of its pill */
+.singularity .quick-setting-group .quick-setting-nav-btn {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    margin-right: 11px;
     border: none;
-    border-left: 1px solid alpha(@text_color, 0.1);
-    padding: 0 10px;
-    min-width: 20px;
-    color: alpha(@text_color, 0.45);
-    transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.quick-setting-group .quick-setting-nav-btn:hover {
-    background-color: alpha(@text_color, 0.1);
+    border-radius: 999px;
+    box-shadow: none;
+    background-color: mix(@window_tint, @text_color, 0.2);
     color: alpha(@text_color, 0.9);
+    -gtk-icon-size: 12px;
+    opacity: 0;
+    transition: opacity 0.18s ease, background-color 0.12s ease;
 }
 
-/* When tile is active, nav button inherits accent (slightly darker) */
-.quick-setting-group .quick-setting-tile.active~.quick-setting-nav-btn {
-    background-color: shade(@accent_color, 0.82);
-    border-left-color: alpha(@text_color, 0.2);
-    color: alpha(@text_color, 0.8);
+.singularity .quick-setting-group.pointed .quick-setting-nav-btn,
+.singularity .quick-setting-group .quick-setting-nav-btn:focus-visible {
+    opacity: 1;
 }
 
-.quick-setting-group .quick-setting-tile.active~.quick-setting-nav-btn:hover {
-    background-color: shade(@accent_color, 0.72);
+.singularity .quick-setting-group .quick-setting-nav-btn:hover {
+    background-color: mix(@window_tint, @text_color, 0.32);
+}
+
+.singularity .quick-setting-group .quick-setting-tile.active ~ .quick-setting-nav-btn {
+    background-color: shade(@accent_color, 0.78);
     color: white;
+}
+
+.singularity .quick-setting-group .quick-setting-tile.active ~ .quick-setting-nav-btn:hover {
+    background-color: shade(@accent_color, 0.66);
+}
+
+.singularity .quick-settings-editing .quick-setting-nav-btn {
+    opacity: 0;
+}
+
+/* The battery and the buttons over the tiles, on the lines of the tiles */
+.quick-header {
+    min-height: 34px;
+    margin: 18px 2px 12px 2px;
+}
+
+.quick-header .quick-header-icon {
+    margin-left: 20px;
+    margin-right: 13px;
+}
+
+.singularity .quick-header .quick-actions {
+    margin-right: 9px;
+}
+
+.singularity .quick-header .quick-actions button.navigation-button {
+    min-width: 26px;
+    min-height: 26px;
+}
+
+.singularity .quick-header.pills {
+    min-height: 60px;
+    margin: 14px 2px 10px 2px;
+}
+
+.singularity .quick-header.pills .quick-actions {
+    margin: 0;
+    padding: 0 9px;
 }
 
 /* Standalone tile (no group wrapper) keeps full pill */
@@ -1758,11 +1786,6 @@ popover.dock-window-previews > contents {
     background-color: alpha(@accent_color, 0.25);
 }
 
-.quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn {
-    background-color: alpha(@accent_color, 0.15);
-    border-left-color: alpha(@text_color, 0.15);
-}
-
 .tile-title {
     font-weight: 600;
     font-size: 13px;
@@ -1775,7 +1798,7 @@ popover.dock-window-previews > contents {
 
 .tile-icon {
     background-color: alpha(@text_color, 0.1);
-    padding: 8px;
+    padding: 10px;
     min-width: 22px;
     min-height: 22px;
     border-radius: 999px;
@@ -2003,7 +2026,7 @@ popover.dock-window-previews > contents {
 .sidebar {
     background-color: @window_tint;
     border: 1px solid @border_color;
-    border-radius: 34px;
+    border-radius: 44px;
     font-family: 'Inter', sans-serif;
     padding: 0 12px;
     /* Same two-layer recipe used by app windows and dialog cards. */
@@ -2053,7 +2076,7 @@ window.sidebar-window {
     box-shadow: none;
     border-radius: 0;
 }
-.sidebar-window { border-radius: 34px; }
+.sidebar-window { border-radius: 44px; }
 
 /* App menu popup (menu mode of the apps launcher). Same recipe as the
    sidebar-window: the outer GtkWindow paints nothing so the inner
@@ -4332,6 +4355,18 @@ window.singularity.dialog {
     border-bottom-right-radius: 22px;
 }
 
+.sidebar .quick-panel,
+.sidebar .quick-panel .preferences-row:first-child {
+    border-top-left-radius: 30px;
+    border-top-right-radius: 30px;
+}
+
+.sidebar .quick-panel,
+.sidebar .quick-panel .preferences-row:last-child {
+    border-bottom-left-radius: 30px;
+    border-bottom-right-radius: 30px;
+}
+
 .sidebar .welcome-page-list {
     border-radius: 22px;
 }
@@ -5350,29 +5385,12 @@ window.ff-tv label > selection {
     background-color: alpha(@accent_color, 0.74);
 }
 
-.singularity-glass .quick-setting-group .quick-setting-tile.active~.quick-setting-nav-btn {
-    background-color: alpha(@accent_color, 0.50);
-    background-image: linear-gradient(to bottom, alpha(white, 0.20), alpha(white, 0.02));
-    box-shadow: inset 0 1px 0 alpha(white, 0.34),
-                inset 0 -1px 0 alpha(black, 0.14);
-    border-left-color: alpha(white, 0.22);
-}
-
-.singularity-glass .quick-setting-group .quick-setting-tile.active~.quick-setting-nav-btn:hover {
-    background-color: alpha(@accent_color, 0.64);
-}
-
 .singularity-glass .quick-setting-tile.state-partial,
 .singularity-glass .quick-setting-group .quick-setting-tile.state-partial {
     background-color: alpha(@accent_color, 0.28);
     background-image: linear-gradient(to bottom, alpha(white, 0.16), alpha(white, 0.02));
     box-shadow: inset 0 1px 0 alpha(white, 0.28),
                 inset 0 -1px 0 alpha(black, 0.10);
-}
-
-.singularity-glass .quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn {
-    background-color: alpha(@accent_color, 0.18);
-    background-image: linear-gradient(to bottom, alpha(white, 0.12), alpha(white, 0.02));
 }
 
 .singularity-glass .quick-settings-grid.compact .quick-setting-group .quick-setting-tile.active {
@@ -5384,9 +5402,7 @@ window.ff-tv label > selection {
 }
 
 .singularity-glass .quick-settings-editing .quick-setting-group .quick-setting-tile.active,
-.singularity-glass .quick-settings-editing .quick-setting-group .quick-setting-tile.state-partial,
-.singularity-glass .quick-settings-editing .quick-setting-group .quick-setting-tile.active~.quick-setting-nav-btn,
-.singularity-glass .quick-settings-editing .quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn {
+.singularity-glass .quick-settings-editing .quick-setting-group .quick-setting-tile.state-partial {
     background-color: transparent;
     background-image: none;
     box-shadow: none;
