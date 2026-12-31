@@ -1,0 +1,19 @@
+package sit
+
+import std.text
+
+test "an accessibility client reads the actions a widget holds" {
+    const box = NewBox(.Vertical, 0)
+    const group = NewActionGroup()
+    group.AddAction(NewSimpleAction("open", .None))
+    box.InsertActionGroup("win", group)
+    const id = box.Id()
+    const seen = ui.Edit(fn(&state UiState) String capture(id) {
+        const slot = liveSlot(&state, id) else { return "no widget" }
+        const muxer = widgetMuxer(&state, slot, false)
+        var actions = atspiMuxerActions(&state, slot, muxer)
+        if actions.len() != 1 return "wrong count"
+        visitArena<String, String>(&actions, 0, fn(name String) String { text.Copy(name) })
+    })
+    expect(seen == "win.open")
+}

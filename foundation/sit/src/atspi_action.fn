@@ -165,12 +165,13 @@ fn atspiMuxerActions(&state UiState, slot u32, muxer u32) own arena<String> {
         parentMuxer = widgetMuxer(&state, parent, false)
     }
     if muxer == parentMuxer return valid
-    var names = muxerListActions(&state, muxer, true)
+    const index = muxer - 1
+    var names = muxerListActions(&state, index, true)
     var position u64 = 0
     while position < names.len() {
         const name = visitArena<String, String>(&names, position, fn(value String) String { text.Copy(value) })
         position += 1
-        const query = muxerQuery(&state, muxer, name, true)
+        const query = muxerQuery(&state, index, name, true)
         if !query.found || !query.enabled || query.hasParameter continue
         discard valid.add($name)
     }
