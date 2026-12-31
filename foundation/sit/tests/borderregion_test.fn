@@ -1,0 +1,24 @@
+package sit
+
+test "the border region of a popover covers its padding and border on every side" {
+    const display = Display { handle = 0 }
+    StyleContextAddProviderForDisplay(display, colored("popover.edge { padding: 4px; border: 1px solid rgb(1,0,0); border-radius: 12px; margin: 0; box-shadow: none; }"), 950)
+    const popover = NewPopover()
+    popover.AddCssClass("edge")
+    widgetDo(popover.Id(), fn(&state UiState, slot u32) void {
+        var node = takeWidget(&state, slot)
+        node.presented = true
+        node.x = 5
+        node.y = 5
+        node.width = 200
+        node.height = 120
+        restoreWidget(&state, slot, $node)
+    })
+    var region = match popover.CreateBorderRegion(NewTransform()) {
+        None: { panic("no region") }
+        Some(value): value
+    }
+    const extents = RegionExtents(&region)
+    expect(extents.Width == 210)
+    expect(extents.Height == 130)
+}

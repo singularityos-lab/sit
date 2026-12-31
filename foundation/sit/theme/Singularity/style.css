@@ -3016,7 +3016,7 @@ button.segmented-button.active:checked {
 }
 
 .singularity popover.global-menu-popover {
-    padding: 4px;
+    padding: 0;
 }
 
 .singularity popover {
@@ -3037,6 +3037,7 @@ button.segmented-button.active:checked {
    class compensates the visual offset with set_offset(-20, -20) so the
    card still lands where the user clicked. */
 popover.context-menu,
+popover.global-menu-popover,
 popover.menu,
 entry > popover,
 entry > popover.background,
@@ -3047,6 +3048,7 @@ entry > popover.background,
     padding: 20px;
 }
 popover.context-menu > contents,
+popover.global-menu-popover > contents,
 popover.menu > contents,
 entry > popover > contents,
 entry > popover.background > contents,
@@ -3462,7 +3464,7 @@ flowbox popover.context-menu button.menu-row {
     font-size: 13px;
 }
 
-.singularity popover:not(.context-menu):not(.menu)>contents {
+.singularity popover:not(.context-menu):not(.global-menu-popover):not(.menu)>contents {
     background-color: transparent;
     box-shadow: none;
     border: none;
@@ -6089,7 +6091,8 @@ resizeframe.overview-resize-frame {
    to be see-through); only the inner contents carries the opaque bg so
    the visible pill is always solid, even when parented outside the
    `.singularity` subtree (Files ColumnView, Monitor list, etc.). */
-popover.context-menu > contents {
+popover.context-menu > contents,
+popover.global-menu-popover > contents {
     background-color: @surface_raised;
     color: @text_color;
 }
