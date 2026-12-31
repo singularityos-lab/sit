@@ -95,3 +95,17 @@ test "a large picture shown at its own size but for part of a pixel stands on wh
     expect(sameBounds(ownSizeBounds([10.3, 5.0, 640.0, 400.0], [500, 400]), [10.3, 5.0, 640.0, 400.0]))
     expect(sameBounds(ownSizeBounds([3.5, 3.5, 32.0, 32.0], [32, 32]), [3.5, 3.5, 32.0, 32.0]))
 }
+
+test "a small picture that crosses an edge of the window keeps one canvas" {
+    ui.Edit(fn(&state UiState) void {
+        const id = createTexture(&state, scaleSource(64, 48), false)
+        const pixels = state.paint.pixels.len() - 1
+        const first = movedPicture(&state, id, pixels, 30.0, 0.0 - 18.0)
+        const key = canvasKeyAt(&state, first - 1)
+        expect(movedPicture(&state, id, pixels, 30.0, 0.0 - 11.0) == first)
+        expect(movedPicture(&state, id, pixels, 30.0, 3.0) == first)
+        expect(canvasKeyAt(&state, first - 1) == key)
+    })
+    expect(keepsWholeTexture([0.0, 0.0 - 40.0, 200.0, 70.0], [0.0, 0.0, 1280.0, 720.0], 1.0))
+    expect(!keepsWholeTexture([0.0, 0.0, 4000.0, 3000.0], [0.0, 0.0, 1280.0, 720.0], 1.0))
+}

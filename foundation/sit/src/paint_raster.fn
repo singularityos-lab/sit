@@ -652,11 +652,18 @@ fn drawTexture(&state UiState, pixels u64, id PaintableId, &nodes nodeStore, &sc
     const scale = scene.scale
     const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
     const whole = [reals.Floor(bounds[0]), reals.Floor(bounds[1]), reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(bounds[1] + bounds[3])]
-    const left = largerWide(whole[0], reals.Floor(scene.bounds[0] * scale))
-    const top = largerWide(whole[1], reals.Floor(scene.bounds[1] * scale))
-    const right = smallerWide(whole[2], reals.Ceil(scene.bounds[2] * scale))
-    const bottom = smallerWide(whole[3], reals.Ceil(scene.bounds[3] * scale))
-    if right <= left || bottom <= top return
+    const seen = [
+        largerWide(whole[0], reals.Floor(scene.bounds[0] * scale)),
+        largerWide(whole[1], reals.Floor(scene.bounds[1] * scale)),
+        smallerWide(whole[2], reals.Ceil(scene.bounds[2] * scale)),
+        smallerWide(whole[3], reals.Ceil(scene.bounds[3] * scale))
+    ]
+    if seen[2] <= seen[0] || seen[3] <= seen[1] return
+    const kept = if keepsWholeTexture(whole, scene.bounds, scale) { whole } else { seen }
+    const left = kept[0]
+    const top = kept[1]
+    const right = kept[2]
+    const bottom = kept[3]
     const x = wholeInt(left)
     const y = wholeInt(top)
     const width = wholeInt(right - left)
@@ -680,6 +687,13 @@ fn drawTexture(&state UiState, pixels u64, id PaintableId, &nodes nodeStore, &sc
         noteTexture(&state, drawnTexture { window = scene.window slot = id.Slot generation = id.Generation size = size place = place key = key canvas = [x, y, width, height] drawnAt = place now = 1 before = 0 })
     }
     appendCanvasNode(&nodes, &scene, key, x, y, width, height, clip)
+}
+
+/// True for a texture small enough beside its window to be kept whole. One cut to the window would be drawn again at
+/// every step of a movement across an edge.
+fn keepsWholeTexture(whole [4]f64, window [4]f64, scale f64) bool {
+    const area = (whole[2] - whole[0]) * (whole[3] - whole[1])
+    area <= (window[2] - window[0]) * (window[3] - window[1]) * scale * scale * 1.5
 }
 
 /// The bounds of a large picture shown at its own size but for less than a pixel, moved onto whole pixels: it is then
